@@ -15,6 +15,7 @@ import type {
   Usage,
 } from '../rpc/types'
 import type { TracePayload } from '../rpc/wire.gen.ts'
+import { syncViews } from './liveViews.ts'
 
 export interface UserNode {
   kind: 'user'
@@ -155,68 +156,6 @@ export function retryableNodeId(nodes: ChatNode[]): string | null {
     return node.id
   }
   return null
-}
-
-/** Keep the wire views in step with the live nodes.
- *
- * Only the events that create or settle a row matter here: a text delta is
- * already reflected by the node and would only churn the trace. Rows are
- * appended in arrival order and matched back by call id or by the last
- * assistant row, which is the same order `views.py` produces.
- */
-function syncViews(
-  views: (MessageView | ToolCallView | DividerView)[],
-  event: AgentEventFrame,
-  nodes: ChatNode[],
-): void {
-  if (event.type === 'tool_execution_start' && event.tool_call_id) {
-    views.push({
-      kind: 'tool',
-      call_id: event.tool_call_id,
-      name: event.tool_name ?? '?',
-      args_preview: typeof event.args === 'string' ? event.args : JSON.stringify(event.args ?? {}),
-      args: (typeof event.args === 'object' && event.args !== null ? event.args : {}) as Record<string, unknown>,
-      status: 'running',
-    } as ToolCallView)
-    return
-  }
-  if (event.type === 'tool_execution_end' && event.tool_call_id) {
-    for (let i = views.length - 1; i >= 0; i -= 1) {
-      const view = views[i]
-      if (view.kind !== 'tool' || view.call_id !== event.tool_call_id) continue
-      views[i] = {
-        ...view,
-        status: event.is_error ? 'error' : 'ok',
-        is_error: event.is_error === true,
-        duration_ms: event.duration_ms ?? null,
-      } as ToolCallView
-      return
-    }
-    return
-  }
-  if (event.type === 'message_end' && event.message?.role === 'assistant') {
-    // The settled assistant row replaces the live placeholder, so the trace
-    // sees the final text and the usage the snapshot would have carried.
-    const last = views.length - 1
-    if (last >= 0 && views[last].kind === 'assistant') {
-      views[last] = {
-        ...views[last],
-        text: event.message.text ?? '',
-      } as MessageView
-      return
-    }
-  }
-  if (event.type === 'message_start' && event.message?.role === 'assistant') {
-    const settled = nodes.some((node) => node.kind === 'assistant' && !node.streaming)
-    if (!settled && views.length > 0 && views[views.length - 1].kind === 'assistant') return
-    // The event projection carries no clock: a live row starts now, and the
-    // snapshot that replaces it brings the session's own timestamp.
-    views.push({
-      kind: 'assistant',
-      text: event.message.text ?? '',
-      timestamp: Date.now(),
-    } as MessageView)
-  }
 }
 
 interface ChatState {
