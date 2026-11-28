@@ -4,12 +4,12 @@
     "text": "Ask the user a structured question and wait for the answer. Use it only when the decision genuinely belongs to the user (an irreversible choice, a preference with no defensible default) or when you are blocked on information only they have; do not ask things you can find out with the other tools. Send 1-5 questions, each with 2-6 options; mark the obvious default as recommended. Without an interactive UI the call returns a note telling you to proceed with the most conservative option instead of blocking."
   },
   "automation_edit": {
-    "chars": 391,
-    "text": "Create, change, pause, delete, or run-now an automation: an agent round this project runs on a schedule, writing its report into one fixed session. action=create needs prompt and schedule (\"daily HH:MM\" or \"every N<m|h>\", local time); name is optional. Rounds run unattended, so they cannot ask the user anything. action=run only queues a round when a scheduler is running for this project.\n"
+    "chars": 529,
+    "text": "Create, change, pause, delete, or run-now a scheduled agent task. action=create needs prompt and schedule (\"every 5m\", \"daily 09:00\", \"weekly mon-fri@09:00\", \"monthly 1@10:00\", 'once \"2026-12-01 09:00\"', or cron); title is optional. Each round is a fresh session and runs unattended — nobody can answer its questions, so the prompt must be self-sufficient. Tasks run on schedule only while the Zen desktop app is open; action=run is visible live in the desktop app's session, and headless (one round here and now) in a terminal.\n"
   },
   "automations": {
-    "chars": 323,
-    "text": "List this project's scheduled agent runs: name, schedule, enabled/paused, last result, next due time, and the last round's cost. action=show adds the full prompt, the session its results land in, and the last error. Use it before creating an automation so you do not duplicate one, and after a run to report what happened.\n"
+    "chars": 383,
+    "text": "List this project's scheduled agent tasks: title, id, schedule, status, permission tier, last result, next due time, and the last round's cost. action=show adds the full prompt, the run count and the last error or summary. Tasks run on schedule only while the Zen desktop app is open; use list before creating one so you do not duplicate it, and after a run to report what happened.\n"
   },
   "bash": {
     "chars": 475,

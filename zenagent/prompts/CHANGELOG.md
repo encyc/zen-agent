@@ -236,3 +236,11 @@ enter the prompt. Justification: the project-memory spec
   source gate and the budget gate.
 - No text changed: `scripts/prompt_goldens.py --check` reproduces the v0.4.1
   output byte-for-byte for all nine configurations.
+
+## 2026-11-28.2 — automations redo
+
+- `automations` and `automation_edit` descriptions rewritten for the new
+  machine-level store: fresh session per round, tasks fire only while the Zen
+  desktop app is open, `run` is live in the desktop app and headless in a
+  terminal. Parameter surface moved to the six schedule kinds and the
+  auto/read-only permission tiers.

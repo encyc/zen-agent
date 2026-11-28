@@ -138,9 +138,16 @@ async def _scheduler_live_runner(task: Task) -> RunRecord | None:
 
 
 async def detach() -> None:
-    """Forget the scheduler and stop it (server shutdown)."""
+    """Forget the scheduler and stop it (server shutdown).
+
+    The live-runner hook goes with it: after detach this process must fall
+    back to headless rounds instead of asking a dead scheduler.
+    """
+    from zenagent.app.automation_run import set_live_runner
+
     scheduler = active_scheduler()
     set_scheduler(None)
+    set_live_runner(None)
     if scheduler is not None:
         await scheduler.stop()
 

@@ -1,27 +1,17 @@
-"""The automations tools: the agent manages this project's schedules."""
+"""The automations tools over the machine-level store."""
 
 from __future__ import annotations
 
-import json
+import time
 
-import pytest
-
-from zenagent.app.automations import (
-    AutomationStore,
-    Job,
-    Schedule,
-    StateStore,
-    daemon_lock,
-    resolve_session,
-)
-from zenagent.tools.automations import build_automation_tools
+from zenagent.app.automation_schedule import Schedule
+from zenagent.app.automation_store import RunRecord, Task, TaskStore, new_task_id
+from zenagent.tools.automations import PERMISSION_NOTICE, build_automation_tools
 
 
-@pytest.fixture
-def tools(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+def _tools(tmp_path, monkeypatch):
     root = tmp_path / "proj"
-    (root / ".git").mkdir(parents=True)
+    (root / ".git").mkdir(parents=True, exist_ok=True)
     read_tool, edit_tool = build_automation_tools(root)
     return root, read_tool, edit_tool
 
@@ -31,158 +21,132 @@ async def _call(tool, **args):
     return result.content[0].text, result.is_error
 
 
-def test_the_two_tools_declare_their_approval_tiers(tools):
-    """The tier is what keeps an unattended write out of a read-only session."""
-    _root, read_tool, edit_tool = tools
-    assert read_tool.approval == "read"
-    assert edit_tool.approval == "write"
+def _task(project, title="日报", **changes) -> Task:
+    fields: dict = {
+        "id": new_task_id(),
+        "title": title,
+        "prompt": "跑脚本",
+        "project": str(project),
+        "schedule": Schedule.parse("daily 08:30"),
+        "anchor_at": int(time.time()) + 3600,
+    }
+    fields.update(changes)
+    return Task(**fields)
 
 
-def test_neither_tool_takes_a_filesystem_path(tools):
-    """`~/.zenagent` is a protected path: a `path` argument would be refused."""
-    _root, read_tool, edit_tool = tools
-    for tool in (read_tool, edit_tool):
-        assert "path" not in tool.parameters["properties"]
-
-
-async def test_list_is_empty_before_anything_exists(tools):
-    _root, read_tool, _edit = tools
+async def test_list_and_show_are_scoped_to_the_project(tmp_path, monkeypatch, app_env):
+    mine = tmp_path / "proj"
+    other = tmp_path / "elsewhere"
+    for directory in (mine, other):
+        (directory / ".git").mkdir(parents=True, exist_ok=True)
+    store = TaskStore()
+    store.add(_task(mine))
+    store.add(_task(other, title="别处的"))
+    root, read_tool, _edit = _tools(tmp_path, monkeypatch)
+    assert root == mine
     text, is_error = await _call(read_tool, action="list")
     assert is_error is False
-    assert "No automations" in text
-    # It must also say that nothing will run yet.
-    assert "zen daemon" in text
+    assert "日报" in text
+    assert "别处的" not in text  # another project's task is not this tool's business
+    text, is_error = await _call(read_tool, action="show", id="日报")
+    assert is_error is False
+    assert "跑脚本" in text
+    text, is_error = await _call(read_tool, action="show", id="别处的")
+    assert is_error is True  # not visible from here: say so, don't leak it
 
 
-async def test_create_then_list_then_show(tools):
-    root, read_tool, edit_tool = tools
-    text, is_error = await _call(
+async def test_create_update_delete(tmp_path, monkeypatch, app_env):
+    root, _read, edit_tool = _tools(tmp_path, monkeypatch)
+    _text, is_error = await _call(
         edit_tool,
         action="create",
-        name="daily-report",
-        prompt="read metrics.yaml and report anomalies",
-        schedule="daily 09:00",
+        title="日报",
+        prompt="跑脚本",
+        schedule="daily 08:30",
     )
     assert is_error is False
-    assert "Created daily-report" in text
-    # The boundary must be stated, never paraphrased as "full permission".
-    assert "auto mode" in text
-    assert "refused" in text
-    assert "zen daemon" in text          # no scheduler is running yet
+    created = TaskStore().load()[0]
+    assert created.title == "日报"
+    assert created.project == str(root)
+    assert created.permission == "auto"
 
-    # Only the name was minted: no transcript on disk.
-    store = AutomationStore(root)
-    job = store.get("daily-report")
-    assert job is not None
-    assert job.session.endswith(".jsonl")
-    assert not resolve_session(root, job.session).exists()
-
-    text, _ = await _call(read_tool, action="list")
-    assert "daily-report" in text and "daily 09:00" in text
-
-    text, _ = await _call(read_tool, action="show", name="daily-report")
-    assert "read metrics.yaml" in text
-
-
-async def test_create_rejects_a_bad_schedule_with_the_accepted_forms(tools):
-    _root, _read, edit_tool = tools
-    text, _ = await _call(
-        edit_tool, action="create", name="x", prompt="p", schedule="hourly"
+    _text, is_error = await _call(
+        edit_tool, action="update", id=created.id, prompt="改一下", enabled=False
     )
-    assert "daily HH:MM" in text
-    assert AutomationStore(_root).load() == []
+    assert is_error is False
+    updated = TaskStore().load()[0]
+    assert updated.prompt == "改一下"
+    assert updated.status == "paused"
+
+    _text, is_error = await _call(edit_tool, action="delete", id=created.id)
+    assert is_error is False
+    assert TaskStore().load() == []
 
 
-async def test_update_pauses_and_resumes(tools):
-    root, _read, edit_tool = tools
-    await _call(
-        edit_tool, action="create", name="r", prompt="p", schedule="every 10m"
-    )
-    text, _ = await _call(edit_tool, action="update", name="r", enabled=False)
-    assert "paused" in text
-    assert AutomationStore(root).get("r").enabled is False
-    text, _ = await _call(edit_tool, action="update", name="r", enabled=True)
-    assert "enabled" in text
+async def test_run_uses_the_live_runner_when_present(tmp_path, monkeypatch, app_env):
+    root, _read, edit_tool = _tools(tmp_path, monkeypatch)
+    store = TaskStore()
+    task = store.add(_task(root))
+    ran: list[str] = []
 
-
-async def test_delete_keeps_the_transcript(tools):
-    root, _read, edit_tool = tools
-    await _call(edit_tool, action="create", name="r", prompt="p", schedule="daily 09:00")
-    session = AutomationStore(root).get("r").session
-    text, _ = await _call(edit_tool, action="delete", name="r")
-    assert "Deleted r" in text
-    assert session in text                 # tells the reader the history survives
-    assert AutomationStore(root).load() == []
-
-
-async def test_run_without_a_daemon_runs_nothing_and_says_so(tools):
-    """Never claim a run that will not happen: state has one writer."""
-    root, _read, edit_tool = tools
-    await _call(edit_tool, action="create", name="r", prompt="p", schedule="daily 09:00")
-    text, is_error = await _call(edit_tool, action="run", name="r")
-    assert is_error is False               # not a failure, just not run
-    assert "Nothing was run" in text
-    assert "zen daemon" in text
-    # And it really did not queue anything.
-    assert not (daemon_lock(root).parent / "automations.request.json").exists()
-
-
-async def test_run_with_a_daemon_writes_the_mailbox(tools, monkeypatch):
-    root, _read, edit_tool = tools
-    await _call(edit_tool, action="create", name="r", prompt="p", schedule="daily 09:00")
-
-    from zenagent.tools import automations as module
-
-    monkeypatch.setattr(module, "daemon_running", lambda _root: True)
-    text, _ = await _call(edit_tool, action="run", name="r")
-    assert "Asked the scheduler" in text
-    request = daemon_lock(root).parent / "automations.request.json"
-    assert json.loads(request.read_text())["jobs"][0]["name"] == "r"
-
-
-async def test_an_unknown_action_is_an_error_result(tools):
-    _root, read_tool, edit_tool = tools
-    _text, is_error = await _call(read_tool, action="create")
-    assert is_error is True
-    _text, is_error = await _call(edit_tool, action="list")
-    assert is_error is True
-
-
-async def test_a_missing_name_is_reported_not_crashed(tools):
-    _root, read_tool, edit_tool = tools
-    text, is_error = await _call(read_tool, action="show")
-    assert is_error is True
-    text, _ = await _call(edit_tool, action="run", name="nope")
-    assert "No automation named" in text
-    text, _ = await _call(edit_tool, action="delete", name="nope")
-    assert "No automation named" in text
-
-
-async def test_list_reports_the_last_result_and_cost(tools):
-    root, read_tool, _edit = tools
-    store = AutomationStore(root)
-    store.load()
-    job = store.add(
-        Job(
-            id="",
-            name="r",
-            prompt="p",
-            schedule=Schedule.parse("every 1h"),
-            session="s.jsonl",
+    async def hook(t):
+        ran.append(t.id)
+        return RunRecord(
+            run_id="r_live",
+            task_id=t.id,
+            title=t.title,
+            project=t.project,
+            session=str(root / "live.jsonl"),
+            run_number=1,
+            trigger="manual",
+            missed=0,
+            anchor=0,
+            started_at=int(time.time()),
+            status="done",
         )
+
+    from zenagent.app.automation_run import set_live_runner
+
+    set_live_runner(hook)
+    try:
+        text, is_error = await _call(edit_tool, action="run", id=task.id)
+        assert is_error is False
+        assert ran == [task.id]
+        assert "done" in text
+    finally:
+        set_live_runner(None)
+    # Without a hook the ask falls back to the headless round — which fails
+    # loudly on a bad model setup instead of pretending; the honest surface
+    # here is that it tried (a missing project errors before any run).
+    missing = store.add(_task(tmp_path / "nope", title="无项目", prompt="x"))
+    text, is_error = await _call(edit_tool, action="run", id=missing.id)
+    assert is_error is True
+    assert "nope" in text or "project" in text
+
+
+async def test_create_reports_a_bad_schedule(tmp_path, monkeypatch, app_env):
+    _root, _read, edit_tool = _tools(tmp_path, monkeypatch)
+    _text, is_error = await _call(
+        edit_tool, action="create", title="坏", prompt="x", schedule="weekly"
     )
-    from zenagent.app.automations import JobState
+    assert is_error is True
+    assert TaskStore().load() == []
+    _text, is_error = await _call(
+        edit_tool, action="create", title="坏2", prompt="x", schedule="hourly 5"
+    )
+    assert is_error is True
 
-    StateStore(root).save({job.id: JobState(run_count=2, last_status="done")})
-    from zenagent.app.runs import RunLedger
-    from zenagent.project import project_dir
 
-    ledger = RunLedger(project_dir(root=root) / "runs.jsonl")
-    old = ledger.start(kind="automation", label="r")
-    ledger.finish(old, status="done", termination="stop", cost=0.01)
-    new = ledger.start(kind="automation", label="r")
-    ledger.finish(new, status="done", termination="stop", cost=1.25)
+def test_descriptions_say_the_desktop_app_schedules():
+    from zenagent.prompts import tool_description
 
-    text, _ = await _call(read_tool, action="list")
-    assert "done" in text
-    assert "1.2500" in text           # newest, not oldest
+    read_doc = tool_description("automations")
+    edit_doc = tool_description("automation_edit")
+    for doc in (read_doc, edit_doc):
+        assert "desktop app" in doc
+        assert len(doc) <= 600
+    assert "headless" in edit_doc or "run" in edit_doc
+    # The two-tier boundary, in spec §7.10's own words.
+    for tier in ("auto", "read-only"):
+        assert tier in PERMISSION_NOTICE
+    assert "credential" in PERMISSION_NOTICE
