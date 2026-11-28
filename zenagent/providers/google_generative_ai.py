@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from collections.abc import AsyncIterator
 
 import httpx
 
+from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AssistantEvent
 from zenagent.providers.catalog import Model
 from zenagent.providers.history import (
@@ -40,7 +40,6 @@ from zenagent.types import (
     Usage,
     UserMessage,
 )
-from zenagent.clock import now_ms
 
 __all__ = ["build_request", "stream", "to_contents"]
 

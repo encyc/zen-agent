@@ -9,12 +9,12 @@ search providers ask for a single result.
 from __future__ import annotations
 
 import asyncio
-import time
 from dataclasses import dataclass
 
 import httpx
 
 from zenagent import settings
+from zenagent.clock import now_ms
 from zenagent.mcp.client import McpClient, McpError
 from zenagent.mcp.config import McpServerConfig, make_transport
 from zenagent.providers.catalog import Model, ProviderConfig
@@ -23,7 +23,6 @@ from zenagent.providers.stream_options import StreamOptions
 from zenagent.tools.web import providers as web_providers
 from zenagent.tools.web.types import ProviderError, SearchRequest
 from zenagent.types import UserMessage
-from zenagent.clock import now_ms
 
 PROVIDERS = web_providers.PROVIDERS
 KEY_ENVS = web_providers.KEY_ENVS

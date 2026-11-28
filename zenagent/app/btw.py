@@ -8,13 +8,11 @@ answer, no history, no tool calls.
 
 from __future__ import annotations
 
-import time
-
 from zenagent.agent import Agent
+from zenagent.clock import now_ms
 from zenagent.providers.registry import safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.types import SystemMessage, UserMessage
-from zenagent.clock import now_ms
 
 __all__ = ["ask_side_question"]
 

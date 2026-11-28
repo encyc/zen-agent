@@ -12,13 +12,12 @@ session file on disk still holds the full history for ``/export`` or a human.
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 
 from zenagent.agent.loop import AgentTool, ToolResultAgent
 from zenagent.app.records import drop_orphan_tool_results
-from zenagent.types import Message, TextContent, ToolResultMessage, UserMessage
 from zenagent.clock import now_ms
+from zenagent.types import Message, TextContent, ToolResultMessage, UserMessage
 
 __all__ = ["RewindState", "build_checkpoint_tools"]
 

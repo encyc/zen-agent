@@ -19,12 +19,12 @@ swallows ``OSError``, so observability can never abort a run.
 from __future__ import annotations
 
 import json
-import time
 from collections.abc import Callable
 from pathlib import Path
 
 from zenagent.agent.blob_store import BlobStore, blob_root_for
 from zenagent.agent.session import Session
+from zenagent.clock import now_ms
 from zenagent.types import (
     AssistantMessage,
     Message,
@@ -32,7 +32,6 @@ from zenagent.types import (
     ToolCall,
     ToolResultMessage,
 )
-from zenagent.clock import now_ms
 
 __all__ = [
     "BRANCH",

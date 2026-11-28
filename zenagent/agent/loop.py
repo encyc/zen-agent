@@ -32,7 +32,6 @@ Runtime contract highlights:
 from __future__ import annotations
 
 import asyncio
-import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +40,7 @@ from zenagent.agent.guard import LOOP_GUARD_THRESHOLD, RunawayDetector
 from zenagent.agent.protocol import AgentTool, ToolContext, ToolResultAgent
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
 from zenagent.agent.tool_exec import run_tool_batch, truncated_call_outcome
+from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AgentEvent, RetryAttempt
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn, stream_fn_for
@@ -57,7 +57,6 @@ from zenagent.types import (
     ToolResultMessage,
     UserMessage,
 )
-from zenagent.clock import now_ms
 
 __all__ = [
     "AgentConfig",

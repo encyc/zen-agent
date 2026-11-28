@@ -11,7 +11,6 @@ naming is a convenience, so it may never disturb the run.
 from __future__ import annotations
 
 import asyncio
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -20,12 +19,12 @@ from zenagent.agent.session import (
     read_session_titles,
     set_session_title,
 )
+from zenagent.clock import now_ms
 from zenagent.events import AgentEvent
 from zenagent.prompts import compose_title
 from zenagent.providers.registry import safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.types import Message, SystemMessage, TextContent, UserMessage
-from zenagent.clock import now_ms
 
 if TYPE_CHECKING:
     from zenagent.app.runtime import Runtime

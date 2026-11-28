@@ -10,12 +10,12 @@ still see all of it. If summarization fails, nothing is appended.
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 from zenagent.agent import Agent
 from zenagent.agent.session import Session, session_title, set_session_title
 from zenagent.app import records
+from zenagent.clock import now_ms
 from zenagent.prompts import compact_result, compose_compact
 from zenagent.prompts.registry import read_block
 from zenagent.providers.limits import estimate_text_tokens
@@ -31,7 +31,6 @@ from zenagent.types import (
     Usage,
     UserMessage,
 )
-from zenagent.clock import now_ms
 
 __all__ = [
     "AUTO_COMPACT_THRESHOLD",

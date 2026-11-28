@@ -8,11 +8,11 @@ Stream side: ``response.*`` SSE events are folded into the unified event stream.
 from __future__ import annotations
 
 import json
-import time
 from collections.abc import AsyncIterator
 
 import httpx
 
+from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AssistantEvent
 from zenagent.providers.catalog import Model
 from zenagent.providers.history import (
@@ -40,7 +40,6 @@ from zenagent.types import (
     Usage,
     UserMessage,
 )
-from zenagent.clock import now_ms
 
 __all__ = ["build_params", "stream", "to_responses_input"]
 

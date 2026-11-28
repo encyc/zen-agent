@@ -22,7 +22,7 @@ def now_ms() -> int:
     return round(time.time() * 1000)
 
 
-def normalize_ms(value: int | float | None) -> int | None:
+def normalize_ms(value: float | None) -> int | None:
     """Milliseconds for a stored timestamp, whatever precision wrote it."""
     if value is None:
         return None

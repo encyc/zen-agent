@@ -11,6 +11,7 @@ from typing import Literal
 from zenagent.app.context import ContextReport
 from zenagent.app.records import is_compaction, is_tool_end
 from zenagent.app.skill_commands import parse_skill_display
+from zenagent.clock import now_ms
 from zenagent.events import AgentEvent
 from zenagent.types import (
     AssistantMessage,
@@ -81,6 +82,9 @@ class MessageView:
     provider: str = ""
     usage: Usage | None = None
     duration_ms: int | None = None
+    #: Epoch ms of the first streamed delta (the TTFT anchor); None when the
+    #: provider never streamed or the record predates the field.
+    first_token_at: int | None = None
 
 
 def user_view(
@@ -622,7 +626,10 @@ class TranscriptBuilder:
                 args_preview=args_preview(event.args or {}),
                 args=event.args or {},
                 status="running",
-                started_at=time.monotonic(),
+                # The loop stamps the wall clock; an event built without one
+                # (tests, embedders) still gets a usable start rather than None,
+                # because a live card is expected to have one.
+                started_at=event.started_at or now_ms(),
             )
             self.cards[card.call_id] = card
             self._append(card)
@@ -670,6 +677,7 @@ class TranscriptBuilder:
         view.provider = message.provider
         view.usage = message.usage
         view.duration_ms = message.duration_ms
+        view.first_token_at = message.first_token_at
 
     def _message_end(self, message: AssistantMessage) -> None:
         if self.current is None:

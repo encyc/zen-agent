@@ -22,9 +22,9 @@ Two small pieces that every model API meets at the boundary:
 import this module.
 """
 
-import time
 from collections.abc import AsyncIterator, Callable
 
+from zenagent.clock import now_ms
 from zenagent.events import Aborted, AssistantEvent
 from zenagent.providers import (
     anthropic_messages,
@@ -36,7 +36,6 @@ from zenagent.providers.catalog import Model
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.providers.transport import default_client
 from zenagent.types import AssistantMessage, Message, ToolDef, Usage
-from zenagent.clock import now_ms
 
 __all__ = [
     "StreamFn",

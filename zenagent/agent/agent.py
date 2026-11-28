@@ -28,7 +28,6 @@ from __future__ import annotations
 import asyncio
 import inspect
 import sys
-import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +40,7 @@ from zenagent.agent.loop import (
     agent_loop,
 )
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
+from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AgentEvent
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn
@@ -51,7 +51,6 @@ from zenagent.types import (
     TextContent,
     UserMessage,
 )
-from zenagent.clock import now_ms
 
 __all__ = ["Agent"]
 

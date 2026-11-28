@@ -20,7 +20,6 @@ import asyncio
 import json
 import os
 import threading
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -41,6 +40,7 @@ from zenagent.agent.session_sidecars import (
     set_session_pin,
     set_session_title,
 )
+from zenagent.clock import now_ms
 from zenagent.i18n import t
 from zenagent.types import (
     AssistantMessage,
@@ -49,7 +49,6 @@ from zenagent.types import (
     UserMessage,
     message_from_json,
 )
-from zenagent.clock import now_ms
 
 __all__ = [
     "ARCHIVE_FILENAME",
