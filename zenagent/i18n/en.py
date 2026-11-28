@@ -14,6 +14,15 @@ CATALOG: dict[str, str] = {
     "test.greeting": "hello {name}",
     "test.apples.one": "{n} apple",
     "test.apples.other": "{n} apples",
+    # automations schedules
+    "automation.schedule.interval_minute": "every {n} minutes",
+    "automation.schedule.interval_hour": "every {n} hours (at :{minute})",
+    "automation.schedule.daily": "daily at {at}",
+    "automation.schedule.weekly": "weekly on {days} at {at}",
+    "automation.schedule.monthly": "monthly on day {day} at {at}",
+    "automation.schedule.monthly_last": "monthly on the last day at {at}",
+    "automation.schedule.once": "once at {at}",
+    "automation.schedule.cron": "cron: {expr}",
     # TUI: status band
     "tui.status.cache": "cache {pct}%",
     "tui.read_group.header": "read_file ×{count} · {files} file(s)",
