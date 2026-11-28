@@ -1,0 +1,48 @@
+/* The chat / trace switch: two quiet tabs above the conversation body. */
+
+.root {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  padding: 0 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  user-select: none;
+}
+
+.tab {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-caption);
+  font: var(--dsw-font-markdown-base);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.tab[data-active] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.tab[data-active] svg {
+  color: var(--dsw-alias-label-primary);
+}
+
+/* A narrow pane (the multi-session strip) keeps the icons and drops the
+   words, so two tabs never crowd out the session header. */
+@container (max-width: 320px) {
+  .label {
+    display: none;
+  }
+}
