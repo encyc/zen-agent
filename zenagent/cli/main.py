@@ -431,9 +431,9 @@ def main(argv: list[str] | None = None) -> int:
 
         return prompts_main(raw[1:])
     if raw and raw[0] == "daemon":
-        from zenagent.cli.daemon import main as daemon_main
+        from zenagent.cli.legacy_daemon import farewell
 
-        return daemon_main(raw[1:])
+        return farewell()
     if raw and raw[0] == "automations":
         from zenagent.cli.automationscmd import main as automations_main
 

@@ -99,12 +99,42 @@ def set_scheduler(scheduler: AutomationScheduler | None) -> None:
 async def attach(host, *, enabled: bool) -> None:
     """Build this host's scheduler and start it when automations are enabled.
 
-    The v1 store migration and stale-lock cleanup hook in here (Task 10).
+    One-time v1 housekeeping runs first (spec §7.12): migrate definitions
+    from the per-project v1 files when no v2 store exists yet, and remove
+    any leftover launchd/systemd daemon units — their KeepAlive would
+    re-launch a scheduler-less process forever.
     """
+    import time as _time
+
+    from zenagent.app.automation_migrate import (
+        legacy_units,
+        migrate_v1,
+        needs_migration,
+        remove_legacy_units,
+    )
+
+    if needs_migration():
+        migrate_v1(_time.time())
+    units = legacy_units()
+    if units:
+        remove_legacy_units(units)
     scheduler = AutomationScheduler(host)
     set_scheduler(scheduler)
     if enabled:
         await scheduler.start()
+        from zenagent.app.automation_run import set_live_runner
+
+        set_live_runner(_scheduler_live_runner)
+
+
+async def _scheduler_live_runner(task: Task) -> RunRecord | None:
+    """The live-runner hook: rounds asked from THIS process go through the
+    scheduler (visible live in the UI). ``None`` = not ours to run."""
+    scheduler = active_scheduler()
+    if scheduler is None or not scheduler.active:
+        return None
+    _found, row, _queued = await scheduler.run_now(task.id)
+    return row
 
 
 async def detach() -> None:
