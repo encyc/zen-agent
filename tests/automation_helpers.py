@@ -181,10 +181,24 @@ def real_prepare(stream_fn):
 
 def hanging_stream():
     """A model stream that starts and never finishes (watchdog fodder)."""
+    stream, _gate = gated_hanging_stream()
+    return stream
+
+
+def gated_hanging_stream():
+    """A parked stream plus the gate that finishes it (start, then wait).
+
+    ``Agent.abort`` is cooperative — a stream stuck on an await never yields,
+    so nothing but releasing the gate ends the run. Tests that must keep a
+    round alive for a while (stop, no-free-slot) hold the gate and set it
+    when the scene is set; one ``set`` releases every run parked on it.
+    """
     import asyncio
 
     from zenagent.events import AssistantEvent
     from zenagent.types import AssistantMessage, TextContent, Usage
+
+    gate = asyncio.Event()
 
     async def stream(model, messages, tools, options):
         partial = AssistantMessage(
@@ -196,6 +210,8 @@ def hanging_stream():
             timestamp=0,
         )
         yield AssistantEvent(type="start", partial=partial)
-        await asyncio.Event().wait()
+        await gate.wait()
+        partial.stop_reason = "stop"
+        yield AssistantEvent(type="done", partial=partial, reason="stop")
 
-    return stream
+    return stream, gate
