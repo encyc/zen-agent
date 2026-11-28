@@ -14,6 +14,7 @@ import type {
   TranscriptResult,
   Usage,
 } from '../rpc/types'
+import type { TracePayload } from '../rpc/wire.gen.ts'
 
 export interface UserNode {
   kind: 'user'
@@ -163,6 +164,14 @@ interface ChatState {
   currentAssistantId: string | null
   /** Monotonic revision bumped on every visible change. */
   revision: number
+  /** The wire views the current nodes were built from, oldest first. The
+   * trace projection reads these rather than the assembled nodes: a node has
+   * lost the arguments and timings the ledger shows. Grows with older pages. */
+  views: (MessageView | ToolCallView | DividerView)[]
+  /** The ledger's grouping bones from the last snapshot (run boundaries,
+   * retries, rewind branches). Absent on a server that predates the payload;
+   * the trace view then degrades to a flat list instead of failing. */
+  trace: TracePayload | null
   /** The snapshot was paged: older rows still exist on the server. */
   hasMoreBefore: boolean
   /** Absolute index (from the session start) of the first loaded view; the
@@ -332,6 +341,8 @@ export function createChatStore() {
   cards: {},
   currentAssistantId: null,
   revision: 0,
+  views: [],
+  trace: null,
   hasMoreBefore: false,
   firstLoadedIndex: 0,
 
@@ -363,6 +374,8 @@ export function createChatStore() {
       cards,
       currentAssistantId: null,
       revision: get().revision + 1,
+      views: result.transcript as (MessageView | ToolCallView | DividerView)[],
+      trace: result.trace ?? null,
       hasMoreBefore: result.hasMoreBefore === true,
       firstLoadedIndex: firstLoadedIndex(
         result.total,
@@ -378,6 +391,7 @@ export function createChatStore() {
     set({
       nodes: [...older, ...state.nodes],
       cards,
+      views: [...(result.transcript as (MessageView | ToolCallView | DividerView)[]), ...state.views],
       revision: state.revision + 1,
       hasMoreBefore: result.hasMoreBefore === true,
       firstLoadedIndex: prependFirstIndex(

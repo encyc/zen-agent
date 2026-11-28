@@ -73,13 +73,13 @@ export function TraceInspector({ cell, onClose }: TraceInspectorProps) {
             {usage !== null && (
               <>
                 <dt>{t('trace.inspector.input')}</dt>
-                <dd className={css.mono}>{formatTokens(usage.input)}</dd>
+                <dd className={css.mono}>{formatTokens(usage?.input)}</dd>
                 <dt>{t('trace.inspector.output')}</dt>
-                <dd className={css.mono}>{formatTokens(usage.output)}</dd>
+                <dd className={css.mono}>{formatTokens(usage?.output)}</dd>
                 <dt>{t('trace.inspector.cacheRead')}</dt>
-                <dd className={css.mono}>{formatTokens(usage.cache_read)}</dd>
+                <dd className={css.mono}>{formatTokens(usage?.cache_read)}</dd>
                 <dt>{t('trace.inspector.cacheWrite')}</dt>
-                <dd className={css.mono}>{formatTokens(usage.cache_write)}</dd>
+                <dd className={css.mono}>{formatTokens(usage?.cache_write)}</dd>
               </>
             )}
           </dl>

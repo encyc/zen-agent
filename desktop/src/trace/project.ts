@@ -7,7 +7,7 @@
  * never from a second copy of the data. */
 
 import { normalizeMs } from '../rpc/clock.ts'
-import type { MessageView, ToolCallView, DividerView, TracePayload } from '../rpc/wire.gen.ts'
+import type { MessageView, ToolCallView, DividerView, TracePayload } from '../rpc/types.ts'
 
 export type TrajectoryCellKind =
   | 'user'
@@ -90,7 +90,7 @@ function messageCell(view: MessageView, index: number): TrajectoryCell {
   return {
     index,
     kind: view.kind,
-    id: view.id,
+    id: view.id ?? '',
     text: view.text,
     startedAt,
     durationMs: view.duration_ms ?? null,
@@ -98,7 +98,7 @@ function messageCell(view: MessageView, index: number): TrajectoryCell {
     ttftMs: null,
     decodingMs: view.duration_ms ?? null,
     turn: null,
-    usage: view.usage,
+    usage: view.usage ?? null,
     callId: null,
     toolName: null,
   }
@@ -108,7 +108,7 @@ function toolCell(view: ToolCallView, index: number): TrajectoryCell {
   return {
     index,
     kind: 'tool',
-    id: view.id,
+    id: view.id ?? '',
     text: view.args_preview,
     startedAt: normalizeMs(view.started_at),
     durationMs: view.duration_ms ?? null,
@@ -126,7 +126,7 @@ function dividerCell(view: DividerView, index: number): TrajectoryCell {
   return {
     index,
     kind: 'notice',
-    id: view.id,
+    id: view.id ?? '',
     text: view.reason ?? '',
     startedAt: null,
     durationMs: null,
