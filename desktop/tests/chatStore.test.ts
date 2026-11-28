@@ -516,3 +516,20 @@ test('finalize stops a retry that a cancel interrupted', () => {
   const retry = useChatStore.getState().nodes[0]
   assert.equal(retry.kind === 'retry' && retry.state, 'stopped')
 })
+
+
+test('a live tool call reaches the trace projection, not just the nodes', () => {
+  // The trace tab reads `views`; if a live event only touched `nodes` the trace
+  // of a running session would stay frozen at the last snapshot.
+  useChatStore.getState().loadSnapshot({ transcript: [], notices: [] } as never)
+  useChatStore.getState().applyEvent({
+    type: 'tool_execution_start',
+    tool_call_id: 'c9',
+    tool_name: 'bash',
+    args: '{"command":"ls"}',
+  } as never)
+
+  const views = useChatStore.getState().views
+  const live = views.find((view) => view.kind === 'tool' && view.call_id === 'c9')
+  assert.ok(live, 'the live call must appear in views for the trace tab')
+})
