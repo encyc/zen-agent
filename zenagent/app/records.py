@@ -65,8 +65,11 @@ __all__ = [
     "run_end",
     "run_start",
     "tool_end",
+    "tool_start",
 ]
 
+#: A call began: its wall clock, so a trace can place the span after the fact.
+TOOL_START = "tool_start"
 #: A completed tool call: duration, error flag and bounded UI details.
 TOOL_END = "tool_end"
 #: A context compaction: how many tokens it replaced and where it came from.
@@ -87,12 +90,12 @@ BRANCH = "branch"
 #: Record kinds this version defines. Anything else is carried verbatim by a
 #: transcript rewrite (see ``keep_for_rewrite``).
 KNOWN_KINDS = frozenset(
-    {TOOL_END, COMPACTION, GOAL, RUN_START, RUN_END, RETRY, MODE, BRANCH}
+    {TOOL_START, TOOL_END, COMPACTION, GOAL, RUN_START, RUN_END, RETRY, MODE, BRANCH}
 )
 
 #: Every kind this build writes. Unknown kinds are read back untouched but are
 #: never carried into a rewritten transcript.
-KINDS = (TOOL_END, COMPACTION, GOAL, RUN_START, RUN_END, RETRY, MODE, BRANCH)
+KINDS = (TOOL_START, TOOL_END, COMPACTION, GOAL, RUN_START, RUN_END, RETRY, MODE, BRANCH)
 
 #: Serialized cap for one ``tool_end`` record's ``details`` (UI-only payload).
 TOOL_DETAILS_LIMIT = 16_384
@@ -238,6 +241,20 @@ def tool_end(
     return record
 
 
+def tool_start(call_id: str, tool_name: str, started_at: int) -> dict:
+    """One ``tool_start`` record: when the call began (wall clock, ms).
+
+    Pairs with ``tool_end`` so a trace can draw the call's span after the fact;
+    ``tool_end`` alone gives the duration but no position on the clock.
+    """
+    return {
+        "type": TOOL_START,
+        "call_id": call_id,
+        "tool_name": tool_name,
+        "started_at": int(started_at),
+    }
+
+
 def goal(state: dict | None) -> dict:
     """One complete goal snapshot; ``None`` clears the session's goal."""
     return {"type": GOAL, "goal": state}
@@ -343,7 +360,7 @@ def keep_for_rewrite(
             return True
         if kind == GOAL:
             return keep_goal
-        if keep_tool_end and kind == TOOL_END:
+        if keep_tool_end and kind in (TOOL_START, TOOL_END):
             return True
         # An unknown kind (a newer file, or a plugin's side-channel) is inert
         # on replay, so carry it verbatim instead of silently deleting another

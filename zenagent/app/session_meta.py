@@ -17,6 +17,7 @@ from collections.abc import Callable
 
 from zenagent.agent.session import Session
 from zenagent.app import records
+from zenagent.clock import now_ms
 from zenagent.events import AgentEvent
 from zenagent.types import AssistantMessage, Message
 
@@ -58,7 +59,17 @@ class SessionMetaRecorder:
         self._started_at: float | None = None
 
     def __call__(self, event: AgentEvent) -> None:
-        if event.type == "tool_execution_end" and event.tool_call_id:
+        if event.type == "tool_execution_start" and event.tool_call_id:
+            # The start half of the pair: without it a trace can draw a call's
+            # duration but not where it sits on the clock.
+            self._get_session().append_meta(
+                records.tool_start(
+                    event.tool_call_id,
+                    event.tool_name or "",
+                    event.started_at or now_ms(),
+                )
+            )
+        elif event.type == "tool_execution_end" and event.tool_call_id:
             # The card's duration, error flag and bounded details are the same
             # facts after a resume, so the runtime persists them for every
             # frontend — ``zen -p`` never builds a ChatController.
