@@ -5,6 +5,8 @@
 
 import { useState, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useAppStore } from '../state/appStore'
+import { inFlightSessions, useAutomationsStore } from '../state/automationsStore'
+import { goAutomations } from '../state/automationNav'
 import { usePaletteStore, useSessionStore, useWorkPanelStore } from '../state/stores'
 import { useT } from '../i18n/locale'
 import { FolderIcon, PanelLeftIcon, SearchIcon, TerminalIcon } from './icons'
@@ -25,6 +27,11 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
   const currentPath = useSessionStore((state) => state.currentPath)
   const current = sessions.find((session) => session.path === currentPath) ?? null
   const renameSession = useAppStore((state) => state.renameSession)
+  const origin = current?.origin ?? ''
+  const automationTasks = useAutomationsStore((state) => state.tasks)
+  const originRun = origin === 'automation'
+    ? inFlightSessions(automationTasks)[currentPath ?? ''] ?? null
+    : null
 
   const title = current?.title || current?.name || t('topbar.untitled')
   const [editing, setEditing] = useState(false)
@@ -80,6 +87,19 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
           )}
         </div>
         <div className={css.titleWrap} data-tauri-drag-region>
+          {origin === 'automation' && (
+            <button
+              type="button"
+              className={css.originChip}
+              data-topbar-origin
+              title={t('automations.originChip')}
+              onClick={() => goAutomations()}
+            >
+              {originRun !== null
+                ? t('automations.originChipLive', { n: originRun.runNumber })
+                : t('automations.originChip')}
+            </button>
+          )}
           {current?.project ? (
             <>
               <span className={css.project} data-topbar-project>

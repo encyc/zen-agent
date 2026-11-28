@@ -185,3 +185,13 @@ html[data-platform='darwin'] .root {
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-primary);
 }
+
+.originChip {
+  padding: 2px 8px;
+  font-size: 11px;
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
+  color: var(--dsw-alias-label-secondary);
+  transition: color var(--ds-motion-fast) var(--ds-ease-out);
+}

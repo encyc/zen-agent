@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useAppStore } from '../../state/appStore'
-import { useComposerStore, useSettingsStore, useStatusStore, useCatalogStore, useSkillsStore } from '../../state/stores'
+import { useAutomationsStore } from '../../state/automationsStore'
+import { useComposerStore, useSettingsStore, useStatusStore, useCatalogStore, useSkillsStore, useSessionStore } from '../../state/stores'
 import { slashEntries } from '../../state/slashMenu'
 import { detectMention, formatMentionInsert, recognizedTokens } from '../../state/mentions'
 import type { IndexedPath } from '../../state/mentions'
@@ -14,6 +15,8 @@ import { fuzzyMatchPath, selectBestMatches } from '../../state/fuzzy'
 import type { FuzzyMatch } from '../../state/fuzzy'
 import type { FsIndexResult } from '../../rpc/types'
 import { useT } from '../../i18n/locale'
+import { AutomationRunBar } from '../automations/AutomationRunBar'
+import { runBarState } from '../../state/automationRunBar'
 import { ApprovalPanel } from '../approval/ApprovalPanel'
 import { GoalChip } from '../chat/GoalChip'
 import { GoalPanel } from '../chat/GoalPanel'
@@ -43,6 +46,7 @@ interface MenuState {
 export function InputBar() {
   const t = useT()
   const busy = useAppStore((state) => state.busy)
+  const currentPath = useSessionStore((state) => state.currentPath) ?? ''
   const submit = useAppStore((state) => state.submit)
   const cancel = useAppStore((state) => state.cancel)
   const steer = useAppStore((state) => state.steer)
@@ -74,6 +78,12 @@ export function InputBar() {
   const textRef = useRef<HTMLTextAreaElement | null>(null)
 
   const empty = draft.trim() === '' && images.length === 0
+  // A live automation round owns the open session's slot: the bar replaces
+  // the composer entirely (Review Focus 3).
+  // Subscribed: a push that starts (or finishes) a round must flip the
+  // composer in the same render, not wait for an unrelated re-render.
+  const automationTasks = useAutomationsStore((state) => state.tasks)
+  const runBar = runBarState(automationTasks, currentPath, Date.now() / 1000)
   const entries = useMemo(
     () => slashEntries(commands, skills, draft),
     [commands, skills, draft],
@@ -280,6 +290,9 @@ export function InputBar() {
           )}
         </div>
       )}
+      {runBar !== null ? (
+        <AutomationRunBar currentPath={currentPath} />
+      ) : (
       <ComposerPlate
         value={draft}
         boxes={boxes}
@@ -379,6 +392,7 @@ export function InputBar() {
           </>
         }
       />
+      )}
     </ComposerRoot>
   )
 }
