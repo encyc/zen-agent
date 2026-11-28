@@ -45,6 +45,28 @@ const makeRun = (task: AutomationTaskView, runNumber: number, status: string, se
   durationMs: status === 'running' ? null : 120_000,
 })
 
+/** A slot's live automation round is the on-screen session even though it is
+ * not one of the fixed rows; the frontend filters it from the sidebar, so
+ * the list must carry it as `current` or the run bar loses its session. */
+export function withAutomationRunRow(
+  rows: Array<Record<string, unknown>>,
+  currentSessionPath: string,
+  hasCustomRows: boolean,
+): Array<Record<string, unknown>> {
+  if (hasCustomRows || currentSessionPath === '') return rows
+  if (rows.some((row) => row.path === currentSessionPath)) return rows
+  rows.push({
+    ...rows[0],
+    path: currentSessionPath,
+    name: 'run',
+    current: true,
+    messages: 0,
+    updated_at: 4,
+    origin: 'automation',
+  })
+  return rows
+}
+
 /** Handle one `automations` request; returns the reply frame. */
 export function handleAutomations(
   state: AutomationMockState,
