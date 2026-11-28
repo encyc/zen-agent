@@ -81,3 +81,14 @@
   border-radius: var(--ds-radius-control);
   color: var(--dsw-alias-label-secondary);
 }
+
+.historySection {
+  margin-top: 8px;
+}
+
+.historyTitle {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}

@@ -21,6 +21,7 @@ import {
 import { useT } from '../../i18n/locale'
 import { AUTOMATION_TEMPLATES, fromTemplate } from './templates'
 import { ScheduleField } from './ScheduleField'
+import { RunHistory } from './RunHistory'
 import css from './TaskDetailPage.module.css'
 
 const THINKING_LEVELS = ['off', 'low', 'medium', 'high', 'max'] as const
@@ -41,6 +42,9 @@ export function TaskDetailPage(props: {
   const update = useAutomationsStore((state) => state.update)
   const runNow = useAutomationsStore((state) => state.runNow)
   const setEnabled = useAutomationsStore((state) => state.setEnabled)
+  const loadRuns = useAutomationsStore((state) => state.loadRuns)
+  const runs = useAutomationsStore((state) => state.runs[props.taskId ?? ''] ?? [])
+  const stop = useAutomationsStore((state) => state.stop)
   const error = useAutomationsStore((state) => state.error)
   const existing =
     props.taskId === null
@@ -90,6 +94,14 @@ export function TaskDetailPage(props: {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one prefill pass
   }, [props.taskId, props.templateId])
+
+  // The history loads once per opened task; pushes re-run it (applyEvents).
+  useEffect(() => {
+    if (props.taskId !== null) void loadRuns(props.taskId)
+  }, [props.taskId, loadRuns])
+
+  const liveRun =
+    existing?.current?.run ?? runs.find((row) => row.status === 'running') ?? null
 
   const schedule = scheduleFromControl(control)
 
@@ -357,6 +369,25 @@ export function TaskDetailPage(props: {
             />
           </label>
         </div>
+      )}
+
+      {existing !== null && (
+        <section className={css.historySection} data-detail-history>
+          <h2 className={css.historyTitle}>{t('automations.history')}</h2>
+          <RunHistory
+            runs={runs}
+            live={liveRun}
+            taskId={existing.id}
+            project={existing.project}
+            now={Date.now() / 1000}
+            onStop={(taskId) => void stop(taskId)}
+            onView={(project, session) => {
+              void import('../../state/automationNav.ts').then((module) =>
+                module.openAutomationRun(project, session),
+              )
+            }}
+          />
+        </section>
       )}
 
       <span className={css.tz}>{tzLabel(-new Date().getTimezoneOffset())}</span>
