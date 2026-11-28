@@ -1,5 +1,6 @@
 /** The desktop chrome's bilingual strings, pure data: no store, no bridge —
  * node --test loads this file directly to pin zh/en parity. */
+import { automationsEn, automationsZh } from './messages-automations.ts'
 import { pluginsEn, pluginsZh } from './messages-plugins.ts'
 import { settingsEn, settingsZh } from './messages-settings.ts'
 import { panesEn, panesZh } from './messages-panes.ts'
@@ -12,6 +13,7 @@ export const zh: Dict = {
   ...panesZh,
   ...settingsZh,
   ...pluginsZh,
+  ...automationsZh,
   'brand.subtitle': '桌面端',
   'sidebar.search': '搜索会话',
   'sidebar.new': '新会话',
@@ -384,6 +386,7 @@ export const en: Dict = {
   ...panesEn,
   ...settingsEn,
   ...pluginsEn,
+  ...automationsEn,
   'brand.subtitle': 'Desktop',
   'sidebar.search': 'Search sessions',
   'sidebar.new': 'New session',
