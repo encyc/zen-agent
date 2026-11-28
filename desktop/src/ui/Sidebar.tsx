@@ -40,9 +40,9 @@ export function Sidebar(props: { onCollapse(): void }) {
         </Tooltip>
       </div>
 
-      <SidebarCoding />
-
       <AutomationsNav />
+
+      <SidebarCoding />
 
       <Footer />
     </div>

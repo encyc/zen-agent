@@ -110,7 +110,8 @@ test('the sidebar lists old zen-owned sessions as ordinary coding rows', async (
 })
 test('the sidebar renders pinned, sessions and collapsible project groups', async ({ page }) => {
   await boot(page, initialState())
-  await expect(page.locator('[data-sidebar-section="sessions"]')).toBeVisible()
+  // Project-less sessions are a removed concept: no standalone section.
+  await expect(page.locator('[data-sidebar-section="sessions"]')).toHaveCount(0)
   await expect(page.locator('[data-project-group="p"]')).toBeVisible()
   const header = page.getByRole('button', { name: '项目 p' })
   await expect(header).toHaveAttribute('aria-expanded', 'true')
@@ -130,11 +131,8 @@ test('a filtered, collapsed project stays collapsed and loads more on demand', a
   await expect(visibleRows).toHaveCount(12)
 
   await header.click()
-  await page.getByPlaceholder('搜索会话').fill('额外会话')
   await expect(header).toHaveAttribute('aria-expanded', 'false')
   await expect(visibleRows).toHaveCount(0)
-  await page.getByPlaceholder('搜索会话').fill('')
-  await expect(header).toHaveAttribute('aria-expanded', 'false')
   await header.click()
   await expect(visibleRows).toHaveCount(12)
 })
@@ -373,14 +371,11 @@ test('a recorded project root stays openable without a current session', async (
 })
 test('the session and project sections collapse independently and persist', async ({ page }) => {
   await boot(page, initialState())
-  await expect(page.getByPlaceholder('搜索会话')).toBeVisible()
-  await page.getByRole('button', { name: '折叠会话' }).click()
-  await expect(page.getByPlaceholder('搜索会话')).toHaveCount(0)
   await expect(page.locator('[data-sidebar-project-group="p"]')).toBeVisible()
   await page.getByRole('button', { name: '折叠项目' }).click()
   await expect(page.locator('[data-sidebar-project-group="p"]')).toHaveCount(0)
 
-  // With both sections folded the footer owns the leftover space, so the icon
+  // With the section folded the footer owns the leftover space, so the icon
   // row stays on the sidebar's bottom edge instead of riding up under it.
   await expect(page.locator('[data-sidebar-footer]')).toBeVisible()
   const bottomGap = await page.evaluate(() => {
@@ -392,11 +387,8 @@ test('the session and project sections collapse independently and persist', asyn
 
   await page.getByRole('button', { name: '设置' }).click()
   await page.getByRole('button', { name: '返回' }).click()
-  await expect(page.getByPlaceholder('搜索会话')).toHaveCount(0)
   await expect(page.locator('[data-sidebar-project-group="p"]')).toHaveCount(0)
 
-  await page.getByRole('button', { name: '展开会话' }).click()
-  await expect(page.getByPlaceholder('搜索会话')).toBeVisible()
   await page.getByRole('button', { name: '展开项目' }).click()
   await expect(page.locator('[data-sidebar-project-group="p"]')).toBeVisible()
 })
