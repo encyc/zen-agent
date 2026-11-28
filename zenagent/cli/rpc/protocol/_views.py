@@ -160,6 +160,7 @@ SHAPES: dict[str, dict] = dict(
             "updated_at": Field(FLOAT),
             "model": Field(STRING),
             "derived_from": Field(STRING),
+            "origin": Field(STRING),
         }, doc="One session of a listing; timestamps are unix seconds."),
         shape("CostBreakdown", {
             "input": Field(FLOAT),

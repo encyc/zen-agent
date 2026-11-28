@@ -119,6 +119,9 @@ class SessionEntry:
     pinned: bool = False
     archived: bool = False
     archived_at: float = 0.0
+    #: ``"automation"`` while this file is an unclaimed run session — the
+    #: sidebar hides it and only a task's history shows it.
+    origin: str = "" 
 
     def as_wire(self) -> dict:
         """The JSON shape ``session list`` answers with (paths as strings)."""
@@ -137,7 +140,30 @@ class SessionEntry:
             "updated_at": self.updated_at,
             "model": self.model,
             "derived_from": self.derived_from,
+            "origin": self.origin,
         }
+
+
+#: ``(path, size, mtime_ns)`` → origin. A listing reads every transcript
+#: anyway, but the origin scan runs per row per poll; the stat key makes an
+#: appended claim (or a cleaned-up run session) re-read on the next change.
+_ORIGIN_CACHE: dict[tuple[str, int, int], str] = {}
+
+
+def _cached_origin(path: Path) -> str:
+    try:
+        stat = path.stat()
+    except OSError:
+        return ""
+    key = (str(path), stat.st_size, stat.st_mtime_ns)
+    hit = _ORIGIN_CACHE.get(key)
+    if hit is not None:
+        return hit
+    origin = records.session_origin(path)
+    if len(_ORIGIN_CACHE) > 4096:
+        _ORIGIN_CACHE.clear()
+    _ORIGIN_CACHE[key] = origin
+    return origin
 
 
 class SessionManager:
@@ -218,6 +244,7 @@ class SessionManager:
                     pinned=info.path.name in pins_by_dir[directory],
                     archived=info.archived,
                     archived_at=info.archived_at,
+                    origin=_cached_origin(info.path),
                 )
             )
         if archived != "exclude":

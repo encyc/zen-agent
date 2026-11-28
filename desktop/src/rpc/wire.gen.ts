@@ -183,6 +183,7 @@ export interface SessionSummary {
   updated_at: number
   model: string
   derived_from: string
+  origin: string
 }
 
 /** One call's cost, priced per component; `total` is their sum. */
