@@ -34,14 +34,18 @@ export function ScheduleField(props: {
   const locale = useSettingsStore((state) => state.locale)
   const control = props.control
   const schedule = scheduleFromControl(control)
+  // `scheduleFromControl` builds a fresh object every render; the effect
+  // must key on the VALUE, or the preview loop re-arms itself forever.
+  const scheduleKey = schedule === null ? null : JSON.stringify(schedule)
   const [preview, setPreview] = useState<{ valid: boolean; problem: string | null; next: number[] } | null>(null)
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    if (schedule === null) {
+    if (scheduleKey === null) {
       setPreview(null)
       return
     }
+    const schedule = JSON.parse(scheduleKey) as Record<string, unknown>
     if (previewTimer.current !== null) clearTimeout(previewTimer.current)
     previewTimer.current = setTimeout(() => {
       void useAppStore
@@ -62,7 +66,7 @@ export function ScheduleField(props: {
     return () => {
       if (previewTimer.current !== null) clearTimeout(previewTimer.current)
     }
-  }, [schedule])
+  }, [scheduleKey])
 
   const set = (patch: Partial<ScheduleControl>) =>
     props.onChange({ ...control, ...patch })

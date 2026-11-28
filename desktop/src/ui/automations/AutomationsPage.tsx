@@ -18,6 +18,7 @@ import { useSettingsStore } from '../../state/stores'
 import { useAppStore } from '../../state/appStore.ts'
 import { useT } from '../../i18n/locale'
 import { TaskCard } from './TaskCard'
+import { NoticeBar } from './NoticeBar'
 import { TaskDetailPage } from './TaskDetailPage'
 import css from './AutomationsPage.module.css'
 
@@ -44,8 +45,6 @@ export function AutomationsPage() {
   const setEnabled = useAutomationsStore((state) => state.setEnabled)
   const remove = useAutomationsStore((state) => state.remove)
   const clearError = useAutomationsStore((state) => state.clearError)
-  const notice = useAutomationsStore((state) => state.notice)
-  const dismissNotice = useAutomationsStore((state) => state.dismissNotice)
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [now, setNow] = useState(() => Date.now() / 1000)
@@ -170,37 +169,18 @@ export function AutomationsPage() {
         </div>
       )}
 
-      {notice !== null && (
-        <div className={css.warnBar} data-automation-notice>
-          <span>
-            {notice.status === 'done'
-              ? `${notice.title} · ${t('automations.noticeDone')}`
-              : t('automations.noticeFailed')}
-          </span>
-          <button
-            type="button"
-            className={css.ghost}
-            data-automation-notice-view
-            onClick={() => {
-              if (notice.session !== '') {
-                void import('../../state/automationNav.ts').then((module) =>
-                  module.openAutomationRun(
-                    tasks.find((task) => task.id === notice.taskId)?.project ?? '',
-                    notice.session,
-                  ),
-                )
-              } else if (notice.taskId !== '') {
-                setDetail(notice.taskId)
-              }
-            }}
-          >
-            {t('automations.view')}
-          </button>
-          <button type="button" className={css.ghost} onClick={dismissNotice}>
-            ✕
-          </button>
-        </div>
-      )}
+      <NoticeBar
+        onOpenSession={(taskId, session) => {
+          const task = tasks.find((candidate) => candidate.id === taskId)
+          if (task !== undefined && session !== '') {
+            void import('../../state/automationNav.ts').then((module) =>
+              module.openAutomationRun(task.project, session),
+            )
+          } else {
+            setDetail(taskId)
+          }
+        }}
+      />
 
       {!schedulerActive && (
         <div className={css.warnBar} data-scheduler-inactive>
@@ -263,6 +243,7 @@ export function AutomationsPage() {
               onToggle={(id, enabled) => void setEnabled(id, enabled)}
               onDelete={(id) => void remove(id)}
               onView={(task) => openRun(task)}
+              onOpenDetail={(id) => setDetail(id)}
             />
           ))}
         </div>

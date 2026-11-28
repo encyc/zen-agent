@@ -26,7 +26,9 @@ export interface MemoryEntryMock {
   source: string
 }
 
-export interface BridgeState extends PluginMockState {
+import { handleAutomations, type AutomationMockState } from './bridge-automations.ts'
+
+export interface BridgeState extends PluginMockState, AutomationMockState {
   running: boolean
   continuing?: number
   pending: PendingItemMock[]
@@ -139,12 +141,8 @@ export function installBridge(state: BridgeState) {
    * ignores `resume`, exactly like `RpcHost._ensure`. */
   const slotSessions = new Map<string, string>()
 
-  const sessions = (id: unknown, scope: unknown) => ({
-    type: 'result',
-    id,
-    ok: true,
-    scope: scope === 'all' ? 'all' : 'project',
-    sessions: state.sessionRows ?? [
+  const sessions = (id: unknown, scope: unknown) => {
+    const rows: Array<Record<string, unknown>> = state.sessionRows ?? [
       {
         path: '/sessions/a.jsonl',
         name: 'a',
@@ -221,8 +219,28 @@ export function installBridge(state: BridgeState) {
             })),
           ]
         : []),
-    ],
-  })
+    ]
+    // A slot's live automation round is the on-screen session even though it
+    // is not a fixed row; the frontend filters it from the sidebar.
+    if (currentSessionPath !== '' && !state.sessionRows && !rows.some((row) => row.path === currentSessionPath)) {
+      rows.push({
+        ...rows[0],
+        path: currentSessionPath,
+        name: 'run',
+        current: true,
+        messages: 0,
+        updated_at: 4,
+        origin: 'automation',
+      })
+    }
+    return {
+      type: 'result',
+      id,
+      ok: true,
+      scope: scope === 'all' ? 'all' : 'project',
+      sessions: rows,
+    }
+  }
 
   const respond = async (payload: Record<string, unknown>) => {
     switch (payload.type) {
@@ -912,6 +930,8 @@ export function installBridge(state: BridgeState) {
           resident: [...slotSessions.keys()],
         }
       }
+      case 'automations':
+        return handleAutomations(state, payload)
       default:
         return { type: 'error', id: payload.id, message: `unknown request kind: ${String(payload.type)}` }
     }

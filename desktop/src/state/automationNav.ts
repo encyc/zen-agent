@@ -23,13 +23,17 @@ async function sessionStore(): Promise<{ currentPath: string | null }> {
   return module.useSessionStore.getState()
 }
 
-async function setViewAutomations(): Promise<void> {
+async function setView(view: 'chat' | 'automations'): Promise<void> {
   const module = await import('./stores.ts')
-  module.useSettingsStore.getState().setView('automations')
+  module.useSettingsStore.getState().setView(view)
 }
 
 export function goAutomations(): void {
-  void setViewAutomations()
+  void setView('automations')
+}
+
+async function setViewChat(): Promise<void> {
+  await setView('chat')
 }
 
 /** Open a run's session. While the run is live the switch skips the prefs
@@ -39,6 +43,10 @@ export async function openAutomationRun(project: string, session: string): Promi
   const opts = inFlight[session] !== undefined ? { replayPrefs: false } : undefined
   const app = (await appStore()).getState()
   const frame = await app.openProject(project, session, opts)
+  if (frame !== null && frame.type === 'result') {
+    // The point of 查看 is to WATCH: land in the conversation.
+    await setViewChat()
+  }
   if (frame !== null && frame.type !== 'result') {
     // Review Focus 4: the reason shows where the click happened, and the
     // view stays exactly where it was.

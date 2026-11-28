@@ -21,6 +21,7 @@ import {
 import { useT } from '../../i18n/locale'
 import { AUTOMATION_TEMPLATES, fromTemplate } from './templates'
 import { ScheduleField } from './ScheduleField'
+import { NoticeBar } from './NoticeBar'
 import { RunHistory } from './RunHistory'
 import css from './TaskDetailPage.module.css'
 
@@ -43,7 +44,10 @@ export function TaskDetailPage(props: {
   const runNow = useAutomationsStore((state) => state.runNow)
   const setEnabled = useAutomationsStore((state) => state.setEnabled)
   const loadRuns = useAutomationsStore((state) => state.loadRuns)
-  const runs = useAutomationsStore((state) => state.runs[props.taskId ?? ''] ?? [])
+  // The selector must return a stable reference (useSyncExternalStore
+  // otherwise loops on the fresh `[]`); pick the key outside.
+  const allRuns = useAutomationsStore((state) => state.runs)
+  const runs = allRuns[props.taskId ?? ''] ?? []
   const stop = useAutomationsStore((state) => state.stop)
   const error = useAutomationsStore((state) => state.error)
   const existing =
@@ -126,6 +130,12 @@ export function TaskDetailPage(props: {
       await update(existing.id, input)
       if (enabled !== (existing.status !== 'paused')) {
         await setEnabled(existing.id, enabled)
+      }
+      // Success = no inline error: back to the list, onto the saved card.
+      if (useAutomationsStore.getState().error === null) {
+        setSaving(false)
+        props.onBack()
+        return
       }
     } else {
       const created = await create(input)
@@ -222,6 +232,19 @@ export function TaskDetailPage(props: {
           {error}
         </div>
       )}
+
+      <NoticeBar
+        onOpenSession={(taskId, session) => {
+          const task = tasks.find((candidate) => candidate.id === taskId)
+          if (task !== undefined && session !== '') {
+            void import('../../state/automationNav.ts').then((module) =>
+              module.openAutomationRun(task.project, session),
+            )
+          } else {
+            props.onBack()
+          }
+        }}
+      />
 
       {existing !== null && (
         <label className={css.inlineField}>

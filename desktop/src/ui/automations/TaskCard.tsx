@@ -28,6 +28,7 @@ export function TaskCard(props: {
   onToggle(taskId: string, enabled: boolean): void
   onDelete(taskId: string): void
   onView(task: AutomationTaskView): void
+  onOpenDetail(taskId: string): void
 }) {
   const t = useT()
   const task = props.task
@@ -35,7 +36,11 @@ export function TaskCard(props: {
   const [confirming, setConfirming] = useState(false)
   const enabled = props.schedulerActive
   return (
-    <div className={css.card} data-task-card={task.id}>
+    <div
+      className={css.card}
+      data-task-card={task.id}
+      onClick={() => props.onOpenDetail(task.id)}
+    >
       <div className={css.head}>
         <span className={`${css.mark} ${css[line.mark]}`} aria-hidden>
           {line.mark === 'running' ? '●' : line.mark === 'failed' ? '!' : '◔'}
@@ -49,7 +54,7 @@ export function TaskCard(props: {
         {task.permission === 'read-only' ? t('automations.readOnly') : t('automations.auto')}
       </div>
       <div className={`${css.line} ${css[`mark-${line.mark}`]}`}>{line.text}</div>
-      <div className={css.actions}>
+      <div className={css.actions} onClick={(event) => event.stopPropagation()}>
         {line.view && (
           <button
             type="button"
@@ -75,7 +80,7 @@ export function TaskCard(props: {
           className={css.action}
           data-card-toggle
           disabled={!enabled}
-          onClick={() => props.onToggle(task.id, task.status !== 'paused')}
+          onClick={() => props.onToggle(task.id, task.status === 'paused')}
         >
           {task.status === 'paused' ? t('automations.resume') : t('automations.pause')}
         </button>
