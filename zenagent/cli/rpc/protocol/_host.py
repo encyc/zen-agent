@@ -46,20 +46,26 @@ class HostRunsListRequest(WireRequest):
 
 
 class AutomationsRequest(WireRequest):
-    """One ``automations`` op: the project it targets plus the fields it needs.
+    """One ``automations`` op: the task it names plus the fields it changes.
 
-    Deliberately loose: the six sub-ops share one frame shape, and a required
-    field per op would need six classes for no gain on the wire.
+    Deliberately loose: the sub-ops share one frame shape, and a required
+    field per op would need nine classes for no gain on the wire. Which
+    fields each op needs is validated in the op body, in human words.
     """
 
     FIELDS: ClassVar[dict[str, Field]] = {
-        "project": Field(STRING_LAX),
-        "name": Field(STRING_LAX),
+        "task_id": Field(STRING_LAX),
+        "title": Field(STRING_LAX),
         "prompt": Field(STRING_LAX),
+        "project": Field(STRING_LAX),
         "schedule": Field(STRING_LAX),
-        "session": Field(STRING_LAX),
+        "permission": Field(STRING_LAX),
+        "model": Field(STRING_LAX),
+        "thinking": Field(STRING_LAX),
+        "timeout_minutes": Field(INT, required=False),
+        "max_runs": Field(INT, required=False),
+        "keep_runs": Field(INT, required=False),
         "enabled": Field(BOOL_LAX),
-        "timeout_s": Field(INT, required=False),
     }
 
 
@@ -109,6 +115,51 @@ def _host_shapes() -> list[tuple[str, dict]]:
             "session": Field(STRING),
             "active": Field(BOOL),
         }, doc="One resident session slot of the host's hello/project answers."),
+        shape("AutomationRunView", {
+            "runId": Field(STRING),
+            "taskId": Field(STRING),
+            "title": Field(STRING),
+            "project": Field(STRING),
+            "session": Field(STRING),
+            "runNumber": Field(INT),
+            "trigger": Field(STRING),
+            "missed": Field(INT),
+            "anchor": Field(INT),
+            "startedAt": Field(INT),
+            "endedAt": Field(INT, nullable=True),
+            "status": Field(STRING),
+            "termination": Field(STRING, nullable=True),
+            "error": Field(STRING, nullable=True),
+            "summary": Field(STRING, nullable=True),
+            "cost": Field(FLOAT),
+            "durationMs": Field(INT, nullable=True),
+        }, doc="One automation run (RunRecord.to_json)."),
+        shape("AutomationCurrent", {
+            "run": Field(ref("AutomationRunView"), nullable=True),
+            "queued": Field(BOOL),
+            "reason": Field(STRING),
+        }, doc="What this task is doing right now, if anything."),
+        shape("AutomationTaskView", {
+            "id": Field(STRING),
+            "title": Field(STRING),
+            "prompt": Field(STRING),
+            "project": Field(STRING),
+            "schedule": Field(record(ANY)),
+            "status": Field(STRING),
+            "permission": Field(STRING),
+            "model": Field(STRING, nullable=True),
+            "thinking": Field(STRING, nullable=True),
+            "timeout_minutes": Field(INT),
+            "max_runs": Field(INT, nullable=True),
+            "keep_runs": Field(INT),
+            "run_count": Field(INT),
+            "anchor_at": Field(INT),
+            "created_at": Field(INT),
+            "updated_at": Field(INT),
+            "nextDue": Field(FLOAT, nullable=True),
+            "lastRun": Field(ref("AutomationRunView"), nullable=True),
+            "current": Field(ref("AutomationCurrent"), nullable=True),
+        }, doc="One automation task (Task.to_json) plus nextDue/lastRun/current."),
     ]
 
 
@@ -150,29 +201,37 @@ HOST_OPS: dict[str, OpSpec] = {
         }),
     }),
     "automations": OpSpec("automations", AutomationsRequest, {}, subs={
-        "list_all": OpSpec("automations", AutomationsRequest, {
-            "jobs": Field(list_of(record(ANY))),
-            "warnings": Field(list_of(STRING)),
-        }),
         "list": OpSpec("automations", AutomationsRequest, {
-            "jobs": Field(list_of(record(ANY))),
+            "tasks": Field(list_of(ref("AutomationTaskView"))),
             "warnings": Field(list_of(STRING)),
+            "schedulerActive": Field(BOOL),
         }),
-        "add": OpSpec("automations", AutomationsRequest, {
-            "jobs": Field(list_of(record(ANY))),
-            "warnings": Field(list_of(STRING)),
+        "get": OpSpec("automations", AutomationsRequest, {
+            "task": Field(ref("AutomationTaskView")),
+            "runs": Field(list_of(ref("AutomationRunView"))),
+        }),
+        "create": OpSpec("automations", AutomationsRequest, {
+            "task": Field(ref("AutomationTaskView")),
         }),
         "update": OpSpec("automations", AutomationsRequest, {
-            "jobs": Field(list_of(record(ANY))),
-            "warnings": Field(list_of(STRING)),
+            "task": Field(ref("AutomationTaskView")),
         }),
-        "rm": OpSpec("automations", AutomationsRequest, {
-            "jobs": Field(list_of(record(ANY))),
-            "warnings": Field(list_of(STRING)),
+        "delete": OpSpec("automations", AutomationsRequest, {
+            "removed": Field(BOOL),
         }),
-        "run": OpSpec("automations", AutomationsRequest, {
-            "jobs": Field(list_of(record(ANY))),
-            "warnings": Field(list_of(STRING)),
+        "set_enabled": OpSpec("automations", AutomationsRequest, {
+            "task": Field(ref("AutomationTaskView")),
+        }),
+        "run_now": OpSpec("automations", AutomationsRequest, {
+            "task": Field(ref("AutomationTaskView")),
+        }),
+        "stop": OpSpec("automations", AutomationsRequest, {
+            "stopped": Field(BOOL),
+        }),
+        "preview": OpSpec("automations", AutomationsRequest, {
+            "valid": Field(BOOL),
+            "problem": Field(STRING, nullable=True),
+            "next": Field(list_of(FLOAT)),
         }),
     }),
     "runs": OpSpec("runs", NoFields, {}, subs={

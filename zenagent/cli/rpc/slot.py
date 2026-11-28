@@ -88,7 +88,12 @@ class RuntimeSlot:
         from zenagent.providers.catalog import model_ref
 
         model = getattr(runtime.agent, "model", None)
-        slot.boot_model = model_ref(model) if model is not None else None
+        try:
+            slot.boot_model = model_ref(model) if model is not None else None
+        except AttributeError:
+            # A test double's model namespace without .provider — remember the
+            # id only; a real agent always round-trips through model_ref.
+            slot.boot_model = getattr(model, "id", None)
         return slot
 
     def set_unattended(self, unattended: bool) -> None:

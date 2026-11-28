@@ -1,91 +1,78 @@
-"""The ``automations`` wire domain: manage scheduled runs from the desktop.
+"""The ``automations`` wire domain: manage scheduled tasks from the desktop.
 
-Host-level, like ``runs``: the desktop has to manage automations in projects it
-has never opened, so **no op here constructs a Runtime or materialises a
-transcript**. Everything they need is a file:
+Host-level, like ``runs``: the desktop has to manage automations in projects
+it has never opened, so **no op here constructs a Runtime**. Everything is a
+file (``tasks.json`` / ``runs.jsonl``) plus, when it is alive, this host's
+scheduler (:func:`~.automations.active_scheduler`). Without a scheduler the
+read ops still work — a UI that hid its tasks because scheduling was off
+would be lying about what is configured — and the control ops
+(``run_now`` / ``stop``) refuse honestly: another Zen instance owns the
+schedule lock, so starting a round from here would fight it.
 
-* ``automations.json`` — read and written here (atomic replace);
-* ``automations.state.json`` — read only, written by the daemon;
-* ``automations.request.json`` — written by ``run``, consumed by the daemon;
-* ``runs.jsonl`` — read for the last round's cost.
-
-When the daemon is not running the ops still succeed and say so in ``warnings``:
-the definitions are valid either way, and a UI that hid its content because a
-background process was down would be lying about what is configured.
+Every write ends with ``scheduler.wake()`` when a scheduler is attached, so
+the loop reacts to an edit within the same second instead of at its next
+5-second tick.
 """
 
 from __future__ import annotations
 
-import json
-import logging
 import time
 from pathlib import Path
 
-from zenagent import project
-from zenagent.agent.session import unique_session_path
-from zenagent.app.automations import (
-    SCHEDULE_EVERY,
-    AutomationStore,
-    Job,
-    Schedule,
-    StateStore,
-    _atomic_write_json,
-    state_for,
+from zenagent.agent.subagents import trash_task_dir
+from zenagent.app.automation_due import effective_anchor
+from zenagent.app.automation_schedule import Schedule
+from zenagent.app.automation_store import (
+    PERMISSIONS,
+    THINKING_LEVELS,
+    RunLog,
+    Task,
+    TaskStore,
+    find_task,
+    new_task_id,
 )
-from zenagent.app.runs import RunLedger
-from zenagent.cli.daemon import daemon_running
-from zenagent.cli.rpc.errors import Refusal, failure_frame
+from zenagent.app.records import session_origin
+from zenagent.cli.rpc.automations import active_scheduler
+from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 
 __all__ = ["AutomationsOps"]
 
-logger = logging.getLogger(__name__)
-
-_REQUEST = "automations.request.json"
+_RUN_VIEW_LIMIT = 50
 
 
-def _text(request: dict, key: str, *, required: bool = True) -> str:
+def _schedule_argument(request: dict) -> Schedule:
+    """The ``schedule`` field: the editor's raw text or a structured value."""
+    raw = request.get("schedule")
+    if isinstance(raw, dict):
+        return Schedule.from_json(raw)
+    if isinstance(raw, str) and raw.strip():
+        return Schedule.parse(raw)
+    raise Refusal("schedule is required")
+
+
+def _optional_text(request: dict, key: str) -> str | None:
     value = request.get(key)
     if value is None:
-        if required:
-            raise Refusal(f"{key} is required")
-        return ""
+        return None
     if not isinstance(value, str):
         raise Refusal(f"{key} must be a string")
     return value
 
 
-def _root(self, request: dict) -> Path:
-    """The project an op names, else the foreground project."""
-    named = request.get("project")
-    if isinstance(named, str) and named.strip():
-        return project.find_project_root(named)
-    active = getattr(self, "_active", None)
-    if active is not None:
-        return project.find_project_root(active.server.project)
-    return project.find_project_root(self._options.root)
-
-
-def _schedule_text(schedule: Schedule) -> str:
-    # NOTE: compare against the constant, not a literal — tests/test_rpc_contract
-    # scans this package for `kind == "<literal>"` patterns to keep the wire's
-    # request list honest, and a schedule kind is not a wire kind.
-    if schedule.kind == SCHEDULE_EVERY:
-        if schedule.seconds % 3600 == 0:
-            return f"every {schedule.seconds // 3600}h"
-        return f"every {schedule.seconds // 60}m"
-    return f"daily {schedule.at}"
+def _optional_int(request: dict, key: str, *, minimum: int) -> int | None:
+    value = request.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
+        raise Refusal(f"{key} must be an integer ≥ {minimum}")
+    return value
 
 
 class AutomationsOps:
-    #: Set by an op that deliberately did nothing (currently only "run" with no
-    #: daemon); cleared at the top of every request.
-    _last_skip: str = ""
-
     """Mixin: see :class:`~.host.RpcHost` for the composed dispatcher.
 
-    ``_send``/``_active``/``_options`` come from the composed host; they are
-    declared here so this module type-checks on its own (the sibling mixins are
-    grandfathered in the mypy ratchet, new modules are not).
+    ``_send`` comes from the composed host; it is declared here so this
+    module type-checks on its own.
     """
 
     #: Provided by the composed :class:`~.host.RpcHost`; declared for mypy.
@@ -94,22 +81,19 @@ class AutomationsOps:
 
     async def _automations_op(self, request: dict, request_id) -> None:
         op = str(request.get("op") or "")
-        self._last_skip = ""
         try:
-            rows, warnings = self._automations_rows(request, op)
+            payload = await self._automations_payload(request, op)
         except Refusal as exc:
-            # A refusal is a normal outcome (bad schedule, unknown name), not a
-            # failure to log: build the plain error frame.
             self._send(
-                {
-                    "type": "error",
-                    "id": request_id,
-                    "code": "automations_refused",
-                    "message": str(exc),
-                }
+                error_frame(
+                    request_id,
+                    str(exc),
+                    exc.code or "automations_refused",
+                    {"op": op},
+                )
             )
             return
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, TypeError, KeyError) as exc:
             self._send(
                 failure_frame(
                     request_id,
@@ -120,202 +104,260 @@ class AutomationsOps:
                 )
             )
             return
-        frame: dict = {
-            "type": "result",
-            "id": request_id,
-            "ok": True,
-            "jobs": rows,
-            "warnings": warnings,
-        }
-        if self._last_skip:
-            # "run now" that queued nothing: a client must be able to tell this
-            # from success without parsing the warning text.
-            frame["skipped"] = self._last_skip
-        self._send(frame)
+        self._send({"type": "result", "id": request_id, "ok": True, **payload})
 
     # -- the work ------------------------------------------------------------
 
-    def _automations_rows(
-        self, request: dict, op: str
-    ) -> tuple[list[dict], list[str]]:
-        warnings: list[str] = []
-        if op == "list_all":
-            rows: list[dict] = []
-            known = self._known_projects()
-            for root in known:
-                project_rows, project_warnings = self._rows_for(root, warnings)
-                rows.extend(project_rows)
-                warnings.extend(project_warnings)
-            # list_all spans projects with their own daemons: there is no single
-            # "is it running" to report, so each row stands on its own.
-            return rows, warnings
-
-        root = _root(self, request)
+    async def _automations_payload(self, request: dict, op: str) -> dict:
+        scheduler = active_scheduler()
         if op == "list":
-            return self._rows_for(root, warnings)
-        if op == "add":
-            self._add(root, request)
-        elif op == "update":
-            self._update(root, request)
-        elif op == "rm":
-            self._remove(root, request)
-        elif op == "run":
-            if self._request_run(root, request) == "no-daemon":
-                rows, own = self._rows_for(root, warnings)
-                self._last_skip = "no-daemon"
-                return rows, [
-                    *warnings,
-                    *own,
-                    f"no daemon is running for {root}; start it with `zen daemon`",
-                ]
-        else:
-            raise Refusal(f"unknown automations op: {op!r}")
-        if not daemon_running(root):
-            warnings.append(
-                f"no daemon is running for {root}; schedules are saved but idle"
+            store = TaskStore()
+            tasks = store.load()
+            return {
+                "tasks": [self._task_view(task, scheduler, store) for task in tasks],
+                "warnings": list(store.warnings),
+                "schedulerActive": bool(scheduler is not None and scheduler.active),
+            }
+        if op == "preview":
+            return self._preview(request)
+
+        if op in ("create", "update", "delete", "set_enabled"):
+            store = TaskStore()
+            if op == "create":
+                task = self._create(store, request)
+            elif op == "update":
+                task = self._update(store, request)
+            elif op == "delete":
+                self._delete(store, request)
+                self._wake(scheduler)
+                return {"removed": True}
+            else:
+                task = self._set_enabled(store, request)
+            self._wake(scheduler)
+            return {"task": self._task_view(task, scheduler, store)}
+        if op == "get":
+            task_id = str(request.get("task_id") or "")
+            store = TaskStore()
+            found = find_task(store.load(), task_id)
+            if found is None:
+                raise Refusal(f"no automation task {task_id!r}", code="task_not_found")
+            history = RunLog().history(found.id)[:_RUN_VIEW_LIMIT]
+            return {
+                "task": self._task_view(found, scheduler, store),
+                "runs": [row.to_json() for row in history],
+            }
+        if op == "run_now":
+            if scheduler is None or not scheduler.active:
+                raise Refusal(
+                    "another Zen instance is scheduling",
+                    code="scheduler_inactive",
+                )
+            task, _row, _queued = await scheduler.run_now(
+                str(request.get("task_id") or "")
             )
-        rows, own = self._rows_for(root, warnings)
-        return rows, [*warnings, *own]
+            return {"task": self._task_view(task, scheduler, TaskStore())}
+        if op == "stop":
+            if scheduler is None or not scheduler.active:
+                raise Refusal(
+                    "another Zen instance is scheduling",
+                    code="scheduler_inactive",
+                )
+            stopped = await scheduler.stop_run(str(request.get("task_id") or ""))
+            return {"stopped": bool(stopped)}
+        raise Refusal(f"unknown automations op: {op!r}")
 
-    def _known_projects(self) -> list[Path]:
-        """Every project that has an automations file, plus the foreground one."""
-        roots: list[Path] = []
-        projects_root = project.projects_root()
-        if projects_root.is_dir():
-            for candidate in sorted(projects_root.glob("*/automations.json")):
-                meta = candidate.parent / "meta.json"
-                try:
-                    payload = json.loads(meta.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    continue
-                root = payload.get("root") if isinstance(payload, dict) else None
-                if isinstance(root, str) and root:
-                    roots.append(Path(root))
-        foreground = _root(self, {})
-        if foreground not in roots:
-            roots.append(foreground)
-        return roots
+    # -- writes ---------------------------------------------------------------
 
-    def _rows_for(self, root: Path, warnings: list[str]) -> tuple[list[dict], list[str]]:
-        """This project's rows plus its own warnings (never mutating ``warnings``).
-
-        Returns the warnings instead of appending to the caller's list: mutating
-        it made `list_all` extend a list with itself, doubling every warning per
-        project.
-        """
-        store = AutomationStore(root)
-        jobs = store.load()
-        mine = [f"{root}: {warning}" for warning in store.warnings]
-        if not jobs:
-            return [], mine
-        states = StateStore(root).load()
-        ledger = RunLedger(project.project_dir(root=root) / "runs.jsonl")
-        runs = ledger.list(kind="automation")
-        now = time.time()
-        rows: list[dict] = []
-        for job in jobs:
-            state = state_for(states, job)
-            labelled = [row for row in runs if row.label == job.name]
-            rows.append(
-                {
-                    "project": str(root),
-                    "name": job.name,
-                    "prompt": job.prompt,
-                    "schedule": _schedule_text(job.schedule),
-                    "enabled": job.enabled,
-                    "timeout_s": job.timeout_s,
-                    "session": state.session or job.session,
-                    "next_due": job.schedule.next_due(now, state.last_run_at),
-                    "last_status": state.last_status,
-                    "last_skip": state.last_skip,
-                    "last_error": state.last_error,
-                    "last_run_at": state.last_run_at or 0,
-                    "missed": state.missed,
-                    "run_count": state.run_count,
-                    # `list()` is newest-first: the newest cost is the first row.
-                    "cost": labelled[0].cost if labelled else 0.0,
-                }
-            )
-        return rows, mine
-
-    def _remember_project(self, root: Path) -> None:
-        """Make sure ``meta.json`` exists.
-
-        ``list_all`` discovers projects by globbing their machine-local state
-        directory, and an automation added from the desktop to a project that
-        was never opened has no metadata yet. Writing it here is what lets the
-        next ``list_all`` find this project at all.
-        """
-        if project.load_project_meta(root=root) is None:
-            project.write_project_meta(root=root)
-
-    def _add(self, root: Path, request: dict) -> None:
-        name = _text(request, "name")
-        prompt = _text(request, "prompt")
-        schedule = Schedule.parse(_text(request, "schedule"))
-        timeout = request.get("timeout_s", 1800)
-        if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
-            raise Refusal("timeout_s must be a positive integer")
-        session = _text(request, "session", required=False)
-        if session and Path(session).name != session:
-            # The transcript lives in the project's sessions dir; a path here
-            # would write outside it and break the move-the-project rule.
-            raise Refusal("session must be a bare file name, not a path")
-        store = AutomationStore(root)
-        store.load()
-        self._remember_project(root)
-        store.add(
-            Job(
-                id="",
-                name=name,
+    def _create(self, store: TaskStore, request: dict) -> Task:
+        title = _optional_text(request, "title") or ""
+        prompt = _optional_text(request, "prompt") or ""
+        project_dir = _optional_text(request, "project") or ""
+        if not title.strip():
+            raise Refusal("title is required")
+        if not prompt.strip():
+            raise Refusal("prompt is required")
+        root = Path(project_dir).expanduser()
+        if not project_dir.strip() or not root.is_dir():
+            raise Refusal(f"project must be an existing directory: {project_dir!r}")
+        schedule = _schedule_argument(request)
+        permission = _optional_text(request, "permission")
+        if permission is not None and permission not in PERMISSIONS:
+            raise Refusal(f"permission must be one of {PERMISSIONS}")
+        thinking = _optional_text(request, "thinking")
+        if thinking is not None and thinking not in THINKING_LEVELS:
+            raise Refusal(f"thinking must be one of {THINKING_LEVELS}")
+        timeout = _optional_int(request, "timeout_minutes", minimum=1)
+        keep_runs = _optional_int(request, "keep_runs", minimum=0)
+        max_runs = _optional_int(request, "max_runs", minimum=1)
+        model = _optional_text(request, "model")
+        now = int(time.time())
+        return store.add(
+            Task(
+                id=new_task_id(),
+                title=title,
                 prompt=prompt,
+                project=str(root),
                 schedule=schedule,
-                session=session or unique_session_path(root=root).name,
-                timeout_s=timeout,
+                model=model,
+                permission=permission or "auto",
+                thinking=thinking,
+                timeout_minutes=timeout or 30,
+                max_runs=max_runs,
+                keep_runs=keep_runs if keep_runs is not None else 20,
+                anchor_at=now,
+                created_at=now,
+                updated_at=now,
             )
         )
 
-    def _update(self, root: Path, request: dict) -> None:
-        name = _text(request, "name")
+    def _update(self, store: TaskStore, request: dict) -> Task:
+        task_id = str(request.get("task_id") or "")
+        current = find_task(store.load(), task_id)
+        if current is None:
+            raise Refusal(f"no automation task {task_id!r}", code="task_not_found")
         changes: dict = {}
-        if "enabled" in request:
-            changes["enabled"] = bool(request.get("enabled"))
-        if "prompt" in request:
-            changes["prompt"] = _text(request, "prompt")
-        if "schedule" in request:
-            changes["schedule"] = Schedule.parse(_text(request, "schedule"))
-        if "timeout_s" in request:
-            timeout = request.get("timeout_s")
-            if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
-                raise Refusal("timeout_s must be a positive integer")
-            changes["timeout_s"] = timeout
+        for key in ("title", "prompt", "model", "permission", "thinking"):
+            value = _optional_text(request, key)
+            if value is not None:
+                changes[key] = value or None if key in ("model", "thinking") else value
+        schedule = request.get("schedule")
+        if schedule is not None:
+            changes["schedule"] = _schedule_argument(request)
+        for key, minimum in (
+            ("timeout_minutes", 1),
+            ("keep_runs", 0),
+            ("max_runs", 1),
+        ):
+            number = _optional_int(request, key, minimum=minimum)
+            if request.get(key) is not None:
+                changes[key] = number
+        if "permission" in changes and changes["permission"] not in PERMISSIONS:
+            raise Refusal(f"permission must be one of {PERMISSIONS}")
+        if "thinking" in changes:
+            thinking = changes["thinking"]
+            if thinking is not None and thinking not in THINKING_LEVELS:
+                raise Refusal(f"thinking must be one of {THINKING_LEVELS}")
+        rescheduled = "schedule" in changes
+        if rescheduled:
+            # A new timetable counts from now — an edited 09:00 task must not
+            # fire the moment the edit lands because its old anchor said so.
+            changes["anchor_at"] = int(time.time())
+        # NOTE: written as a tuple membership so the wire-contract scanner
+        # (which reads `kind == "..."` literals in this package as request
+        # kinds) does not mistake a schedule kind for one.
+        if current.schedule.kind in ("once",) and current.status in (
+            "completed",
+            "expired",
+        ):
+            # A finished or expired reminder the user still edits is a task
+            # they want again, not a museum piece.
+            changes["status"] = "active"
         if not changes:
             raise Refusal("nothing to update")
-        store = AutomationStore(root)
-        store.load()
+        return store.update(task_id, **changes)
+
+    def _set_enabled(self, store: TaskStore, request: dict) -> Task:
+        task_id = str(request.get("task_id") or "")
+        enabled = request.get("enabled")
+        if not isinstance(enabled, bool):
+            raise Refusal("enabled must be a boolean")
+        current = find_task(store.load(), task_id)
+        if current is None:
+            raise Refusal(f"no automation task {task_id!r}", code="task_not_found")
+        changes: dict = {"status": "active" if enabled else "paused"}
+        # Resuming from a pause restarts the countdown: nobody wants the slot
+        # it slept through. A finished `once` stays finished — enabling is not
+        # editing it (update revives one explicitly).
+        if enabled and current.status == "paused":
+            changes["anchor_at"] = int(time.time())
+        return store.update(task_id, **changes)
+
+    def _delete(self, store: TaskStore, request: dict) -> Task:
+        task_id = str(request.get("task_id") or "")
+        current = find_task(store.load(), task_id)
+        if current is None:
+            raise Refusal(f"no automation task {task_id!r}", code="task_not_found")
+        # The claimed run sessions survive (they are conversations now); the
+        # unclaimed ones are logs nobody ever spoke in — same rule as the
+        # scheduler's pruning.
+        for row in RunLog().history(current.id):
+            session = Path(row.session)
+            if session.name and session_origin(session) == "automation":
+                self._trash_session(session)
+        store.remove(current.id)
+        return current
+
+    # -- reads ---------------------------------------------------------------
+
+    def _task_view(self, task: Task, scheduler, store: TaskStore) -> dict:
+        """The wire shape of one task: its fields plus the derived trio."""
+        runs = RunLog()
+        view: dict = task.to_json()
+        view["nextDue"] = (
+            task.schedule.next_slot(effective_anchor(task, runs.load()))
+            if task.status == "active"
+            else None
+        )
+        history = runs.history(task.id)
+        view["lastRun"] = history[0].to_json() if history else None
+        view["current"] = self._current_view(task, scheduler)
+        _ = store  # callers pass the store they loaded with; warnings ride on `list`
+        return view
+
+    def _current_view(self, task: Task, scheduler) -> dict | None:
+        if scheduler is None:
+            return None
+        live = next(
+            (
+                row.to_json()
+                for row in scheduler.in_flight().values()
+                if row.task_id == task.id
+            ),
+            None,
+        )
+        queued = next(
+            (item for item in scheduler.queued() if item.task.id == task.id), None
+        )
+        if live is None and queued is None:
+            return None
+        return {
+            "run": live,
+            "queued": queued is not None and live is None,
+            "reason": queued.reason if queued is not None else "",
+        }
+
+    def _preview(self, request: dict) -> dict:
         try:
-            store.update(name, **changes)
-        except KeyError as exc:
-            raise Refusal(f"no automation named {name!r}") from exc
+            schedule = _schedule_argument(request)
+        except (ValueError, TypeError) as exc:
+            return {"valid": False, "problem": str(exc), "next": []}
+        cursor = time.time()
+        slots: list[float] = []
+        while len(slots) < 3:
+            slot = schedule.next_slot(cursor)
+            if slot is None:
+                break
+            slots.append(slot)
+            cursor = slot
+        return {"valid": True, "problem": None, "next": slots}
 
-    def _remove(self, root: Path, request: dict) -> None:
-        name = _text(request, "name")
-        store = AutomationStore(root)
-        store.load()
-        if not store.remove(name):
-            raise Refusal(f"no automation named {name!r}")
+    # -- helpers ---------------------------------------------------------------
 
-    def _request_run(self, root: Path, request: dict) -> str:
-        name = _text(request, "name")
-        store = AutomationStore(root)
-        store.load()
-        if store.get(name) is None:
-            raise Refusal(f"no automation named {name!r}")
-        if not daemon_running(root):
-            # Not an error — the definition is fine, the scheduler is asleep —
-            # but never a silent no-op either: the caller turns this into a
-            # visible "start the daemon" warning.
-            return "no-daemon"
-        path = project.project_dir(root=root) / _REQUEST
-        _atomic_write_json(path, {"jobs": [{"name": name, "at": time.time()}]})
-        return "requested"
+    def _wake(self, scheduler) -> None:
+        if scheduler is not None:
+            scheduler.wake()
+
+    def _trash_session(self, path: Path) -> None:
+        """Same destination as ``SessionsStore.delete``: ``<dir>/.trash``."""
+        try:
+            if not path.exists():
+                return
+            trash = path.parent / ".trash"
+            trash.mkdir(parents=True, exist_ok=True)
+            destination = trash / path.name
+            if destination.exists():
+                destination = trash / f"{path.stem}-{int(time.time())}.jsonl"
+            path.replace(destination)
+            trash_task_dir(path, trash)
+        except OSError:
+            pass

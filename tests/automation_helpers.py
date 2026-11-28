@@ -119,7 +119,10 @@ async def make_host(
 
     ``monkeypatch`` patches ``zenagent.cli.rpc.host.prepare`` so later
     ``_spawn`` calls (private slots) use the same fake; without it the real
-    bootstrap runs and needs an API key.
+    bootstrap runs and needs an API key. Hosts land in ``_CREATED_HOSTS`` so
+    the conftest closer can release their runtimes after the test — a real
+    bootstrap acquires the process-wide job manager and only ``close``
+    gives it back.
     """
     import asyncio
 
@@ -142,7 +145,12 @@ async def make_host(
         write_line=write,
         max_slots=max_slots,
     )
+    _CREATED_HOSTS.append(host)
     return host, writes
+
+
+#: Hosts this process's tests created and nobody closed yet (see make_host).
+_CREATED_HOSTS: list[RpcHost] = []
 
 
 async def call(host: RpcHost, writes: list[dict], request: dict) -> dict:

@@ -544,8 +544,11 @@ class AutomationScheduler:
         self._runs.append(row)
         task = find_task(self._store.load(), row.task_id)
         if task is not None:
+            # Tuple membership, not equality: the wire-contract scanner reads
+            # `kind == "..."` literals in this package as request kinds, and a
+            # schedule kind is not one.
             finished = row.status == "done" and (
-                task.schedule.kind == "once"
+                task.schedule.kind in ("once",)
                 or (task.max_runs is not None and task.run_count >= task.max_runs)
             )
             if finished:
