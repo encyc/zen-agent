@@ -1,12 +1,16 @@
-/** The automations page: the task grid with filters, the keep-awake banner,
- * the template shelf, and the empty state (spec §7.8). Every visible state
- * comes from the automations store; every button answers at once. */
+/** The automations page. Status first: when a round is live, a strip above
+ * the grid answers "what is happening right now" before anything else.
+ * Management chrome (keep-awake, timezone) sinks to a quiet meta line at the
+ * bottom; the template shelf shrinks to a quiet row once tasks exist and only
+ * blooms as the empty state. Every visible state comes from the automations
+ * store; every button answers at once. */
 
 import { useEffect, useMemo, useState } from 'react'
 import {
   inFlightSessions,
   taskStatus,
   useAutomationsStore,
+  type InFlightRun,
 } from '../../state/automationsStore.ts'
 import {
   filterTasks,
@@ -29,8 +33,11 @@ const FILTERS: Array<{ key: Filter; label: string }> = [
   { key: 'failed', label: 'automations.filterFailed' },
 ]
 
-/** Placeholder shelf (Task 4 brings the real templates module). */
+/** Placeholder shelf (the templates module owns the real ones). */
 const TEMPLATE_PLACEHOLDERS = ['standup', 'risk-scan', 'deps', 'uncommitted'] as const
+
+const templateKey = (id: string): string =>
+  `automations.template.${id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}.title`
 
 export function AutomationsPage() {
   const t = useT()
@@ -52,14 +59,14 @@ export function AutomationsPage() {
   const [detail, setDetail] = useState<string | 'new' | null>(null)
   const [templateId, setTemplateId] = useState<string | undefined>(undefined)
 
-  // A 1s tick keeps the "运行中 · 已运行 N 秒" line honest without push traffic.
+  // A 1s tick keeps the live strip's elapsed seconds honest without push traffic.
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now() / 1000), 1000)
     return () => clearInterval(timer)
   }, [])
 
-  // The push stream is wired globally (frameRouter); mounting the page just
-  // warms the store.
+  // The push stream is wired globally (frameRouter); mounting the page warms
+  // the store.
   useEffect(() => {
     void refresh()
   }, [refresh])
@@ -107,7 +114,11 @@ export function AutomationsPage() {
     [tasks, filter, query, now],
   )
   const statusOf = (task: (typeof tasks)[number]) => taskStatus(task, requested[task.id])
-  const hasLive = Object.keys(inFlightSessions(tasks)).length > 0
+  const live: InFlightRun[] = Object.values(inFlightSessions(tasks)).sort(
+    (a, b) => a.startedAt - b.startedAt,
+  )
+  const projectOf = (taskId: string) =>
+    tasks.find((task) => task.id === taskId)?.project ?? ''
 
   if (detail !== null) {
     return (
@@ -126,7 +137,7 @@ export function AutomationsPage() {
   return (
     <div className={css.page} data-automations-page>
       <header className={css.header}>
-        <div>
+        <div className={css.titleBlock}>
           <h1 className={css.title}>{t('automations.title')}</h1>
           <p className={css.subtitle}>{t('automations.subtitle')}</p>
         </div>
@@ -152,6 +163,38 @@ export function AutomationsPage() {
           </button>
         </div>
       </header>
+
+      {live.length > 0 && (
+        <section className={css.liveStrip} data-automations-live>
+          <span className={css.liveLabel}>{t('automations.liveLabel')}</span>
+          {live.map((run) => (
+            <button
+              key={run.runId}
+              type="button"
+              className={css.liveItem}
+              data-automation-live-item={run.taskId}
+              onClick={() => {
+                const session =
+                  tasks.find((task) => task.id === run.taskId)?.current?.run?.session ?? ''
+                if (session !== '') {
+                  void import('../../state/automationNav.ts').then((module) =>
+                    module.openAutomationRun(projectOf(run.taskId), session),
+                  )
+                }
+              }}
+            >
+              <span className={css.liveDot} aria-hidden>●</span>
+              <span className={css.liveTitle}>{run.title}</span>
+              <span className={css.liveMeta}>
+                {t('automations.liveRun', {
+                  n: run.runNumber,
+                  seconds: Math.max(0, Math.floor(now - run.startedAt)),
+                })}
+              </span>
+            </button>
+          ))}
+        </section>
+      )}
 
       {error !== null && (
         <div className={css.errorBar} data-automations-error role="alert">
@@ -189,91 +232,114 @@ export function AutomationsPage() {
         </div>
       )}
 
-      <div className={css.toolbar}>
-        <div className={css.filters} role="tablist">
-          {FILTERS.map((entry) => (
-            <button
-              key={entry.key}
-              type="button"
-              role="tab"
-              aria-selected={filter === entry.key}
-              className={filter === entry.key ? css.filterActive : css.filter}
-              data-automation-filter={entry.key}
-              onClick={() => setFilter(entry.key)}
-            >
-              {t(entry.label)}
-            </button>
-          ))}
-        </div>
-        <input
-          className={css.search}
-          data-automations-search
-          type="search"
-          placeholder={t('automations.search')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </div>
-
-      <label className={css.keepAwake} data-keep-awake>
-        <input
-          type="checkbox"
-          checked={keepAwake !== false}
-          onChange={(event) => changeKeepAwake(event.target.checked)}
-        />
-        <span>{t('automations.keepAwake')}</span>
-        <span className={css.keepAwakeHint}>{t('automations.keepAwakeHint')}</span>
-      </label>
-
-      {visible.length === 0 ? (
+      {tasks.length === 0 ? (
         <div className={css.empty} data-automations-empty>
-          <div>{t('automations.empty')}</div>
-          <div className={css.subtitle}>{t('automations.emptyHint')}</div>
+          <p className={css.emptyTitle}>{t('automations.empty')}</p>
+          <p className={css.subtitle}>{t('automations.emptyHint')}</p>
+          <div className={css.templateGrid} data-automations-templates>
+            {TEMPLATE_PLACEHOLDERS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={css.templateCard}
+                data-automation-template={id}
+                onClick={() => {
+                  setTemplateId(id)
+                  setDetail('new')
+                }}
+              >
+                {t(templateKey(id))}
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
-        <div className={css.grid}>
-          {visible.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              status={statusOf(task)}
-              now={now}
-              locale={locale}
-              schedulerActive={schedulerActionsEnabled(schedulerActive)}
-              onRun={(id) => void runNow(id)}
-              onToggle={(id, enabled) => void setEnabled(id, enabled)}
-              onDelete={(id) => void remove(id)}
-              onView={(task) => openRun(task)}
-              onOpenDetail={(id) => setDetail(id)}
+        <>
+          <div className={css.toolbar}>
+            <div className={css.filters} role="tablist">
+              {FILTERS.map((entry) => (
+                <button
+                  key={entry.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === entry.key}
+                  className={filter === entry.key ? css.filterActive : css.filter}
+                  data-automation-filter={entry.key}
+                  onClick={() => setFilter(entry.key)}
+                >
+                  {t(entry.label)}
+                </button>
+              ))}
+            </div>
+            <input
+              className={css.search}
+              data-automations-search
+              type="search"
+              placeholder={t('automations.search')}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
             />
-          ))}
-        </div>
+          </div>
+
+          {visible.length === 0 && (
+            <div className={css.nomatch} data-automations-nomatch>
+              {t('automations.noMatch')}
+            </div>
+          )}
+
+          <div className={css.grid}>
+            {visible.map((task) => (
+              <TaskCard
+                key={task.id}
+                task={task}
+                status={statusOf(task)}
+                now={now}
+                locale={locale}
+                schedulerActive={schedulerActionsEnabled(schedulerActive)}
+                onRun={(id) => void runNow(id)}
+                onToggle={(id, enabled) => void setEnabled(id, enabled)}
+                onDelete={(id) => void remove(id)}
+                onView={(task) => openRun(task)}
+                onOpenDetail={(id) => setDetail(id)}
+              />
+            ))}
+          </div>
+
+          <section className={css.templates} data-automations-templates>
+            <span className={css.templatesLabel}>{t('automations.templates')}</span>
+            <div className={css.templateRow}>
+              {TEMPLATE_PLACEHOLDERS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={css.templateChip}
+                  data-automation-template={id}
+                  onClick={() => {
+                    setTemplateId(id)
+                    setDetail('new')
+                  }}
+                >
+                  {t(templateKey(id))}
+                </button>
+              ))}
+            </div>
+          </section>
+        </>
       )}
 
-      <section className={css.templates} data-automations-templates>
-        <h2 className={css.templatesTitle}>{t('automations.templates')}</h2>
-        <div className={css.grid}>
-          {TEMPLATE_PLACEHOLDERS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={css.templateCard}
-              data-automation-template={id}
-              onClick={() => {
-                setTemplateId(id)
-                setDetail('new')
-              }}
-            >
-              {t(`automations.template.${id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}.title`)}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <span className={css.tz} data-automations-tz>
-        {tzLabel(-new Date().getTimezoneOffset())}
-        {hasLive ? ' · ●' : ''}
-      </span>
+      <footer className={css.meta}>
+        <label className={css.keepAwake} data-keep-awake>
+          <input
+            type="checkbox"
+            checked={keepAwake !== false}
+            onChange={(event) => changeKeepAwake(event.target.checked)}
+          />
+          <span>{t('automations.keepAwake')}</span>
+        </label>
+        <span className={css.tz} data-automations-tz>
+          {tzLabel(-new Date().getTimezoneOffset())}
+        </span>
+      </footer>
     </div>
   )
 }

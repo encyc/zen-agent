@@ -67,13 +67,14 @@ test('every button answers at once', async ({ page }) => {
 
   // Filters answer synchronously.
   await page.locator('[data-automation-filter="running"]').click()
-  await expect(page.locator('[data-automations-empty]')).toBeVisible() // nothing running yet
+  await expect(page.locator('[data-task-card]')).toHaveCount(0) // nothing running yet
+  await expect(page.locator('[data-automations-nomatch]')).toBeVisible()
   await page.locator('[data-automation-filter="all"]').click()
   await expect(page.locator('[data-task-card="a_1"]')).toBeVisible()
 
   // Search.
   await page.locator('[data-automations-search]').fill('不匹配')
-  await expect(page.locator('[data-automations-empty]')).toBeVisible()
+  await expect(page.locator('[data-automations-nomatch]')).toBeVisible()
   await page.locator('[data-automations-search]').fill('')
 
   // Pause flips the card's status word at once.

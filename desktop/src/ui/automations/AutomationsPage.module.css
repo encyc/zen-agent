@@ -1,7 +1,11 @@
+/* Hierarchy: title block → live strip (the one loud element) → banners →
+ * toolbar + grid → template row → meta footer. Everything below the live
+ * strip stays quiet; the tokens come from the shared design system. */
+
 .page {
   height: 100%;
   overflow-y: auto;
-  padding: 24px 28px;
+  padding: 28px 32px 20px;
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-3, 12px);
@@ -12,11 +16,12 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 4px;
 }
 
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
@@ -33,12 +38,14 @@
 }
 
 .primary {
-  padding: 6px 12px;
+  padding: 6px 14px;
   font-size: 12px;
-  border: 1px solid var(--ds-hairline);
+  font-weight: 600;
+  border: 1px solid var(--dsw-alias-label-primary);
   border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-raised);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-label-primary);
+  color: var(--ds-surface-raised);
+  transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .ghost {
@@ -49,6 +56,47 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   transition: color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+/* The one loud element: what is running right now. */
+.liveStrip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 14px;
+  border-left: 2px solid var(--dsw-alias-label-primary);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
+}
+
+.liveLabel {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.liveItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  transition: color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.liveDot {
+  font-size: 9px;
+  line-height: 1;
+}
+
+.liveTitle {
+  font-weight: 600;
+}
+
+.liveMeta {
+  color: var(--dsw-alias-label-secondary);
 }
 
 .errorBar {
@@ -84,7 +132,7 @@
 
 .filters {
   display: flex;
-  gap: 4px;
+  gap: 2px;
 }
 
 .filter {
@@ -115,23 +163,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.keepAwake {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-raised);
-  font-size: 12px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.keepAwakeHint {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -139,48 +170,92 @@
 }
 
 .empty {
-  padding: 40px 0;
-  text-align: center;
-  font-size: 13px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.templates {
-  margin-top: 8px;
-}
-
-.templatesTitle {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-primary);
-}
-
-.templateCard {
+  padding: 36px 0 8px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 10px 12px;
-  text-align: left;
-  border: 1px dashed var(--ds-hairline);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Templates: a quiet chip row with tasks; the whole invitation when empty. */
+.templates {
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.templatesLabel {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.templateRow {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.templateChip {
+  padding: 3px 10px;
+  font-size: 11px;
+  border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  transition: color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.templateGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.templateCard {
+  padding: 14px 16px;
+  text-align: left;
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
   transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
-.templateTitle {
-  font-weight: 600;
+/* Settings sink to a quiet meta line at the bottom. */
+.meta {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--ds-hairline);
 }
 
-.templateLine {
+.keepAwake {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
   color: var(--dsw-alias-label-secondary);
 }
 
 .tz {
-  align-self: flex-end;
   font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.nomatch {
+  padding: 18px 0;
+  font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
