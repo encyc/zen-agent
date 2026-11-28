@@ -277,6 +277,36 @@ SHAPES: dict[str, dict] = dict(
             "reason": Field(STRING),
             "kept": Field(INT),
         }, doc="A context compaction record: the replay boundary."),
+        shape("RunRecordWire", {
+            "started_at": Field(INT),
+            "ended_at": Field(INT, optional=True, nullable=True),
+            "duration_ms": Field(INT, optional=True, nullable=True),
+            "termination": Field(STRING, optional=True, nullable=True),
+            "turns": Field(INT, optional=True, nullable=True),
+            "detail": Field(STRING, optional=True, nullable=True),
+        }, doc="One run boundary from the session's run_start/run_end records."),
+        shape("RetryRecordWire", {
+            "timestamp": Field(INT),
+            "attempt": Field(INT),
+            "max_retries": Field(INT),
+            "delay_ms": Field(INT),
+            "error": Field(STRING),
+            "model": Field(STRING),
+        }, doc="One swallowed provider attempt, as the trace ledger sees it."),
+        shape("BranchRecordWire", {
+            "timestamp": Field(INT),
+            "cut": Field(INT),
+            "skip": Field(INT, optional=True, nullable=True),
+        }, doc="One durable rewind branch."),
+        shape("TracePayload", {
+            "runs": Field(list_of(ref("RunRecordWire"))),
+            "retries": Field(list_of(ref("RetryRecordWire"))),
+            "branches": Field(list_of(ref("BranchRecordWire"))),
+        }, doc=(
+            "Ledger skeleton records, passed through from the session file. "
+            "Deliberately not paged with the transcript: these are the grouping "
+            "bones, so slicing them would misalign groups."
+        )),
         shape("RunStatusWire", {
             "model_id": Field(STRING),
             "thinking": Field(STRING, nullable=True),
