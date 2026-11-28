@@ -102,6 +102,9 @@ export const SPAWN_RETRIES = 3
 export function spawnArgs(resume?: string | null): string[] {
   const args = ['--mode', 'ask', '--retries', String(SPAWN_RETRIES)]
   if (resume) args.push('--resume', resume)
+  // Scheduling lives in the desktop backend by design: every child this app
+  // spawns owns the machine-level scheduler lock (spec §7.4).
+  args.push('--automations')
   return args
 }
 

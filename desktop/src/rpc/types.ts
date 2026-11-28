@@ -7,9 +7,11 @@ import type { EventFrame } from './types-events.ts'
 export type {
   AgentEventFrame,
   AssistantEvent,
+  AutomationChangedEvent,
   EventFrame,
   MessageProjection,
 } from './types-events.ts'
+export type { AutomationCurrent, AutomationRunView, AutomationTaskView }
 
 
 export type Mode = 'plan' | 'ask' | 'auto'
@@ -88,6 +90,9 @@ export const REQUEST_KINDS = [
 // frontend refinements that stay handwritten (e.g. WorkspaceFile's
 // discriminated union) must remain assignable to the flat wire types.
 import type {
+  AutomationCurrent,
+  AutomationRunView,
+  AutomationTaskView,
   LimitsGetResult,
   MemoryCreateResult,
   MessageUsage,

@@ -58,6 +58,7 @@ export interface AgentEventFrame {
     | 'ask_request'
     | 'ask_cancel'
     | 'terminal'
+    | 'automation_changed'
   message?: MessageProjection
   assistant_event?: AssistantEvent
   new_messages?: (MessageView | ToolCallView)[]
@@ -93,6 +94,21 @@ export interface AgentEventFrame {
   target?: string | null
   reason?: string | null
   questions?: AskQuestion[]
+  // automation_changed extras: which task/run moved, and why we were told
+  automation_reason?: 'run_started' | 'run_finished' | 'tasks_changed'
+  automation_task_id?: string
+  automation_run_id?: string
+  automation_status?: string
+}
+
+/** The host's automations push (spec §7.7): every task/run change arrives as
+ * one of these instead of the page polling. */
+export interface AutomationChangedEvent {
+  type: 'automation_changed'
+  reason: 'run_started' | 'run_finished' | 'tasks_changed'
+  task_id: string
+  run_id: string
+  status: string
 }
 
 export interface EventFrame {

@@ -75,7 +75,7 @@ test('savePref null clears the stored value', () => {
 })
 
 test('spawnArgs pins the released-binary-safe defaults', () => {
-  assert.deepEqual(spawnArgs(), ['--mode', 'ask', '--retries', '3'])
+  assert.deepEqual(spawnArgs(), ['--mode', 'ask', '--retries', '3', '--automations'])
 })
 
 test('spawnArgs leaves MCP on: the settings page acts through this child', () => {
@@ -94,8 +94,9 @@ test('spawnArgs resumes a session on the child that replaces another project', (
     '3',
     '--resume',
     '/sessions/c.jsonl',
+    '--automations',
   ])
-  assert.deepEqual(spawnArgs(null), ['--mode', 'ask', '--retries', '3'])
+  assert.deepEqual(spawnArgs(null), ['--mode', 'ask', '--retries', '3', '--automations'])
 })
 
 test('replayFrames order: mode, then model, thinking last', () => {
