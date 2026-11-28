@@ -107,11 +107,16 @@ def _run_cost(messages) -> float:
     return round(total, 6)
 
 
-def _terminal_error(messages) -> str | None:
+def terminal_error(messages) -> str | None:
     for message in reversed(messages or []):
         if isinstance(message, AssistantMessage) and message.error_message:
             return message.error_message
     return None
+
+
+#: Back-compat alias (the leading underscore named a private helper; the
+#: automation runner and the TUI both read it).
+_terminal_error = terminal_error
 
 
 class RunRecorder:
@@ -173,7 +178,7 @@ class RunRecorder:
             turns=event.turns,
             cost=_run_cost(event.new_messages),
             error=(
-                _terminal_error(event.new_messages)
+                terminal_error(event.new_messages)
                 if status in ("failed", "aborted")
                 else None
             ),

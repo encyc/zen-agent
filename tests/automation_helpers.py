@@ -161,14 +161,20 @@ async def call(host: RpcHost, writes: list[dict], request: dict) -> dict:
 
 
 def real_prepare(stream_fn):
-    """A ``prepare`` driving the real bootstrap with the given model stream."""
+    """A ``prepare`` driving the real bootstrap with the given model stream.
+
+    ``views`` stays at its default (True): a private slot needs a
+    ChatController to submit the round's prompt through.
+    """
 
     async def prepare(options, **kwargs):
         from zenagent.app.bootstrap import prepare as bootstrap_prepare
 
-        return await bootstrap_prepare(
-            options, stream_fn=stream_fn, views=False, **kwargs
-        )
+        # Force, not setdefault: the host's _spawn passes its own
+        # stream_fn=None, and the whole point of this wrapper is that every
+        # runtime built here streams from the fake.
+        kwargs["stream_fn"] = stream_fn
+        return await bootstrap_prepare(options, **kwargs)
 
     return prepare
 

@@ -230,6 +230,7 @@ _UPDATABLE = frozenset({
     "timeout_minutes",
     "max_runs",
     "keep_runs",
+    "run_count",
     "anchor_at",
 })
 
