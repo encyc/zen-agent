@@ -10,7 +10,7 @@ import { usePanesStore, type SessionPane } from '../../state/sessionPanes'
 import { detachSession, outsideDrop, windowBounds } from '../../state/detachWindow'
 import { useSessionStore, useSettingsStore } from '../../state/stores'
 import { useT } from '../../i18n/locale'
-import { ChatView } from '../chat/ChatView'
+import { SessionView } from '../trace/SessionView'
 import { NoticeBanner } from '../NoticeBanner'
 import { InputBar } from '../composer/InputBar'
 import { StopIcon, XIcon } from '../icons'
@@ -144,7 +144,8 @@ export function PaneView({ pane }: { pane: SessionPane }) {
         </Tooltip>
       </header>
       <div className={css.body}>
-        <ChatView
+        <SessionView
+          sessionPath={pane.path}
           chat={pane.chat}
           busy={pane.busy}
           askCard={isCurrent}

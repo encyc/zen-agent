@@ -9,12 +9,13 @@ import {
   useApprovalStore,
   usePaletteStore,
   useSettingsStore,
+  useSessionStore,
   useWorkPanelStore,
 } from './state/stores'
 import { useT } from './i18n/locale'
 import { AppFrame } from './ui/AppFrame'
 import { Sidebar } from './ui/Sidebar'
-import { ChatView } from './ui/chat/ChatView'
+import { SessionView } from './ui/trace/SessionView'
 import { InputBar } from './ui/composer/InputBar'
 import { restoreChatState } from './ui/pages/navigation'
 import { isRuntimeMissing, type RuntimeProbe } from './state/startFailure.ts'
@@ -76,6 +77,7 @@ export function App() {
   const fontScale = useSettingsStore((state) => state.fontScale)
   const view = useSettingsStore((state) => state.view)
   const openPanes = usePanesStore((state) => state.panes)
+  const sessionPath = useSessionStore((state) => state.currentPath)
   const previousView = useRef(view)
   const updateChecked = useRef(false)
   // The shell opens straight into a chat: the last project, else the user's
@@ -302,7 +304,7 @@ export function App() {
             <SessionPanes />
           ) : (
             <>
-              <ChatView />
+              <SessionView sessionPath={sessionPath} />
               <ComposerDock />
             </>
           )}
