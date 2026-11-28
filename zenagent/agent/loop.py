@@ -221,7 +221,8 @@ async def agent_loop(
                 abort=abort,
             )
 
-            yield AgentEvent(type="turn_start")
+            turn_started_at = now_ms()
+            yield AgentEvent(type="turn_start", started_at=turn_started_at)
             final: AssistantMessage | None = None
             saw_message_start = False
             async for event in stream_with_retry(
@@ -242,9 +243,15 @@ async def agent_loop(
                     continue
                 if not saw_message_start:
                     saw_message_start = True
+                    first_token_at = now_ms()
                     yield AgentEvent(type="message_start", message=event.partial)
+                    # The first delta is what TTFT measures from the turn start.
+                    event.partial.first_token_at = first_token_at
                 yield AgentEvent(
-                    type="message_update", assistant_event=event, message=event.partial
+                    type="message_update",
+                    assistant_event=event,
+                    message=event.partial,
+                    first_token_at=event.partial.first_token_at,
                 )
                 if event.type in ("done", "error"):
                     final = event.partial
@@ -282,6 +289,7 @@ async def agent_loop(
                         tool_call_id=call.id,
                         tool_name=call.name,
                         args=call.arguments,
+                        started_at=now_ms(),
                     )
                 outcomes = [truncated_call_outcome(call) for call in calls]
             elif final.stop_reason == "tool_use" and calls:
@@ -292,6 +300,7 @@ async def agent_loop(
                         tool_call_id=call.id,
                         tool_name=call.name,
                         args=call.arguments,
+                        started_at=now_ms(),
                     )
                 update_queue: asyncio.Queue[AgentEvent | None] = asyncio.Queue()
 
