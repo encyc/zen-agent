@@ -1,6 +1,6 @@
 import time
 
-from zenagent.app.clock import normalize_ms, now_ms
+from zenagent.clock import normalize_ms, now_ms
 
 
 def test_now_ms_is_millisecond_epoch():

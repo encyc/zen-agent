@@ -23,6 +23,7 @@ from zenagent.providers.stream_options import StreamOptions
 from zenagent.tools.web import providers as web_providers
 from zenagent.tools.web.types import ProviderError, SearchRequest
 from zenagent.types import UserMessage
+from zenagent.clock import now_ms
 
 PROVIDERS = web_providers.PROVIDERS
 KEY_ENVS = web_providers.KEY_ENVS
@@ -87,7 +88,7 @@ async def probe_model_provider(
 
     model: Model = provider.models[0]
     options = StreamOptions(api_key=key, thinking="off", max_tokens=1)
-    messages = [UserMessage(content=_PING, timestamp=int(time.time()))]
+    messages = [UserMessage(content=_PING, timestamp=now_ms())]
     fn = stream_fn or stream_fn_for(model)
 
     async def run() -> ProbeResult:

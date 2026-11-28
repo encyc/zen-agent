@@ -49,6 +49,7 @@ from zenagent.types import (
     UserMessage,
     message_from_json,
 )
+from zenagent.clock import now_ms
 
 __all__ = [
     "ARCHIVE_FILENAME",
@@ -378,7 +379,7 @@ class Session:
                 "type": HEADER_TYPE,
                 "version": RECORD_VERSION,
                 "id": self.path.stem,
-                "createdAt": int(time.time()),
+                "createdAt": now_ms(),
                 "cwd": str(self.cwd) if self.cwd is not None else os.getcwd(),
                 "app": "zenagent",
                 "appVersion": __version__,
@@ -416,7 +417,7 @@ class Session:
         buffered instead: metadata alone must not turn a launch into a transcript.
         """
         try:
-            payload = {"timestamp": int(time.time()), **record}
+            payload = {"timestamp": now_ms(), **record}
             if self.lazy and not self.path.exists():
                 self._pending_records.append(payload)
                 if self._messages is not None:

@@ -25,6 +25,7 @@ from zenagent.prompts import compose_title
 from zenagent.providers.registry import safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.types import Message, SystemMessage, TextContent, UserMessage
+from zenagent.clock import now_ms
 
 if TYPE_CHECKING:
     from zenagent.app.runtime import Runtime
@@ -213,7 +214,7 @@ class AutoTitler:
         """One provider round trip; ``""`` for anything but a clean answer."""
         agent = self._runtime.agent
         system, user = compose_title(text[:TITLE_PROMPT_LIMIT])
-        now = int(time.time())
+        now = now_ms()
         request: list[Message] = [
             SystemMessage(content=system, timestamp=now),
             UserMessage(content=user, timestamp=now),

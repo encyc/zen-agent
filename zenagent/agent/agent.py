@@ -51,6 +51,7 @@ from zenagent.types import (
     TextContent,
     UserMessage,
 )
+from zenagent.clock import now_ms
 
 __all__ = ["Agent"]
 
@@ -302,7 +303,7 @@ class Agent:
         return [
             UserMessage(
                 content="\n".join(lines),
-                timestamp=int(time.time()),
+                timestamp=now_ms(),
                 steering=True,
             )
         ]
@@ -316,7 +317,7 @@ class Agent:
         return [
             UserMessage(
                 content="\n".join(lines),
-                timestamp=int(time.time()),
+                timestamp=now_ms(),
             )
         ]
 

@@ -40,6 +40,7 @@ from zenagent.types import (
     Usage,
     UserMessage,
 )
+from zenagent.clock import now_ms
 
 __all__ = ["build_params", "stream", "to_responses_input"]
 
@@ -187,7 +188,7 @@ async def _events_from_chunks(
         model=model.id,
         usage=Usage(),
         stop_reason="pending",
-        timestamp=int(time.time()),
+        timestamp=now_ms(),
     )
     yield AssistantEvent(type="start", partial=partial)
 

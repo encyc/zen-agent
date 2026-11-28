@@ -32,6 +32,7 @@ from zenagent.types import (
     ToolCall,
     ToolResultMessage,
 )
+from zenagent.clock import now_ms
 
 __all__ = [
     "BRANCH",
@@ -406,7 +407,7 @@ async def repair_interrupted_run(
     ]
     if not dangling:
         return messages
-    now = int(time.time())
+    now = now_ms()
     for call in dangling:  # source order: the transcript must read coherently
         result = ToolResultMessage(
             tool_call_id=call.id,

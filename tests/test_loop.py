@@ -1563,3 +1563,25 @@ async def test_agent_end_turns_is_one_for_a_plain_answer():
     stream = ScriptedStream([[say("Hello"), finish("stop")]])
     events = await run("hi", AgentState(), make_config(stream))
     assert events[-1].turns == 1
+
+
+# ---------------------------------------------------------------------------
+# Millisecond timestamps
+# ---------------------------------------------------------------------------
+
+
+async def test_loop_stamps_user_message_in_milliseconds():
+    """New sessions record epoch milliseconds, not whole seconds."""
+    from zenagent.clock import MILLISECOND_THRESHOLD
+
+    stream = ScriptedStream([[say("Hello"), finish("stop")]])
+    state = AgentState()
+    events = await run("hi", state, make_config(stream))
+
+    users = [
+        event.message
+        for event in events
+        if event.type == "message_start" and isinstance(event.message, UserMessage)
+    ]
+    assert users, "the loop must announce the user message"
+    assert users[0].timestamp > MILLISECOND_THRESHOLD

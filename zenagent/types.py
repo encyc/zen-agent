@@ -169,6 +169,10 @@ class AssistantMessage:
     error_message: str | None = None
     response_id: str | None = None
     duration_ms: int | None = None
+    #: Epoch milliseconds of the first streamed delta; None when the provider
+    #: never streamed before the terminal message (or the record predates this
+    #: field). TTFT is derived from it against the turn's start.
+    first_token_at: int | None = None
 
     def to_json(self) -> dict:
         return {
@@ -182,6 +186,7 @@ class AssistantMessage:
             "error_message": self.error_message,
             "response_id": self.response_id,
             "duration_ms": self.duration_ms,
+            "first_token_at": self.first_token_at,
         }
 
 
@@ -346,6 +351,7 @@ def message_from_json(d: dict) -> Message:
             error_message=d.get("error_message"),
             response_id=d.get("response_id"),
             duration_ms=d.get("duration_ms"),
+            first_token_at=d.get("first_token_at"),
         )
     if role == "toolResult":
         return ToolResultMessage(

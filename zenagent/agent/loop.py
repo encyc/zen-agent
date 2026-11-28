@@ -57,6 +57,7 @@ from zenagent.types import (
     ToolResultMessage,
     UserMessage,
 )
+from zenagent.clock import now_ms
 
 __all__ = [
     "AgentConfig",
@@ -161,7 +162,7 @@ async def agent_loop(
 
     if prompt is not None:
         user = UserMessage(
-            content=prompt, timestamp=int(time.time()), goal=user_goal
+            content=prompt, timestamp=now_ms(), goal=user_goal
         )
         state.messages.append(user)
         new_messages.append(user)
@@ -194,7 +195,7 @@ async def agent_loop(
             # never sees it. transform_context may rewrite the whole list,
             # again without touching the state.
             request_messages: list[Message] = [
-                SystemMessage(content=config.system_prompt, timestamp=int(time.time())),
+                SystemMessage(content=config.system_prompt, timestamp=now_ms()),
                 *state.messages,
             ]
             if config.transform_context is not None:
@@ -342,7 +343,7 @@ async def agent_loop(
                     tool_name=outcome.call.name,
                     content=outcome.result.content,
                     is_error=outcome.result.is_error,
-                    timestamp=int(time.time()),
+                    timestamp=now_ms(),
                 )
                 state.messages.append(message)
                 new_messages.append(message)

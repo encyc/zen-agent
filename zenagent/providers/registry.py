@@ -36,6 +36,7 @@ from zenagent.providers.catalog import Model
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.providers.transport import default_client
 from zenagent.types import AssistantMessage, Message, ToolDef, Usage
+from zenagent.clock import now_ms
 
 __all__ = [
     "StreamFn",
@@ -102,7 +103,7 @@ def _error_partial(model: Model, error_message: str) -> AssistantMessage:
         model=model.id,
         usage=Usage(),
         stop_reason="error",
-        timestamp=int(time.time()),
+        timestamp=now_ms(),
         error_message=error_message,
     )
 

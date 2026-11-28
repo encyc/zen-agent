@@ -31,6 +31,7 @@ from zenagent.types import (
     Usage,
     UserMessage,
 )
+from zenagent.clock import now_ms
 
 __all__ = [
     "AUTO_COMPACT_THRESHOLD",
@@ -248,7 +249,7 @@ async def compact(
             "nothing to compact: nothing new since the last summary"
         )
     transcript = _render_transcript(summarize_source)
-    now = int(time.time())
+    now = now_ms()
     system_prompt, user_prompt = compose_compact(
         transcript, previous_summary=previous
     )
@@ -290,7 +291,7 @@ async def compact(
         records.compaction(tokens_before, reason=reason, kept=len(tail))
     )
     message = UserMessage(
-        content=compact_result(summary.strip()), timestamp=int(time.time())
+        content=compact_result(summary.strip()), timestamp=now_ms()
     )
     await session.append(message)
     # The tail lands after the boundary too, so boundary-aware replay returns

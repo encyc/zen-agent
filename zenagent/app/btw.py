@@ -14,6 +14,7 @@ from zenagent.agent import Agent
 from zenagent.providers.registry import safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.types import SystemMessage, UserMessage
+from zenagent.clock import now_ms
 
 __all__ = ["ask_side_question"]
 
@@ -27,7 +28,7 @@ async def ask_side_question(agent: Agent, question: str) -> str:
     question = question.strip()
     if not question:
         raise ValueError("usage: /btw <question>")
-    now = int(time.time())
+    now = now_ms()
     messages = [
         SystemMessage(content=agent.system_prompt, timestamp=now),
         UserMessage(
