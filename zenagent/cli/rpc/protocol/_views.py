@@ -243,6 +243,7 @@ SHAPES: dict[str, dict] = dict(
             "provider": Field(STRING),
             "usage": Field(ref("MessageUsage"), nullable=True),
             "duration_ms": Field(INT, nullable=True),
+            "first_token_at": Field(INT, nullable=True),
         }, doc="A rendered user/assistant/skill turn."),
         shape("ToolCallView", {
             "kind": Field(one_of("tool")),

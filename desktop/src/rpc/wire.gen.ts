@@ -284,6 +284,7 @@ export interface MessageView {
   provider: string
   usage: MessageUsage | null
   duration_ms: number | null
+  first_token_at: number | null
 }
 
 /** A tool call card; history lacks duration/diff, live events fill them. */
