@@ -239,7 +239,9 @@ test('ensureFrameWiring registers the frame handler once and names the session p
   ensureFrameWiring(fakeClient, handling())
   ensureFrameWiring(fakeClient, handling())
 
-  assert.equal(wired.length, 1)
+  // Two registrations, exactly once each: the transcript router and the
+  // automations push watcher (task/run changes, spec §7.7).
+  assert.equal(wired.length, 2)
   // The bridge listeners must attach even on a client that never starts a
   // runtime (the adopt path) — broadcast frames depend on them.
   assert.equal(listening.length, 1)

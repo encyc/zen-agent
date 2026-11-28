@@ -40,6 +40,9 @@ const RIGHTBAR_KEY = 'zen.rightbar.width'
 const SettingsPage = lazy(() =>
   import('./ui/pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 )
+const AutomationsPage = lazy(() =>
+  import('./ui/automations/AutomationsPage').then((module) => ({ default: module.AutomationsPage })),
+)
 const RightPanel = lazy(() =>
   import('./ui/rightbar/RightPanel').then((module) => ({ default: module.RightPanel })),
 )
@@ -255,6 +258,39 @@ export function App() {
           })()
         }
       />
+    )
+  }
+
+  if (view === 'automations') {
+    return (
+      <AppFrame
+        sidebarOpen={bootOverride !== null ? false : !collapsed}
+        sidebarWidth={sidebarWidth}
+        onSidebarWidth={(width) => {
+          setSidebarWidth(width)
+          persistWidth(SIDEBAR_KEY, width)
+        }}
+        onSidebarToggle={() => setCollapsed(true)}
+        rightbarOpen={rightbarOpen}
+        rightbarWidth={rightbarWidth}
+        sidebar={bootOverride === null ? <Sidebar onCollapse={() => setCollapsed(true)} /> : null}
+        rightbar={
+          <Suspense fallback={null}>
+            <RightPanel
+              width={rightbarWidth}
+              onWidth={(width) => {
+                setRightbarWidth(width)
+                persistWidth(RIGHTBAR_KEY, width)
+              }}
+              onClose={() => undefined}
+            />
+          </Suspense>
+        }
+      >
+        <Suspense fallback={null}>
+          <AutomationsPage />
+        </Suspense>
+      </AppFrame>
     )
   }
 

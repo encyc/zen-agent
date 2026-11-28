@@ -20,6 +20,7 @@ import type {
   Usage,
 } from '../rpc/types.ts'
 import { useChatStore } from './chatStore.ts'
+import { wireAutomationEvents } from './automationNav.ts'
 import {
   useApprovalStore,
   useAskStore,
@@ -114,6 +115,9 @@ export function ensureFrameWiring(rpc: RpcClient, handling: FrameHandling): void
     // A bridge without the event system (node tests) simply has no stream.
   })
   rpc.onFrame((frame: ServerFrame) => handleFrame(frame, handling))
+  // The automations push stream (task changes, run starts/finishes) rides
+  // the same client; installing it here means exactly once per client.
+  wireAutomationEvents(rpc)
 }
 
 /** A server refusal goes through the code→dictionary mapper (`message` stays

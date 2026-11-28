@@ -324,7 +324,7 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
   },
 
   async applyEvents(events) {
-    void get().refresh()
+    await get().refresh()
     // Reload the opened histories first: the notice wants the finished
     // round's session path, which only exists once `get` has come back.
     await Promise.all(Object.keys(get().runs).map((taskId) => get().loadRuns(taskId)))

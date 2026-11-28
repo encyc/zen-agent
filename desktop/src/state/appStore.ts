@@ -129,8 +129,16 @@ interface AppState {
   relocateProject(from: string, to: string): Promise<Record<string, unknown>>
   /** Switch the runtime to another project. `target` is the session the new
    * child opens with: a path resumes it on spawn, `null` starts fresh, and
-   * the default lands on the project's newest real conversation. */
-  openProject(path: string, target?: string | null): Promise<void>
+   * the default lands on the project's newest real conversation.
+   * `opts.replayPrefs: false` skips the mode/model/thinking replay (an
+   * automation round owns its slot's settings while it runs). Returns the
+   * reply frame — `null` when the switch was a no-op, an `error` frame on a
+   * refusal — so callers can show the reason where their click happened. */
+  openProject(
+    path: string,
+    target?: string | null,
+    opts?: { replayPrefs?: boolean },
+  ): Promise<Record<string, unknown> | null>
   refreshTranscript(): Promise<boolean>
   loadOlderTranscript(): Promise<boolean>
   submit(): Promise<void>
@@ -549,10 +557,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     return frame
   },
 
-  async openProject(path, target = 'latest') {
-    if (path === '') return
+  async openProject(path, target = 'latest', opts) {
+    if (path === '') return null
     const current = get().project ?? lastProjectCwd()
-    if (path === current && get().connection === 'ready') return
+    if (path === current && get().connection === 'ready') return null
     // Resolve what the target slot should open with. On a cold slot the host
     // resumes during prepare; on a warm one the shell follows up with a
     // `session resume` (see below).
@@ -565,9 +573,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Nothing to preserve before the first connection: a plain start.
     if (get().connection !== 'ready') {
       await get().connect(undefined, path, spawnArgs(resume))
-      return
+      return null
     }
-    if (get().switching !== null) return
+    if (get().switching !== null) return null
 
     // Retain the pane we are leaving so switching back paints it instantly.
     const chat = useChatStore.getState()
@@ -603,7 +611,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
         set({ switching: null })
         showFrameError(frame)
-        return
+        return frame as Record<string, unknown>
       }
       const root = typeof frame.root === 'string' && frame.root !== '' ? frame.root : path
       rpc.setProject(root)
@@ -629,12 +637,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       // The cached pane stays until the snapshot lands; a missed target must not show stale rows.
       if (!(canPaint && effective === resume)) useChatStore.getState().reset()
       const loaded = await get().refreshTranscript()
-      await Promise.all([restorePrefs(get), get().refreshSessions()])
+      // An automation round owns the slot's settings while it runs (spec
+      // §7.6): its session opens without a replay, and the replay lands
+      // exactly once when the round finishes (automationNav).
+      const steps: Array<Promise<unknown>> = [get().refreshSessions()]
+      if (opts?.replayPrefs !== false) steps.push(restorePrefs(get))
+      await Promise.all(steps)
       if (!loaded) useChatStore.getState().reset()
       paneCache.set(root, {
         session: effective,
         pane: useChatStore.getState().pane(),
       })
+      return frame as Record<string, unknown>
     } catch (error) {
       const failure = startFailureOf(error)
       set({ connection: 'exited', switching: null, startFailure: failure, exitCode: null })
@@ -646,6 +660,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             : `failed to reach ${failure.bin} rpc: ${failure.osError}`,
         ],
       }))
+      return null
     }
   },
 

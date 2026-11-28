@@ -86,6 +86,9 @@ export function compareSessions(a: SessionSummary, b: SessionSummary): number {
 }
 
 function matches(session: SessionSummary, query: string): boolean {
+  // An unclaimed automation run is a log, not a conversation (spec §7.6):
+  // it appears only through its task's page, never in the sidebar.
+  if (session.origin === 'automation') return false
   return [session.title, session.name, session.project].some((value) =>
     (value ?? '').toLowerCase().includes(query),
   )
