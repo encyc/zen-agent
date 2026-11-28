@@ -1,83 +1,115 @@
 # 自动化任务（automations）
 
-到点自动在**一个固定的 session** 里跑一轮 agent，跑完的结论就追加在那个 session 里。
-每一条 automation 属于一个项目，由那个项目自己的常驻 `zen daemon` 驱动。
+到点自动跑一轮 agent：每轮一个**全新的会话**，跑完把结论写在那里，随时可以打开继续聊。
+调度器内置于 Zen 桌面应用的后端进程——**应用关了，任务就停**；关着的时候错过的任务，
+下次打开时补跑最近一轮。
 
-```
-zen automations add --name daily-report --daily 09:00 --prompt "跑取数脚本，读它的输出，找异常"
-zen automations list
-zen automations show daily-report
-zen automations run daily-report          # 让 daemon 现在就跑一轮
-zen automations disable daily-report      # 暂停（定义与历史都留着）
-zen automations enable daily-report
-zen automations rm daily-report           # 删定义；session 文件保留
-```
-
-`zen automations` 的所有子命令都作用在**当前目录所属项目**上，并且要求你在项目根执行。
-`add` 不需要 API key，也不会创建 session 文件——会话是懒创建的，在它第一次真正跑起来时出现。
-
-## 一条 automation 有五个字段
+## 一条任务有哪些字段
 
 | 字段 | 含义 |
 | --- | --- |
+| 标题（`--title`） | 唯一短名，列表与工具都用它或 id 找任务。 |
 | 指令（`--prompt`） | 让 agent 干什么。原样进入提示词，不被改写。 |
-| 工作目录 | 就是项目根。一个 daemon 只服务一个项目，跨项目的任务请在那个项目里另建一条。 |
-| 时间表 | `daily HH:MM` 或 `every N[m\|h]`，本地时间。 |
-| 超时（`--timeout`） | wall-clock 秒数，默认 1800。到点直接 `abort()` 那一轮。 |
-| session | 第一次 `add` 时铸出的文件名，之后不变。你随时可以打开它继续聊。 |
+| 项目（`--project`） | 在哪个目录里跑。默认当前项目；任务归属于它，跨项目请各建各的。 |
+| 时间表 | 六种写法之一（见下）。 |
+| 权限 | `auto`（默认，完全访问）或 `read-only`（只读），边界见下。 |
+| 模型 / 思考 | 可选的 `--model provider/id` 与 `--thinking off..max` 覆盖。 |
+| 超时（`--timeout`） | 每轮 wall-clock 预算，`30m` / `2h`，默认 30 分钟。到点直接 `abort()`。 |
+| 次数上限（`--max-runs`） | 跑满 N 轮（或 `once` 跑完）后任务自动标记 `completed`。 |
 
-## 三个文件
-
-都在 `~/.zenagent/projects/<项目 key>/` 下，和账本、会话做邻居：
-
-| 文件 | 谁写 | 谁读 | 说明 |
-| --- | --- | --- | --- |
-| `automations.json` | CLI / 桌面端 | daemon（按 mtime 热加载） | 定义。原子替换，改完不用重启 daemon。 |
-| `automations.state.json` | **只有 daemon** | CLI / 桌面端 | 调度视角：上次何时跑、跳过没有、错过几轮。 |
-| `automations.request.json` | CLI / 桌面端 | **只有 daemon**（消费即删） | "现在就跑"的信箱。 |
-| `runs.jsonl` | 运行时 | CLI / 桌面端 | 每一轮的成本、时长、终止原因（`kind="automation"`）。 |
-
-## 常驻：一项目一 daemon
+## 六种时间表
 
 ```
-zen daemon                 # 前台跑这个项目的调度器
-zen daemon status          # 在跑吗、几条任务、下次何时醒
-zen daemon install         # macOS launchd / Linux systemd --user，登录自起
-zen daemon uninstall
+every 5m                    # 每 5 分钟（对齐时钟边缘，不随上轮结束漂移）
+daily 09:00
+weekly mon-fri@09:00
+monthly 1@10:00             # 或 last@10:00
+once "2026-12-01 09:00"     # 超过一天没跑成 → expired，不补
+cron "0 9 * * 1-5"
 ```
 
-- **没有 automation 的项目不装、不起。** `automations.json` 不存在就是这个意思。
-- 一条 daemon 只服务一个项目。要跑第二个项目就在那个项目里再 `install` 一次，
-  服务名按项目 key 区分，互不覆盖。
-- 同一项目第二个 daemon 会拿不到锁并直接退出。
-- daemon 挂了由 launchd 的 `KeepAlive` / systemd 的 `Restart=on-failure` 拉起来。
-  升级 zenagent 之后 `zen daemon status` 会提示单元里记录的版本与当前不一致，重跑
-  `zen daemon install` 即可。
+## 到期规则：一条规则推出四种结果
 
-## 权限：无人值守时它有多大的手脚
+每个任务有一个起算点 `anchor_at`；"下一次"永远是锚点之后的第一个时间点，
+错过的时间点就算到期。于是：
 
-automation 以 `auto` 模式运行：**没有人会在旁边点"允许"**。真实边界是：
+- 刚建、恢复、改过时间的任务等到下一个整点（锚点刚被设成现在）；
+- 上一轮跑过了头、越过了下一个点 → 那个点作废，锚点挪到上轮结束（supersede）；
+- 应用关着的时候错过 → 打开后补跑**最近**错过的一轮，更早的只计数不重放（catch-up）；
+- `once` 晚点超过一天 → 不补，标记 `expired`。
 
-- 工作目录内外都能写，包括凭证路径（`~/.ssh`、`~/.zenagent`）；
-- 破坏性 shell 命令（`rm -rf`、git 历史重写之类）照跑；
-- **仍然被拒绝**：需要 `--allow-dangerous` 的灾难性命令；命中你全局配置
-  `[tools] deny` 的任何工具；以及**读取**受保护的凭证路径
-  （内核在 `auto` 下也会拦这一类读）。
+正在跑的任务不会再排进队列；同一时刻只跑一轮，其余到期的排队，手动的排最前。
 
-也就是说：它能改你的文件，但读不到你的密钥。如果你要更紧的边界，目前的手段是
-在全局 `~/.zenagent/config.toml` 的 `[tools] deny` 里列出来。
+## 两档权限（无人值守的边界，照实写）
 
-## 错过与跳过
+| 档 | 实际边界 |
+| --- | --- |
+| `auto` 完全访问 | 工作目录内外都能写；破坏性 shell（`rm -rf ./build`、改写 git 历史）照跑；凭证路径的**写**放行。**仍然拒绝**：指向 `/`、`~`、`*` 等的灾难性删除（需要 `--allow-dangerous` 的那一类）、命中全局 `[tools] deny` 的工具、**读取**受保护的凭证文件 |
+| `read-only` 只读 | 只能读和分析，不能改文件、不能执行有副作用的命令 |
 
-- **错过一轮就补跑。** daemon 启动、机器从睡眠唤醒、或者某一轮跑得比周期还久时，
-  该跑的那一轮会在下一次 tick 补上。
-- **错过很多轮只补最近一轮。** `missed` 记录错过了几轮（`zen automations list` 可见）。
-- **你正开着那个 session 时，那一轮会被跳过**，不做抢占、不排队堆积；下一个周期再试。
-  这是为了让你随时能打开那个 session 说话，而不被 daemon 锁住。
-- 刚 `add` 的任务不会立刻跑：没有历史时，下一次到期时间从现在算起。
-- 跑完那一轮之后 daemon 立刻释放 session 的写租约，所以你随时可以 `zen --resume` 进去。
+两档下 `ask` 都直接返回"没有交互界面"，模型按最保守的方案继续。无人值守没有人回答，
+所以专用槽把一切需要确认的调用**当场拒绝**，不挂 120 秒等一张不会出现的确认卡。
 
-## 桌面端
+## CLI
 
-右侧工作面板里的「自动化」页：按项目分组列出所有 automation，可以新建、暂停/恢复、
-删除、以及"现在跑一次"。列表每 2 秒刷新。要看某一轮的细节，从侧栏打开这个 automation 的 session（panel 目前不提供跳转）。
+```
+zen automations list [--all] [--json]      # 默认当前项目，--all 全部
+zen automations show <id|标题> [--json]
+zen automations add --title 日报 --prompt "跑取数脚本找异常" --daily 09:00 \
+    [--project 目录] [--model M] [--thinking T] [--read-only] [--timeout 30m] [--max-runs N]
+zen automations edit <id|标题> [--prompt … --daily 08:00 …]
+zen automations enable <id|标题>            # 恢复：从当下重新起算
+zen automations disable <id|标题>           # 暂停：正在跑的那轮照跑完
+zen automations rm <id|标题>                # 删任务；你说话过的运行会话保留
+zen automations history <id|标题> [--json]
+zen automations run <id|标题>               # 立即跑一轮（见下）
+```
+
+定时只在桌面端发生。`zen automations list` 的输出里写明"desktop app"——CLI 用户能
+建、改、看、手动跑，但按计划执行要开着 Zen 桌面应用。`zen daemon` 已退役：敲它只会
+打印一句指向桌面应用的话，并顺手清掉旧版残留的 launchd/systemd 单元。
+
+`run` 在桌面端的会话里立刻可见（同一进程的调度器接手）；在终端里是当场无头跑一轮：
+新会话、同样的提示词包装、记同一份历史，并把锚点挪到开跑时刻，所以同一个时间点
+不会被桌面端再跑一遍。
+
+## agent 工具
+
+会话里的模型有两个工具：`automations`（只读：list / show 本项目的任务）和
+`automation_edit`（写：create / update / delete / run）。工具描述写明调度在桌面端；
+`run` 在桌面端的会话里立刻可见，在终端里是当场无头跑一轮。
+
+## 两个文件
+
+都在 `~/.zenagent/automations/` 下，机器级（不分项目）：
+
+| 文件 | 谁写 | 说明 |
+| --- | --- | --- |
+| `tasks.json` | 桌面端 / CLI / agent 工具 | 任务定义。每次写都拿锁、重读磁盘、原子替换，多端并发不互相覆盖。 |
+| `runs.jsonl` | 调度器 / CLI 无头运行 | 每轮一行，状态变化时追加，同一 `run_id` 最后一行生效；超出 `keep_runs` 的旧行被裁掉。 |
+
+每轮运行还有一个新会话文件，标题是 `任务标题 · 第 N 次`，带一条 automation 起始记录：
+你从侧栏点开它就能看到那一轮的完整执行；你说过话的运行会话从此是普通会话。
+
+## RPC
+
+桌面端通过宿主级的 `automations` 域读写任务：`list` / `get` / `create` / `update` /
+`delete` / `set_enabled` / `run_now` / `stop` / `preview`。变化通过推送帧知道，
+不用轮询：
+
+```json
+{"type": "event", "event": {"type": "automation_changed",
+ "reason": "run_started | run_finished | tasks_changed",
+ "task_id": "…", "run_id": "…", "status": "…"}}
+```
+
+没有活动调度器时（例如另一个 Zen 实例持有调度锁），`run_now` / `stop` 返回
+`code="scheduler_inactive"` 的错误，不假装成功。
+
+## v1 迁移
+
+v1（每项目一个 `zen daemon` + `automations.json`）的定义文件在任何一个组件第一次
+发现"新文件不存在而 v1 文件存在"时自动迁移一次：`name`→`title`，项目根取自
+`meta.json`，时间表换算成新写法，`enabled`→`active`/`paused`，超时换算成分钟。
+v1 的逐轮固定会话与状态文件不迁，原地保留。旧版残留的 launchd/systemd 守护单元
+会被卸载并删除——不清理的话它们会带着 `KeepAlive` 每几秒拉起一个空进程。

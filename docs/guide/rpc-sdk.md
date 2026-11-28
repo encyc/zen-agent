@@ -96,10 +96,15 @@ p.stdin.write(json.dumps({"type":"shutdown","id":"2"}) + "\n"); p.stdin.flush()
 | `hello` | — | 协议版本握手：返回 `protocol_version`、当前 `active` 项目和全部常驻 `projects` |
 | `project` | `op`, `root?`, `resume?`, `background?` | `open` / `switch` / `close` / `relocate`；打开项目或并行会话 slot |
 | `runs` | `op`, `runId?`, `kind?`, `agent?`, `workItem?`, `session?`, `status?`, `since?`, `limit?` | `list` / `get` 项目 run 账本（只读） |
+| `automations` | `op`, `task_id?`, `title?`, `prompt?`, `project?`, `schedule?`, `permission?`, `model?`, `thinking?`, `timeout_minutes?`, `max_runs?`, `keep_runs?`, `enabled?` | `list` / `get` / `create` / `update` / `delete` / `set_enabled` / `run_now` / `stop` / `preview`；变化经推送帧 `automation_changed` 到达 |
 | `terminal` | `op` | 桌面终端会话 |
 
 ```json
 {"type":"runs","id":"r1","op":"list","project":"/repo","kind":"subagent","limit":20}
+```
+
+```json
+{"type":"automations","id":"a1","op":"create","title":"日报","prompt":"跑取数脚本找异常","schedule":"daily 09:00"}
 ```
 
 宿主级不再有 `supervisor` / `workspace` / `swarm` / `zen_fleet` 四个族：0.15 删除了

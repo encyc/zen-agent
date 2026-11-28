@@ -53,6 +53,33 @@ matches the release tag; older history is in the repository tags and commits.
 
 ## v0.15.7 — 2026-11-28
 
+### Changed
+
+- **Automations, redone: the scheduler lives in the desktop app's backend.**
+  The per-project resident daemon (`zen daemon`, launchd/systemd units) is
+  gone: scheduling and execution happen inside the running app's `zen rpc`
+  host, so closing the app stops the schedules — by design — and missed slots
+  catch up on the next launch. Tasks are machine-level
+  (`~/.zenagent/automations/tasks.json` + `runs.jsonl`), one fresh session per
+  round (opened from the sidebar, hidden until you speak in it), six schedule
+  kinds with one anchor-based due rule (supersede / catch-up / once-expiry),
+  two permission tiers (`auto` / `read-only`) with the unattended boundary
+  stated verbatim, and `automation_changed` push frames instead of polling.
+  `zen automations` keeps the same verbs over the new store; `zen daemon`
+  prints a farewell and removes leftover units; v1 definitions migrate once,
+  in place. Rust `daemons.rs` from the automations-v1 branch never shipped
+  and stays out.
+
+### Removed
+
+- `zenagent/app/automations.py`, `automation_runner.py`, `zenagent/cli/daemon.py`,
+  `daemon_service.py` and their v1 tests; the desktop v1 AutomationsPanel and
+  its store. `automations.state.json` / `automations.request.json` are no
+  longer read or written by anything.
+
+## Unreleased
+
+
 ### Added
 
 - **Computer Use: a builtin MCP server, off until you switch it on.** Vercel's

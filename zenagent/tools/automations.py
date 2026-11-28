@@ -61,7 +61,7 @@ def _parameters() -> tuple[dict[str, Any], dict[str, Any]]:
         "type": "object",
         "properties": {
             "action": {"type": "string", "enum": ["list", "show"]},
-            "id": {"type": "string", "description": "task id or title, for show"},
+            "id": {"type": "string", "description": "task id or title"},
         },
         "required": ["action"],
         "additionalProperties": False,
@@ -70,28 +70,22 @@ def _parameters() -> tuple[dict[str, Any], dict[str, Any]]:
         "type": "object",
         "properties": {
             "action": {"type": "string", "enum": ["create", "update", "delete", "run"]},
-            "id": {
-                "type": "string",
-                "description": "task id or title; required except for create",
-            },
-            "title": {"type": "string", "description": "short unique name"},
-            "prompt": {"type": "string", "description": "what to do each round"},
+            "id": {"type": "string", "description": "task id or title (not create)"},
+            "title": {"type": "string"},
+            "prompt": {"type": "string"},
             "schedule": {
                 "type": "string",
                 "description": (
-                    "every 5m | daily 09:00 | weekly mon-fri@09:00 | "
-                    "monthly 1@10:00 | once \"2026-12-01 09:00\" | cron expr"
+                    "every 5m | daily 09:00 | weekly mon@09:00 | "
+                    "monthly 1@10:00 | once \"YYYY-MM-DD HH:MM\" | cron"
                 ),
             },
             "permission": {"type": "string", "enum": ["auto", "read-only"]},
-            "model": {"type": "string", "description": "model override (provider/id)"},
-            "thinking": {"type": "string", "description": "thinking level (off..max)"},
-            "timeout_minutes": {
-                "type": "integer",
-                "description": "per-round budget, default 30",
-            },
-            "max_runs": {"type": "integer", "description": "stop after N runs"},
-            "enabled": {"type": "boolean", "description": "for update: pause or resume"},
+            "model": {"type": "string"},
+            "thinking": {"type": "string"},
+            "timeout_minutes": {"type": "integer", "description": "default 30"},
+            "max_runs": {"type": "integer"},
+            "enabled": {"type": "boolean"},
         },
         "required": ["action"],
         "additionalProperties": False,

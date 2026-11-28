@@ -295,7 +295,9 @@ async def test_a_vanished_project_is_failed_and_the_loop_survives(
 ):
     host, _writes, project = await _ready_host(tmp_path, monkeypatch)
     store = TaskStore()
-    gone = store.add(_task(project / "never-made", title="失踪"))
+    # A slow interval: under suite load this test's two ticks can sit minutes
+    # apart, and a 1m task would re-fire its failure row between them.
+    gone = store.add(_task(project / "never-made", title="失踪", schedule="every 1h"))
     store.add(_task(project, title="健在"))
     scheduler = AutomationScheduler(host)
     try:
