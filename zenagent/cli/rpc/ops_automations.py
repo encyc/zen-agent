@@ -19,8 +19,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from zenagent.agent.subagents import trash_task_dir
 from zenagent.app.automation_due import effective_anchor
+from zenagent.app.automation_run import trash_run_sessions
 from zenagent.app.automation_schedule import Schedule
 from zenagent.app.automation_store import (
     PERMISSIONS,
@@ -31,7 +31,6 @@ from zenagent.app.automation_store import (
     find_task,
     new_task_id,
 )
-from zenagent.app.records import session_origin
 from zenagent.cli.rpc.automations import active_scheduler
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 
@@ -264,12 +263,17 @@ class AutomationsOps:
         current = find_task(store.load(), task_id)
         if current is None:
             raise Refusal(f"no automation task {task_id!r}", code="task_not_found")
-        changes: dict = {"status": "active" if enabled else "paused"}
-        # Resuming from a pause restarts the countdown: nobody wants the slot
-        # it slept through. A finished `once` stays finished — enabling is not
-        # editing it (update revives one explicitly).
+        # Only paused ↔ active flips here. A completed or expired `once` task
+        # stays finished — enabling is not editing it (update revives one
+        # explicitly). Resuming from a pause restarts the countdown: nobody
+        # wants the slot it slept through.
+        changes: dict = {}
         if enabled and current.status == "paused":
-            changes["anchor_at"] = int(time.time())
+            changes = {"status": "active", "anchor_at": int(time.time())}
+        elif not enabled and current.status == "active":
+            changes = {"status": "paused"}
+        if not changes:
+            return current
         return store.update(task_id, **changes)
 
     def _delete(self, store: TaskStore, request: dict) -> Task:
@@ -278,12 +282,9 @@ class AutomationsOps:
         if current is None:
             raise Refusal(f"no automation task {task_id!r}", code="task_not_found")
         # The claimed run sessions survive (they are conversations now); the
-        # unclaimed ones are logs nobody ever spoke in — same rule as the
-        # scheduler's pruning.
-        for row in RunLog().history(current.id):
-            session = Path(row.session)
-            if session.name and session_origin(session) == "automation":
-                self._trash_session(session)
+        # unclaimed ones are logs nobody ever spoke in — the one rule shared
+        # with the scheduler's pruning, the CLI's rm and the agent tool.
+        trash_run_sessions(current.id)
         store.remove(current.id)
         return current
 
@@ -346,18 +347,3 @@ class AutomationsOps:
     def _wake(self, scheduler) -> None:
         if scheduler is not None:
             scheduler.wake()
-
-    def _trash_session(self, path: Path) -> None:
-        """Same destination as ``SessionsStore.delete``: ``<dir>/.trash``."""
-        try:
-            if not path.exists():
-                return
-            trash = path.parent / ".trash"
-            trash.mkdir(parents=True, exist_ok=True)
-            destination = trash / path.name
-            if destination.exists():
-                destination = trash / f"{path.stem}-{int(time.time())}.jsonl"
-            path.replace(destination)
-            trash_task_dir(path, trash)
-        except OSError:
-            pass

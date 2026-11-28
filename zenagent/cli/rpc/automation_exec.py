@@ -17,12 +17,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from zenagent.app.automation_due import effective_anchor
 from zenagent.app.automation_run import (
     RunSetupError,
     classify_outcome,
@@ -177,7 +175,9 @@ async def settle(
             # Give the abort time to land, but never forever: a tool that
             # ignores the token would otherwise park the scheduler here.
             try:
-                await asyncio.wait_for(asyncio.shield(live.idle), timeout=settle_grace_s)
+                await asyncio.wait_for(
+                    asyncio.shield(live.idle), timeout=settle_grace_s
+                )
             except TimeoutError:
                 live.idle.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -204,10 +204,13 @@ async def settle(
 
     # The slot goes back to being an ordinary one *before* it is released:
     # the user may open the session next and must find a normal, interactive
-    # conversation there.
-    live.slot.set_unattended(False)
-    live.slot.reset_settings(host._options)
-    await release_private_slot(host, live.slot, keep_warm_s=keep_warm_s)
+    # conversation there. The unattended-off runs last so a failure partway
+    # through the restore can never leave the slot's hooks detached.
+    try:
+        live.slot.reset_settings(host._options)
+        await release_private_slot(host, live.slot, keep_warm_s=keep_warm_s)
+    finally:
+        live.slot.set_unattended(False)
 
     return replace(
         live.row,
@@ -245,6 +248,3 @@ def warm_window(tasks: list[Task], project: str, now: float) -> float:
 async def _sleep_then_abort(chat, seconds: float) -> None:
     await asyncio.sleep(seconds)
     chat.abort()
-
-
-_ = (effective_anchor, time, Path, WARM_S, RunSetupError, RunRecord)

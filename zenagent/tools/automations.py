@@ -77,7 +77,7 @@ def _parameters() -> tuple[dict[str, Any], dict[str, Any]]:
                 "type": "string",
                 "description": (
                     "every 5m | daily 09:00 | weekly mon@09:00 | "
-                    "monthly 1@10:00 | once \"YYYY-MM-DD HH:MM\" | cron"
+                    'monthly 1@10:00 | once "YYYY-MM-DD HH:MM" | cron'
                 ),
             },
             "permission": {"type": "string", "enum": ["auto", "read-only"]},
@@ -125,9 +125,7 @@ def _row(task: Task, now: float) -> dict:
 def _format_row(row: dict) -> str:
     slot = row["next_due"]
     when = (
-        "—"
-        if slot is None
-        else time.strftime("%Y-%m-%d %H:%M", time.localtime(slot))
+        "—" if slot is None else time.strftime("%Y-%m-%d %H:%M", time.localtime(slot))
     )
     last = row["last_status"] or "never run"
     return (
@@ -161,8 +159,7 @@ def _show(root: Path, key: str, now: float) -> str:
     task = find_task(_scoped(store, root), key)
     if task is None:
         return (
-            f"No automation {key!r} in this project (list shows what is "
-            "visible here)."
+            f"No automation {key!r} in this project (list shows what is visible here)."
         )
     row = _row(task, now)
     lines = [
@@ -189,8 +186,8 @@ def _create(root: Path, args: dict, now: float) -> tuple[str, bool]:
         schedule = Schedule.parse(raw_schedule)
     except (TypeError, ValueError) as exc:
         message = (
-            f"{exc}; use \"every 5m\", \"daily 09:00\", \"weekly mon-fri@09:00\", "
-            "\"monthly 1@10:00\", 'once \"2026-12-01 09:00\"' or a cron expression."
+            f'{exc}; use "every 5m", "daily 09:00", "weekly mon-fri@09:00", '
+            '"monthly 1@10:00", \'once "2026-12-01 09:00"\' or a cron expression.'
         )
         return message, True
     permission = str(args.get("permission") or "auto")
@@ -234,15 +231,15 @@ def _create(root: Path, args: dict, now: float) -> tuple[str, bool]:
         return str(exc), True
     slot = saved.schedule.next_slot(effective_anchor(saved, {}))
     next_due = (
-        "—"
-        if slot is None
-        else time.strftime("%Y-%m-%d %H:%M", time.localtime(slot))
+        "—" if slot is None else time.strftime("%Y-%m-%d %H:%M", time.localtime(slot))
     )
-    return "\n".join([
-        f"Created {saved.title} ({saved.schedule.describe()}), next due {next_due}.",
-        f"Permission boundary: {PERMISSION_NOTICE}",
-        "It runs on schedule only while the Zen desktop app is open.",
-    ]), False
+    return "\n".join(
+        [
+            f"Created {saved.title} ({saved.schedule.describe()}), next due {next_due}.",
+            f"Permission boundary: {PERMISSION_NOTICE}",
+            "It runs on schedule only while the Zen desktop app is open.",
+        ]
+    ), False
 
 
 def _update(root: Path, args: dict, now: float) -> tuple[str, bool]:
@@ -264,7 +261,7 @@ def _update(root: Path, args: dict, now: float) -> tuple[str, bool]:
             # A new timetable counts from now, like the rpc ops and the CLI.
             changes["anchor_at"] = int(now)
         except (TypeError, ValueError) as exc:
-            return f"{exc}; use \"every 5m\", \"daily 09:00\" or a cron expression.", True
+            return f'{exc}; use "every 5m", "daily 09:00" or a cron expression.', True
     if "permission" in args:
         permission = str(args["permission"])
         if permission not in ("auto", "read-only"):
@@ -316,10 +313,14 @@ def _delete(root: Path, args: dict) -> tuple[str, bool]:
     task = find_task(_scoped(store, root), key)
     if task is None:
         return f"No automation {key!r} in this project.", True
+    from zenagent.app.automation_run import trash_run_sessions
+
+    trashed = trash_run_sessions(task.id)
     store.remove(task.id)
+    detail = f" {len(trashed)} unclaimed run log(s) went to trash." if trashed else ""
     return (
         f"Deleted {task.title}. Sessions the user spoke in are kept as normal "
-        "conversations; unclaimed run logs may be cleaned up later."
+        f"conversations.{detail}"
     ), False
 
 

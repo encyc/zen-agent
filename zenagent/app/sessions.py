@@ -85,9 +85,7 @@ def adopt_legacy_session(path: Path, *, cwd: Path | None = None) -> Path:
     if source.suffix != ".jsonl" or not source.is_file():
         raise ValueError(t("session.legacy_file", source=source))
     if not _same_directory(source.parent, legacy_dir):
-        raise ValueError(
-            t("session.legacy_dir", source=source, dir=legacy_dir)
-        )
+        raise ValueError(t("session.legacy_dir", source=source, dir=legacy_dir))
     if _same_directory(source.parent, target_dir):
         raise ValueError(t("session.already_current", source=source))
 
@@ -150,7 +148,13 @@ class SessionEntry:
 _ORIGIN_CACHE: dict[tuple[str, int, int], str] = {}
 
 
-def _cached_origin(path: Path) -> str:
+def cached_origin(path: Path) -> str:
+    """``records.session_origin`` behind a stat-keyed cache.
+
+    The claim path (every prompt in a run session) and the listings both ask;
+    a transcript only ever grows, so ``(path, size, mtime_ns)`` is a sound
+    invalidation key and an appended claim re-reads exactly once.
+    """
     try:
         stat = path.stat()
     except OSError:
@@ -164,6 +168,10 @@ def _cached_origin(path: Path) -> str:
         _ORIGIN_CACHE.clear()
     _ORIGIN_CACHE[key] = origin
     return origin
+
+
+#: Internal alias kept for the listing call sites.
+_cached_origin = cached_origin
 
 
 class SessionManager:
@@ -424,9 +432,7 @@ class SessionManager:
         )
         # The truncated history keeps its subagent transcripts.
         carry_task_dir(source, new_path, skip=_inflight_task_ids())
-        self.runtime.session = records.open_session(
-            new_path, cwd=self.runtime.root
-        )
+        self.runtime.session = records.open_session(new_path, cwd=self.runtime.root)
         return dropped, new_path
 
     def delete(self, path: Path) -> Path:

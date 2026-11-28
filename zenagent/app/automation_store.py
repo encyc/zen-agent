@@ -189,12 +189,18 @@ class Task:
         ):
             raise ValueError("max_runs must be a positive integer or null")
         keep_runs = raw.get("keep_runs", 20)
-        if not isinstance(keep_runs, int) or isinstance(keep_runs, bool) or keep_runs < 0:
+        if (
+            not isinstance(keep_runs, int)
+            or isinstance(keep_runs, bool)
+            or keep_runs < 0
+        ):
             raise ValueError("keep_runs must be a non-negative integer")
         ints: dict[str, int] = {}
         for field in ("run_count", "anchor_at", "created_at", "updated_at"):
             value = raw.get(field, 0)
-            ints[field] = value if isinstance(value, int) and not isinstance(value, bool) else 0
+            ints[field] = (
+                value if isinstance(value, int) and not isinstance(value, bool) else 0
+            )
         task_id = str(raw.get("id") or "")
         return cls(
             id=task_id,
@@ -218,21 +224,23 @@ class Task:
 
 #: Fields ``TaskStore.update`` will change. Identity (``id``) and the
 #: bookkeeping fields are settled elsewhere on purpose.
-_UPDATABLE = frozenset({
-    "title",
-    "prompt",
-    "project",
-    "schedule",
-    "status",
-    "permission",
-    "model",
-    "thinking",
-    "timeout_minutes",
-    "max_runs",
-    "keep_runs",
-    "run_count",
-    "anchor_at",
-})
+_UPDATABLE = frozenset(
+    {
+        "title",
+        "prompt",
+        "project",
+        "schedule",
+        "status",
+        "permission",
+        "model",
+        "thinking",
+        "timeout_minutes",
+        "max_runs",
+        "keep_runs",
+        "run_count",
+        "anchor_at",
+    }
+)
 
 
 def find_task(tasks: list[Task], key: str) -> Task | None:
@@ -282,7 +290,13 @@ class TaskStore:
     # -- reads ---------------------------------------------------------------
 
     def load(self) -> list[Task]:
-        """Parse the file; a bad file keeps the last good snapshot and warns."""
+        """Parse the file; a bad file keeps the last good snapshot and warns.
+
+        On a store that has never read a good file there is no snapshot to
+        keep — serve an empty list rather than raising: a hand-corrupted
+        ``tasks.json`` must not take the whole host (or the CLI) down, it
+        must only cost the tasks until it is fixed.
+        """
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
             tasks = self._parse(raw)
@@ -293,7 +307,8 @@ class TaskStore:
         except (OSError, ValueError, TypeError) as exc:
             self.warnings.append(f"{self.path}: {exc}")
             self._stamp = _stamp_of(self.path)
-            assert self._tasks is not None  # a previous load always ran first
+            if self._tasks is None:
+                return []
             return list(self._tasks)
         self._tasks = tasks
         self._stamp = _stamp_of(self.path)
@@ -340,7 +355,8 @@ class TaskStore:
                     {"version": _STORE_VERSION, "tasks": [t.to_json() for t in tasks]},
                     ensure_ascii=False,
                     indent=2,
-                ) + "\n",
+                )
+                + "\n",
             )
             self._tasks = tasks
             self._stamp = _stamp_of(self.path)
@@ -355,7 +371,9 @@ class TaskStore:
         except FileNotFoundError:
             return []
         except (OSError, ValueError, TypeError) as exc:
-            raise ValueError(f"refusing to write over a corrupt {self.path.name}: {exc}") from exc
+            raise ValueError(
+                f"refusing to write over a corrupt {self.path.name}: {exc}"
+            ) from exc
 
     @staticmethod
     def _validate(tasks: list[Task]) -> list[Task]:
@@ -398,10 +416,14 @@ class TaskStore:
         found = find_task(self.load(), key)
         if found is None:
             raise KeyError(key)
-        tasks = self.mutate(lambda current: [
-            replace(task, updated_at=int(time.time()), **changes) if task.id == found.id else task
-            for task in current
-        ])
+        tasks = self.mutate(
+            lambda current: [
+                replace(task, updated_at=int(time.time()), **changes)
+                if task.id == found.id
+                else task
+                for task in current
+            ]
+        )
         return next(task for task in tasks if task.id == found.id)
 
     def remove(self, key: str) -> bool:
@@ -487,7 +509,11 @@ class RunRecord:
 
         def _int_or_none(key: str) -> int | None:
             value = raw.get(key)
-            return value if isinstance(value, int) and not isinstance(value, bool) else None
+            return (
+                value
+                if isinstance(value, int) and not isinstance(value, bool)
+                else None
+            )
 
         ended = _int_or_none("endedAt")
         return cls(
@@ -503,7 +529,9 @@ class RunRecord:
             started_at=started,
             ended_at=ended,
             status=status,
-            termination=raw.get("termination") if isinstance(raw.get("termination"), str) else None,
+            termination=raw.get("termination")
+            if isinstance(raw.get("termination"), str)
+            else None,
             error=raw.get("error") if isinstance(raw.get("error"), str) else None,
             summary=raw.get("summary") if isinstance(raw.get("summary"), str) else None,
             cost=_as_float(raw, "cost"),
@@ -518,7 +546,11 @@ def _as_int(raw: dict, key: str) -> int:
 
 def _as_float(raw: dict, key: str) -> float:
     value = raw.get(key)
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+    return (
+        float(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+        else 0.0
+    )
 
 
 class RunLog:
@@ -538,14 +570,15 @@ class RunLog:
             self.warnings.append(f"{self.path}: {exc}")
             return []
         rows: list[dict] = []
-        for index, line in enumerate(text.splitlines()):
+        all_lines = text.splitlines()
+        for index, line in enumerate(all_lines):
             line = line.strip()
             if not line:
                 continue
             try:
                 payload = json.loads(line)
             except ValueError:
-                if index == len(text.splitlines()) - 1:
+                if index == len(all_lines) - 1:
                     # A torn tail means a writer died mid-append; every
                     # earlier line survived and stays authoritative.
                     self.warnings.append(f"{self.path}: torn tail skipped")
@@ -571,7 +604,10 @@ class RunLog:
     def append(self, record: RunRecord) -> None:
         """One state transition, appended under the lock."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with exclusive_lock(self.lock_path, wait_s=5.0), open(self.path, "a", encoding="utf-8") as handle:
+        with (
+            exclusive_lock(self.lock_path, wait_s=5.0),
+            open(self.path, "a", encoding="utf-8") as handle,
+        ):
             handle.write(json.dumps(record.to_json(), ensure_ascii=False) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
@@ -613,8 +649,11 @@ class RunLog:
             if not drop:
                 return []
             removed = [records[run_id] for run_id in order if run_id in drop]
-            kept = [p for p in lines
-                    if isinstance(p, dict) and str(p.get("runId") or "") not in drop]
+            kept = [
+                p
+                for p in lines
+                if isinstance(p, dict) and str(p.get("runId") or "") not in drop
+            ]
             _atomic_write(
                 self.path,
                 "".join(json.dumps(p, ensure_ascii=False) + "\n" for p in kept),

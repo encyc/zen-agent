@@ -265,8 +265,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.action == "rm":
             task = _resolve(store, args.task)
+            from zenagent.app.automation_run import trash_run_sessions
+
+            trashed = trash_run_sessions(task.id)
             store.remove(task.id)
-            print(f"removed {task.title} (claimed run sessions are kept)")
+            note = f", {len(trashed)} unclaimed run log(s) trashed" if trashed else ""
+            print(f"removed {task.title} (claimed run sessions are kept{note})")
             return 0
         if args.action in ("enable", "disable"):
             task = _resolve(store, args.task)

@@ -221,9 +221,13 @@ def claim_if_automation(session: Session) -> bool:
     Called from the prompt path before the first submit lands, so the claim
     is on disk before any conversation follows it. The disk is the
     authority: a session object that has not hydrated its records yet must
-    still claim correctly.
+    still claim correctly. The read goes through the listings' stat-keyed
+    cache — this runs on EVERY prompt, and a transcript only grows, so the
+    cache is sound and the hot path costs one stat.
     """
-    if session_origin(session.path) != "automation":
+    from zenagent.app.sessions import cached_origin
+
+    if cached_origin(session.path) != "automation":
         return False
     session.append_meta(automation_claim(at=int(time.time())))
     return True

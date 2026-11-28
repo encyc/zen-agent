@@ -180,6 +180,9 @@ class AutomationScheduler:
         self._live_by_task: dict[str, str] = {}
         self._end_tasks: dict[str, asyncio.Task] = {}
         self._queue: list[Queued] = []
+        #: Task ids between "popped" and "begin returned" — the begin window
+        #: where neither _live_by_task nor the queue knows about them yet.
+        self._starting: set[str] = set()
         self._errors: list[str] = []
 
     # -- lifecycle -------------------------------------------------------------
@@ -327,8 +330,12 @@ class AutomationScheduler:
             tasks = self._store.load()
         runs = self._runs.load()
         for item in due_tasks(tasks, runs, moment):
-            if item.task.id in self._live_by_task or self._is_queued(item.task.id):
-                continue  # already running or waiting its turn
+            if (
+                item.task.id in self._live_by_task
+                or item.task.id in self._starting
+                or self._is_queued(item.task.id)
+            ):
+                continue  # already running, starting, or waiting its turn
             if not Path(item.task.project).is_dir():
                 self._record_failure(
                     item.task,
@@ -351,6 +358,7 @@ class AutomationScheduler:
         started = 0
         while self._queue and len(self._live) < MAX_CONCURRENT_RUNS:
             picked = self._pop_next()
+            self._starting.add(picked.task.id)
             try:
                 live = await begin(
                     self._host,
@@ -362,6 +370,7 @@ class AutomationScheduler:
                     store=self._store,
                 )
             except Refusal as exc:
+                self._starting.discard(picked.task.id)
                 if exc.code == "project_busy":
                     picked.reason = "no-slot"
                     self._queue.insert(0, picked)
@@ -376,6 +385,7 @@ class AutomationScheduler:
                 )
                 continue
             except Exception as exc:  # noqa: BLE001 - RunSetupError and friends
+                self._starting.discard(picked.task.id)
                 self._record_failure(
                     picked.task,
                     trigger=picked.trigger,
@@ -385,8 +395,15 @@ class AutomationScheduler:
                     now=moment,
                 )
                 continue
+            self._starting.discard(picked.task.id)
             self._live[live.row.run_id] = live
             self._live_by_task[picked.task.id] = live.row.run_id
+            # The row goes to disk while it runs: an app killed mid-round
+            # leaves a `running` line behind, which the next startup rewinds
+            # to `interrupted` and rewinds the anchor from — the missed slot
+            # is caught up instead of silently lost (spec §7.4). The terminal
+            # row below shares the run_id, so the last line wins.
+            self._runs.append(live.row)
             self._end_tasks[live.row.run_id] = asyncio.create_task(
                 self._run_to_end(picked, live)
             )
@@ -418,11 +435,30 @@ class AutomationScheduler:
         run_id = self._live_by_task.get(task.id)
         if run_id is not None:
             return task, self._live[run_id].row, False
+        if task.id in self._starting:
+            return task, None, True  # a round of this task is mid-begin
         if self._is_queued(task.id):
+            return task, None, True
+        # 串行: a manual ask waits its turn like any due round — a full host
+        # never grows a second concurrent full-access run (spec §7.4).
+        if len(self._live) + len(self._starting) >= MAX_CONCURRENT_RUNS:
+            now = self._clock()
+            self._queue.insert(
+                0,
+                Queued(
+                    task=task,
+                    trigger="manual",
+                    missed=0,
+                    anchor=int(effective_anchor(task, self._runs.load())),
+                    slot=now,
+                ),
+            )
+            self.wake()
             return task, None, True
         now = self._clock()
         anchor = int(effective_anchor(task, self._runs.load()))
         item = Queued(task=task, trigger="manual", missed=0, anchor=anchor, slot=now)
+        self._starting.add(task.id)
         try:
             live = await begin(
                 self._host,
@@ -434,6 +470,7 @@ class AutomationScheduler:
                 store=self._store,
             )
         except Refusal as exc:
+            self._starting.discard(task.id)
             if exc.code == "project_busy":
                 item.reason = "no-slot"
                 self._queue.insert(0, item)
@@ -448,6 +485,7 @@ class AutomationScheduler:
             )
             return task, row, False
         except Exception as exc:  # noqa: BLE001 - RunSetupError and friends
+            self._starting.discard(task.id)
             row = self._record_failure(
                 task,
                 trigger="manual",
@@ -457,8 +495,10 @@ class AutomationScheduler:
                 now=now,
             )
             return task, row, False
+        self._starting.discard(task.id)
         self._live[live.row.run_id] = live
         self._live_by_task[task.id] = live.row.run_id
+        self._runs.append(live.row)  # same running-row contract as tick()
         self._end_tasks[live.row.run_id] = asyncio.create_task(
             self._run_to_end(item, live)
         )

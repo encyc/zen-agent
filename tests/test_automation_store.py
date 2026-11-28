@@ -43,11 +43,24 @@ def test_task_round_trip_and_defaults(tmp_path):
 
 def test_task_rejections(tmp_path):
     with pytest.raises(ValueError):
-        Task.from_json({"title": "", "prompt": "p", "project": "/x",
-                        "schedule": Schedule.parse("daily 09:00").to_json()})
+        Task.from_json(
+            {
+                "title": "",
+                "prompt": "p",
+                "project": "/x",
+                "schedule": Schedule.parse("daily 09:00").to_json(),
+            }
+        )
     with pytest.raises(ValueError):
-        Task.from_json({"id": "a_1", "title": "t", "prompt": "p", "project": "/x",
-                        "schedule": {"kind": "nope"}})
+        Task.from_json(
+            {
+                "id": "a_1",
+                "title": "t",
+                "prompt": "p",
+                "project": "/x",
+                "schedule": {"kind": "nope"},
+            }
+        )
     with pytest.raises(ValueError):
         _task(tmp_path, permission="yolo")
     with pytest.raises(ValueError):
@@ -96,7 +109,9 @@ def test_update_changes_fields_and_updated_at(tmp_path):
     store = TaskStore(path=tmp_path / "tasks.json")
     task = _task(tmp_path, title="日报", updated_at=1000)
     store.add(task)
-    updated = store.update("日报", schedule=Schedule.parse("weekly mon@10:00"), timeout_minutes=5)
+    updated = store.update(
+        "日报", schedule=Schedule.parse("weekly mon@10:00"), timeout_minutes=5
+    )
     assert updated.schedule.kind == "weekly"
     assert updated.timeout_minutes == 5
     assert updated.updated_at != 1000
@@ -122,6 +137,17 @@ def test_corrupt_file_keeps_the_last_good_snapshot_and_warns(tmp_path):
     path.write_text("{ this is not json", encoding="utf-8")
     loaded = store.load()
     assert loaded == good
+    assert store.warnings and "tasks.json" in store.warnings[-1]
+
+
+def test_a_corrupt_file_on_a_fresh_store_serves_empty_and_warns(tmp_path):
+    """Review C1: the FIRST read a process makes can hit a hand-corrupted
+    file (no good snapshot in memory yet) — it must warn and serve [], not
+    raise; the host boots, ops answer, the CLI lists."""
+    path = tmp_path / "tasks.json"
+    path.write_text("{ this is not json", encoding="utf-8")
+    store = TaskStore(path=path)
+    assert store.load() == []
     assert store.warnings and "tasks.json" in store.warnings[-1]
 
 
@@ -156,13 +182,15 @@ def _worker_main():
 
     store = TaskStore(path=Path(root) / "tasks.json")
     for i in range(count):
-        store.add(Task(
-            id=new_task_id(),
-            title=f"{label}-{i}",
-            prompt="跑",
-            project=str(root),
-            schedule=Schedule.parse("daily 08:30"),
-        ))
+        store.add(
+            Task(
+                id=new_task_id(),
+                title=f"{label}-{i}",
+                prompt="跑",
+                project=str(root),
+                schedule=Schedule.parse("daily 08:30"),
+            )
+        )
 
 
 def test_two_processes_do_not_lose_updates(tmp_path):

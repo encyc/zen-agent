@@ -28,7 +28,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
 
-from zenagent.agent.session import session_title, set_session_title, unique_session_path
+from zenagent.agent.session import set_session_title, unique_session_path
+from zenagent.agent.subagents import trash_task_dir
 from zenagent.app.automation_store import (
     RunLog,
     RunRecord,
@@ -36,7 +37,7 @@ from zenagent.app.automation_store import (
     TaskStore,
     new_run_id,
 )
-from zenagent.app.records import automation_start
+from zenagent.app.records import automation_start, session_origin
 from zenagent.app.run_wiring import terminal_error, update_run_scope
 from zenagent.app.runs import status_for_termination
 
@@ -150,10 +151,6 @@ def classify_outcome(
     }
 
 
-#: Kept import so linters do not drop the re-export used by tests.
-_ = session_title
-
-
 # -- the headless round ------------------------------------------------------
 
 
@@ -184,6 +181,26 @@ async def run_headless(
     moment = time.time() if now is None else float(now)
     session = prepare_run_session(task, task.run_count + 1, moment)
     run_id = new_run_id()
+    row = RunRecord(
+        run_id=run_id,
+        task_id=task.id,
+        title=task.title,
+        project=task.project,
+        session=str(session),
+        run_number=task.run_count + 1,
+        trigger=trigger,
+        missed=0,
+        anchor=int(moment),
+        started_at=int(moment),
+        status="running",
+    )
+    # Persist the round BEFORE it starts: while this row is on disk a desktop
+    # scheduler sees the task as in-flight (no double run across processes),
+    # and a crash here leaves a `running` line the next startup rewinds to
+    # `interrupted` — anchor back to `anchor`, slot caught up (spec §7.4).
+    log = RunLog()
+    log.append(row)
+    TaskStore().update(task.id, run_count=row.run_number, anchor_at=int(moment))
 
     from zenagent.app.runtime import RuntimeOptions
 
@@ -247,17 +264,8 @@ async def run_headless(
     outcome = classify_outcome(
         runtime, chat, stopped=False, timed_out=timed_out, now=time.time()
     )
-    row = RunRecord(
-        run_id=run_id,
-        task_id=task.id,
-        title=task.title,
-        project=task.project,
-        session=str(session),
-        run_number=task.run_count + 1,
-        trigger=trigger,
-        missed=0,
-        anchor=int(moment),
-        started_at=int(moment),
+    row = replace(
+        row,
         status=outcome["status"],
         termination=outcome["termination"],
         error=outcome["error"],
@@ -266,8 +274,7 @@ async def run_headless(
         ended_at=outcome["ended_at"],
         duration_ms=outcome["duration_ms"],
     )
-    RunLog().append(row)
-    TaskStore().update(task.id, run_count=row.run_number, anchor_at=int(moment))
+    log.append(row)  # same run_id: the terminal line supersedes `running`
     with contextlib.suppress(Exception):
         await runtime.close()
     return row
@@ -329,3 +336,32 @@ def _empty_row(task: Task) -> RunRecord:
         started_at=0,
         status="running",
     )
+
+
+def trash_run_sessions(task_id: str) -> list[str]:
+    """Move this task's unclaimed run sessions to their `.trash`.
+
+    The one deletion rule, shared by the rpc delete op, the CLI ``rm`` and
+    the agent tool: sessions nobody ever spoke in are logs and go to trash
+    (same destination as ``SessionsStore.delete``); sessions the user
+    claimed are conversations and stay. Returns the trashed file names.
+    """
+    trashed: list[str] = []
+    for row in RunLog().history(task_id):
+        path = Path(row.session)
+        if not path.name or not path.exists():
+            continue
+        if session_origin(path) != "automation":
+            continue  # claimed: it is a conversation now
+        trash = path.parent / ".trash"
+        trash.mkdir(parents=True, exist_ok=True)
+        destination = trash / path.name
+        if destination.exists():
+            destination = trash / f"{path.stem}-{time.strftime('%H%M%S')}.jsonl"
+        try:
+            path.replace(destination)
+            trash_task_dir(path, trash)
+            trashed.append(destination.name)
+        except OSError:
+            continue  # a session we cannot move survives, visibly
+    return trashed

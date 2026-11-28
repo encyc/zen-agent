@@ -15,6 +15,7 @@ returning ``None`` says so honestly.
 
 from __future__ import annotations
 
+import calendar
 import re
 import time
 from dataclasses import dataclass
@@ -91,7 +92,9 @@ def _as_int(text: str, context: str) -> int:
     return int(text)
 
 
-def _parse_cron(expr: str) -> tuple[set[int], set[int], set[int], set[int], set[int], bool, bool]:
+def _parse_cron(
+    expr: str,
+) -> tuple[set[int], set[int], set[int], set[int], set[int], bool, bool]:
     """A 5-field cron expression → its matching sets.
 
     Returns ``(minutes, hours, doms, dows, months, dom_wild, dow_wild)``.
@@ -100,7 +103,9 @@ def _parse_cron(expr: str) -> tuple[set[int], set[int], set[int], set[int], set[
     matches.
     """
 
-    def field(raw: str, *, low: int, high: int, sunday7: bool = False) -> tuple[set[int], bool]:
+    def field(
+        raw: str, *, low: int, high: int, sunday7: bool = False
+    ) -> tuple[set[int], bool]:
         values: set[int] = set()
         wild = False
         for part in raw.split(","):
@@ -226,12 +231,16 @@ class Schedule:
             if not 0 <= hour <= 23 or not 0 <= minute <= 59:
                 raise ValueError(f"invalid time in {text!r}")
             stamp = time.mktime((year, month, dom, hour, minute, 0, 0, 0, -1))
-            return cls(kind="once", on=time.strftime("%Y-%m-%d %H:%M", time.localtime(stamp)))
+            return cls(
+                kind="once", on=time.strftime("%Y-%m-%d %H:%M", time.localtime(stamp))
+            )
 
         cron = _CRON.match(text)
         if cron is not None:
             expr = cron.group(1).strip()
-            _parse_cron(expr)  # a typo'd expression fails at creation, not at the first slot
+            _parse_cron(
+                expr
+            )  # a typo'd expression fails at creation, not at the first slot
             return cls(kind="cron", expr=expr)
         if _BARE_CRON.match(text) is not None:
             return cls(kind="cron", expr=text)
@@ -242,8 +251,12 @@ class Schedule:
 
     def to_json(self) -> dict:
         if self.kind == "interval":
-            return {"kind": self.kind, "every": self.every, "unit": self.unit,
-                    "at_minute": self.at_minute}
+            return {
+                "kind": self.kind,
+                "every": self.every,
+                "unit": self.unit,
+                "at_minute": self.at_minute,
+            }
         if self.kind == "weekly":
             return {"kind": self.kind, "days": list(self.days), "at": self.at}
         if self.kind == "monthly":
@@ -266,7 +279,11 @@ class Schedule:
             if unit not in ("minute", "hour"):
                 raise ValueError(f"unknown interval unit: {unit!r}")
             at_minute = raw.get("at_minute", 0)
-            if not isinstance(at_minute, int) or isinstance(at_minute, bool) or not 0 <= at_minute <= 59:
+            if (
+                not isinstance(at_minute, int)
+                or isinstance(at_minute, bool)
+                or not 0 <= at_minute <= 59
+            ):
                 raise ValueError("at_minute must be 0-59")
             if unit == "hour" and not 1 <= every <= 23:
                 raise ValueError("hourly every must be 1-23")
@@ -279,21 +296,32 @@ class Schedule:
             if not isinstance(days, list) or not days:
                 raise ValueError("weekly needs a non-empty days list")
             parsed = tuple(days)
-            if not all(isinstance(d, int) and not isinstance(d, bool) and 1 <= d <= 7 for d in parsed):
+            if not all(
+                isinstance(d, int) and not isinstance(d, bool) and 1 <= d <= 7
+                for d in parsed
+            ):
                 raise ValueError("weekly days must be 1-7")
             hour, minute = _parse_at(str(raw.get("at", "")))
-            return cls(kind="weekly", days=tuple(sorted(set(parsed))), at=f"{hour:02d}:{minute:02d}")
+            return cls(
+                kind="weekly",
+                days=tuple(sorted(set(parsed))),
+                at=f"{hour:02d}:{minute:02d}",
+            )
         if kind == "monthly":
             day = raw.get("day")
-            if day != "last" and (not isinstance(day, int) or isinstance(day, bool) or not 1 <= day <= 28):
+            if day != "last" and (
+                not isinstance(day, int) or isinstance(day, bool) or not 1 <= day <= 28
+            ):
                 raise ValueError("monthly day must be 1-28 or last")
             hour, minute = _parse_at(str(raw.get("at", "")))
             return cls(kind="monthly", day=day, at=f"{hour:02d}:{minute:02d}")
         if kind == "once":
             on = raw.get("on")
-            if not isinstance(on, str) or not _ONCE.match(f"once {on}"):
+            if not isinstance(on, str):
                 raise ValueError(f"once needs an 'on' datetime: {on!r}")
-            return cls(kind="once", on=on)
+            # Re-parse (not just regex): parse bounds-checks the date, so a
+            # hand-edited 2026-02-31 cannot normalize into March via mktime.
+            return Schedule.parse(f"once {on}")
         if kind == "cron":
             expr = raw.get("expr")
             if not isinstance(expr, str) or not expr.strip():
@@ -324,8 +352,12 @@ class Schedule:
         year, month, day = local.tm_year, local.tm_mon, local.tm_mday
         for _day_index in range(_MAX_DAYS):
             if self._day_matches(year, month, day, fields):
-                for candidate in self._times_that_day(year, month, day, hour, minute, fields):
-                    stamp = time.mktime((year, month, day, candidate[0], candidate[1], 0, 0, 0, -1))
+                for candidate in self._times_that_day(
+                    year, month, day, hour, minute, fields
+                ):
+                    stamp = time.mktime(
+                        (year, month, day, candidate[0], candidate[1], 0, 0, 0, -1)
+                    )
                     if stamp > after:
                         return stamp
             year, month, day = _next_day(year, month, day)
@@ -349,7 +381,11 @@ class Schedule:
         if self.kind == "interval":
             if self.unit == "minute":
                 return t("automation.schedule.interval_minute", n=self.every)
-            return t("automation.schedule.interval_hour", n=self.every, minute=f"{self.at_minute:02d}")
+            return t(
+                "automation.schedule.interval_hour",
+                n=self.every,
+                minute=f"{self.at_minute:02d}",
+            )
         if self.kind == "daily":
             return t("automation.schedule.daily", at=at)
         if self.kind == "weekly":
@@ -375,7 +411,13 @@ class Schedule:
         if self.kind in ("interval", "daily"):
             return True
         if self.kind == "weekly":
-            return time.localtime(time.mktime((year, month, day, 12, 0, 0, 0, 0, -1))).tm_wday + 1 in self.days
+            return (
+                time.localtime(
+                    time.mktime((year, month, day, 12, 0, 0, 0, 0, -1))
+                ).tm_wday
+                + 1
+                in self.days
+            )
         if self.kind == "monthly":
             if self.day == "last":
                 return day == _last_day_of(year, month)
@@ -384,7 +426,9 @@ class Schedule:
             _minutes, _hours, doms, dows, months, dom_wild, dow_wild = fields
             if month not in months:
                 return False
-            weekday = time.localtime(time.mktime((year, month, day, 12, 0, 0, 0, 0, -1))).tm_wday
+            weekday = time.localtime(
+                time.mktime((year, month, day, 12, 0, 0, 0, 0, -1))
+            ).tm_wday
             # cron's weekday is 0/7=Sunday … 6=Saturday; tm_wday is
             # 0=Monday … 6=Sunday. The field parser already folds 7 into 0.
             cron_weekday = (weekday + 1) % 7
@@ -403,7 +447,9 @@ class Schedule:
         """That day's candidate ``(hour, minute)`` pairs, ascending."""
         if self.kind == "interval":
             if self.unit == "minute":
-                return [(h, m) for h in range(24) for m in range(60) if m % self.every == 0]
+                return [
+                    (h, m) for h in range(24) for m in range(60) if m % self.every == 0
+                ]
             return [(h, self.at_minute) for h in range(24) if h % self.every == 0]
         if self.kind == "cron":
             minutes, hours, _doms, _dows, _months, _dw, _ww = fields
@@ -420,12 +466,14 @@ def _next_day(year: int, month: int, day: int) -> tuple[int, int, int]:
 
 
 def _last_day_of(year: int, month: int) -> int:
-    if month == 12:
-        return 31
-    seconds = time.mktime((year, month + 1, 1, 12, 0, 0, 0, 0, -1)) - time.mktime(
-        (year, month, 1, 12, 0, 0, 0, 0, -1)
-    )
-    return int(seconds // 86400)
+    """The month's length, by the calendar.
+
+    Clock diffs (next month's first noon minus this one's) are wrong in DST
+    zones: the spring month is 31 days minus one hour, and flooring by 86400
+    turns it into 30 — `_next_day` would then treat the 30th as month-end and
+    silently skip the 31st, once a year, for every schedule kind.
+    """
+    return calendar.monthrange(year, month)[1]
 
 
 def _days_text(days: tuple[int, ...]) -> str:

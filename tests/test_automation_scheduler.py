@@ -295,9 +295,16 @@ async def test_a_vanished_project_is_failed_and_the_loop_survives(
 ):
     host, _writes, project = await _ready_host(tmp_path, monkeypatch)
     store = TaskStore()
-    # A slow interval: under suite load this test's two ticks can sit minutes
-    # apart, and a 1m task would re-fire its failure row between them.
-    gone = store.add(_task(project / "never-made", title="失踪", schedule="every 1h"))
+    # A past `once`: due exactly once — after the failure moves the anchor,
+    # it never comes due again, no matter how far apart the ticks land.
+    gone = store.add(
+        _task(
+            project / "never-made",
+            title="失踪",
+            schedule=f"once {time.strftime('%Y-%m-%d %H:%M', time.localtime(time.time() - 60))}",
+            anchor_at=0,
+        )
+    )
     store.add(_task(project, title="健在"))
     scheduler = AutomationScheduler(host)
     try:
@@ -436,3 +443,114 @@ async def test_attach_registers_and_detach_stops(tmp_path, monkeypatch, app_env)
 def _restore_scheduler_registry():
     yield
     set_scheduler(None)
+
+
+async def test_a_running_round_is_persisted_until_it_settles(
+    tmp_path, monkeypatch, app_env
+):
+    """Review C2: the round's row goes to runs.jsonl while it runs, so an app
+    killed mid-round leaves a rewindsable line; the terminal row supersedes
+    it by run_id."""
+    stream, gate = gated_hanging_stream()
+    host, _writes, project = await _ready_host(tmp_path, monkeypatch, stream=stream)
+    task = _task(project, anchor_at=int(time.time()) + 3600)
+    TaskStore().add(task)
+    scheduler = AutomationScheduler(host, settle_grace_s=2.0)
+    try:
+        await scheduler.start()
+        _found, row, _queued = await scheduler.run_now(task.id)
+        assert row is not None
+        live_rows = RunLog().running()
+        assert [r.run_id for r in live_rows] == [row.run_id]
+        assert live_rows[0].status == "running"
+        assert live_rows[0].session == row.session
+        gate.set()  # let the round finish
+        await wait_until(lambda: not scheduler.in_flight())
+        history = RunLog().history(task.id)
+        assert [r.run_id for r in history] == [row.run_id]  # same id, one row
+        assert history[0].status == "done"
+        assert RunLog().running() == []
+    finally:
+        gate.set()
+        await scheduler.stop()
+
+
+async def test_run_now_queues_when_a_round_is_in_flight(tmp_path, monkeypatch, app_env):
+    """Review I2: the manual ask waits its turn like any due round — the
+    serial-run constraint holds for run_now too."""
+    stream, gate = gated_hanging_stream()
+    host, _writes, project = await _ready_host(tmp_path, monkeypatch, stream=stream)
+    store = TaskStore()
+    first = store.add(_task(project, title="在跑"))
+    second = store.add(_task(project, title="插队", schedule="daily 07:00"))
+    scheduler = AutomationScheduler(host, settle_grace_s=2.0)
+    try:
+        assert await scheduler.start() is True
+        assert await scheduler.tick() == 1  # first is in flight (parked)
+        _found, row, queued = await scheduler.run_now(second.id)
+        assert queued is True and row is None
+        waiting = scheduler.queued()
+        assert waiting[0].task.id == second.id
+        assert waiting[0].trigger == "manual"
+        # The manual ask leads the queue once the slot frees.
+        gate.set()
+        await wait_until(lambda: not scheduler.in_flight())
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline and second.id not in scheduler._live_by_task:
+            if not scheduler.in_flight():
+                assert await scheduler.tick() <= 1
+            await asyncio.sleep(0.2)
+        await wait_until(lambda: not scheduler.in_flight())
+        assert RunLog().history(first.id)[0].status == "done"
+        assert RunLog().history(second.id)[0].status == "done"
+    finally:
+        gate.set()
+        await scheduler.stop()
+
+
+async def test_a_task_beginning_is_not_runnable_again_mid_begin(
+    tmp_path, monkeypatch, app_env
+):
+    """Review I3: between pop and begin's return the task is registered as
+    starting, so a racing run_now cannot start a duplicate round."""
+    stream, gate = gated_hanging_stream()
+    host, _writes, project = await _ready_host(tmp_path, monkeypatch, stream=stream)
+    task = _task(project, anchor_at=int(time.time()) - 120)
+    TaskStore().add(task)
+    scheduler = AutomationScheduler(host, settle_grace_s=2.0)
+    begin_started = asyncio.Event()
+    release_begin = asyncio.Event()
+    real_begin = begin_impl()
+
+    async def slow_begin(*args, **kwargs):
+        begin_started.set()
+        await release_begin.wait()
+        return await real_begin(*args, **kwargs)
+
+    monkeypatch.setattr("zenagent.cli.rpc.automations.begin", slow_begin)
+    try:
+        assert await scheduler.start() is True
+        # The loop's own tick is what enters slow_begin.
+        await begin_started.wait()
+        _found, row, queued = await scheduler.run_now(task.id)
+        assert queued is True and row is None  # the begin window is protected
+        release_begin.set()
+        # The real bootstrap's begin takes seconds; wait for the round to be
+        # live (its persisted running row rides with it), then let it finish.
+        await wait_until(lambda: bool(scheduler.in_flight()), what="begin to land")
+        assert task.id in scheduler._live_by_task
+        assert len(RunLog().running()) == 1
+        gate.set()
+        await wait_until(lambda: not scheduler.in_flight())
+        assert task.id not in scheduler._live_by_task
+        assert RunLog().history(task.id)[0].status == "done"
+    finally:
+        release_begin.set()
+        gate.set()
+        await scheduler.stop()
+
+
+def begin_impl():
+    from zenagent.cli.rpc.automations import begin as module_begin
+
+    return module_begin
