@@ -784,5 +784,5 @@ def test_message_view_exposes_first_token_at():
     builder.apply(AgentEvent(type="message_start", message=message))
     builder.apply(AgentEvent(type="message_end", message=message))
 
-    assistant = [v for v in builder.views if v.kind == "assistant"][0]
+    assistant = next(v for v in builder.views if v.kind == "assistant")
     assert assistant.first_token_at == 1_764_300_000_200
