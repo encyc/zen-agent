@@ -18,6 +18,7 @@ import { useSettingsStore } from '../../state/stores'
 import { useAppStore } from '../../state/appStore.ts'
 import { useT } from '../../i18n/locale'
 import { TaskCard } from './TaskCard'
+import { TaskDetailPage } from './TaskDetailPage'
 import css from './AutomationsPage.module.css'
 
 const FILTERS: Array<{ key: Filter; label: string }> = [
@@ -47,6 +48,8 @@ export function AutomationsPage() {
   const [query, setQuery] = useState('')
   const [now, setNow] = useState(() => Date.now() / 1000)
   const [keepAwake, setKeepAwake] = useState<boolean | null>(null)
+  const [detail, setDetail] = useState<string | 'new' | null>(null)
+  const [templateId, setTemplateId] = useState<string | undefined>(undefined)
 
   // A 1s tick keeps the "运行中 · 已运行 N 秒" line honest without push traffic.
   useEffect(() => {
@@ -104,6 +107,20 @@ export function AutomationsPage() {
   const statusOf = (task: (typeof tasks)[number]) => taskStatus(task, requested[task.id])
   const hasLive = Object.keys(inFlightSessions(tasks)).length > 0
 
+  if (detail !== null) {
+    return (
+      <TaskDetailPage
+        taskId={detail === 'new' ? null : detail}
+        templateId={templateId}
+        onBack={() => {
+          setDetail(null)
+          setTemplateId(undefined)
+          void refresh()
+        }}
+      />
+    )
+  }
+
   return (
     <div className={css.page} data-automations-page>
       <header className={css.header}>
@@ -124,7 +141,10 @@ export function AutomationsPage() {
             type="button"
             className={css.primary}
             data-automations-create
-            onClick={() => undefined} // Task 4 opens the detail page
+            onClick={() => {
+              setTemplateId(undefined)
+              setDetail('new')
+            }}
           >
             {t('automations.create')}
           </button>
@@ -223,7 +243,10 @@ export function AutomationsPage() {
               type="button"
               className={css.templateCard}
               data-automation-template={id}
-              onClick={() => undefined} // Task 4 opens the prefilled form
+              onClick={() => {
+                setTemplateId(id)
+                setDetail('new')
+              }}
             >
               {t(`automations.template.${id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}.title`)}
             </button>
