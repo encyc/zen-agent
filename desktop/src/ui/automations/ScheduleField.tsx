@@ -1,0 +1,204 @@
+/** The schedule control: kind selector plus the per-kind inputs, with the
+ * "next runs" preview underneath. Validation and computation live on the
+ * backend (`automations preview`) — this only renders what comes back. */
+
+import { useEffect, useRef, useState } from 'react'
+import {
+  scheduleFromControl,
+  weekdayLabel,
+  type ControlKind,
+  type ScheduleControl,
+} from '../../state/scheduleControl.ts'
+import { scheduleText, tzLabel } from '../../state/automationsView.ts'
+import { useAppStore } from '../../state/appStore.ts'
+import { useSettingsStore } from '../../state/stores'
+import { useT } from '../../i18n/locale'
+import css from './ScheduleField.module.css'
+
+const KINDS: ControlKind[] = ['interval', 'daily', 'weekly', 'monthly', 'once', 'cron']
+
+const KIND_KEYS: Record<ControlKind, string> = {
+  interval: 'automations.kind.interval',
+  daily: 'automations.kind.daily',
+  weekly: 'automations.kind.weekly',
+  monthly: 'automations.kind.monthly',
+  once: 'automations.kind.once',
+  cron: 'automations.kind.cron',
+}
+
+export function ScheduleField(props: {
+  control: ScheduleControl
+  onChange(control: ScheduleControl): void
+}) {
+  const t = useT()
+  const locale = useSettingsStore((state) => state.locale)
+  const control = props.control
+  const schedule = scheduleFromControl(control)
+  const [preview, setPreview] = useState<{ valid: boolean; problem: string | null; next: number[] } | null>(null)
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (schedule === null) {
+      setPreview(null)
+      return
+    }
+    if (previewTimer.current !== null) clearTimeout(previewTimer.current)
+    previewTimer.current = setTimeout(() => {
+      void useAppStore
+        .getState()
+        .client()
+        .send({ type: 'automations', op: 'preview', schedule })
+        .then((frame) => {
+          if (frame.type === 'result' && frame.ok === true) {
+            setPreview({
+              valid: frame.valid === true,
+              problem: (frame.problem as string | null) ?? null,
+              next: (frame.next as number[]) ?? [],
+            })
+          }
+        })
+        .catch(() => {})
+    }, 300)
+    return () => {
+      if (previewTimer.current !== null) clearTimeout(previewTimer.current)
+    }
+  }, [schedule])
+
+  const set = (patch: Partial<ScheduleControl>) =>
+    props.onChange({ ...control, ...patch })
+
+  const toggleDay = (day: number) => {
+    const days = control.days.includes(day)
+      ? control.days.filter((entry) => entry !== day)
+      : [...control.days, day]
+    set({ days })
+  }
+
+  return (
+    <div className={css.field} data-field="schedule">
+      <div className={css.kinds} data-field="schedule-kind">
+        {KINDS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className={control.kind === kind ? css.kindActive : css.kind}
+            onClick={() => set({ kind })}
+          >
+            {t(KIND_KEYS[kind])}
+          </button>
+        ))}
+      </div>
+
+      <div className={css.inputs}>
+        {control.kind === 'interval' && (
+          <>
+            <input
+              className={css.input}
+              aria-label={t('automations.kind.every')}
+              value={control.every}
+              onChange={(event) => set({ every: event.target.value })}
+              inputMode="numeric"
+            />
+            <select
+              className={css.input}
+              aria-label={t('automations.kind.unit')}
+              value={control.unit}
+              onChange={(event) => set({ unit: event.target.value === 'hour' ? 'hour' : 'minute' })}
+            >
+              <option value="minute">{t('automations.unitMinutes')}</option>
+              <option value="hour">{t('automations.unitHours')}</option>
+            </select>
+            {control.unit === 'hour' && (
+              <input
+                className={css.input}
+                aria-label={t('automations.kind.atMinute')}
+                value={control.atMinute}
+                onChange={(event) => set({ atMinute: event.target.value })}
+                inputMode="numeric"
+                placeholder=":00"
+              />
+            )}
+          </>
+        )}
+        {(control.kind === 'daily' || control.kind === 'weekly' || control.kind === 'monthly') && (
+          <input
+            className={css.input}
+            aria-label={t('automations.kind.at')}
+            value={control.at}
+            onChange={(event) => set({ at: event.target.value })}
+            placeholder="09:00"
+          />
+        )}
+        {control.kind === 'weekly' && (
+          <div className={css.days}>
+            {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+              <button
+                key={day}
+                type="button"
+                className={control.days.includes(day) ? css.dayActive : css.day}
+                onClick={() => toggleDay(day)}
+              >
+                {weekdayLabel(day, locale)}
+              </button>
+            ))}
+          </div>
+        )}
+        {control.kind === 'monthly' && (
+          <select
+            className={css.input}
+            aria-label={t('automations.kind.day')}
+            value={control.day}
+            onChange={(event) => set({ day: event.target.value })}
+          >
+            <option value="last">{t('automations.dayLast')}</option>
+            {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
+              <option key={day} value={String(day)}>
+                {day}
+              </option>
+            ))}
+          </select>
+        )}
+        {control.kind === 'once' && (
+          <input
+            className={css.input}
+            aria-label={t('automations.kind.onceAt')}
+            value={control.on}
+            onChange={(event) => set({ on: event.target.value })}
+            placeholder="2026-12-01 09:00"
+          />
+        )}
+        {control.kind === 'cron' && (
+          <input
+            className={css.input}
+            aria-label="cron"
+            value={control.expr}
+            onChange={(event) => set({ expr: event.target.value })}
+            placeholder="0 9 * * 1-5"
+          />
+        )}
+      </div>
+
+      <div className={css.preview}>
+        {schedule !== null && (
+          <span>
+            {scheduleText(schedule, locale)} · {tzLabel(-new Date().getTimezoneOffset())}
+          </span>
+        )}
+        {preview !== null && !preview.valid && preview.problem !== null && (
+          <span className={css.problem} data-schedule-problem>
+            {preview.problem}
+          </span>
+        )}
+        {preview !== null && preview.valid && preview.next.length > 0 && (
+          <span data-schedule-next>
+            {t('automations.nextRuns')}{' '}
+            {preview.next
+              .map((slot) => new Date(slot * 1000))
+              .map((date) => `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`)
+              .join(' · ')}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}

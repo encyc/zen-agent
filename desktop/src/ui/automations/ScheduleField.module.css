@@ -1,0 +1,74 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kind {
+  padding: 4px 10px;
+  font-size: 12px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.kindActive {
+  border-color: var(--ds-hairline);
+  background: var(--ds-surface-raised);
+  color: var(--dsw-alias-label-primary);
+}
+
+.inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.input {
+  padding: 5px 10px;
+  font-size: 12px;
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
+  color: var(--dsw-alias-label-primary);
+}
+
+.days {
+  display: flex;
+  gap: 3px;
+}
+
+.day {
+  padding: 4px 7px;
+  font-size: 11px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dayActive {
+  border-color: var(--ds-hairline);
+  background: var(--ds-surface-raised);
+  color: var(--dsw-alias-label-primary);
+}
+
+.preview {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  flex-wrap: wrap;
+}
+
+.problem {
+  color: var(--ds-text-danger, #d64545);
+}
