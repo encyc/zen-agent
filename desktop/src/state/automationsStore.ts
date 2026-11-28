@@ -48,6 +48,7 @@ export interface InFlightRun {
   runNumber: number
   runId: string
   startedAt: number
+  sessionPath: string
 }
 
 type Send = (payload: Record<string, unknown>) => Promise<unknown>
@@ -122,6 +123,7 @@ export function inFlightSessions(
       runNumber: run.runNumber,
       runId: run.runId,
       startedAt: run.startedAt,
+      sessionPath: run.session,
     }
   }
   return map
@@ -195,7 +197,7 @@ interface AutomationsState {
   clearError(): void
   dismissNotice(): void
   /** Push-event entry point: refresh, reload opened histories, notice. */
-  applyEvents(events: AutomationChangedEvent[]): void
+  applyEvents(events: AutomationChangedEvent[]): Promise<void>
   reset(): void
 }
 
@@ -213,11 +215,22 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     set({ loading: 'loading' })
     try {
       const reply = await rpcSend({ type: 'automations', op: 'list' })
+      const tasks = (reply.tasks as AutomationTaskView[]) ?? []
+      // A local run-now marker lives only while the round is actually live:
+      // once the server's `current` is gone (done/failed/stopped), keeping
+      // the marker would pin the card at 排队中 forever.
+      const requested = { ...get().requested }
+      for (const task of tasks) {
+        if (task.current?.run === undefined && requested[task.id] !== undefined) {
+          delete requested[task.id]
+        }
+      }
       set({
-        tasks: (reply.tasks as AutomationTaskView[]) ?? [],
+        tasks,
         warnings: (reply.warnings as string[]) ?? [],
         schedulerActive: reply.schedulerActive === true,
         loading: 'idle',
+        requested,
       })
     } catch (error) {
       // Keep the last tasks on the page; the failure is visible, not fatal.

@@ -18,7 +18,9 @@ const WEEKDAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 export function filterBucket(task: AutomationTaskView, status: TaskStatus): Filter | 'all' {
   if (status === 'running' || status === 'queued') return 'running'
   if (status === 'failed') return 'failed'
-  if (status === 'completed' || task.lastRun?.status === 'done') return 'done'
+  if (status === 'completed' || status === 'expired' || task.lastRun?.status === 'done') {
+    return 'done'
+  }
   return 'all'
 }
 
@@ -175,6 +177,8 @@ export function schedulerActionsEnabled(schedulerActive: boolean): boolean {
 /** `GMT+8` / `GMT-5`: minutes east of UTC → the wall-clock label. */
 export function tzLabel(offsetMinutes: number): string {
   const sign = offsetMinutes < 0 ? '-' : '+'
-  const hours = Math.abs(Math.round(offsetMinutes / 60))
-  return `GMT${sign}${hours}`
+  const minutes = Math.abs(offsetMinutes)
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return `GMT${sign}${hours}${rest !== 0 ? `:${TWO_DIGITS(rest)}` : ''}`
 }

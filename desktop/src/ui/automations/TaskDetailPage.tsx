@@ -220,7 +220,12 @@ export function TaskDetailPage(props: {
           type="button"
           className={css.primary}
           data-detail-save
-          disabled={saving || title.trim() === '' || prompt.trim() === ''}
+          disabled={
+            saving ||
+            title.trim() === '' ||
+            prompt.trim() === '' ||
+            !scheduleComplete
+          }
           onClick={() => void save()}
         >
           {saving ? t('automations.saving') : t('automations.save')}

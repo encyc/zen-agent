@@ -26,6 +26,24 @@ const KIND_KEYS: Record<ControlKind, string> = {
   cron: 'automations.kind.cron',
 }
 
+const TWO = (value: number): string => String(value).padStart(2, '0')
+
+/** Time-only for today's slots; a date prefix once the slot is another day
+ * (a `once` schedule days out must not read "09:00" with no anchor). */
+function previewStamp(epochSeconds: number): string {
+  const date = new Date(epochSeconds * 1000)
+  const time = `${TWO(date.getHours())}:${TWO(date.getMinutes())}`
+  const today = new Date()
+  if (
+    date.getFullYear() === today.getFullYear() &&
+    date.getMonth() === today.getMonth() &&
+    date.getDate() === today.getDate()
+  ) {
+    return time
+  }
+  return `${date.getFullYear()}-${TWO(date.getMonth() + 1)}-${TWO(date.getDate())} ${time}`
+}
+
 export function ScheduleField(props: {
   control: ScheduleControl
   onChange(control: ScheduleControl): void
@@ -196,10 +214,7 @@ export function ScheduleField(props: {
         {preview !== null && preview.valid && preview.next.length > 0 && (
           <span data-schedule-next>
             {t('automations.nextRuns')}{' '}
-            {preview.next
-              .map((slot) => new Date(slot * 1000))
-              .map((date) => `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`)
-              .join(' · ')}
+            {preview.next.map((slot) => previewStamp(slot)).join(' · ')}
           </span>
         )}
       </div>

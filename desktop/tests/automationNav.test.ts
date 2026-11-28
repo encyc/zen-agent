@@ -215,3 +215,48 @@ test('replaySettingsOnceIdle skips a session that has a run in flight', async ()
   const kinds = client.frames.map((frame) => String(frame.type))
   assert.ok(!kinds.includes('status'))
 })
+
+test('a run_finished replays even when the round was opened via the card (no history)', async () => {
+  // Review I2: the replay must not depend on the detail page's loaded runs —
+  // the wiring snapshots the live sessions before applyEvents refreshes.
+  const client = makeClient({ switchSession: RUN })
+  useAppStore.setState({ client: () => client } as never)
+  const liveRow = liveTask()
+  const replies: Array<Record<string, unknown>> = [
+    { type: 'result', id: '', ok: true, tasks: [liveRow], warnings: [], schedulerActive: true },
+    // No loaded history at all: the task page was never opened.
+    { type: 'result', id: '', ok: true, tasks: [{ ...liveRow, current: null }], warnings: [], schedulerActive: true },
+  ]
+  setAutomationsTransport((payload) => {
+    client.frames.push(payload)
+    return Promise.resolve(replies.shift() ?? { type: 'result', id: '', ok: true })
+  })
+  await useAutomationsStore.getState().refresh()
+  await openAutomationRun(REPO, RUN)
+  const replayKinds = () =>
+    client.frames
+      .map((frame) => String(frame.type))
+      .filter((type) => type === 'status' || type === 'model' || type === 'mode')
+  assert.deepEqual(replayKinds(), [])
+  const handlers: Array<(frame: unknown) => void> = []
+  wireAutomationEvents({
+    onFrame(handler: (frame: unknown) => void) {
+      handlers.push(handler)
+      return () => {}
+    },
+  })
+  for (const handler of handlers) {
+    handler({
+      type: 'event',
+      event: {
+        type: 'automation_changed',
+        automation_reason: 'run_finished',
+        automation_task_id: 'a_1',
+        automation_run_id: 'r1',
+        automation_status: 'done',
+      },
+    })
+  }
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  assert.equal(replayKinds().length, 1)
+})

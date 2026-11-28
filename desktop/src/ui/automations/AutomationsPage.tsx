@@ -84,10 +84,11 @@ export function AutomationsPage() {
 
   const changeKeepAwake = (value: boolean) => {
     setKeepAwake(value) // answers at once; the server is the source of truth
-    void useAppStore
+    useAppStore
       .getState()
       .client()
       .send({ type: 'set_pref', name: 'keep_awake', value })
+      .catch(() => setKeepAwake(!value)) // a lost write snaps back, visibly
   }
 
   const openRun = (task: {

@@ -206,6 +206,7 @@ test('inFlightSessions maps the live run session to its task', () => {
     runNumber: 2,
     runId: 'r1',
     startedAt: 900,
+    sessionPath: '/repo/.zen/s1.jsonl',
   })
   assert.equal(Object.keys(inFlightSessions([makeTask({ id: 'a_2' })])).length, 0)
 })

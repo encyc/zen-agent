@@ -5,13 +5,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAutomationsStore } from '../../state/automationsStore.ts'
 import { runBarState } from '../../state/automationRunBar.ts'
-import { useSettingsStore } from '../../state/stores'
 import { useT } from '../../i18n/locale'
 import css from './AutomationRunBar.module.css'
 
 export function AutomationRunBar(props: { currentPath: string; children?: ReactNode }) {
   const t = useT()
-  const locale = useSettingsStore((state) => state.locale)
   const tasks = useAutomationsStore((state) => state.tasks)
   const stop = useAutomationsStore((state) => state.stop)
   const goAutomations = useAutomationsStoreGoAutomations()
@@ -28,9 +26,7 @@ export function AutomationRunBar(props: { currentPath: string; children?: ReactN
     <div className={css.bar} data-automation-run-bar>
       <span className={css.dot} aria-hidden>●</span>
       <span className={css.text}>
-        {locale === 'zh'
-          ? `自动化任务运行中 · 第 ${state.runNumber} 次 · 已运行 ${state.elapsedS} 秒`
-          : `automation run in progress · #${state.runNumber} · ${state.elapsedS}s`}
+        {t('automations.runBar', { n: state.runNumber, seconds: state.elapsedS })}
         <span className={css.titleHidden}>{state.title}</span>
       </span>
       <button

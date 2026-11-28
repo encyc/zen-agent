@@ -11,7 +11,12 @@
  * would close the cycle.
  */
 
-import { inFlightSessions, useAutomationsStore, watchAutomationEvents } from './automationsStore.ts'
+import {
+  inFlightSessions,
+  useAutomationsStore,
+  watchAutomationEvents,
+  type InFlightRun,
+} from './automationsStore.ts'
 
 async function appStore() {
   const module = await import('./appStore.ts')
@@ -43,20 +48,44 @@ export async function openAutomationRun(project: string, session: string): Promi
   const opts = inFlight[session] !== undefined ? { replayPrefs: false } : undefined
   const app = (await appStore()).getState()
   const frame = await app.openProject(project, session, opts)
-  if (frame !== null && frame.type === 'result') {
+  if (frame === null) {
+    // openProject answers null for the same-project no-op — but that no-op
+    // does not move the session. Ask the slot for ours explicitly, then land
+    // in the conversation either way (spec §7.9: 查看 must respond).
+    const current = (await sessionStore()).currentPath ?? ''
+    if (current !== session) {
+      const store = (await appStore()).getState()
+      const answer = (await store.client().send({
+        type: 'session',
+        op: 'resume',
+        path: session,
+      })) as { type?: string; ok?: boolean }
+      if (answer.type === 'result' && answer.ok === true) {
+        const module = await import('./stores.ts')
+        module.useSessionStore.getState().setCurrent(session)
+      } else {
+        useAutomationsStore.setState({
+          error: 'opening this run failed',
+        })
+        return
+      }
+    }
+    await setViewChat()
+    return
+  }
+  if (frame.type === 'result') {
     // The point of 查看 is to WATCH: land in the conversation.
     await setViewChat()
+    return
   }
-  if (frame !== null && frame.type !== 'result') {
-    // Review Focus 4: the reason shows where the click happened, and the
-    // view stays exactly where it was.
-    useAutomationsStore.setState({
-      error:
-        typeof frame.message === 'string' && frame.message !== ''
-          ? frame.message
-          : 'opening this run failed',
-    })
-  }
+  // Review Focus 4: the reason shows where the click happened, and the
+  // view stays exactly where it was.
+  useAutomationsStore.setState({
+    error:
+      typeof frame.message === 'string' && frame.message !== ''
+        ? frame.message
+        : 'opening this run failed',
+  })
 }
 
 /** Replay the user's settings once, for a session whose round just ended. */
@@ -77,13 +106,27 @@ export function wireAutomationEvents(rpc: {
   return watchAutomationEvents(rpc, (events) => {
     void (async () => {
       try {
-      // The replay's in-flight guard reads fresh state: apply first.
-      const store = useAutomationsStore.getState()
-      await store.applyEvents(events)
-      for (const event of events) {
-        if (event.reason !== 'run_finished') continue
-        await maybeReplay(event.task_id, event.run_id)
-      }
+        // Snapshot the live sessions BEFORE applyEvents refreshes them away:
+        // the replay's session must not depend on the detail page having
+        // been opened (the card's 查看 path loads no history).
+        const liveBefore: Record<string, InFlightRun> = inFlightSessions(
+          useAutomationsStore.getState().tasks,
+        )
+        const store = useAutomationsStore.getState()
+        await store.applyEvents(events)
+        for (const event of events) {
+          if (event.reason !== 'run_finished') continue
+          // The snapshot is keyed BY session path; the loaded history is the
+          // fallback for rounds the page never saw live.
+          const liveSession = Object.values(liveBefore).find(
+            (run) => run.runId === event.run_id,
+          )?.sessionPath
+          const session =
+            liveSession ??
+            store.runs[event.task_id]?.find((row) => row.runId === event.run_id)?.session ??
+            ''
+          await maybeReplay(session)
+        }
       } catch (error) {
         console.error('automation wiring failed', error)
       }
@@ -91,12 +134,9 @@ export function wireAutomationEvents(rpc: {
   })
 }
 
-async function maybeReplay(taskId: string, runId: string): Promise<void> {
+async function maybeReplay(session: string): Promise<void> {
+  if (session === '') return
   const current = (await sessionStore()).currentPath ?? ''
-  if (current === '') return
-  const runs = useAutomationsStore.getState().runs[taskId]
-  const session = runs?.find((row) => row.runId === runId)?.session ?? ''
-  if (session !== '' && session === current) {
-    await replaySettingsOnceIdle(session)
-  }
+  if (session !== current) return
+  await replaySettingsOnceIdle(session)
 }
