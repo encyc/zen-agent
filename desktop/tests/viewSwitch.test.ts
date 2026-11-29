@@ -466,3 +466,44 @@ test('a bind that finishes after the person moved on does not pull the view back
   assert.equal(useSessionStore.getState().currentPath, C)
   assert.equal(host.log.requests.find((request) => request.type === 'prompt')?.session, B)
 })
+
+// ---- Task 8: the remaining writes bind; reads and cancels do not ----------
+
+test('a session op on an unheld view binds first', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, B)
+  await useAppStore.getState().compactNow()
+  assert.deepEqual(
+    kinds(host).filter((kind) => !['status', 'models', 'commands'].includes(kind)).slice(0, 2),
+    ['session:resume', 'session:compact'],
+  )
+  assert.equal(host.log.requests.find((request) => request.op === 'compact')?.session, B)
+})
+
+test('rename and pin bind first, and only once', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, B)
+  await useAppStore.getState().renameSession('新名字')
+  assert.deepEqual(
+    kinds(host).filter((kind) => !['status', 'models', 'commands'].includes(kind)).slice(0, 2),
+    ['session:resume', 'command:rename'],
+  )
+  await useAppStore.getState().togglePin(true)
+  // Held since the rename: the pin goes straight out, with no second bind.
+  assert.ok(kinds(host).includes('command:pin'))
+  assert.equal(kinds(host).filter((kind) => kind === 'session:resume').length, 1)
+})
+
+test('cancel never binds', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, B)
+  await useAppStore.getState().cancel()
+  assert.deepEqual(kinds(host), ['cancel'])
+})
+
+test('new carries its own target and never binds first', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, B)
+  await useAppStore.getState().newSession()
+  assert.equal(kinds(host)[0], 'session:new')
+})
