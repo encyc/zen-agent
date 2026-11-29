@@ -151,6 +151,47 @@ async def test_a_dead_disk_throughout_the_run_still_lands_at_close(runtime_facto
     ], "close retried the whole deferred tail"
 
 
+async def test_close_lands_the_tail_before_the_slow_teardown(runtime_factory):
+    """The desktop grants a dying child about three seconds: the transcript is
+    written first, not after whatever slow teardown comes before it today."""
+    runtime = await runtime_factory(stream_fn=tool_then_text_stream())
+    path = runtime.session.path
+    with make_dead_disk():
+        await runtime.agent.prompt("read the readme")
+        assert Session(path).load() == [], "the run's own writes were refused"
+        # The run leaves a scheduled drain in flight; wait for it to finish
+        # (refused) so the tail is owed to ``close`` alone, and undoing the
+        # patch cannot land it behind close's back.
+        await runtime._tail.join()
+
+    gate = asyncio.Event()
+
+    class SlowMcp:
+        async def close(self) -> None:
+            await gate.wait()
+
+    runtime.mcp = SlowMcp()  # type: ignore[assignment]
+    closing = asyncio.create_task(runtime.close())
+    await asyncio.sleep(0.05)
+    try:
+        assert kinds_on_disk(path) == [
+            UserMessage,
+            AssistantMessage,
+            ToolResultMessage,
+            AssistantMessage,
+        ], "the deferred tail lands while the slow teardown is still waiting"
+        assert not closing.done()
+    finally:
+        gate.set()
+        await closing
+    assert kinds_on_disk(path) == [
+        UserMessage,
+        AssistantMessage,
+        ToolResultMessage,
+        AssistantMessage,
+    ]
+
+
 async def test_a_switch_lands_the_tail_in_its_own_session(runtime_factory):
     """The tail belongs to the session it came from.
 

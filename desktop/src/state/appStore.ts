@@ -53,6 +53,15 @@ import {
 import { frameBelongsTo, frameSessionBelongsTo } from '../rpc/frames.ts'
 import { reportRefreshFailure } from './refresh.ts'
 import { applyStatus } from './statusSnapshot.ts'
+import {
+  bindSession,
+  resumeInto,
+  sendForView,
+  showActionError,
+  viewSession,
+  type SwitchHooks,
+  type Switching,
+} from './viewSwitch.ts'
 
 export type ConnectionState = 'idle' | 'starting' | 'ready' | 'exited'
 
@@ -71,6 +80,20 @@ export interface McpServerInput {
 }
 
 const LAST_CWD_KEY = 'zen.last.cwd'
+
+/** The switch helpers' view of this store; appStore keeps the state, viewSwitch
+ * the sequencing (see the module docstring there). */
+function appHooks(get: () => AppState, set: (partial: Partial<AppState>) => void): SwitchHooks {
+  return { get, set: (partial) => set(partial) }
+}
+
+/** A refused bind puts the composer back exactly as it was: text ahead of
+ * anything typed since, image paths reattached. */
+function putDraftBack(text: string, imagePaths: string[]): void {
+  const composer = useComposerStore.getState()
+  composer.setDraft(composer.draft === '' ? text : `${text}\n${composer.draft}`)
+  composer.addImages(imagePaths)
+}
 
 /** First-launch host: the user's home folder, so the chat shell can start
  * without a project picker. `undefined` falls through to zen's own cwd. */
@@ -95,9 +118,10 @@ interface AppState {
   connection: ConnectionState
   /** The project the resident host is serving (from hello / project ops). */
   project: string | null
-  /** Set while a project switch is replacing the runtime; the shell stays
-   * mounted so the switch reads as a content swap, not a reload. */
-  switching: { path: string } | null
+  /** Set while a project switch is replacing the runtime (or a session bind
+   * is preparing one, `kind: 'session'`); the shell stays mounted so the
+   * switch reads as a content swap, not a reload. */
+  switching: Switching | null
   exitCode: number | null
   stderrTail: string[]
   startFailure: StartFailure | null
@@ -107,7 +131,7 @@ interface AppState {
   disconnect(): Promise<void>
   client(): RpcClient
   refreshStatus(): Promise<void>
-  refreshSessions(): Promise<void>
+  refreshSessions(options?: { adopt?: boolean }): Promise<void>
   refreshArchivedSessions(): Promise<void>
   refreshCatalog(): Promise<void>
   refreshSecrets(): Promise<void>
@@ -147,7 +171,6 @@ interface AppState {
   newSession(): Promise<void>
   forkSession(): Promise<void>
   openSession(path: string): Promise<void>
-  resumeSession(path: string): Promise<void>
   deleteSession(path: string): Promise<void>
   archiveSession(path: string, archived: boolean): Promise<void>
   renameSession(title: string): Promise<void>
@@ -321,6 +344,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   refreshStatus() {
     if (statusInFlight) return Promise.resolve()
+    // A view no slot holds is a static disk snapshot: a status request would
+    // answer the project's active slot (someone else's run), so it never
+    // leaves. The next transcript refresh re-reads `resident`.
+    if (!useSessionStore.getState().resident) return Promise.resolve()
     statusInFlight = true
     return get()
       .client()
@@ -339,7 +366,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       })
   },
 
-  refreshSessions() {
+  refreshSessions(options?: { adopt?: boolean }) {
     // pi lists every project at once; the sidebar sections do the grouping.
     return get()
       .client()
@@ -348,8 +375,20 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (frame.type === 'result' && frame.ok) {
           const sessions = (frame.sessions ?? []) as { path: string; current: boolean }[]
           useSessionStore.getState().setSessions(sessions as never)
+          // The view is the client's own: a periodic listing must not yank it
+          // back to the slot's current session. Follow the server only when
+          // the caller asks (a session-changing action) or the viewed session
+          // has left the listing — but not for a held, file-less fresh
+          // session, which the listing cannot name yet.
           const current = sessions.find((session) => session.current)
-          useSessionStore.getState().setCurrent(current?.path ?? null)
+          const store = useSessionStore.getState()
+          const viewed = store.currentPath
+          if (
+            options?.adopt === true ||
+            (viewed !== null && !sessions.some((session) => session.path === viewed) && !store.resident)
+          ) {
+            useSessionStore.getState().setCurrent(current?.path ?? null)
+          }
         }
       })
       .catch((error) => reportRefreshFailure('sessions', error))
@@ -660,14 +699,20 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (frame.type !== 'result' || !frame.ok) return false
       // The request is tagged with the on-screen session; a reply naming a
       // different one (a tag that raced a switch, an older runtime) answers
-      // for the wrong conversation and must not paint.
+      // for the wrong conversation and must not paint. A cold boot has no
+      // view yet: the reply's own session IS the view.
       const replySession = typeof frame.session === 'string' ? frame.session : null
+      const store = useSessionStore.getState()
+      if (replySession !== null && store.currentPath === null) {
+        useSessionStore.getState().setCurrent(replySession)
+      }
       if (
         replySession !== null &&
         replySession !== useSessionStore.getState().currentPath
       ) {
         return false
       }
+      useSessionStore.getState().setResident(frame.resident !== false)
       const transcript = (frame.transcript ?? []) as never
       const notices = (frame.notices ?? []) as never
       const compactions = (frame.compactions ?? []) as CompactionRecord[]
@@ -728,20 +773,32 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async submit() {
-    const { draft, images, setDraft, clearImages } = useComposerStore.getState()
-    const text = draft.trim()
-    if (!text && images.length === 0) return
+    const composer = useComposerStore.getState()
+    const text = composer.draft.trim()
+    if (!text && composer.images.length === 0) return
     if (text.startsWith('/')) {
       const space = text.indexOf(' ')
       const name = space < 0 ? text.slice(1) : text.slice(1, space)
       const argument = space < 0 ? '' : text.slice(space + 1).trim()
-      setDraft('')
+      composer.setDraft('')
       await get().runCommand(name, argument)
       return
     }
-    setDraft('')
-    clearImages()
-    const payload: Record<string, unknown> = { type: 'prompt', text }
+    // A write binds first: the session on screen may be a static view (no
+    // slot), and the prompt must reach its own conversation. The bind owns
+    // the wire and clears the strip; the draft is re-read after it — a
+    // second Enter during the bind returned early above (bindSession refuses
+    // while a switch runs), so the text this submit sends is still there.
+    const path = useSessionStore.getState().currentPath
+    if (!(await bindSession(appHooks(get, set), path))) return
+    const bound = useComposerStore.getState()
+    const sendText = bound.draft.trim()
+    const images = bound.images
+    if (!sendText && images.length === 0) return
+    bound.setDraft('')
+    bound.clearImages()
+    const payload: Record<string, unknown> = { type: 'prompt', text: sendText }
+    if (path !== null) payload.session = path
     if (images.length > 0) payload.images = images.map((image) => image.path)
     try {
       let frame = await get().client().send(payload)
@@ -749,9 +806,13 @@ export const useAppStore = create<AppState>((set, get) => ({
       // window's resume reloading this project's idle slot): the host refuses
       // with session_invalid instead of answering for the wrong session.
       // Resuming re-opens the slot, then the prompt goes through — no dead
-      // end, no wrong conversation.
+      // end, no wrong conversation. A refused bind gives up: the draft goes
+      // back to the composer, nothing half-sent.
       if (frame.type === 'error' && frame.code === 'session_invalid') {
-        await get().resumeSession(useSessionStore.getState().currentPath ?? '')
+        if (!(await resumeInto(appHooks(get, set), path ?? ''))) {
+          putDraftBack(sendText, images.map((image) => image.path))
+          return
+        }
         frame = await get().client().send(payload)
       }
       // The person may have switched sessions while this turn ran: its result
@@ -775,11 +836,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const trimmed = text.trim()
     if (!trimmed) return
     useComposerStore.getState().setDraft('')
-    try {
-      await get().client().send({ type: 'follow_up', text: trimmed })
-    } catch {
-      // ignore
-    }
+    await sendForView(appHooks(get, set), { type: 'follow_up', text: trimmed })
     void get().refreshStatus()
   },
 
@@ -787,11 +844,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const trimmed = text.trim()
     if (!trimmed) return
     useComposerStore.getState().setDraft('')
-    try {
-      await get().client().send({ type: 'steer', text: trimmed })
-    } catch {
-      // ignore
-    }
+    await sendForView(appHooks(get, set), { type: 'steer', text: trimmed })
     void get().refreshStatus()
   },
 
@@ -827,12 +880,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async runCommand(name, argument) {
-    let frame: Record<string, unknown>
-    try {
-      frame = await get().client().send({ type: 'command', name, argument })
-    } catch {
-      return
-    }
+    const frame = await sendForView(appHooks(get, set), { type: 'command', name, argument })
+    if (frame === null) return
     // A refused command prints on its own card below; routing the same frame
     // through `handleResultFrame` would raise the banner too and show one
     // failure twice. The card is the notice.
@@ -876,20 +925,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     // /compact, /new, /fork, /resume, /retry, /handoff and /import rebuild the
     // transcript or switch files; the chat store has no event journal for it.
+    // The listing lands first: its answer names the (new) current session and
+    // the client adopts it, so the transcript request is tagged for the file
+    // the command produced — the frames carry no path of their own.
     if (frame.reset_transcript === true) {
+      await get().refreshSessions({ adopt: true })
       await get().refreshTranscript()
-      await get().refreshSessions()
     }
     void get().refreshStatus()
   },
 
   async setModel(modelId) {
-    let frame: Record<string, unknown>
-    try {
-      frame = await get().client().send({ type: 'model', model_id: modelId })
-    } catch {
-      return
-    }
+    const frame = await sendForView(appHooks(get, set), { type: 'model', model_id: modelId })
+    if (frame === null) return
     if (frame.type === 'result' && frame.ok === false) {
       // A refused switch (ambiguous bare id, missing key) must not close the
       // menu silently: say why, keep the old model.
@@ -910,12 +958,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async setMode(mode) {
-    let frame: Record<string, unknown>
-    try {
-      frame = await get().client().send({ type: 'mode', mode })
-    } catch {
-      return
-    }
+    const frame = await sendForView(appHooks(get, set), { type: 'mode', mode })
+    if (frame === null) return
     if (frame.type === 'result' && frame.ok !== false) savePref('mode', mode)
     void get().refreshStatus()
   },
@@ -926,16 +970,24 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async newSession() {
-    await runSessionOp(get, { type: 'session', op: 'new' }, async (frame) => {
-      adoptSessionPath(frame)
-      await refreshAfterSessionChange(get)
-    })
+    await runSessionOp(
+      appHooks(get, set),
+      { type: 'session', op: 'new' },
+      async (frame) => {
+        adoptSessionPath(frame)
+        await refreshAfterSessionChange(get, { adopt: true })
+      },
+      // A new session names its own target; binding the viewed one first
+      // would point the slot at the old conversation right before switching
+      // it away.
+      { bind: false },
+    )
   },
 
   async forkSession() {
-    await runSessionOp(get, { type: 'session', op: 'fork' }, async (frame) => {
+    await runSessionOp(appHooks(get, set), { type: 'session', op: 'fork' }, async (frame) => {
       adoptSessionPath(frame)
-      await refreshAfterSessionChange(get)
+      await refreshAfterSessionChange(get, { adopt: true })
     })
   },
 
@@ -950,33 +1002,27 @@ export const useAppStore = create<AppState>((set, get) => ({
       await get().openProject(root, path)
       return
     }
-    await get().resumeSession(path)
-  },
-
-  async resumeSession(path) {
-    let frame: Record<string, unknown>
-    try {
-      frame = await get().client().send({ type: 'session', op: 'resume', path })
-    } catch (error) {
-      showActionError(error)
-      return
-    }
-    if (showFrameError(frame)) return
-    // The host may answer with the canonical path of the session it activated.
-    const effective = typeof frame.path === 'string' && frame.path !== '' ? frame.path : path
-    useSessionStore.getState().setCurrent(effective)
-    await refreshAfterSessionChange(get)
+    // Same project: look, don't bind. The click costs one transcript request;
+    // the session joins a slot only when something writes to it.
+    await viewSession(appHooks(get, set), path)
   },
 
   async deleteSession(path) {
-    await runSessionOp(get, { type: 'session', op: 'delete', path }, () =>
-      refreshAfterSessionChange(get),
+    await runSessionOp(
+      appHooks(get, set),
+      { type: 'session', op: 'delete', path },
+      // Deleting the viewed session hands the view to the slot's current
+      // session; deleting another row must not move it. No bind: the delete
+      // names its own target (the host guard keeps a busy run's session out).
+      () =>
+        refreshAfterSessionChange(get, { adopt: useSessionStore.getState().currentPath === path }),
+      { bind: false },
     )
   },
 
   async archiveSession(path, archived) {
     await runSessionOp(
-      get,
+      appHooks(get, set),
       { type: 'session', op: 'archive', path, archived },
       async () => {
         // Archiving the on-screen session would leave it as the sidebar's
@@ -993,16 +1039,19 @@ export const useAppStore = create<AppState>((set, get) => ({
           get().refreshArchivedSessions(),
         ])
       },
+      // The host serves the archive straight on the sidecar — no slot, so a
+      // bind would only spawn a runtime to flip a metadata flag.
+      { bind: false },
     )
   },
 
   async renameSession(title) {
-    await runSessionCommand(get, 'rename', title)
+    await runSessionCommand(appHooks(get, set), 'rename', title)
     await get().refreshSessions()
   },
 
   async togglePin(pinned) {
-    await runSessionCommand(get, 'pin', pinned ? 'off' : 'on')
+    await runSessionCommand(appHooks(get, set), 'pin', pinned ? 'off' : 'on')
     await get().refreshSessions()
   },
 
@@ -1016,9 +1065,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     if (showFrameError(frame)) return false
     adoptSessionPath(frame)
-    await refreshAfterSessionChange(get)
+    await refreshAfterSessionChange(get, { adopt: true })
     return true
   },
+
 
   async exportSession(format) {
     const source = useSessionStore.getState().currentPath
@@ -1038,12 +1088,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async promotePending(id) {
-    await statusOp(get, { type: 'session', op: 'promote', pending_id: id })
+    await statusOp(appHooks(get, set), { type: 'session', op: 'promote', pending_id: id })
   },
 
   async dequeuePending(pendingId?: number) {
     await runSessionOp(
-      get,
+      appHooks(get, set),
       {
         type: 'session',
         op: 'dequeue',
@@ -1060,7 +1110,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async interruptPending(pendingId: number) {
-    await statusOp(get, {
+    await statusOp(appHooks(get, set), {
       type: 'session',
       op: 'interrupt_pending',
       pending_id: pendingId,
@@ -1068,73 +1118,57 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async clearContinuations() {
-    await statusOp(get, { type: 'session', op: 'clear_continuations' })
+    await statusOp(appHooks(get, set), { type: 'session', op: 'clear_continuations' })
   },
 
   async clearPending() {
-    await statusOp(get, { type: 'session', op: 'clear_pending' })
+    await statusOp(appHooks(get, set), { type: 'session', op: 'clear_pending' })
   },
 
   async clearTodos() {
-    await statusOp(get, { type: 'session', op: 'clear_todos' })
+    await statusOp(appHooks(get, set), { type: 'session', op: 'clear_todos' })
   },
 
   async compactNow() {
-    await runSessionOp(get, { type: 'session', op: 'compact' }, async () => {
+    await runSessionOp(appHooks(get, set), { type: 'session', op: 'compact' }, async () => {
       await get().refreshTranscript()
       await get().refreshStatus()
     })
   },
 
   async undoLast() {
-    await runSessionOp(get, { type: 'session', op: 'undo' }, () =>
-      refreshAfterSessionChange(get),
+    await runSessionOp(appHooks(get, set), { type: 'session', op: 'undo' }, () =>
+      refreshAfterSessionChange(get, { adopt: true }),
     )
   },
 
 }))
 
 /** Run a session op whose only follow-up is a status refresh. */
-function statusOp(get: () => AppState, payload: Record<string, unknown>) {
-  return runSessionOp(get, payload, () => get().refreshStatus())
+function statusOp(hooks: SwitchHooks, payload: Record<string, unknown>) {
+  return runSessionOp(hooks, payload, () => hooks.get().refreshStatus())
 }
 
 async function runSessionOp(
-  get: () => AppState,
+  hooks: SwitchHooks,
   payload: Record<string, unknown>,
   after: (frame: Record<string, unknown>) => Promise<void> | void,
+  options?: { bind?: boolean },
 ): Promise<void> {
-  let frame: Record<string, unknown>
-  try {
-    frame = await get().client().send(payload)
-  } catch (error) {
-    showActionError(error)
-    return
-  }
+  const frame = await sendForView(hooks, payload, options)
+  if (frame === null) return
   if (showFrameError(frame)) return
   await after(frame)
 }
 
 async function runSessionCommand(
-  get: () => AppState,
+  hooks: SwitchHooks,
   name: string,
   argument: string,
 ): Promise<void> {
-  let frame: Record<string, unknown>
-  try {
-    frame = await get().client().send({ type: 'command', name, argument })
-  } catch (error) {
-    showActionError(error)
-    return
-  }
+  const frame = await sendForView(hooks, { type: 'command', name, argument })
+  if (frame === null) return
   if (showFrameError(frame)) return
-}
-
-function showActionError(value: unknown): void {
-  useNoticeStore.getState().show({
-    kind: 'error',
-    text: value instanceof Error ? value.message : String(value),
-  })
 }
 
 /** A session op's reply names the session its slot holds now (`new`, `fork`,
@@ -1145,11 +1179,14 @@ function adoptSessionPath(frame: Record<string, unknown>): void {
   if (path !== null) useSessionStore.getState().setCurrent(path)
 }
 
-async function refreshAfterSessionChange(get: () => AppState): Promise<void> {
+async function refreshAfterSessionChange(
+  get: () => AppState,
+  options?: { adopt?: boolean },
+): Promise<void> {
   // The session list names the slot's now-current session; it lands first so
   // the transcript/status refreshes (session-tagged by the client) address
   // the session the switch produced, not the one it left behind.
-  await get().refreshSessions()
+  await get().refreshSessions(options)
   await Promise.all([get().refreshTranscript(), get().refreshStatus()])
 }
 

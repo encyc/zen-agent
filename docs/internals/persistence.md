@@ -40,6 +40,7 @@ class Session:
 - 不可逆操作（压缩、`/undo`、`/fork`）**总是写新文件**，旧文件保留。
 - 解析宽容：坏行/旧格式行记 warning 并跳过，不让整个会话打不开。
 - `messages` 属性是缓存视图，`append` 保持同步。
+- **关闭先落盘**：`Runtime.close()` 第一步 join 并落盘 tail，先于 LSP / MCP / 后台 job 的收尾（桌面壳的宽限只有约 3 秒）。
 
 ## Session writer lease
 

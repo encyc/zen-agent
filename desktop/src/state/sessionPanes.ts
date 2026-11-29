@@ -10,11 +10,9 @@
 
 import { create } from 'zustand'
 import { createChatStore, useChatStore, type ChatStoreApi } from './chatStore.ts'
-import {
-  routeReply,
-  setPaneSink,
-  type FrameHandling,
-} from './frameRouter.ts'
+import { routeReply, setPaneSink } from './frameRouter.ts'
+
+import { bindSession, type SwitchHooks } from './viewSwitch.ts'
 import { useAppStore } from './appStore.ts'
 import { useComposerStore, useNoticeStore, useSessionStore, useSettingsStore } from './stores.ts'
 import { TRANSCRIPT_PAGE_SIZE, olderPageCursor } from './transcriptWindow.ts'
@@ -60,10 +58,12 @@ const POLL_MS = 2500
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
-function appHandling(): FrameHandling {
+/** The shell's frame handling, shaped to satisfy both the frame router and
+ * the view-switch helpers (appStore owns all of the state they touch). */
+function appHandling() {
   return {
     get: () => useAppStore.getState(),
-    set: (partial) => useAppStore.setState(partial),
+    set: (partial: Parameters<SwitchHooks['set']>[0]) => useAppStore.setState(partial),
   }
 }
 
@@ -208,9 +208,9 @@ export const usePanesStore = create<PanesState>((set, get) => {
     },
 
     async focus(path) {
-      if (useSessionStore.getState().currentPath !== path) {
-        await useAppStore.getState().resumeSession(path)
-      }
+      // Focusing is a look: the shell views the session (highlight + snapshot)
+      // without binding it; submits bind their own way.
+      await useAppStore.getState().openSession(path)
       if (get().panes.some((pane) => pane.path === path && !pane.live)) {
         await loadSnapshot(path)
       }
@@ -221,17 +221,24 @@ export const usePanesStore = create<PanesState>((set, get) => {
       if (pane === undefined) return
       const text = pane.draft.trim()
       if (text === '') return
-      patchPane(path, { draft: '' })
       if (text.startsWith('/')) {
         const space = text.indexOf(' ')
         const name = space < 0 ? text.slice(1) : text.slice(1, space)
         const argument = space < 0 ? '' : text.slice(space + 1).trim()
-        await get().runCommand(path, name, argument)
+        await submitCommand(path, name, argument)
         return
       }
-      // A static pane's slot is gone: resume makes it resident (and current —
-      // interaction focuses), then the tagged prompt reaches its own slot.
-      if (!pane.live) await get().focus(path)
+      // A static pane's slot is gone: binding makes the session resident
+      // (streaming frames, direct submits), then the tagged prompt reaches
+      // its own slot. A refused bind hands the text back.
+      if (!pane.live) {
+        if (!(await bindSession(appHandling(), path))) {
+          patchPane(path, { draft: text })
+          return
+        }
+        await loadSnapshot(path)
+      }
+      patchPane(path, { draft: '' })
       setBusy(path, true)
       try {
         const frame = await useAppStore
@@ -304,6 +311,13 @@ export const usePanesStore = create<PanesState>((set, get) => {
   }
 
   async function submitCommand(path: string, name: string, argument: string): Promise<void> {
+    // A command writes the pane's session: bind a static pane first, like
+    // submit does, so the request reaches its own slot.
+    const pane = get().panes.find((entry) => entry.path === path)
+    if (pane !== undefined && !pane.live) {
+      if (!(await bindSession(appHandling(), path))) return
+      await loadSnapshot(path)
+    }
     let frame: Record<string, unknown>
     try {
       frame = await useAppStore

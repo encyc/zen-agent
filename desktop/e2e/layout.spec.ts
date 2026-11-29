@@ -98,6 +98,7 @@ test('the sidebar lists old zen-owned sessions as ordinary coding rows', async (
     initialState({
       title: 'coding chat',
       statusSession: '/sessions/coding.jsonl',
+      heldSession: '/sessions/coding.jsonl',
       sessionRows: [
         row('/sessions/coding.jsonl', 'coding chat', true),
         row('/sessions/zen.jsonl', 'zen chat', false),

@@ -467,16 +467,22 @@ class SessionOps:
                 self.chat.reload_transcript(drop_pending=True)
             return {"dropped": dropped, "path": str(path)}
         if op == "delete":
-            if self.busy:
+            target = request.get("path")
+            if not isinstance(target, str) or not target.strip():
+                raise Refusal("delete needs path")
+            # Only the slot's own conversation belongs to its run. The desktop
+            # views sessions no slot holds, so its delete arrives tagged with
+            # the session on screen and lands on whatever slot is active:
+            # trashing somebody else's file must not wait on, or disturb, a
+            # live run (and must not drop the run's queued turns).
+            own = Path(target) == self.runtime.session.path
+            if own and self.busy:
                 raise Refusal(
                     "busy: cancel the run before deleting a session",
                     code="session_busy",
                 )
-            target = request.get("path")
-            if not isinstance(target, str) or not target.strip():
-                raise Refusal("delete needs path")
             trashed = self.sessions.delete(Path(target))
-            if self.chat is not None:
+            if self.chat is not None and own:
                 self.chat.reload_transcript(drop_pending=True)
             return {"path": str(trashed)}
         if op == "compact":

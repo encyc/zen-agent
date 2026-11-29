@@ -24,7 +24,9 @@ import type { AskDraft } from './askDraft.ts'
 
 interface StatusState {
   status: StatusResult | null
-  set(status: StatusResult): void
+  /** A null write clears the panel: a view switch must not show the previous
+   * session's model/running state for the session being opened. */
+  set(status: StatusResult | null): void
 }
 
 export const useStatusStore = create<StatusState>((set) => ({
@@ -37,18 +39,25 @@ export const useStatusStore = create<StatusState>((set) => ({
 interface SessionState {
   sessions: SessionSummary[]
   currentPath: string | null
+  /** A resident slot holds the session on screen: status polls and submits
+   * can address it directly; a false value means the view is a static disk
+   * snapshot (the host answered `resident: false`). */
+  resident: boolean
   collapsedProjects: string[]
   setSessions(sessions: SessionSummary[]): void
   setCurrent(path: string | null): void
+  setResident(resident: boolean): void
   toggleProject(project: string): void
 }
 
 export const useSessionStore = create<SessionState>((set) => ({
   sessions: [],
   currentPath: null,
+  resident: true,
   collapsedProjects: load('zen.sidebar.projects', [] as string[]),
   setSessions: (sessions) => set({ sessions }),
   setCurrent: (currentPath) => set({ currentPath }),
+  setResident: (resident) => set({ resident }),
   toggleProject: (project) =>
     set((state) => {
       const collapsedProjects = state.collapsedProjects.includes(project)
