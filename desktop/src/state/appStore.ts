@@ -151,18 +151,12 @@ interface AppState {
   removeMcpServer(name: string, layer: McpLayer): Promise<Record<string, unknown>>
   testMcpServer(name: string): Promise<Record<string, unknown>>
   relocateProject(from: string, to: string): Promise<Record<string, unknown>>
-  /** Switch the runtime to another project. `target` is the session the new
-   * child opens with: a path resumes it on spawn, `null` starts fresh, and
-   * the default lands on the project's newest real conversation.
-   * `opts.replayPrefs: false` skips the mode/model/thinking replay (an
-   * automation round owns its slot's settings while it runs). Returns the
-   * reply frame — `null` when the switch was a no-op, an `error` frame on a
-   * refusal — so callers can show the reason where their click happened. */
-  openProject(
-    path: string,
-    target?: string | null,
-    opts?: { replayPrefs?: boolean },
-  ): Promise<Record<string, unknown> | null>
+  /** Switch the runtime to another project: a `target` path resumes it on
+   * spawn, `null` starts fresh, the default lands on the newest real
+   * conversation. `opts.replayPrefs: false` skips the settings replay (an
+   * automation round owns the slot's settings). Returns the reply frame —
+   * `null` on a no-op, an `error` frame on a refusal. */
+  openProject(path: string, target?: string | null, opts?: { replayPrefs?: boolean }): Promise<Record<string, unknown> | null>
   refreshTranscript(): Promise<boolean>
   loadOlderTranscript(): Promise<boolean>
   submit(): Promise<void>
@@ -677,11 +671,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!(canPaint && effective === resume)) useChatStore.getState().reset()
       const loaded = await get().refreshTranscript()
       // An automation round owns the slot's settings while it runs (spec
-      // §7.6): its session opens without a replay, and the replay lands
-      // exactly once when the round finishes (automationNav).
-      const steps: Array<Promise<unknown>> = [get().refreshSessions()]
-      if (opts?.replayPrefs !== false) steps.push(restorePrefs(get))
-      await Promise.all(steps)
+      // §7.6): open without a replay; it lands once the round finishes.
+      await Promise.all([
+        get().refreshSessions(),
+        ...(opts?.replayPrefs !== false ? [restorePrefs(get)] : []),
+      ])
       if (!loaded) useChatStore.getState().reset()
       paneCache.set(root, {
         session: effective,

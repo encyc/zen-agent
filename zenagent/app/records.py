@@ -19,6 +19,7 @@ swallows ``OSError``, so observability can never abort a run.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 
