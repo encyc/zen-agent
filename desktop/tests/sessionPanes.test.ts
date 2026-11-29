@@ -402,3 +402,36 @@ test('a command in a static pane binds it first', async () => {
     'the retry follows the bind',
   )
 })
+
+test('a slash command in a static pane binds and clears the draft', async () => {
+  const bridge = scripted({ transcriptStatic: true })
+  reset(bridge)
+  const store = usePanesStore.getState()
+  await store.open(A)
+  assert.equal(usePanesStore.getState().panes[1]?.live, false)
+  store.setDraft(A, '/retry')
+  await store.submit(A)
+  const kinds = bridge.log.requests.map((request) =>
+    `${request.type}:${(request as { op?: string }).op ?? (request as { name?: string }).name ?? ''}`,
+  )
+  assert.ok(
+    kinds.indexOf('session:resume') >= 0 && kinds.indexOf('command:retry') > kinds.indexOf('session:resume'),
+    'the command follows the bind',
+  )
+  assert.equal(
+    usePanesStore.getState().panes[1]?.draft,
+    '',
+    'the command must not linger and re-fire on the next Enter',
+  )
+})
+
+test('the retry button runs its command without eating a typed draft', async () => {
+  const bridge = scripted({ transcriptStatic: true })
+  reset(bridge)
+  const store = usePanesStore.getState()
+  await store.open(A)
+  store.setDraft(A, '正在输入的草稿')
+  await store.runCommand(A, 'retry', '')
+  assert.ok(bridge.log.requests.some((request) => request.type === 'command' && request.name === 'retry'))
+  assert.equal(usePanesStore.getState().panes[1]?.draft, '正在输入的草稿')
+})

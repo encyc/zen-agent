@@ -225,6 +225,14 @@ export const usePanesStore = create<PanesState>((set, get) => {
         const space = text.indexOf(' ')
         const name = space < 0 ? text.slice(1) : text.slice(1, space)
         const argument = space < 0 ? '' : text.slice(space + 1).trim()
+        // Same contract as the prompt below: bind a static pane first (a
+        // refusal keeps the command in the composer), then clear — a command
+        // that lingers re-fires on the next Enter.
+        if (!pane.live) {
+          if (!(await bindSession(appHandling(), path))) return
+          await loadSnapshot(path)
+        }
+        patchPane(path, { draft: '' })
         await submitCommand(path, name, argument)
         return
       }
