@@ -3,6 +3,47 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.16.1 — 2026-11-29
+
+### Added
+
+- **Sessions open for reading without binding a runtime (view ≠ run).**
+  Clicking a session in the sidebar used to send `session resume` first —
+  serially waiting out the resume, a global session listing and the transcript
+  before anything moved, and spawning a whole new runtime (MCP connections
+  included) whenever the session's slot was busy. A click is now a look: the
+  highlight and the title switch on the spot, the transcript is the one
+  request the click costs (served from the session's file when no slot holds
+  it, `resident: false`), and the client owns the current view — periodic
+  listings can no longer yank it back. A session joins a runtime slot on its
+  first write instead: sending a message, a slash command, a model/mode
+  change, fork, rename, pin, compact, undo or a pending-queue action binds
+  first (the same `session resume` + saved model/mode/thinking replay), with
+  the progress strip saying which session is being prepared; a refused bind
+  keeps the draft in the composer; `cancel` never binds. The composer shows
+  the person's saved choices while a view has no status to read, the last
+  eight visited sessions keep their painted panes for instant back-and-forth
+  (revalidated against the file), and per-session row keys stop tool-card
+  fold state from crossing sessions. Detached session windows and split panes
+  follow the same semantics: focusing is a look, submitting binds.
+
+### Fixed
+
+- **Shutdown lands the transcript before the slow teardown.** `Runtime.close()`
+  used to flush the deferred write tail *after* LSP, MCP and background jobs —
+  sharing the desktop shell's ~3-second SIGKILL grace with the slowest steps.
+  The tail (a write the disk refused mid-run, or a drain still in flight) is
+  now joined and written in the first step of `close()`, so an hour-long
+  session survives an app kill down to the same in-flight message the kernel's
+  per-message persistence already covers.
+- **Deleting a session no longer waits on a busy slot that isn't its owner.**
+  `session delete` was refused whenever the project's active slot was running,
+  and after a delete it reloaded that slot and dropped its queued turns — even
+  when the deleted file belonged to some other session (the normal case once
+  views don't bind). The busy refusal now applies only to the slot's own
+  conversation; trashing another session's file goes through and leaves the
+  running turn and its queue untouched.
+
 ## v0.16.0 — 2026-11-29
 
 ### Added
