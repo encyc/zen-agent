@@ -95,6 +95,14 @@ class AgentEvent:
     retry: RetryAttempt | None = None
     is_error: bool = False
     duration_ms: int | None = None
+    #: Wall clock (ms) when a tool call began, attached to
+    #: ``tool_execution_start``. Replay needs an absolute clock: the live-only
+    #: ``ToolCallView.started_at`` used to be monotonic and could not be stored.
+    started_at: int | None = None
+    #: Wall clock (ms) of the first streamed delta for this message; None on
+    #: ``turn_start`` and for providers that never stream before the terminal
+    #: message. TTFT = first_token_at - the turn_start event's started_at.
+    first_token_at: int | None = None
     new_messages: list[Message] | None = None
     #: Per-run tool summary, attached to ``agent_end``:
     #: ``{"tools": {name: {"calls", "errors", "ms"}}}``.

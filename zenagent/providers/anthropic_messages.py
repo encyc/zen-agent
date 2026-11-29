@@ -18,12 +18,12 @@ assistant message.
 from __future__ import annotations
 
 import json
-import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 import httpx
 
+from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AssistantEvent
 from zenagent.providers.catalog import Model
 from zenagent.providers.compat import normalize_thinking
@@ -377,7 +377,7 @@ async def _events_from_chunks(
         model=model.id,
         usage=Usage(),
         stop_reason="pending",
-        timestamp=int(time.time()),
+        timestamp=now_ms(),
     )
     yield AssistantEvent(type="start", partial=partial)
 

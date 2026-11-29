@@ -101,6 +101,7 @@ import type {
 } from './wire.gen.ts'
 export type {
   CommandEntry,
+  TracePayload,
   CompactionRecord,
   LimitKnob,
   ContextReport,
@@ -230,6 +231,8 @@ export interface MessageView {
   provider?: string
   usage?: MessageUsage | null
   duration_ms?: number | null
+  /** Epoch ms of the first streamed delta; the TTFT anchor. */
+  first_token_at?: number | null
 }
 
 export interface ToolCallView {

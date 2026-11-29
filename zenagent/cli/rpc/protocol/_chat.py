@@ -365,6 +365,7 @@ OPS: dict[str, OpSpec] = {
 "transcript": Field(list_of(refs("MessageView", "ToolCallView", "DividerView"))),
 "notices": Field(list_of(ref("TranscriptNotice"))),
 "compactions": Field(list_of(ref("CompactionRecord")), optional=True),
+"trace": Field(ref("TracePayload"), optional=True),
 "hasMoreBefore": Field(BOOL, optional=True),
 "total": Field(INT, optional=True),
 "resident": Field(BOOL, optional=True),

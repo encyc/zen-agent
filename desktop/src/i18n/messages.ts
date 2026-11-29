@@ -3,6 +3,7 @@
 import { pluginsEn, pluginsZh } from './messages-plugins.ts'
 import { settingsEn, settingsZh } from './messages-settings.ts'
 import { panesEn, panesZh } from './messages-panes.ts'
+import { traceEn, traceZh } from './messages-trace.ts'
 
 type Dict = Record<string, string>
 
@@ -10,6 +11,7 @@ export type Locale = 'zh' | 'en'
 
 export const zh: Dict = {
   ...panesZh,
+  ...traceZh,
   ...settingsZh,
   ...pluginsZh,
   'brand.subtitle': '桌面端',
@@ -382,6 +384,7 @@ export const zh: Dict = {
 
 export const en: Dict = {
   ...panesEn,
+  ...traceEn,
   ...settingsEn,
   ...pluginsEn,
   'brand.subtitle': 'Desktop',

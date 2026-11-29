@@ -12,6 +12,7 @@ from zenagent.agent.loop import ToolResultAgent
 from zenagent.cli.tui.app import ZenAgentApp
 from zenagent.cli.tui.widgets.sidebar import Sidebar, SidebarRow, SidebarSection
 from zenagent.cli.tui.widgets.work_strip import WorkStrip
+from zenagent.clock import now_ms
 from zenagent.events import AgentEvent
 from zenagent.types import TextContent
 
@@ -174,7 +175,9 @@ async def test_subagent_rows_are_ordered_and_updated_in_place(fake_runtime):
         assert "research" in rows(app, "Subagent")[1]
 
         first_row = subagent.query(SidebarRow)[0]
-        app.chat._builder.cards["t3"].started_at = time.monotonic() - 12
+        # started_at is an absolute epoch-ms clock now, so a live elapsed is
+        # "now minus started_at" in the same unit.
+        app.chat._builder.cards["t3"].started_at = now_ms() - 12_000
         app._refresh_status()
 
         assert subagent.query(SidebarRow)[0] is first_row

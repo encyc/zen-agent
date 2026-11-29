@@ -1,0 +1,59 @@
+/* Trace toolbar: modes on the left, fold switch and search on the right. */
+
+.root {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  flex-wrap: wrap;
+}
+
+.modes {
+  display: flex;
+  gap: 2px;
+}
+
+.mode,
+.fold {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--dsw-alias-label-caption);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.mode:hover,
+.fold:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.mode[data-active] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.fold {
+  border: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.search {
+  min-width: 90px;
+  flex: 1;
+  padding: 3px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 5px;
+  background: var(--dsw-alias-bg-layer-1, transparent);
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  outline: none;
+}
+
+.search:focus {
+  border-color: var(--dsw-alias-label-caption);
+}

@@ -290,6 +290,7 @@ export interface MessageView {
   provider: string
   usage: MessageUsage | null
   duration_ms: number | null
+  first_token_at: number | null
 }
 
 /** A tool call card; history lacks duration/diff, live events fill them. */
@@ -332,6 +333,40 @@ export interface CompactionRecord {
   tokensBefore: number
   reason: string
   kept: number
+}
+
+/** One run boundary from the session's run_start/run_end records. */
+export interface RunRecordWire {
+  started_at: number
+  ended_at?: number | null
+  duration_ms?: number | null
+  termination?: string | null
+  turns?: number | null
+  detail?: string | null
+}
+
+/** One swallowed provider attempt, as the trace ledger sees it. */
+export interface RetryRecordWire {
+  timestamp: number
+  attempt: number
+  max_retries: number
+  delay_ms: number
+  error: string
+  model: string
+}
+
+/** One durable rewind branch. */
+export interface BranchRecordWire {
+  timestamp: number
+  cut: number
+  skip?: number | null
+}
+
+/** Ledger skeleton records, passed through from the session file. Deliberately not paged with the transcript: these are the grouping bones, so slicing them would misalign groups. */
+export interface TracePayload {
+  runs: Array<RunRecordWire>
+  retries: Array<RetryRecordWire>
+  branches: Array<BranchRecordWire>
 }
 
 /** RunStatus.to_wire(): the complete snapshot under `status`. */
@@ -716,6 +751,7 @@ export interface TranscriptResult {
   transcript: Array<MessageView | ToolCallView | DividerView>
   notices: Array<TranscriptNotice>
   compactions?: Array<CompactionRecord>
+  trace?: TracePayload
   hasMoreBefore?: boolean
   total?: number
   resident?: boolean

@@ -783,3 +783,43 @@ def test_a_stored_timed_out_command_replays_as_timed_out():
     card = views[-1]
     assert card.status == "timed_out"
     assert card.duration_ms == 5000
+
+
+def test_tool_card_started_at_is_the_event_wall_clock():
+    """A resume replays the card; monotonic time could never have been stored."""
+    from zenagent.app.views import TranscriptBuilder
+    from zenagent.events import AgentEvent
+
+    builder = TranscriptBuilder()
+    builder.apply(
+        AgentEvent(
+            type="tool_execution_start",
+            tool_call_id="c1",
+            tool_name="bash",
+            args={},
+            started_at=1_764_300_000_123,
+        )
+    )
+    assert builder.cards["c1"].started_at == 1_764_300_000_123
+
+
+def test_message_view_exposes_first_token_at():
+    from zenagent.app.views import TranscriptBuilder
+    from zenagent.events import AgentEvent
+    from zenagent.types import AssistantMessage, TextContent, Usage
+
+    message = AssistantMessage(
+        content=[TextContent(text="hi")],
+        provider="p",
+        model="m",
+        usage=Usage(),
+        stop_reason="stop",
+        timestamp=1_764_300_001_000,
+        first_token_at=1_764_300_000_200,
+    )
+    builder = TranscriptBuilder()
+    builder.apply(AgentEvent(type="message_start", message=message))
+    builder.apply(AgentEvent(type="message_end", message=message))
+
+    assistant = next(v for v in builder.views if v.kind == "assistant")
+    assert assistant.first_token_at == 1_764_300_000_200

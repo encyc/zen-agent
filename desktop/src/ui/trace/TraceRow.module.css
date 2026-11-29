@@ -1,0 +1,116 @@
+/* Ledger rows: dense, monospaced numbers, one line each. */
+
+.row {
+  display: grid;
+  grid-template-columns: 46px 74px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  font: var(--dsw-font-markdown-base);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.row[data-selected] {
+  background: var(--dsw-alias-bg-layer-3);
+  box-shadow: inset 2px 0 0 var(--dsw-alias-label-primary);
+}
+
+.row[data-matched] {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+}
+
+.row[data-error] .tag {
+  color: var(--dsw-alias-label-error, #c0392b);
+}
+
+.index {
+  color: var(--dsw-alias-label-caption);
+  font: var(--dsh-font-family-code-default);
+  font-size: 11px;
+  text-align: right;
+}
+
+.tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--dsw-alias-bg-layer-4, var(--dsw-alias-bg-layer-3));
+  color: var(--dsw-alias-label-caption);
+  font-size: 10px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tag[data-kind='tool'] {
+  color: var(--dsw-alias-label-primary);
+}
+
+.body {
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool {
+  margin-right: 6px;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsh-font-family-code-default);
+  font-size: 11px;
+}
+
+.trailing {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--dsw-alias-label-caption);
+  font: var(--dsh-font-family-code-default);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.metric {
+  opacity: 0.75;
+}
+
+.time {
+  min-width: 44px;
+  text-align: right;
+}
+
+.header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-caption);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.header:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.headerCaret {
+  width: 10px;
+}
+
+.headerLabel {
+  font-weight: 600;
+}
+
+.headerCount {
+  opacity: 0.7;
+}

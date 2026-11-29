@@ -10,12 +10,12 @@ still see all of it. If summarization fails, nothing is appended.
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 from zenagent.agent import Agent
 from zenagent.agent.session import Session, session_title, set_session_title
 from zenagent.app import records
+from zenagent.clock import now_ms
 from zenagent.prompts import compact_result, compose_compact
 from zenagent.prompts.registry import read_block
 from zenagent.providers.limits import estimate_text_tokens
@@ -248,7 +248,7 @@ async def compact(
             "nothing to compact: nothing new since the last summary"
         )
     transcript = _render_transcript(summarize_source)
-    now = int(time.time())
+    now = now_ms()
     system_prompt, user_prompt = compose_compact(
         transcript, previous_summary=previous
     )
@@ -290,7 +290,7 @@ async def compact(
         records.compaction(tokens_before, reason=reason, kept=len(tail))
     )
     message = UserMessage(
-        content=compact_result(summary.strip()), timestamp=int(time.time())
+        content=compact_result(summary.strip()), timestamp=now_ms()
     )
     await session.append(message)
     # The tail lands after the boundary too, so boundary-aware replay returns

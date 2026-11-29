@@ -184,3 +184,11 @@ def test_the_registry_rejects_an_envelope_collision(monkeypatch):
     monkeypatch.setattr(protocol, "OPS", bad_table)
     problems = protocol.validate_registry()
     assert any("collide with the envelope" in problem for problem in problems)
+
+
+def test_transcript_result_declares_trace_payload():
+    from zenagent.cli.rpc import protocol
+
+    fields = protocol.OPS["transcript"].result
+    assert "trace" in fields
+    assert fields["trace"].optional is True
