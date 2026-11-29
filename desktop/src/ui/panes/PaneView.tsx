@@ -10,6 +10,7 @@ import { usePanesStore, type SessionPane } from '../../state/sessionPanes'
 import { detachSession, outsideDrop, windowBounds } from '../../state/detachWindow'
 import { useSessionStore, useSettingsStore } from '../../state/stores'
 import { useT } from '../../i18n/locale'
+import { useViewModeStore } from '../../state/viewMode'
 import { SessionView } from '../trace/SessionView'
 import { NoticeBanner } from '../NoticeBanner'
 import { InputBar } from '../composer/InputBar'
@@ -22,6 +23,7 @@ export function PaneView({ pane }: { pane: SessionPane }) {
   const t = useT()
   const isCurrent = useSessionStore((state) => state.currentPath === pane.path)
   const locale = useSettingsStore((state) => state.locale)
+  const composable = useViewModeStore((state) => state.composable(pane.path))
   const [dragging, setDragging] = useState(false)
   const panes = usePanesStore.getState()
 
@@ -161,7 +163,7 @@ export function PaneView({ pane }: { pane: SessionPane }) {
             </button>
           </div>
         )}
-        {isCurrent ? (
+        {!composable ? null : isCurrent ? (
           // The focused pane gets the real composer — approval/ask cards,
           // images, mentions, model picker — in flow at the pane's bottom.
           // Unfocused panes keep the slim per-session composer.

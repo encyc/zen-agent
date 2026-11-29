@@ -91,11 +91,6 @@ export function TraceLedger(props: TraceLedgerProps) {
           ),
         )}
       </div>
-      {props.focusIndexes !== null && (
-        <p className={css.focusNote} role="status">
-          {t('trace.focus.active', { count: props.focusIndexes.size })}
-        </p>
-      )}
     </div>
   )
 }

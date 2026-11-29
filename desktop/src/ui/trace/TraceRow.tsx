@@ -86,8 +86,12 @@ export interface TraceGroupHeaderProps {
 
 export function TraceGroupHeader({ row, onToggle }: TraceGroupHeaderProps) {
   const t = useT()
+  // With run records the header names the turn; without them (a rewritten
+  // session) it says so, so "Records" never silently poses as "Turn 1".
   const label =
-    row.turn === null ? t('trace.group.flat') : t('trace.group.turn', { turn: row.turn })
+    row.turn === null
+      ? t('trace.group.flat')
+      : t('trace.group.turn', { turn: row.turn })
   return (
     <button
       type="button"

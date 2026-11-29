@@ -49,3 +49,13 @@ test('switching back to chat restores the conversation', async ({ page }) => {
   await page.getByRole('tab', { name: /对话|chat/i }).click()
   await expect(page.locator('[data-chat-pane]')).toBeVisible()
 })
+
+test('the trace tab hides the composer', async ({ page }) => {
+  await boot(page, initialState({ transcript }))
+  await expect(page.locator('[data-shell-composer]')).toBeVisible()
+  await page.getByRole('tab', { name: /轨迹|trace/i }).click()
+  // A read-only surface must not offer an input that sends nothing.
+  await expect(page.locator('[data-shell-composer]')).toHaveCount(0)
+  await page.getByRole('tab', { name: /对话|chat/i }).click()
+  await expect(page.locator('[data-shell-composer]')).toBeVisible()
+})

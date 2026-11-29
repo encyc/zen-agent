@@ -126,6 +126,11 @@ export function TraceView({ store = useChatStore }: TraceViewProps = {}) {
         />
         <TraceInspector cell={selectedCell} onClose={() => setSelectedIndex(null)} />
       </div>
+      {focus !== null && (
+        <p className={css.focusNote} role="status">
+          {t('trace.focus.active', { count: focus.size })}
+        </p>
+      )}
     </div>
   )
 }

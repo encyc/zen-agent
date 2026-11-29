@@ -12,6 +12,7 @@ import {
   useSessionStore,
   useWorkPanelStore,
 } from './state/stores'
+import { useViewModeStore } from './state/viewMode'
 import { useT } from './i18n/locale'
 import { AppFrame } from './ui/AppFrame'
 import { Sidebar } from './ui/Sidebar'
@@ -78,6 +79,9 @@ export function App() {
   const view = useSettingsStore((state) => state.view)
   const openPanes = usePanesStore((state) => state.panes)
   const sessionPath = useSessionStore((state) => state.currentPath)
+  // The trace tab is read-only, so the floating composer is not mounted at
+  // all there (unmounting also releases the dock height it publishes).
+  const composable = useViewModeStore((state) => state.composable(sessionPath))
   const previousView = useRef(view)
   const updateChecked = useRef(false)
   // The shell opens straight into a chat: the last project, else the user's
@@ -305,7 +309,7 @@ export function App() {
           ) : (
             <>
               <SessionView sessionPath={sessionPath} />
-              <ComposerDock />
+              {composable && <ComposerDock />}
             </>
           )}
           <button

@@ -533,3 +533,13 @@ test('a live tool call reaches the trace projection, not just the nodes', () => 
   const live = views.find((view) => view.kind === 'tool' && view.call_id === 'c9')
   assert.ok(live, 'the live call must appear in views for the trace tab')
 })
+
+
+test('a snapshot trace payload reaches the store', () => {
+  useChatStore.getState().loadSnapshot({
+    transcript: [],
+    notices: [],
+    trace: { runs: [{ started_at: 1_764_300_000_000 }], retries: [], branches: [] },
+  } as never)
+  assert.equal(useChatStore.getState().trace?.runs.length, 1)
+})

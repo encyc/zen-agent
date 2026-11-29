@@ -38,6 +38,8 @@ export interface BridgeState extends PluginMockState {
   noCurrent?: boolean
   projectSessions?: number
   transcript?: Record<string, unknown>[]
+  /** The ledger skeleton the transcript answer carries (runs/retries/branches). */
+  trace?: Record<string, unknown>
   subagents?: Record<string, unknown>[]
   subagentTranscripts?: Record<string, unknown[]>
   todos?: Record<string, unknown>[]
@@ -286,6 +288,7 @@ export function installBridge(state: BridgeState) {
           transcript: state.transcripts?.[root] ?? state.transcript ?? [],
           notices: [],
           compactions: [],
+          trace: state.trace ?? { runs: [], retries: [], branches: [] },
         }
       }
       case 'subagent_transcript': {

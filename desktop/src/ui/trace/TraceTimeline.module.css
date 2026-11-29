@@ -4,6 +4,7 @@
   display: grid;
   flex: none;
   grid-template-columns: 44px minmax(0, 1fr);
+  width: 100%;
   height: 50px;
   overflow: hidden;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);

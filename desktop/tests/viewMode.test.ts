@@ -12,3 +12,15 @@ test('the mode is remembered per session', () => {
   assert.equal(useViewModeStore.getState().mode('/a.jsonl'), 'trace')
   assert.equal(useViewModeStore.getState().mode('/b.jsonl'), 'chat')
 })
+
+
+test('a session is composable only while it is on the chat tab', () => {
+  const store = useViewModeStore.getState()
+  store.setMode('/c.jsonl', 'trace')
+  // The trace tab is a read-only surface: an input that cannot send anything
+  // must not sit under it pretending to.
+  assert.equal(useViewModeStore.getState().composable('/c.jsonl'), false)
+  store.setMode('/c.jsonl', 'chat')
+  assert.equal(useViewModeStore.getState().composable('/c.jsonl'), true)
+  assert.equal(useViewModeStore.getState().composable('/unknown.jsonl'), true)
+})

@@ -678,6 +678,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         transcript,
         notices,
         compactions,
+        // Forwarded verbatim: this object is rebuilt by hand, so a field the
+        // caller forgets here silently disappears from every consumer.
+        trace: frame.trace as never,
         hasMoreBefore: frame.hasMoreBefore === true,
         total: typeof frame.total === 'number' ? frame.total : undefined,
       })

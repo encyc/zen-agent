@@ -13,6 +13,10 @@ interface ViewModeState {
   /** session path → its chosen view; absent means chat. */
   modes: Record<string, ViewMode>
   mode(path: string | null | undefined): ViewMode
+  /** True while this session is on the chat tab. The trace tab is read-only,
+   * so the composer hides there: an input that cannot send anything must not
+   * sit under it pretending to. */
+  composable(path: string | null | undefined): boolean
   setMode(path: string, mode: ViewMode): void
 }
 
@@ -21,6 +25,9 @@ export const useViewModeStore = create<ViewModeState>((set, get) => ({
   mode(path) {
     if (path === null || path === undefined || path === '') return 'chat'
     return get().modes[path] ?? 'chat'
+  },
+  composable(path) {
+    return get().mode(path) === 'chat'
   },
   setMode(path, mode) {
     set((state) => ({ modes: { ...state.modes, [path]: mode } }))
