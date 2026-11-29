@@ -135,13 +135,21 @@ export class RpcClient {
     }
     await this.wiring
     try {
-      const report = await bridge.invoke<{ pid: number }>('rpc_start', {
+      const report = await bridge.invoke<{ pid: number; cwdDropped?: boolean }>('rpc_start', {
         options: {
           bin: options.bin ?? null,
           cwd: options.cwd ?? null,
           args: options.args ?? [],
         },
       })
+      if (report.cwdDropped === true) {
+        // The shell dropped a stale cwd: forget it, or the next boot fails
+        // the same way. Late-bound: client.ts must not import appStore at
+        // module load (the boot cycle).
+        void import('../state/appStore.ts').then((module) =>
+          module.forgetLastProjectCwd(),
+        )
+      }
       return report.pid
     } catch (error) {
       // `rpc_start` rejects with a structured reason when the runtime is gone;

@@ -114,6 +114,16 @@ export function lastProjectCwd(): string {
   }
 }
 
+/** Drop a remembered cwd that no longer exists on disk (the shell reports
+ * the drop via `StartReport.cwdDropped`). */
+export function forgetLastProjectCwd(): void {
+  try {
+    localStorage.removeItem(LAST_CWD_KEY)
+  } catch {
+    // ignore
+  }
+}
+
 interface AppState {
   connection: ConnectionState
   /** The project the resident host is serving (from hello / project ops). */
