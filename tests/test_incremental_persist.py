@@ -1,21 +1,25 @@
-"""agent_end flush resilience: a failed write is deferred, never dropped.
+"""Every message reaches the session file as it ends, not at ``agent_end``.
 
-The flush goes through ``runtime._flush_unpersisted`` — a write that fails
-mid-drain keeps its tail pending (the old inline handler silently dropped
-the failed message and everything after it). The pending tail lands at the
-next ``agent_end`` (order preserved) or at ``close``, whichever comes first.
-(The dsh-style per-message checkpoint — assistant durable before its tool
-bodies run — needs a loop-level pre-side-effect hook; flushing inside the
-event subscriber deadlocks the takeover path, so it stays a documented
-future design.)
+The transcript used to be written once, when the run ended. An agentic run can
+talk for an hour, so a brand-new session had *no file at all* until it was over:
+quitting the app (or any hard kill) destroyed the whole conversation. The write
+now happens per ``message_end`` — scheduled off the event pump, so the run never
+waits on a disk.
+
+What is left for the explicit flush is the refuse-and-retry contract: a write
+the disk rejected keeps its remainder in the tail, in order, for the next
+message, ``agent_end`` or ``close``. A session switch must land the tail in the
+session it came from, never in the file the switch retargets.
 """
 
+import asyncio
 import contextlib
 
 import pytest
 from conftest import tool_then_text_stream
 
-from zenagent.agent.session import Session
+from zenagent.agent.session import Session, unique_session_path
+from zenagent.events import AgentEvent
 from zenagent.types import AssistantMessage, ToolResultMessage, UserMessage
 
 
@@ -43,79 +47,178 @@ def make_flaky_append():
         yield patch
 
 
-async def test_a_failed_flush_is_deferred_to_close(runtime_factory):
-    runtime = await runtime_factory(stream_fn=tool_then_text_stream())
-    with make_flaky_append():
-        await runtime.agent.prompt("read the readme")
+@contextlib.contextmanager
+def make_dead_disk():
+    """Patch Session.append so every write fails while the block runs."""
+    with pytest.MonkeyPatch.context() as patch:
 
-        runtime.session.ensure_loaded()
-        kinds = [type(m) for m in runtime.session.messages]
-        assert kinds == [UserMessage], "the failed tail is deferred, not written yet"
+        async def refuse(self, message):
+            raise OSError(28, "disk full")
 
-        await runtime.close()
-
-    runtime.session.ensure_loaded()
-    kinds = [type(m) for m in runtime.session.messages]
-    assert kinds == [UserMessage, AssistantMessage, ToolResultMessage, AssistantMessage]
-    assert runtime.session.messages[0].content == "read the readme"
+        patch.setattr(Session, "append", refuse)
+        yield patch
 
 
-async def test_a_failed_flush_lands_on_the_next_run(runtime_factory):
-    runtime = await runtime_factory(stream_fn=tool_then_text_stream())
-    with make_flaky_append():
-        await runtime.agent.prompt("read the readme")
+def kinds_on_disk(path):
+    return [type(message) for message in Session(path).load()]
 
-    # A clean second run: the deferred tail flushes before its own messages.
-    await runtime.agent.prompt("and again")
 
-    runtime.session.ensure_loaded()
-    kinds = [type(m) for m in runtime.session.messages]
-    assert kinds == [
-        UserMessage,
-        AssistantMessage,
-        ToolResultMessage,
-        AssistantMessage,
-        UserMessage,
-        AssistantMessage,
-        ToolResultMessage,
-        AssistantMessage,
-    ]
-    assert runtime.session.messages[4].content == "and again", (
-        "the deferred tail must land before the new run's messages"
+async def wait_for_messages(path, count, timeout=5.0):
+    """Poll until ``path`` holds ``count`` readable messages."""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while asyncio.get_running_loop().time() < deadline:
+        written = Session(path).load()
+        if len(written) >= count:
+            return written
+        await asyncio.sleep(0.01)
+    raise AssertionError(
+        f"{path.name}: expected {count} messages on disk, found "
+        f"{len(Session(path).load())}: {kinds_on_disk(path)}"
     )
 
 
-async def test_a_failed_flush_never_pollutes_the_next_session(runtime_factory):
-    """The deferred tail belongs to the session it came from.
+async def test_each_message_lands_before_the_run_ends(runtime_factory):
+    """The 76-minute bug: a talking run used to own no file at all.
 
-    A switch must land it in the old file (best effort) — a tail written
-    after the switch would append session A's messages into session B's
-    file, and a later repair could synthesize a duplicate tool result.
+    The second model call is held open, so ``agent_end`` cannot have happened:
+    everything the test reads back was written while the run was still going.
     """
-    from zenagent.agent.session import Session, unique_session_path
+    release = asyncio.Event()
+    second_turn = asyncio.Event()
+    inner = tool_then_text_stream()
 
+    async def stream(model, messages, tools, options):
+        if isinstance(messages[-1], ToolResultMessage):
+            second_turn.set()
+            await release.wait()
+        async for event in inner(model, messages, tools, options):
+            yield event
+
+    runtime = await runtime_factory(stream_fn=stream)
+    path = runtime.session.path
+    assert not path.exists(), "a lazy session starts without a file"
+
+    task = asyncio.create_task(runtime.agent.prompt("read the readme"))
+    await asyncio.wait_for(second_turn.wait(), timeout=5)
+
+    written = await wait_for_messages(path, 3)
+    assert [type(message) for message in written] == [
+        UserMessage,
+        AssistantMessage,
+        ToolResultMessage,
+    ], "the run is still open; these three were persisted as they ended"
+    assert written[0].content == "read the readme"
+
+    release.set()
+    await task
+    assert len(Session(path).load()) == 4
+
+
+async def test_a_refused_write_is_retried_by_the_next_message(runtime_factory):
+    """A failed append keeps its place; the next message ends and retries it."""
     runtime = await runtime_factory(stream_fn=tool_then_text_stream())
-    path_a = runtime.session.path
+    path = runtime.session.path
+
     with make_flaky_append():
         await runtime.agent.prompt("read the readme")
 
-        runtime.session.ensure_loaded()
-        assert [type(m) for m in runtime.session.messages] == [UserMessage], (
-            "the tail is still deferred at switch time"
-        )
+    assert kinds_on_disk(path) == [
+        UserMessage,
+        AssistantMessage,
+        ToolResultMessage,
+        AssistantMessage,
+    ], "the refused assistant turn landed when the tool result ended"
+    assert runtime.persist_failures == 1, "the refusal was surfaced, not swallowed"
+
+
+async def test_a_dead_disk_throughout_the_run_still_lands_at_close(runtime_factory):
+    """Shutdown is the last chance: a still-full disk must not make close fail."""
+    runtime = await runtime_factory(stream_fn=tool_then_text_stream())
+    path = runtime.session.path
+
+    with make_dead_disk():
+        await runtime.agent.prompt("read the readme")
+        assert Session(path).load() == [], "nothing could be written"
+        assert runtime.persist_failures >= 1
+
+    await runtime.close()
+
+    assert kinds_on_disk(path) == [
+        UserMessage,
+        AssistantMessage,
+        ToolResultMessage,
+        AssistantMessage,
+    ], "close retried the whole deferred tail"
+
+
+async def test_a_switch_lands_the_tail_in_its_own_session(runtime_factory):
+    """The tail belongs to the session it came from.
+
+    A tail written after the switch would append session A's messages into
+    session B's file, and a later repair could synthesize a duplicate tool
+    result.
+    """
+    runtime = await runtime_factory(stream_fn=tool_then_text_stream())
+    path_a = runtime.session.path
+
+    with make_dead_disk():
+        await runtime.agent.prompt("read the readme")
+        assert Session(path_a).load() == []
 
     await runtime.switch_session(unique_session_path(root=runtime.root))
     path_b = runtime.session.path
+    assert path_b != path_a
     await runtime.agent.prompt("in session B")
 
-    b_messages = Session(path_b).load()
-    assert all(m.content != "read the readme" for m in b_messages), (
-        "session A's tail must never land in session B's file"
-    )
     a_messages = Session(path_a).load()
-    assert [type(m) for m in a_messages] == [
+    assert [type(message) for message in a_messages] == [
         UserMessage,
         AssistantMessage,
         ToolResultMessage,
         AssistantMessage,
     ], "the switch landed the deferred tail in its own session's file"
+    assert all("in session B" not in str(m.content) for m in a_messages)
+
+    b_messages = Session(path_b).load()
+    assert str(b_messages[0].content) == "in session B"
+    assert all(message.content != "read the readme" for message in b_messages), (
+        "session A's tail must never land in session B's file"
+    )
+
+
+async def test_a_cancelled_drain_keeps_its_tail(runtime_factory):
+    """Cancelling a write mid-drain hands the remainder back, in order.
+
+    ``close`` cancels the scheduled task; a drain that dropped its remainder on
+    cancellation would lose exactly the messages the writer exists to save.
+    """
+    runtime = await runtime_factory(stream_fn=tool_then_text_stream())
+    tail = runtime._tail
+    gate = asyncio.Event()
+    real_append = Session.append
+
+    async def slow_append(self, message):
+        await gate.wait()
+        return await real_append(self, message)
+
+    def ended(content, timestamp):
+        return AgentEvent(
+            type="message_end",
+            message=UserMessage(content=content, timestamp=timestamp),
+        )
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Session, "append", slow_append)
+        tail.record(ended("first", 1))
+        tail.record(ended("second", 2))
+        await asyncio.sleep(0.02)  # the scheduled drain is blocked in the write
+        assert not tail.messages, "the drain took the tail"
+        scheduled = tail._scheduled
+        assert scheduled is not None
+        scheduled.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await scheduled
+
+    # Cancelled mid-drain: nothing written, and the whole tail is back in order.
+    assert [message.content for message in tail.messages] == ["first", "second"]
+    gate.set()

@@ -703,11 +703,19 @@ async def test_a_takeover_burst_aborts_once_and_demotes_the_rest(runtime_factory
 
 
 async def test_a_second_takeover_aborts_the_first_takeover_turn(runtime_factory):
-    """Serial takeovers: each aborts the live turn; no run ever overlaps."""
+    """Serial takeovers: each aborts the live turn; no run ever overlaps.
+
+    "Am I a turn that waits for an abort" is decided by the prompt text, not by
+    a shared call counter. A takeover can land before its run reaches the first
+    request — legitimate, and what a fast second interrupt does — and a counter
+    then hands the next turn the previous turn's role: it waits for an abort
+    that no longer exists and hangs. The turn identity is the prompt.
+    """
     calls = {"n": 0}
 
     async def stream(model, messages, tools, options):
         calls["n"] += 1
+        last = str(getattr(messages[-1], "content", "")) if messages else ""
         partial = AssistantMessage(
             content=[TextContent(text="")],
             provider="p",
@@ -717,7 +725,7 @@ async def test_a_second_takeover_aborts_the_first_takeover_turn(runtime_factory)
             timestamp=0,
         )
         yield AssistantEvent(type="start", partial=partial)
-        if calls["n"] <= 2:
+        if last in ("first", "A"):
             while not options.abort.aborted:
                 await asyncio.sleep(0.001)
             raise Aborted("taken over")
@@ -740,7 +748,9 @@ async def test_a_second_takeover_aborts_the_first_takeover_turn(runtime_factory)
     await task
     await chat.wait_for_idle()
 
-    assert calls["n"] == 3, "original + two takeover turns"
+    # Not a fixed count: a takeover that lands before its run's first request
+    # skips that request entirely, so only "more than one" is guaranteed.
+    assert calls["n"] >= 2, "both takeover turns reached a provider call"
     texts = [str(getattr(message, "content", "")) for message in runtime.agent.messages]
     assert "A" in texts and "B" in texts
     assert texts.index("A") < texts.index("B")

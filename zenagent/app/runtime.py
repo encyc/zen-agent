@@ -45,6 +45,7 @@ from zenagent.app.support import (
     api_key_for,
 )
 from zenagent.app.title import AutoTitler
+from zenagent.app.transcript_tail import TranscriptTail
 from zenagent.app.views import last_request_usage
 from zenagent.config import (
     ContextGuard,
@@ -233,7 +234,12 @@ class Runtime:
         self.memory_store: MemoryStore | None = None
         self._extension_prompt = ""
         #: Messages emitted this run but not yet written to the session file.
-        self._unpersisted_messages: list = []
+        #: ``message_end`` schedules their write; a rewind, a switch and
+        #: ``close`` need the file current and flush in place.
+        self._tail = TranscriptTail(
+            session=lambda: self.session,
+            on_failure=self.note_persist_failure,
+        )
         #: Named extension prompt sections, set alongside ``_extension_prompt``.
         self._extension_sections: tuple[tuple[str, str], ...] = ()
         self._extension_tools: list = []
@@ -530,34 +536,23 @@ class Runtime:
         state.clear()
 
     async def _flush_unpersisted(self, session: Session) -> bool:
-        """Write the run's messages the session file has not taken yet.
+        """Write the messages the session file has not taken yet.
 
-        The transcript is persisted at ``agent_end``; a rewind writes a record
-        whose positions must match the file *now*. Flushing first makes the
-        two coordinate spaces one. A failed write is surfaced and its
-        remainder handed back to ``agent_end`` — the branch record is then
-        skipped, so the file stays a valid prefix of the live transcript.
+        ``message_end`` schedules the write, so most calls find nothing to do.
+        A rewind flushes first because its branch record addresses the file by
+        position; ``close`` flushes because it is the last chance. A refused
+        write is surfaced and its remainder stays in the tail for the next
+        writer, so the file never stops being a valid prefix of the transcript.
         """
-        pending = self._unpersisted_messages
-        self._unpersisted_messages = []
-        for index, message in enumerate(pending):
-            try:
-                await session.append(message)
-            except OSError as exc:
-                self.note_persist_failure(exc)
-                self._unpersisted_messages = pending[index:]
-                return False
-        return True
+        return await self._tail.flush(session)
 
     def _record_unpersisted(self, event) -> None:
-        """Track the messages this run still owes the session file.
+        """Hand a message that just ended to the writer, off the event pump.
 
-        ``agent_end`` writes what is left; a rewind flush writes it earlier so
-        its branch record can address the file. ``new_messages`` alone cannot
-        serve both (it keeps messages the rewind has since projected away).
+        ``new_messages`` cannot serve this: it keeps the messages a rewind has
+        since projected away.
         """
-        if event.type == "message_end" and event.message is not None:
-            self._unpersisted_messages.append(event.message)
+        self._tail.record(event)
 
     def _recompose(self) -> None:
         skills_recompose.recompose(self)
@@ -653,10 +648,12 @@ class Runtime:
             from zenagent.tools.jobs import release_job_manager
 
             await release_job_manager()
-        # A failed agent_end flush deferred its tail here; shutdown is the
-        # last chance to land it (best effort: a still-full disk must not
-        # make close fail).
-        if self._unpersisted_messages:
+        # A write that failed mid-run deferred its tail here; shutdown is the
+        # last chance to land it (best effort: a still-full disk must not make
+        # close fail). The scheduled write may still be in flight — join it
+        # first so ``_drop_unused_session`` cannot unlink a file it is writing.
+        await self._tail.join()
+        if self._tail:
             with contextlib.suppress(OSError):
                 await self._flush_unpersisted(self.session)
         if self.auto_titler is not None:
@@ -735,16 +732,17 @@ class Runtime:
     ) -> None:
         if self.before_switch is not None and not await self.before_switch(path):
             return
-        if self._unpersisted_messages:
-            # The tail belongs to the session it came from: land it there
-            # before the switch — a deferred tail written after the switch
-            # would append the old session's messages into the new file, and
-            # a later repair could synthesize a duplicate tool result. What
-            # still fails stays dropped, like the inline handler always did.
-            await self._flush_unpersisted(self.session)
-            self._unpersisted_messages = []
         self.agent.abort()
         await self.agent.wait_for_idle()
+        if self._tail:
+            # The tail belongs to the session it came from: land it there
+            # before the retarget — a tail written after the switch would
+            # append the old session's messages into the new file, and a later
+            # repair could synthesize a duplicate tool result. Waiting for the
+            # run first means the abort's own last message is in it. What
+            # still fails stays dropped, like the inline handler always did.
+            await self._flush_unpersisted(self.session)
+            self._tail.clear()
         if path is not None:
             self._note_session_scope(Path(path))
             session = records.open_session(path, cwd=self.root)
