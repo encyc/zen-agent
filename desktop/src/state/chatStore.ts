@@ -14,6 +14,8 @@ import type {
   TranscriptResult,
   Usage,
 } from '../rpc/types'
+import type { TracePayload } from '../rpc/wire.gen.ts'
+import { syncViews } from './liveViews.ts'
 
 export interface UserNode {
   kind: 'user'
@@ -63,6 +65,8 @@ export interface ToolNode {
   state: 'running' | 'ok' | 'error' | 'interrupted' | 'timed_out'
   progress: string
   resultText: string
+  /** Images the result carried (read_image), ready for an `<img>`. */
+  resultImages: { data_url: string }[] | null
   isError: boolean
   durationMs: number | null
   diff: string | null
@@ -163,6 +167,14 @@ interface ChatState {
   currentAssistantId: string | null
   /** Monotonic revision bumped on every visible change. */
   revision: number
+  /** The wire views the current nodes were built from, oldest first. The
+   * trace projection reads these rather than the assembled nodes: a node has
+   * lost the arguments and timings the ledger shows. Grows with older pages. */
+  views: (MessageView | ToolCallView | DividerView)[]
+  /** The ledger's grouping bones from the last snapshot (run boundaries,
+   * retries, rewind branches). Absent on a server that predates the payload;
+   * the trace view then degrades to a flat list instead of failing. */
+  trace: TracePayload | null
   /** The snapshot was paged: older rows still exist on the server. */
   hasMoreBefore: boolean
   /** Absolute index (from the session start) of the first loaded view; the
@@ -261,6 +273,9 @@ function viewToNode(
       state: tool.status,
       progress: tool.progress ?? '',
       resultText: tool.result_text ?? '',
+      resultImages: Array.isArray(tool.result_images)
+        ? tool.result_images.map((image) => ({ data_url: image.data_url }))
+        : null,
       isError: Boolean(tool.is_error),
       durationMs: tool.duration_ms ?? null,
       diff: typeof tool.diff === 'string' && tool.diff ? tool.diff : null,
@@ -332,6 +347,8 @@ export function createChatStore() {
   cards: {},
   currentAssistantId: null,
   revision: 0,
+  views: [],
+  trace: null,
   hasMoreBefore: false,
   firstLoadedIndex: 0,
 
@@ -363,6 +380,8 @@ export function createChatStore() {
       cards,
       currentAssistantId: null,
       revision: get().revision + 1,
+      views: result.transcript as (MessageView | ToolCallView | DividerView)[],
+      trace: result.trace ?? null,
       hasMoreBefore: result.hasMoreBefore === true,
       firstLoadedIndex: firstLoadedIndex(
         result.total,
@@ -378,6 +397,7 @@ export function createChatStore() {
     set({
       nodes: [...older, ...state.nodes],
       cards,
+      views: [...(result.transcript as (MessageView | ToolCallView | DividerView)[]), ...state.views],
       revision: state.revision + 1,
       hasMoreBefore: result.hasMoreBefore === true,
       firstLoadedIndex: prependFirstIndex(
@@ -391,6 +411,10 @@ export function createChatStore() {
     const state = get()
     const nodes = [...state.nodes]
     const cards = { ...state.cards }
+    // The trace tab projects these, so a live event has to reach them too:
+    // nodes are render-ready and have already dropped the arguments and
+    // timings the ledger shows.
+    const views = [...state.views]
     let currentAssistantId = state.currentAssistantId
     let changed = false
 
@@ -533,6 +557,7 @@ export function createChatStore() {
           state: 'running',
           progress: '',
           resultText: '',
+          resultImages: null,
           isError: false,
           durationMs: null,
           diff: null,
@@ -563,6 +588,9 @@ export function createChatStore() {
           patchNode(id, {
             state: event.is_error ? 'error' : 'ok',
             resultText: event.result_text ?? '',
+            resultImages: Array.isArray(event.result_images)
+              ? event.result_images.map((image) => ({ data_url: image.data_url }))
+              : null,
             isError: Boolean(event.is_error),
             durationMs: event.duration_ms ?? null,
             details,
@@ -611,7 +639,10 @@ export function createChatStore() {
         break
     }
 
-    if (changed) set({ nodes, cards, currentAssistantId, revision: get().revision + 1 })
+    if (changed) {
+      syncViews(views, event, nodes)
+      set({ nodes, cards, views, currentAssistantId, revision: get().revision + 1 })
+    }
   },
 
   pushCommand(name, argument, message) {

@@ -12,11 +12,11 @@ session file on disk still holds the full history for ``/export`` or a human.
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 
 from zenagent.agent.loop import AgentTool, ToolResultAgent
 from zenagent.app.records import drop_orphan_tool_results
+from zenagent.clock import now_ms
 from zenagent.types import Message, TextContent, ToolResultMessage, UserMessage
 
 __all__ = ["RewindState", "build_checkpoint_tools"]
@@ -90,7 +90,7 @@ class RewindState:
             if self.goal
             else f"[rewind]\n\n{self.report}"
         )
-        return UserMessage(content=content, timestamp=int(time.time()))
+        return UserMessage(content=content, timestamp=now_ms())
 
     def head_end(self, messages: list[Message]) -> int | None:
         """Where the kept head ends: the checkpoint plus that round's results.

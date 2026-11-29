@@ -20,7 +20,6 @@ import asyncio
 import json
 import os
 import threading
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -41,6 +40,7 @@ from zenagent.agent.session_sidecars import (
     set_session_pin,
     set_session_title,
 )
+from zenagent.clock import now_ms
 from zenagent.i18n import t
 from zenagent.types import (
     AssistantMessage,
@@ -378,7 +378,7 @@ class Session:
                 "type": HEADER_TYPE,
                 "version": RECORD_VERSION,
                 "id": self.path.stem,
-                "createdAt": int(time.time()),
+                "createdAt": now_ms(),
                 "cwd": str(self.cwd) if self.cwd is not None else os.getcwd(),
                 "app": "zenagent",
                 "appVersion": __version__,
@@ -416,7 +416,7 @@ class Session:
         buffered instead: metadata alone must not turn a launch into a transcript.
         """
         try:
-            payload = {"timestamp": int(time.time()), **record}
+            payload = {"timestamp": now_ms(), **record}
             if self.lazy and not self.path.exists():
                 self._pending_records.append(payload)
                 if self._messages is not None:

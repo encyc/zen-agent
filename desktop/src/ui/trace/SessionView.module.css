@@ -1,0 +1,22 @@
+/* The conversation pane: the tab strip sits above whichever view is active.
+ *
+ * Both boxes mirror ChatView.root's own contract (flex: 1, min-height: 0) so
+ * the transcript, its width handles and its minimap size exactly as before
+ * this wrapper existed. */
+
+.root {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}

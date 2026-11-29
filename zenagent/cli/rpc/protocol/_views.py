@@ -55,6 +55,10 @@ SHAPES: dict[str, dict] = dict(
             "mime": Field(STRING, optional=True),
             "data_url": Field(STRING, optional=True),
         }, doc="One file's content: shape varies by `kind` (text/image/binary/tooLarge)."),
+        shape("ResultImage", {
+            "mime_type": Field(STRING),
+            "data_url": Field(STRING),
+        }, ts="ResultImage", doc="One image block a tool result carried, ready for an <img>."),
         shape("IndexEntry", {
             "path": Field(STRING),
             "kind": Field(one_of("dir", "file")),
@@ -244,6 +248,7 @@ SHAPES: dict[str, dict] = dict(
             "provider": Field(STRING),
             "usage": Field(ref("MessageUsage"), nullable=True),
             "duration_ms": Field(INT, nullable=True),
+            "first_token_at": Field(INT, nullable=True),
         }, doc="A rendered user/assistant/skill turn."),
         shape("ToolCallView", {
             "kind": Field(one_of("tool")),
@@ -256,6 +261,7 @@ SHAPES: dict[str, dict] = dict(
             "status": Field(one_of("running", "ok", "error", "interrupted", "timed_out")),
             "progress": Field(STRING),
             "result_text": Field(STRING),
+            "result_images": Field(list_of(ref("ResultImage")), optional=True),
             "is_error": Field(BOOL),
             "duration_ms": Field(INT, nullable=True),
             "diff": Field(STRING, nullable=True),
@@ -278,6 +284,36 @@ SHAPES: dict[str, dict] = dict(
             "reason": Field(STRING),
             "kept": Field(INT),
         }, doc="A context compaction record: the replay boundary."),
+        shape("RunRecordWire", {
+            "started_at": Field(INT),
+            "ended_at": Field(INT, optional=True, nullable=True),
+            "duration_ms": Field(INT, optional=True, nullable=True),
+            "termination": Field(STRING, optional=True, nullable=True),
+            "turns": Field(INT, optional=True, nullable=True),
+            "detail": Field(STRING, optional=True, nullable=True),
+        }, doc="One run boundary from the session's run_start/run_end records."),
+        shape("RetryRecordWire", {
+            "timestamp": Field(INT),
+            "attempt": Field(INT),
+            "max_retries": Field(INT),
+            "delay_ms": Field(INT),
+            "error": Field(STRING),
+            "model": Field(STRING),
+        }, doc="One swallowed provider attempt, as the trace ledger sees it."),
+        shape("BranchRecordWire", {
+            "timestamp": Field(INT),
+            "cut": Field(INT),
+            "skip": Field(INT, optional=True, nullable=True),
+        }, doc="One durable rewind branch."),
+        shape("TracePayload", {
+            "runs": Field(list_of(ref("RunRecordWire"))),
+            "retries": Field(list_of(ref("RetryRecordWire"))),
+            "branches": Field(list_of(ref("BranchRecordWire"))),
+        }, doc=(
+            "Ledger skeleton records, passed through from the session file. "
+            "Deliberately not paged with the transcript: these are the grouping "
+            "bones, so slicing them would misalign groups."
+        )),
         shape("RunStatusWire", {
             "model_id": Field(STRING),
             "thinking": Field(STRING, nullable=True),

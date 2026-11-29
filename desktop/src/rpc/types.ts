@@ -107,6 +107,7 @@ import type {
 } from './wire.gen.ts'
 export type {
   CommandEntry,
+  TracePayload,
   CompactionRecord,
   LimitKnob,
   ContextReport,
@@ -236,6 +237,8 @@ export interface MessageView {
   provider?: string
   usage?: MessageUsage | null
   duration_ms?: number | null
+  /** Epoch ms of the first streamed delta; the TTFT anchor. */
+  first_token_at?: number | null
 }
 
 export interface ToolCallView {
@@ -253,6 +256,8 @@ export interface ToolCallView {
   status: 'running' | 'ok' | 'error' | 'interrupted' | 'timed_out'
   progress: string
   result_text: string
+  /** Images the result carried (`read_image`), ready for an `<img>`. */
+  result_images?: { mime_type: string; data_url: string }[]
   is_error: boolean
   duration_ms: number | null
   diff?: string | null

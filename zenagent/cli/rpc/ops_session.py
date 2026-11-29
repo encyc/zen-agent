@@ -75,6 +75,61 @@ def _page_views(
     return views[start:end], start > 0
 
 
+def trace_payload(rows: list[dict]) -> dict:
+    """The ledger's skeleton: run boundaries, retries, rewind branches.
+
+    Deliberately not paged with the transcript. These records are the grouping
+    bones, so slicing them would misalign groups against every row; they are
+    also low-frequency (one run_start/run_end per run), so the whole set stays
+    small. Timestamps are normalized to milliseconds because an older session
+    wrote whole seconds.
+    """
+    from zenagent.app import records as rec
+    from zenagent.clock import normalize_ms
+
+    runs: list[dict] = []
+    retries: list[dict] = []
+    branches: list[dict] = []
+    started_at: int | None = None
+    for record in rows:
+        kind = rec.record_type(record)
+        stamp = normalize_ms(record.get("timestamp"))
+        if kind == rec.RUN_START:
+            started_at = stamp
+        elif kind == rec.RUN_END:
+            runs.append(
+                {
+                    "started_at": started_at if started_at is not None else (stamp or 0),
+                    "ended_at": stamp,
+                    "duration_ms": record.get("duration_ms"),
+                    "termination": record.get("termination"),
+                    "turns": record.get("turns"),
+                    "detail": record.get("detail"),
+                }
+            )
+            started_at = None
+        elif kind == rec.RETRY:
+            retries.append(
+                {
+                    "timestamp": stamp or 0,
+                    "attempt": int(record.get("attempt") or 0),
+                    "max_retries": int(record.get("max_retries") or 0),
+                    "delay_ms": int(record.get("delay_ms") or 0),
+                    "error": str(record.get("error") or ""),
+                    "model": str(record.get("model") or ""),
+                }
+            )
+        elif kind == rec.BRANCH:
+            branches.append(
+                {
+                    "timestamp": stamp or 0,
+                    "cut": int(record.get("cut") or 0),
+                    "skip": record.get("skip"),
+                }
+            )
+    return {"runs": runs, "retries": retries, "branches": branches}
+
+
 def disk_transcript(
     path: Path, *, limit: int | None, before: int | None
 ) -> dict:
@@ -99,6 +154,7 @@ def disk_transcript(
         "transcript": page,
         "notices": [],
         "compactions": [],
+        "trace": trace_payload(list(session.records)),
         "hasMoreBefore": has_more_before,
         "total": len(views),
         "resident": False,
@@ -225,6 +281,7 @@ class SessionOps:
         views: list = []
         notices: list = []
         compactions: list[dict] = []
+        trace: dict = {"runs": [], "retries": [], "branches": []}
         if self.chat is not None:
             session = getattr(self.runtime, "session", None)
             if session is not None:
@@ -234,6 +291,7 @@ class SessionOps:
                     for record in session.records
                     if records.is_compaction(record)
                 ]
+                trace = trace_payload(list(session.records))
             views = [asdict(view) for view in self.chat.transcript]
             notices = [
                 asdict(notice)
@@ -254,6 +312,7 @@ class SessionOps:
             "transcript": views,
             "notices": notices,
             "compactions": compactions,
+            "trace": trace,
             "hasMoreBefore": has_more_before,
             # The absolute row count: a tail page starts at ``total - len(page)``
             # and that index — not the page length — is the next ``before``.
@@ -408,16 +467,22 @@ class SessionOps:
                 self.chat.reload_transcript(drop_pending=True)
             return {"dropped": dropped, "path": str(path)}
         if op == "delete":
-            if self.busy:
+            target = request.get("path")
+            if not isinstance(target, str) or not target.strip():
+                raise Refusal("delete needs path")
+            # Only the slot's own conversation belongs to its run. The desktop
+            # views sessions no slot holds, so its delete arrives tagged with
+            # the session on screen and lands on whatever slot is active:
+            # trashing somebody else's file must not wait on, or disturb, a
+            # live run (and must not drop the run's queued turns).
+            own = Path(target) == self.runtime.session.path
+            if own and self.busy:
                 raise Refusal(
                     "busy: cancel the run before deleting a session",
                     code="session_busy",
                 )
-            target = request.get("path")
-            if not isinstance(target, str) or not target.strip():
-                raise Refusal("delete needs path")
             trashed = self.sessions.delete(Path(target))
-            if self.chat is not None:
+            if self.chat is not None and own:
                 self.chat.reload_transcript(drop_pending=True)
             return {"path": str(trashed)}
         if op == "compact":

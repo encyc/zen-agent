@@ -115,26 +115,127 @@ test('a warm project switch still resumes the requested session', async ({ page 
     .toEqual(['/sessions/a.jsonl'])
   assert.equal(await page.evaluate(() => window.__ZEN_E2E__.starts.length), 1)
 })
-test('switching sessions in one project resumes without a project switch', async ({
+test('switching sessions in one project views without a resume or a project switch', async ({
   page,
 }) => {
-  // Both a and b live in /work/p; the switch must stay inside its slot.
+  // Both a and b live in /work/p; nobody's slot moves until a write.
   await page.addInitScript(() => localStorage.setItem('zen.last.cwd', '/work/p'))
-  await boot(page, initialState())
+  await boot(
+    page,
+    initialState({
+      running: false,
+      sessionTranscripts: {
+        '/sessions/b.jsonl': [{ kind: 'user', id: 'b1', text: 'B 会话的对话', timestamp: 1 }],
+      },
+    }),
+  )
   await page.locator('[data-session-path="/sessions/b.jsonl"]').click()
-  // Same resident runtime: the shell addresses the session directly, and the
-  // host keeps whatever the other session is doing.
+  // The highlight moves at once; the transcript is the one request the click costs.
+  await expect(page.locator('[data-session-path="/sessions/b.jsonl"]')).toHaveAttribute(
+    'data-current',
+    'true',
+  )
+  await expect(page.locator('[data-session-path="/sessions/a.jsonl"]')).not.toHaveAttribute(
+    'data-current',
+    'true',
+  )
+  await expect(page.getByText('B 会话的对话')).toBeVisible()
   await expect
     .poll(() =>
       page.evaluate(() =>
-        window.__ZEN_E2E__.calls
-          .filter((call) => call.type === 'session' && call.op === 'resume')
-          .map((call) => call.path),
+        (window.__ZEN_E2E__.calls as { type: string; session?: string }[]).some(
+          (call) => call.type === 'transcript' && call.session === '/sessions/b.jsonl',
+        ),
       ),
     )
-    .toEqual(['/sessions/b.jsonl'])
+    .toBe(true)
+  assert.equal(
+    await page.evaluate(
+      () =>
+        (window.__ZEN_E2E__.calls as { type: string; op?: string }[]).some(
+          (call) => call.type === 'session' && call.op === 'resume',
+        ),
+    ),
+    false,
+  )
   assert.equal(await page.evaluate(() => window.__ZEN_E2E__.projectOps?.length ?? 0), 0)
   assert.equal(await page.evaluate(() => window.__ZEN_E2E__.starts.length), 1)
+})
+test('the first message in a viewed session binds it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('zen.last.cwd', '/work/p'))
+  await boot(
+    page,
+    initialState({
+      running: false,
+      sessionTranscripts: {
+        '/sessions/b.jsonl': [{ kind: 'user', id: 'b1', text: 'B 会话的对话', timestamp: 1 }],
+      },
+    }),
+  )
+  await page.locator('[data-session-path="/sessions/b.jsonl"]').click()
+  await expect(page.getByText('B 会话的对话')).toBeVisible()
+
+  const composer = page.locator('[data-shell-composer] textarea')
+  await composer.fill('第二条')
+  await composer.press('Enter')
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const calls = window.__ZEN_E2E__.calls as {
+          type: string
+          op?: string
+          path?: string
+          session?: string
+          text?: string
+        }[]
+        return calls
+          .filter(
+            (call) =>
+              (call.type === 'session' && call.op === 'resume') ||
+              (call.type === 'prompt' && call.text === '第二条'),
+          )
+          .map((call) =>
+            call.type === 'session' ? `resume:${call.path}` : `prompt:${call.session}:${call.text}`,
+          )
+      }),
+    )
+    .toEqual(['resume:/sessions/b.jsonl', 'prompt:/sessions/b.jsonl:第二条'])
+})
+test('row state does not leak across sessions', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('zen.last.cwd', '/work/p'))
+  // Row ids restart at v1 in every session, so both transcripts reuse them.
+  const turn = [
+    { kind: 'user', id: 'u1', text: 'go', timestamp: 1 },
+    {
+      id: 't1',
+      kind: 'tool',
+      call_id: 'c1',
+      name: 'read_file',
+      args_preview: '{"path":"a.ts"}',
+      args: { path: 'a.ts' },
+      status: 'ok',
+      result_text: 'file',
+      duration_ms: 400,
+    },
+  ]
+  await boot(
+    page,
+    initialState({
+      running: false,
+      sessionTranscripts: { '/sessions/a.jsonl': turn, '/sessions/b.jsonl': turn },
+    }),
+  )
+  const fold = () => page.getByRole('button', { name: /已处理.*步骤/ })
+  await fold().click()
+  await expect(fold()).toHaveAttribute('aria-expanded', 'false')
+
+  await page.locator('[data-session-path="/sessions/b.jsonl"]').click()
+  await expect(page.locator('[data-session-path="/sessions/b.jsonl"]')).toHaveAttribute(
+    'data-current',
+    'true',
+  )
+  // b mounts its own rows: the fold a's reader closed is not b's.
+  await expect(fold()).toHaveAttribute('aria-expanded', 'true')
 })
 test('a sibling session frame cannot paint the visible transcript', async ({ page }) => {
   await boot(page, initialState())

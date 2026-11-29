@@ -12,7 +12,7 @@ from pathlib import Path
 
 from zenagent.types import ImageContent
 
-__all__ = ["MAX_IMAGE_BYTES", "read_image_argument", "sniff_image_mime"]
+__all__ = ["MAX_IMAGE_BYTES", "images_to_wire", "read_image_argument", "sniff_image_mime"]
 
 #: Largest attachment accepted (per image).
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -60,3 +60,24 @@ def read_image_argument(path: Path, max_bytes: int = MAX_IMAGE_BYTES) -> ImageCo
     if mime is None:
         raise ValueError(f"{target} does not look like a png/jpeg/gif/webp image")
     return ImageContent(data=base64.b64encode(data).decode("ascii"), mime_type=mime)
+
+
+def images_to_wire(content) -> list:
+    """Wire-ready image blocks: one ``{mime_type, data_url}`` per image.
+
+    ``ImageContent.data`` is already base64 text (``read_image_argument``
+    encoded it, and providers forward it verbatim), so the data URL is one
+    prefix away. The transcript views and the RPC event codec both ship tool
+    images through this so an embedding UI can render them straight into an
+    ``<img>``.
+    """
+    images = []
+    for block in content or []:
+        if isinstance(block, ImageContent):
+            images.append(
+                {
+                    "mime_type": block.mime_type,
+                    "data_url": f"data:{block.mime_type};base64,{block.data}",
+                }
+            )
+    return images

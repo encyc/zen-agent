@@ -402,3 +402,24 @@ def test_recorder_persists_tool_end():
         "duration_ms": 12,
         "details": {"exit_code": 0},
     }
+
+
+def test_recorder_writes_tool_start_with_its_wall_clock():
+    store = FakeStore()
+    recorder = SessionMetaRecorder(lambda: store)
+
+    recorder(
+        AgentEvent(
+            type="tool_execution_start",
+            tool_call_id="c1",
+            tool_name="bash",
+            args={},
+            started_at=1_764_300_000_123,
+        )
+    )
+
+    starts = [r for r in store.records if r.get("type") == "tool_start"]
+    assert len(starts) == 1
+    assert starts[0]["call_id"] == "c1"
+    assert starts[0]["tool_name"] == "bash"
+    assert starts[0]["started_at"] == 1_764_300_000_123

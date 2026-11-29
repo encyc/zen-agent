@@ -246,3 +246,21 @@ def test_open_session_replays_the_branch_window(tmp_path):
 
     loaded = records.open_session(path).load()
     assert [m.content for m in loaded] == ["a", "report"]
+
+
+def test_tool_start_record_shape():
+    from zenagent.app import records
+
+    record = records.tool_start("c1", "bash", 1_764_300_000_123)
+    assert record["type"] == "tool_start"
+    assert record["call_id"] == "c1"
+    assert record["tool_name"] == "bash"
+    assert record["started_at"] == 1_764_300_000_123
+
+
+def test_tool_start_is_known_and_survives_rewrite():
+    from zenagent.app import records
+
+    assert records.TOOL_START in records.KINDS
+    keep = records.keep_for_rewrite()
+    assert keep(records.tool_start("c1", "bash", 1)) is True

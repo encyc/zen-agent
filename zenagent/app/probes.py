@@ -9,12 +9,12 @@ search providers ask for a single result.
 from __future__ import annotations
 
 import asyncio
-import time
 from dataclasses import dataclass
 
 import httpx
 
 from zenagent import settings
+from zenagent.clock import now_ms
 from zenagent.mcp.client import McpClient, McpError
 from zenagent.mcp.config import McpServerConfig, make_transport
 from zenagent.providers.catalog import Model, ProviderConfig
@@ -87,7 +87,7 @@ async def probe_model_provider(
 
     model: Model = provider.models[0]
     options = StreamOptions(api_key=key, thinking="off", max_tokens=1)
-    messages = [UserMessage(content=_PING, timestamp=int(time.time()))]
+    messages = [UserMessage(content=_PING, timestamp=now_ms())]
     fn = stream_fn or stream_fn_for(model)
 
     async def run() -> ProbeResult:

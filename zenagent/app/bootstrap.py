@@ -307,21 +307,14 @@ async def assemble(
             runtime._metrics = MetricsSession(runtime.metrics_path)
             runtime._metrics.start(agent)
 
-        # The run's messages are tracked as they are announced: a rewind
-        # flushes them mid-run (its branch record must address the file), so
-        # ``agent_end`` cannot rely on ``new_messages`` alone — that list still
-        # holds the span the rewind has projected away.
+        # Every message is persisted as it ends: ``_record_unpersisted`` hands
+        # it to the tail's writer, which schedules the append off the event
+        # pump. ``agent_end`` stays as the backstop — an aborted run can skip a
+        # ``message_end`` — and as the metrics flush point. ``new_messages``
+        # cannot serve this: it still holds the span a rewind projected away.
         agent.subscribe(runtime._record_unpersisted)
 
         async def persist(event) -> None:
-            # agent_end is the flush point (as before), but through
-            # ``_flush_unpersisted``: a write that fails mid-drain keeps its
-            # tail pending (restored) instead of dropping the messages the
-            # old inline handler lost. The dsh-style per-message checkpoint
-            # (assistant durable before its tool bodies run) needs a
-            # loop-level pre-side-effect hook — flushing inside this
-            # subscriber deadlocks the takeover/abort path, so it stays a
-            # documented future design.
             if event.type != "agent_end":
                 return
             await runtime._flush_unpersisted(runtime.session)

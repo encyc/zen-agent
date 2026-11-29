@@ -4,6 +4,7 @@ import { automationsEn, automationsZh } from './messages-automations.ts'
 import { pluginsEn, pluginsZh } from './messages-plugins.ts'
 import { settingsEn, settingsZh } from './messages-settings.ts'
 import { panesEn, panesZh } from './messages-panes.ts'
+import { traceEn, traceZh } from './messages-trace.ts'
 
 type Dict = Record<string, string>
 
@@ -11,6 +12,7 @@ export type Locale = 'zh' | 'en'
 
 export const zh: Dict = {
   ...panesZh,
+  ...traceZh,
   ...settingsZh,
   ...pluginsZh,
   ...automationsZh,
@@ -97,6 +99,7 @@ export const zh: Dict = {
   'rpc.error.commandFailed': '命令执行失败，详情见服务端日志',
   'rpc.error.imageReadFailed': '图片读取失败',
   'connection.switching': '正在切换到 {path}…',
+  'connection.binding': '正在准备会话「{path}」…',
   'panel.reviewTruncated': '差异过大，已截断',
   'panel.files.loading': '加载中…',
   'panel.files.empty': '空文件夹',
@@ -384,6 +387,7 @@ export const zh: Dict = {
 
 export const en: Dict = {
   ...panesEn,
+  ...traceEn,
   ...settingsEn,
   ...pluginsEn,
   ...automationsEn,
@@ -471,6 +475,7 @@ export const en: Dict = {
   'rpc.error.commandFailed': 'The command failed; see the server log',
   'rpc.error.imageReadFailed': 'The image could not be read',
   'connection.switching': 'Switching to {path}…',
+  'connection.binding': 'Preparing session “{path}”…',
   'panel.reviewTruncated': 'Diff too large — truncated',
   'panel.files.loading': 'Loading…',
   'panel.files.empty': 'Empty folder',

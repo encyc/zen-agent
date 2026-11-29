@@ -13,6 +13,7 @@ from zenagent.app.views import (
 from zenagent.types import (
     AssistantMessage,
     Cost,
+    ImageContent,
     TextContent,
     ThinkingContent,
     ToolCall,
@@ -55,6 +56,42 @@ def test_tool_call_is_paired_with_its_result_and_degrades_missing_fields():
     assert card.call_id == "c1" and card.status == "ok"
     assert card.result_text == "print(1)"
     assert card.duration_ms is None and card.diff is None  # JSONL 没存这些
+
+
+def test_tool_result_images_reach_the_card_as_data_urls():
+    # ImageContent.data is base64 text, exactly what read_image_argument stores.
+    png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+    messages = [
+        UserMessage(content="look", timestamp=1),
+        AssistantMessage(
+            content=[ToolCall(id="c2", name="read_image", arguments={"path": "shot.png"})],
+            provider="p",
+            model="m",
+            usage=Usage(input=10, output=5),
+            stop_reason="tool_use",
+            timestamp=2,
+        ),
+        ToolResultMessage(
+            tool_call_id="c2",
+            tool_name="read_image",
+            content=[
+                TextContent(text="shot.png (image/png, 8 bytes)"),
+                ImageContent(data=png_b64, mime_type="image/png"),
+            ],
+            is_error=False,
+            timestamp=3,
+        ),
+    ]
+    views = messages_to_views(messages)
+    card = views[-1]
+    assert isinstance(card, ToolCallView)
+    # The text projection renders a placeholder per image block; the images
+    # themselves travel as data URLs.
+    assert "shot.png (image/png, 8 bytes)" in card.result_text
+    assert "[image image/png]" in card.result_text
+    assert card.result_images == [
+        {"mime_type": "image/png", "data_url": f"data:image/png;base64,{png_b64}"}
+    ]
 
 
 def test_usage_total_sums_input_output_and_cache():
@@ -746,3 +783,43 @@ def test_a_stored_timed_out_command_replays_as_timed_out():
     card = views[-1]
     assert card.status == "timed_out"
     assert card.duration_ms == 5000
+
+
+def test_tool_card_started_at_is_the_event_wall_clock():
+    """A resume replays the card; monotonic time could never have been stored."""
+    from zenagent.app.views import TranscriptBuilder
+    from zenagent.events import AgentEvent
+
+    builder = TranscriptBuilder()
+    builder.apply(
+        AgentEvent(
+            type="tool_execution_start",
+            tool_call_id="c1",
+            tool_name="bash",
+            args={},
+            started_at=1_764_300_000_123,
+        )
+    )
+    assert builder.cards["c1"].started_at == 1_764_300_000_123
+
+
+def test_message_view_exposes_first_token_at():
+    from zenagent.app.views import TranscriptBuilder
+    from zenagent.events import AgentEvent
+    from zenagent.types import AssistantMessage, TextContent, Usage
+
+    message = AssistantMessage(
+        content=[TextContent(text="hi")],
+        provider="p",
+        model="m",
+        usage=Usage(),
+        stop_reason="stop",
+        timestamp=1_764_300_001_000,
+        first_token_at=1_764_300_000_200,
+    )
+    builder = TranscriptBuilder()
+    builder.apply(AgentEvent(type="message_start", message=message))
+    builder.apply(AgentEvent(type="message_end", message=message))
+
+    assistant = next(v for v in builder.views if v.kind == "assistant")
+    assert assistant.first_token_at == 1_764_300_000_200

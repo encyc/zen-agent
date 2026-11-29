@@ -71,6 +71,14 @@ export function loadPrefs(): SessionPrefs {
   }
 }
 
+/** The label for the saved model pref: the bare id of a `provider/model` ref
+ * (the composer shows it while the view has no status to read). */
+export function prefModelLabel(ref: string | null): string {
+  if (ref === null) return ''
+  const slash = ref.lastIndexOf('/')
+  return slash >= 0 ? ref.slice(slash + 1) : ref
+}
+
 export function savePref(field: keyof SessionPrefs, value: string | null): void {
   const key = field === 'mode' ? MODE_KEY : field === 'model' ? MODEL_KEY : THINKING_KEY
   write(key, value)

@@ -126,3 +126,10 @@ test('replayFrames treats a missing live thinking as off', () => {
   const high = replayFrames({ mode: null, model: null, thinking: 'high' }, {})
   assert.equal(high.length, 1)
 })
+
+test('prefModelLabel shows the bare id of a qualified ref', async () => {
+  const { prefModelLabel } = await import('../src/state/prefs.ts')
+  assert.equal(prefModelLabel('opencode-go/glm-5.3'), 'glm-5.3')
+  assert.equal(prefModelLabel('bare'), 'bare')
+  assert.equal(prefModelLabel(null), '')
+})

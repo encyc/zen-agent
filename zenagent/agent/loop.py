@@ -32,7 +32,6 @@ Runtime contract highlights:
 from __future__ import annotations
 
 import asyncio
-import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +40,7 @@ from zenagent.agent.guard import LOOP_GUARD_THRESHOLD, RunawayDetector
 from zenagent.agent.protocol import AgentTool, ToolContext, ToolResultAgent
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
 from zenagent.agent.tool_exec import run_tool_batch, truncated_call_outcome
+from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AgentEvent, RetryAttempt
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn, stream_fn_for
@@ -161,7 +161,7 @@ async def agent_loop(
 
     if prompt is not None:
         user = UserMessage(
-            content=prompt, timestamp=int(time.time()), goal=user_goal
+            content=prompt, timestamp=now_ms(), goal=user_goal
         )
         state.messages.append(user)
         new_messages.append(user)
@@ -194,7 +194,7 @@ async def agent_loop(
             # never sees it. transform_context may rewrite the whole list,
             # again without touching the state.
             request_messages: list[Message] = [
-                SystemMessage(content=config.system_prompt, timestamp=int(time.time())),
+                SystemMessage(content=config.system_prompt, timestamp=now_ms()),
                 *state.messages,
             ]
             if config.transform_context is not None:
@@ -220,7 +220,8 @@ async def agent_loop(
                 abort=abort,
             )
 
-            yield AgentEvent(type="turn_start")
+            turn_started_at = now_ms()
+            yield AgentEvent(type="turn_start", started_at=turn_started_at)
             final: AssistantMessage | None = None
             saw_message_start = False
             async for event in stream_with_retry(
@@ -241,9 +242,15 @@ async def agent_loop(
                     continue
                 if not saw_message_start:
                     saw_message_start = True
+                    first_token_at = now_ms()
                     yield AgentEvent(type="message_start", message=event.partial)
+                    # The first delta is what TTFT measures from the turn start.
+                    event.partial.first_token_at = first_token_at
                 yield AgentEvent(
-                    type="message_update", assistant_event=event, message=event.partial
+                    type="message_update",
+                    assistant_event=event,
+                    message=event.partial,
+                    first_token_at=event.partial.first_token_at,
                 )
                 if event.type in ("done", "error"):
                     final = event.partial
@@ -281,6 +288,7 @@ async def agent_loop(
                         tool_call_id=call.id,
                         tool_name=call.name,
                         args=call.arguments,
+                        started_at=now_ms(),
                     )
                 outcomes = [truncated_call_outcome(call) for call in calls]
             elif final.stop_reason == "tool_use" and calls:
@@ -291,6 +299,7 @@ async def agent_loop(
                         tool_call_id=call.id,
                         tool_name=call.name,
                         args=call.arguments,
+                        started_at=now_ms(),
                     )
                 update_queue: asyncio.Queue[AgentEvent | None] = asyncio.Queue()
 
@@ -342,7 +351,7 @@ async def agent_loop(
                     tool_name=outcome.call.name,
                     content=outcome.result.content,
                     is_error=outcome.result.is_error,
-                    timestamp=int(time.time()),
+                    timestamp=now_ms(),
                 )
                 state.messages.append(message)
                 new_messages.append(message)

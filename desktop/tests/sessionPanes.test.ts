@@ -377,3 +377,28 @@ test('the registry is wired as the frame-router pane sink', async () => {
   await usePanesStore.getState().open(A)
   assert.equal(getPaneSink()?.hasPane(A), true)
 })
+
+test('focusing a static pane views it without a resume', async () => {
+  const bridge = scripted({ transcriptStatic: true })
+  reset(bridge)
+  const store = usePanesStore.getState()
+  await store.open(A)
+  await store.focus(A)
+  assert.equal(useSessionStore.getState().currentPath, A)
+  assert.equal(bridge.log.requests.filter((request) => request.op === 'resume').length, 0)
+  assert.equal(usePanesStore.getState().panes[1]?.live, false)
+})
+
+test('a command in a static pane binds it first', async () => {
+  const bridge = scripted({ transcriptStatic: true })
+  reset(bridge)
+  await usePanesStore.getState().open(A)
+  await usePanesStore.getState().runCommand(A, 'retry', '')
+  const kinds = bridge.log.requests.map((request) =>
+    `${request.type}:${(request as { op?: string }).op ?? (request as { name?: string }).name ?? ''}`,
+  )
+  assert.ok(
+    kinds.indexOf('session:resume') >= 0 && kinds.indexOf('session:resume') < kinds.indexOf('command:retry'),
+    'the retry follows the bind',
+  )
+})

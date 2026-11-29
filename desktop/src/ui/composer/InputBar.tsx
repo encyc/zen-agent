@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useAppStore } from '../../state/appStore'
+import { loadPrefs, prefModelLabel } from '../../state/prefs'
 import { useAutomationsStore } from '../../state/automationsStore'
 import { useComposerStore, useSettingsStore, useStatusStore, useCatalogStore, useSkillsStore, useSessionStore } from '../../state/stores'
 import { slashEntries } from '../../state/slashMenu'
@@ -53,9 +54,12 @@ export function InputBar() {
   const followUp = useAppStore((state) => state.followUp)
   const setMode = useAppStore((state) => state.setMode)
   const status = useStatusStore((state) => state.status)
-  const mode = status?.mode ?? 'auto'
-  const model = status?.model ?? ''
-  const thinking = status?.thinking ?? null
+  // A view no slot holds has no status: show the person's saved choices — the
+  // values a bind replays — instead of the previous session's leftovers.
+  const saved = status === null ? loadPrefs() : null
+  const mode = status?.mode ?? saved?.mode ?? 'auto'
+  const model = status?.model ?? prefModelLabel(saved?.model ?? null)
+  const thinking = status?.thinking ?? saved?.thinking ?? null
   const goal = status?.goal ?? null
 
   const draft = useComposerStore((state) => state.draft)

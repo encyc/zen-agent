@@ -108,6 +108,16 @@ export function ChatIcon(props: IconProps) {
   )
 }
 
+export function TraceIcon(props: IconProps) {
+  return (
+    <svg {...base(props.size, props.className, props.style)}>
+      <path d="M2 4h4M2 8h8M2 12h5" />
+      <circle cx="12.5" cy="4" r="1.2" />
+      <circle cx="12.5" cy="12" r="1.2" />
+    </svg>
+  )
+}
+
 export function PinIcon(props: IconProps) {
   return (
     <svg {...base(props.size, props.className, props.style)}>

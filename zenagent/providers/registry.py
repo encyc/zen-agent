@@ -22,9 +22,9 @@ Two small pieces that every model API meets at the boundary:
 import this module.
 """
 
-import time
 from collections.abc import AsyncIterator, Callable
 
+from zenagent.clock import now_ms
 from zenagent.events import Aborted, AssistantEvent
 from zenagent.providers import (
     anthropic_messages,
@@ -102,7 +102,7 @@ def _error_partial(model: Model, error_message: str) -> AssistantMessage:
         model=model.id,
         usage=Usage(),
         stop_reason="error",
-        timestamp=int(time.time()),
+        timestamp=now_ms(),
         error_message=error_message,
     )
 

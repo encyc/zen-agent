@@ -11,6 +11,8 @@ from typing import Literal
 from zenagent.app.context import ContextReport
 from zenagent.app.records import is_compaction, is_tool_end
 from zenagent.app.skill_commands import parse_skill_display
+from zenagent.attachments import images_to_wire
+from zenagent.clock import now_ms
 from zenagent.events import AgentEvent
 from zenagent.types import (
     AssistantMessage,
@@ -81,6 +83,9 @@ class MessageView:
     provider: str = ""
     usage: Usage | None = None
     duration_ms: int | None = None
+    #: Epoch ms of the first streamed delta (the TTFT anchor); None when the
+    #: provider never streamed or the record predates the field.
+    first_token_at: int | None = None
 
 
 def user_view(
@@ -121,6 +126,10 @@ class ToolCallView:
     #: (``tool_execution_update``); empty when the tool emits no progress.
     progress: str = ""
     result_text: str = ""
+    #: Images the result carried (``read_image``), as wire-ready data URLs;
+    #: an embedding UI renders them straight into the tool card. Empty for
+    #: text-only results.
+    result_images: list = field(default_factory=list)
     is_error: bool = False
     duration_ms: int | None = None
     diff: str | None = None
@@ -461,6 +470,7 @@ def messages_to_views(
                 continue  # orphan result from a compacted/torn history
             paired.add(message.tool_call_id)
             card.result_text = _text_of(message.content)
+            card.result_images = images_to_wire(message.content)
             card.is_error = message.is_error
             card.status = settle_tool_status(message.is_error, card.details)
 
@@ -622,7 +632,10 @@ class TranscriptBuilder:
                 args_preview=args_preview(event.args or {}),
                 args=event.args or {},
                 status="running",
-                started_at=time.monotonic(),
+                # The loop stamps the wall clock; an event built without one
+                # (tests, embedders) still gets a usable start rather than None,
+                # because a live card is expected to have one.
+                started_at=event.started_at or now_ms(),
             )
             self.cards[card.call_id] = card
             self._append(card)
@@ -638,6 +651,7 @@ class TranscriptBuilder:
                 card.is_error = bool(event.is_error)
                 card.status = settle_tool_status(card.is_error, details)
                 card.result_text = _result_text(event.result)
+                card.result_images = images_to_wire(getattr(event.result, "content", None))
                 card.details = details
                 diff = details.get("diff")
                 card.diff = diff if isinstance(diff, str) and diff else None
@@ -670,6 +684,7 @@ class TranscriptBuilder:
         view.provider = message.provider
         view.usage = message.usage
         view.duration_ms = message.duration_ms
+        view.first_token_at = message.first_token_at
 
     def _message_end(self, message: AssistantMessage) -> None:
         if self.current is None:

@@ -420,3 +420,48 @@ async def test_idle_tagged_new_session_still_switches_in_place(host_env):
     assert frame["ok"] is True
     assert frame["path"].endswith("stub-new1.jsonl")
     assert len(host._slots) == 1
+
+
+def test_trace_payload_collects_runs_retries_and_branches():
+    """The ledger's skeleton comes straight from the session's own records."""
+    from zenagent.app import records
+    from zenagent.cli.rpc.ops_session import trace_payload
+
+    rows = [
+        {"type": "session", "version": 1, "timestamp": 1_764_300_000_000},
+        {"type": records.RUN_START, "timestamp": 1_764_300_000_000},
+        {"type": records.RETRY, "timestamp": 1_764_300_000_500, "attempt": 1,
+         "max_retries": 3, "delay_ms": 500, "error": "boom", "model": "m"},
+        {
+            "type": records.RUN_END,
+            "timestamp": 1_764_300_002_000,
+            "termination": "stop",
+            "turns": 2,
+            "duration_ms": 2000,
+        },
+    ]
+    payload = trace_payload(rows)
+
+    assert len(payload["runs"]) == 1
+    run = payload["runs"][0]
+    assert run["started_at"] == 1_764_300_000_000
+    assert run["ended_at"] == 1_764_300_002_000
+    assert run["termination"] == "stop"
+    assert run["turns"] == 2
+    assert len(payload["retries"]) == 1
+    assert payload["retries"][0]["error"] == "boom"
+    assert payload["branches"] == []
+
+
+def test_trace_payload_normalizes_second_precision_records():
+    """Old sessions wrote whole seconds; the payload speaks milliseconds."""
+    from zenagent.app import records
+    from zenagent.cli.rpc.ops_session import trace_payload
+
+    rows = [
+        {"type": records.RUN_START, "timestamp": 1_764_300_000},
+        {"type": records.RUN_END, "timestamp": 1_764_300_002, "termination": "stop"},
+    ]
+    payload = trace_payload(rows)
+    assert payload["runs"][0]["started_at"] == 1_764_300_000_000
+    assert payload["runs"][0]["ended_at"] == 1_764_300_002_000

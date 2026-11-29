@@ -7,6 +7,7 @@
 import { PROTOCOL_VERSION } from '../rpc/types.ts'
 import { mockFsExists } from './fsMock.ts'
 import { handlePlugins, type PluginMockState } from './pluginsMock.ts'
+import { mockTranscript, type TranscriptMockState } from './transcriptMock.ts'
 type Lane = 'queue' | 'steer'
 
 export interface PendingItemMock {
@@ -28,7 +29,7 @@ export interface MemoryEntryMock {
 
 import { handleAutomations, withAutomationRunRow, type AutomationMockState } from './bridge-automations.ts'
 
-export interface BridgeState extends PluginMockState, AutomationMockState {
+export interface BridgeState extends PluginMockState, AutomationMockState, TranscriptMockState {
   running: boolean
   continuing?: number
   pending: PendingItemMock[]
@@ -40,6 +41,8 @@ export interface BridgeState extends PluginMockState, AutomationMockState {
   noCurrent?: boolean
   projectSessions?: number
   transcript?: Record<string, unknown>[]
+  /** The ledger skeleton the transcript answer carries (runs/retries/branches). */
+  trace?: Record<string, unknown>
   subagents?: Record<string, unknown>[]
   subagentTranscripts?: Record<string, unknown[]>
   todos?: Record<string, unknown>[]
@@ -96,6 +99,10 @@ export interface BridgeState extends PluginMockState, AutomationMockState {
   /** Replaces the `git_show` payload served for any commit. */
   gitShow?: Record<string, unknown>
   statusSession?: string
+  /** The session the project's slot is on at boot (the `--resume` default is
+   * `/sessions/a.jsonl`); fixtures with custom `sessionRows` must name the
+   * same session here, or the boot transcript adopts a row the list lacks. */
+  heldSession?: string
   /** The runtime mode the fake status answers with (default zen). */
   statusMode?: string
   /** The last run failure the fake status reports (drives the inline row). */
@@ -273,23 +280,12 @@ export function installBridge(state: BridgeState) {
         // `rpc_send` already records the request; only track the count here.
         state.continuing = (state.continuing ?? 0) + 1
         return { type: 'result', id: payload.id, ok: true }
-      case 'transcript': {
-        const root = typeof payload.project === 'string' ? payload.project : ''
-        if (state.hangTranscriptFrom !== undefined && root === state.hangTranscriptFrom) {
-          await new Promise<never>(() => {})
-        }
-        if (state.transcriptDelayMs !== undefined) {
-          await new Promise((resolve) => setTimeout(resolve, state.transcriptDelayMs))
-        }
-        return {
-          type: 'result',
-          id: payload.id,
-          ok: true,
-          transcript: state.transcripts?.[root] ?? state.transcript ?? [],
-          notices: [],
-          compactions: [],
-        }
-      }
+      case 'transcript':
+        return mockTranscript(
+          state,
+          payload,
+          slotSessions.get(typeof payload.project === 'string' ? payload.project : ''),
+        )
       case 'subagent_transcript': {
         const transcript = state.subagentTranscripts?.[String(payload.call_id ?? '')]
         return {
@@ -969,7 +965,7 @@ export function installBridge(state: BridgeState) {
         const cwd = options.cwd ?? ''
         if (cwd !== '') {
           state.activeRoot = cwd
-          slotSessions.set(cwd, resumed !== '' ? resumed : '/sessions/a.jsonl')
+          slotSessions.set(cwd, resumed !== '' ? resumed : (state.heldSession ?? '/sessions/a.jsonl'))
           currentSessionPath = slotSessions.get(cwd) ?? currentSessionPath
         }
         if (state.startHangs === true) {

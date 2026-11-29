@@ -11,7 +11,6 @@ naming is a convenience, so it may never disturb the run.
 from __future__ import annotations
 
 import asyncio
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -20,6 +19,7 @@ from zenagent.agent.session import (
     read_session_titles,
     set_session_title,
 )
+from zenagent.clock import now_ms
 from zenagent.events import AgentEvent
 from zenagent.prompts import compose_title
 from zenagent.providers.registry import safe_stream, stream_fn_for
@@ -213,7 +213,7 @@ class AutoTitler:
         """One provider round trip; ``""`` for anything but a clean answer."""
         agent = self._runtime.agent
         system, user = compose_title(text[:TITLE_PROMPT_LIMIT])
-        now = int(time.time())
+        now = now_ms()
         request: list[Message] = [
             SystemMessage(content=system, timestamp=now),
             UserMessage(content=user, timestamp=now),

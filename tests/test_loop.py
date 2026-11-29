@@ -1563,3 +1563,49 @@ async def test_agent_end_turns_is_one_for_a_plain_answer():
     stream = ScriptedStream([[say("Hello"), finish("stop")]])
     events = await run("hi", AgentState(), make_config(stream))
     assert events[-1].turns == 1
+
+
+# ---------------------------------------------------------------------------
+# Millisecond timestamps
+# ---------------------------------------------------------------------------
+
+
+async def test_loop_stamps_user_message_in_milliseconds():
+    """New sessions record epoch milliseconds, not whole seconds."""
+    from zenagent.clock import MILLISECOND_THRESHOLD
+
+    stream = ScriptedStream([[say("Hello"), finish("stop")]])
+    state = AgentState()
+    events = await run("hi", state, make_config(stream))
+
+    users = [
+        event.message
+        for event in events
+        if event.type == "message_start" and isinstance(event.message, UserMessage)
+    ]
+    assert users, "the loop must announce the user message"
+    assert users[0].timestamp > MILLISECOND_THRESHOLD
+
+
+async def test_tool_execution_start_carries_wall_clock():
+    """A completed call needs both ends on the clock, not just a duration."""
+    async def ok(arguments, context):
+        return ToolResultAgent(content=[], terminate=False)
+
+    stream = ScriptedStream([[call_tool("c1", "t", {}), finish("tool_use")],
+                             [say("done"), finish("stop")]])
+    state = AgentState()
+    events = await run("hi", state, make_config(stream, tools=[make_tool("t", ok)]))
+
+    starts = [e for e in events if e.type == "tool_execution_start"]
+    assert starts
+    assert all(e.started_at is not None for e in starts)
+
+
+async def test_message_update_carries_first_token_time():
+    stream = ScriptedStream([[say("Hello"), finish("stop")]])
+    state = AgentState()
+    events = await run("hi", state, make_config(stream))
+
+    first = next(e for e in events if e.type == "message_update")
+    assert first.first_token_at is not None

@@ -9,12 +9,14 @@ import {
   useApprovalStore,
   usePaletteStore,
   useSettingsStore,
+  useSessionStore,
   useWorkPanelStore,
 } from './state/stores'
+import { useViewModeStore } from './state/viewMode'
 import { useT } from './i18n/locale'
 import { AppFrame } from './ui/AppFrame'
 import { Sidebar } from './ui/Sidebar'
-import { ChatView } from './ui/chat/ChatView'
+import { SessionView } from './ui/trace/SessionView'
 import { InputBar } from './ui/composer/InputBar'
 import { restoreChatState } from './ui/pages/navigation'
 import { isRuntimeMissing, type RuntimeProbe } from './state/startFailure.ts'
@@ -66,6 +68,21 @@ function projectLabel(path: string): string {
   return parts[parts.length - 1] ?? path
 }
 
+/** The strip's copy: a session bind names the session being prepared (its
+ * sidebar title), a project switch names the project. */
+function stripText(
+  switching: { path: string; kind?: 'session' },
+  sessions: { path: string; title?: string; name?: string }[],
+  t: (key: string, params?: Record<string, string | number>) => string,
+): string {
+  if (switching.kind !== 'session') {
+    return t('connection.switching', { path: projectLabel(switching.path) })
+  }
+  const row = sessions.find((session) => session.path === switching.path)
+  const label = row?.title || row?.name || projectLabel(switching.path)
+  return t('connection.binding', { path: label })
+}
+
 export function App() {
   const t = useT()
   const connection = useAppStore((state) => state.connection)
@@ -79,6 +96,11 @@ export function App() {
   const fontScale = useSettingsStore((state) => state.fontScale)
   const view = useSettingsStore((state) => state.view)
   const openPanes = usePanesStore((state) => state.panes)
+  const sessionPath = useSessionStore((state) => state.currentPath)
+  const sessions = useSessionStore((state) => state.sessions)
+  // The trace tab is read-only, so the floating composer is not mounted at
+  // all there (unmounting also releases the dock height it publishes).
+  const composable = useViewModeStore((state) => state.composable(sessionPath))
   const previousView = useRef(view)
   const updateChecked = useRef(false)
   // The shell opens straight into a chat: the last project, else the user's
@@ -338,8 +360,8 @@ export function App() {
             <SessionPanes />
           ) : (
             <>
-              <ChatView />
-              <ComposerDock />
+              <SessionView key={sessionPath ?? 'none'} sessionPath={sessionPath} />
+              {composable && <ComposerDock />}
             </>
           )}
           <button
@@ -363,14 +385,13 @@ export function App() {
           data-switching={switching.path}
           role="status"
           aria-live="polite"
-          title={t('connection.switching', { path: projectLabel(switching.path) })}
+          title={stripText(switching, sessions, t)}
         >
           {/* A project switch replaces the runtime without unmounting the shell:
               the old conversation keeps painting until the new snapshot lands
-              and this strip is the only chrome that says "working". */}
-          <span className={css.switchingLabel}>
-            {t('connection.switching', { path: projectLabel(switching.path) })}
-          </span>
+              and this strip is the only chrome that says "working". A session
+              bind (first write on an unheld view) says "preparing" instead. */}
+          <span className={css.switchingLabel}>{stripText(switching, sessions, t)}</span>
         </div>
       )}
       </AppFrame>

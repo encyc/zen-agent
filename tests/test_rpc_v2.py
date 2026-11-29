@@ -1492,7 +1492,14 @@ async def test_busy_session_ops_cross_as_session_busy(runtime_factory):
         json.dumps({"type": "session", "id": "u", "op": "undo"})
     )
     await server._handle_line(
-        json.dumps({"type": "session", "id": "d", "op": "delete"})
+        json.dumps(
+            {
+                "type": "session",
+                "id": "d",
+                "op": "delete",
+                "path": str(runtime.session.path),
+            }
+        )
     )
 
     frames = {message.get("id"): message for message in decode(writes)}
@@ -1502,6 +1509,41 @@ async def test_busy_session_ops_cross_as_session_busy(runtime_factory):
     assert "cancel the run" in frames["u"]["message"]
     assert frames["d"]["code"] == "session_busy"
     assert frames["d"]["params"] == {"op": "delete"}
+
+    server.agent.abort()
+    await asyncio.gather(server._task, return_exceptions=True)
+
+
+async def test_deleting_another_sessions_file_leaves_a_running_slot_alone(runtime_factory):
+    """Only the slot's own conversation belongs to its run. The desktop views
+    sessions no slot holds, so its delete arrives at whatever slot is active:
+    trashing some other session's file must go through, and the running
+    slot's queued turns must survive."""
+    from zenagent.agent.session import Session, unique_session_path
+
+    runtime, server, writes, _queue = await build(
+        runtime_factory, stream_fn=await slow_stream()
+    )
+    runtime.agent.replace_messages([UserMessage(content="hello", timestamp=1)])
+    other = Session(unique_session_path("other", root=runtime.root))
+    await other.append(UserMessage(content="other", timestamp=1))
+    server.chat.queue_follow_up("queued while the run is on")
+    await server._handle_line(
+        json.dumps({"type": "prompt", "id": "p", "text": "hi"})
+    )
+    await asyncio.sleep(0.05)
+
+    await server._handle_line(
+        json.dumps({"type": "session", "id": "d", "op": "delete", "path": str(other.path)})
+    )
+
+    frames = {message.get("id"): message for message in decode(writes)}
+    assert frames["d"]["ok"] is True, frames["d"]
+    assert not other.path.exists()
+    assert server.agent.is_streaming is True, "the run never noticed"
+    # Today's delete reloads the busy slot with drop_pending=True: one queued
+    # turn would vanish with somebody else's file.
+    assert server.chat.drop_pending() == 1, "its queued turn is still waiting"
 
     server.agent.abort()
     await asyncio.gather(server._task, return_exceptions=True)

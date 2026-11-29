@@ -7,13 +7,13 @@ observer contract and the tests keep addressing it the same way.
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 from zenagent.agent.subagents import SubagentStore
 from zenagent.app.views import SubagentView, ToolCallView, TranscriptBuilder
+from zenagent.clock import now_ms
 
 __all__ = ["SubagentTracker"]
 
@@ -25,8 +25,10 @@ def _subagent_view(card: ToolCallView, *, meta=None, has_transcript=False) -> Su
     details = card.details or {}
     name = str(card.args.get("name") or "task")
     if card.status == "running":
+        # started_at is an absolute epoch-ms clock (it has to survive a resume),
+        # so the live elapsed is a subtraction in the same unit.
         started = card.started_at
-        duration_ms = int((time.monotonic() - started) * 1000) if started else 0
+        duration_ms = max(0, now_ms() - int(started)) if started else 0
         status, cost, tokens = "running", 0.0, 0
     elif meta is not None:
         status = meta.status if meta.status in _TASK_SUBAGENT_STATUSES else "ok"
