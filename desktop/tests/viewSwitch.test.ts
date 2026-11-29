@@ -204,6 +204,10 @@ function scripted(options: ScriptedOptions = {}): Bridge & { log: WireLog; held:
 function reset(host: Bridge & { held: Set<string> }, current: string | null): void {
   _useBridge(host)
   _resetClientForTests()
+  // The real shell names the on-screen session on every session-scoped
+  // request through the client's provider (ensureFrameWiring); tests wire
+  // the same seam so tags behave as they do in production.
+  useAppStore.getState().client().setSessionProvider(() => useSessionStore.getState().currentPath)
   useChatStore.getState().reset()
   useComposerStore.getState().setDraft('')
   useComposerStore.getState().clearImages()
@@ -284,4 +288,96 @@ test('deleting the session on screen moves the view; deleting another row keeps 
   assert.equal(useSessionStore.getState().currentPath, B)
   await useAppStore.getState().deleteSession(B)
   assert.equal(useSessionStore.getState().currentPath, A)
+})
+
+/** A Map-backed localStorage stub (the shape tests/prefs.test.ts uses), so
+ * replay tests can pin saved choices without touching a real storage. */
+function withPrefs(entries: Record<string, string>): () => void {
+  const store = new Map(Object.entries(entries))
+  const fake = {
+    getItem: (key: string) => (store.has(key) ? (store.get(key) as string) : null),
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
+  }
+  const saved = (globalThis as { localStorage?: unknown }).localStorage
+  ;(globalThis as { localStorage?: unknown }).localStorage = fake
+  return () => {
+    ;(globalThis as { localStorage?: unknown }).localStorage = saved
+  }
+}
+
+test('a stale residency is rebound and the prompt goes through', async () => {
+  // The view still reads as held, but its slot is gone (LRU, another window's
+  // resume): the host refuses the first prompt and the bind-retry lands it.
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, B)
+  useSessionStore.getState().setResident(true)
+  useComposerStore.getState().setDraft('hi')
+  await useAppStore.getState().submit()
+  assert.deepEqual(
+    kinds(host).filter((kind) => !['status', 'models', 'commands'].includes(kind)),
+    ['prompt', 'session:resume', 'prompt'],
+  )
+  const prompts = host.log.requests.filter((request) => request.type === 'prompt')
+  assert.equal(prompts.length, 2, 'refused once, then sent once — never twice')
+  assert.ok(prompts.every((request) => request.session === B))
+  assert.equal(useComposerStore.getState().draft, '')
+})
+
+test('a second Enter during a bind sends nothing more', async () => {
+  let release!: () => void
+  const host = scripted({
+    held: [A],
+    files: { [B]: [] },
+    resumeGate: new Promise<void>((resolve) => {
+      release = resolve
+    }),
+  })
+  reset(host, B)
+  useComposerStore.getState().setDraft('first')
+  const first = useAppStore.getState().submit()
+  const second = useAppStore.getState().submit()
+  assert.equal(useAppStore.getState().switching?.kind, 'session')
+  release()
+  await Promise.all([first, second])
+  assert.equal(kinds(host).filter((kind) => kind === 'session:resume').length, 1)
+  assert.equal(kinds(host).filter((kind) => kind === 'prompt').length, 1)
+})
+
+test('a refused bind keeps the draft', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] }, refuseResume: true })
+  reset(host, B)
+  useComposerStore.getState().setDraft('keep me')
+  await useAppStore.getState().submit()
+  assert.equal(kinds(host).includes('prompt'), false)
+  assert.equal(useComposerStore.getState().draft, 'keep me')
+  assert.equal(useAppStore.getState().switching, null)
+})
+
+test('binding a fresh runtime replays the saved choices before the prompt', async () => {
+  const restore = withPrefs({ 'zen.pref.mode': 'plan', 'zen.pref.model': 'p/m2', 'zen.pref.thinking': 'low' })
+  try {
+    const host = scripted({ held: [A], files: { [B]: [] } })
+    reset(host, B)
+    useComposerStore.getState().setDraft('hi')
+    await useAppStore.getState().submit()
+    assert.deepEqual(
+      kinds(host).filter((kind) => !['status', 'models', 'commands'].includes(kind)),
+      ['session:resume', 'mode', 'model', 'command:thinking', 'prompt'],
+    )
+  } finally {
+    restore()
+  }
+})
+
+test('/new adopts the listed session before refetching its transcript', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  await useAppStore.getState().runCommand('new', '')
+  const kindsSoFar = kinds(host)
+  const listAt = kindsSoFar.indexOf('session:list')
+  const transcriptAt = kindsSoFar.lastIndexOf('transcript')
+  assert.ok(listAt >= 0 && transcriptAt > listAt, 'the listing lands before the transcript it names')
+  assert.equal(host.log.requests[transcriptAt]?.session, FRESH)
+  assert.equal(useSessionStore.getState().currentPath, FRESH)
 })
