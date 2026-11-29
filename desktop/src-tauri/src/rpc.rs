@@ -61,8 +61,12 @@ pub struct StartOptions {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StartReport {
     pub pid: u32,
+    /// True when the requested cwd no longer exists and the runtime was
+    /// started without one — the webview must not re-remember that path.
+    pub cwd_dropped: bool,
 }
 
 /// Why `rpc_start` could not run the CLI. `runtime_missing` is the one the UI
@@ -207,6 +211,15 @@ pub fn candidate_paths(bin: &str, exe_dir: Option<&Path>, home: Option<&str>) ->
 /// Resolve the CLI binary: the `ZEN_DESKTOP_BIN` override wins, then an
 /// explicit path, then the bundled sidecar beside this executable, then (in
 /// dev) the checkout's venv, then the user-local prefixes.
+/// The cwd the runtime may spawn with: a requested directory that no longer
+/// exists (moved/deleted project) is dropped instead of failing the spawn.
+fn effective_cwd(requested: Option<&str>) -> Option<String> {
+    match requested {
+        Some(path) if Path::new(path).is_dir() => Some(path.to_string()),
+        _ => None,
+    }
+}
+
 fn resolve_bin(bin: &str) -> String {
     if let Ok(override_bin) = std::env::var("ZEN_DESKTOP_BIN") {
         if !override_bin.trim().is_empty() {
@@ -384,6 +397,17 @@ fn start_rpc_blocking(
     }
 
     let bin = resolve_bin(options.bin.as_deref().unwrap_or("zen"));
+    // A missing cwd fails the spawn itself with ErrorKind::NotFound — the
+    // panel would blame the binary while the real problem is a remembered
+    // project directory that no longer exists. Drop it and boot projectless.
+    let cwd = effective_cwd(options.cwd.as_deref());
+    let cwd_dropped = cwd != options.cwd;
+    if cwd_dropped {
+        let _ = app.emit(
+            "rpc:stderr",
+            serde_json::json!({ "line": "[zen] the remembered project directory no longer exists; starting without it" }),
+        );
+    }
     let (shell_env, shell_env_timed_out) = login_shell_env();
     if shell_env_timed_out {
         let _ = app.emit(
@@ -393,7 +417,7 @@ fn start_rpc_blocking(
     }
     let mut command = Command::new(&bin);
     command.arg("rpc").args(&options.args);
-    if let Some(cwd) = &options.cwd {
+    if let Some(cwd) = &cwd {
         command.arg("--cwd").arg(cwd).current_dir(cwd);
     }
     command
@@ -527,7 +551,7 @@ fn start_rpc_blocking(
         alive,
     });
     *slot = Some(Arc::clone(&proc));
-    Ok(StartReport { pid })
+    Ok(StartReport { pid, cwd_dropped })
 }
 
 #[tauri::command]
@@ -876,6 +900,15 @@ mod sanitize_tests {
     #[test]
     fn basename_of_empty_stays_empty() {
         assert_eq!(basename(""), "");
+    }
+
+    #[test]
+    fn effective_cwd_drops_a_missing_directory() {
+        let existing = std::env::temp_dir();
+        let existing = existing.to_string_lossy().into_owned();
+        assert_eq!(effective_cwd(Some(&existing)), Some(existing));
+        assert_eq!(effective_cwd(Some("/definitely/not/a/dir")), None);
+        assert_eq!(effective_cwd(None), None);
     }
 
     #[test]
