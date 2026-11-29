@@ -234,13 +234,20 @@ async function bootChild(
   const rpc = get().client()
   // `--mode ask` keeps old released zen binaries happy and is the safe
   // default; the user's own mode is replayed from prefs (see restorePrefs).
-  const pid = await rpc.start({ bin: opts.bin, cwd: opts.cwd, args: opts.args })
+  const { pid, cwdDropped } = await rpc.start({
+    bin: opts.bin,
+    cwd: opts.cwd,
+    args: opts.args,
+  })
   set({ pid })
+  // The shell dropped a stale remembered cwd: forget it, or every future
+  // boot would drop it again and the app would never restore the project.
+  if (cwdDropped) forgetLastProjectCwd()
   const active = await rpc.handshake()
   if (active !== '') set({ project: active })
-  const root = active !== '' ? active : opts.cwd ?? ''
+  const root = active !== '' ? active : cwdDropped ? '' : opts.cwd ?? ''
   try {
-    localStorage.setItem(LAST_CWD_KEY, root)
+    if (root !== '') localStorage.setItem(LAST_CWD_KEY, root)
   } catch {
     // ignore
   }

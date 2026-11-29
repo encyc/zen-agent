@@ -62,7 +62,7 @@ export async function bootSessionWindow(override: BootOverride): Promise<void> {
 
   try {
     if (!(await rpc.alive())) {
-      const pid = await rpc.start({ cwd: override.project ?? undefined })
+      const { pid } = await rpc.start({ cwd: override.project ?? undefined })
       useAppStore.setState({ pid })
     }
     await rpc.handshake()

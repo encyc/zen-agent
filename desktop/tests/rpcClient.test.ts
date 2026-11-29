@@ -61,13 +61,15 @@ test('send() without a timeout passes null so the shell keeps its own default', 
 })
 
 test('concurrent start() calls register the three event listeners once', async () => {
-  const recorder = record((command) => (command === 'rpc_start' ? { pid: 41 } : null))
+  const recorder = record((command) =>
+  command === 'rpc_start' ? { pid: 41, cwdDropped: false } : null,
+)
   _useBridge(recorder.bridge)
   const client = new RpcClient()
 
-  const pids = await Promise.all([client.start(), client.start(), client.start()])
+  const starts = await Promise.all([client.start(), client.start(), client.start()])
 
-  assert.deepEqual(pids, [41, 41, 41])
+  assert.deepEqual(starts.map((start) => start.pid), [41, 41, 41])
   assert.equal(recorder.listens.length, 3)
 })
 
@@ -78,7 +80,7 @@ test('a partial registration is released before the retry registers again', asyn
   let calls = 0
   _useBridge({
     async invoke<T>(command: string): Promise<T> {
-      return (command === 'rpc_start' ? { pid: 9 } : null) as T
+      return (command === 'rpc_start' ? { pid: 9, cwdDropped: false } : null) as T
     },
     async listen<T>(event: string): Promise<() => void> {
       calls += 1
@@ -94,7 +96,7 @@ test('a partial registration is released before the retry registers again', asyn
   await assert.rejects(client.start())
   assert.equal(live.get('rpc:frame'), 0, 'the first attempt left its frame listener attached')
 
-  assert.equal(await client.start(), 9)
+  assert.equal((await client.start()).pid, 9)
   assert.deepEqual(Object.fromEntries([...live].sort()), {
     'rpc:exit': 1,
     'rpc:frame': 1,
@@ -118,7 +120,7 @@ test('a failed listener registration does not poison the later starts', async ()
   const client = new RpcClient()
 
   await assert.rejects(client.start())
-  assert.equal(await client.start(), 7)
+  assert.equal((await client.start()).pid, 7)
   assert.deepEqual(listens, ['rpc:frame', 'rpc:frame', 'rpc:stderr', 'rpc:exit'])
 })
 
