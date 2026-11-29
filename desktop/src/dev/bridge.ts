@@ -7,6 +7,7 @@
 import { PROTOCOL_VERSION } from '../rpc/types.ts'
 import { mockFsExists } from './fsMock.ts'
 import { handlePlugins, type PluginMockState } from './pluginsMock.ts'
+import { mockTranscript, type TranscriptMockState } from './transcriptMock.ts'
 type Lane = 'queue' | 'steer'
 
 export interface PendingItemMock {
@@ -26,7 +27,7 @@ export interface MemoryEntryMock {
   source: string
 }
 
-export interface BridgeState extends PluginMockState {
+export interface BridgeState extends PluginMockState, TranscriptMockState {
   running: boolean
   continuing?: number
   pending: PendingItemMock[]
@@ -273,24 +274,12 @@ export function installBridge(state: BridgeState) {
         // `rpc_send` already records the request; only track the count here.
         state.continuing = (state.continuing ?? 0) + 1
         return { type: 'result', id: payload.id, ok: true }
-      case 'transcript': {
-        const root = typeof payload.project === 'string' ? payload.project : ''
-        if (state.hangTranscriptFrom !== undefined && root === state.hangTranscriptFrom) {
-          await new Promise<never>(() => {})
-        }
-        if (state.transcriptDelayMs !== undefined) {
-          await new Promise((resolve) => setTimeout(resolve, state.transcriptDelayMs))
-        }
-        return {
-          type: 'result',
-          id: payload.id,
-          ok: true,
-          transcript: state.transcripts?.[root] ?? state.transcript ?? [],
-          notices: [],
-          compactions: [],
-          trace: state.trace ?? { runs: [], retries: [], branches: [] },
-        }
-      }
+      case 'transcript':
+        return mockTranscript(
+          state,
+          payload,
+          slotSessions.get(typeof payload.project === 'string' ? payload.project : ''),
+        )
       case 'subagent_transcript': {
         const transcript = state.subagentTranscripts?.[String(payload.call_id ?? '')]
         return {

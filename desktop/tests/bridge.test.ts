@@ -13,10 +13,33 @@ function bootBridge(overrides: Partial<BridgeState> = {}) {
   const internals = (globalThis as any).window.__TAURI_INTERNALS__
   return {
     state,
+    internals,
     invoke: (payload: Record<string, unknown>) =>
       internals.invoke('rpc_send', { payload }) as Promise<Record<string, unknown>>,
   }
 }
+
+test('a transcript names its session and says whether a slot holds it', async () => {
+  const { internals, invoke } = bootBridge({
+    sessionTranscripts: {
+      '/sessions/b.jsonl': [{ kind: 'user', id: 'b1', text: 'b 的行', timestamp: 1 }],
+    },
+  })
+  // The child's boot pins the session its slot holds, the way --resume does.
+  await internals.invoke('rpc_start', { options: { cwd: '/work/p', args: [] } })
+
+  const held = await invoke({ type: 'transcript', id: 't1', project: '/work/p', session: '/sessions/a.jsonl' })
+  assert.equal(held.session, '/sessions/a.jsonl')
+  assert.equal(held.resident, true)
+
+  const other = await invoke({ type: 'transcript', id: 't2', project: '/work/p', session: '/sessions/b.jsonl' })
+  assert.equal(other.resident, false)
+  assert.deepEqual((other.transcript as { id: string }[]).map((row) => row.id), ['b1'])
+
+  const untagged = await invoke({ type: 'transcript', id: 't3', project: '/work/p' })
+  assert.equal(untagged.session, '/sessions/a.jsonl')
+  assert.equal(untagged.resident, true)
+})
 
 test('bridge hello reports the pinned protocol version', async () => {
   const { invoke } = bootBridge()
