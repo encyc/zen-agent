@@ -590,3 +590,36 @@ html[data-platform='darwin'] .brand {
   box-shadow: var(--ds-shadow-raised);
 }
 
+
+/* The automations nav row: a full-width, left-aligned label row (not the
+ * footer's square icon button). */
+.navWrap {
+  padding: 0 10px 8px;
+}
+.navRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.navRow:hover {
+  background: var(--ds-surface-2);
+  color: var(--dsw-alias-label-primary);
+}
+
+.navRowActive {
+  background: var(--ds-surface-2);
+  color: var(--dsw-alias-label-primary);
+}

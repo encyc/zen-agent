@@ -55,21 +55,19 @@ function AutomationsNav() {
   const setView = useSettingsStore((state) => state.setView)
   const active = view === 'automations'
   return (
-    <div style={{ padding: '0 10px' }}>
+    <div className={css.navWrap}>
       <button
         type="button"
-        className={css.footerButton}
-        style={{ width: '100%' }}
+        className={active ? `${css.navRow} ${css.navRowActive}` : css.navRow}
         data-sidebar-nav="automations"
         aria-current={active ? 'page' : undefined}
-        aria-label={t('panel.automations.title')}
         onClick={() => {
           captureChatState()
           setView('automations')
         }}
       >
         <ActivityIcon size={14} />
-        <span style={{ marginLeft: 8, fontSize: 12 }}>{t('panel.automations.title')}</span>
+        <span>{t('panel.automations.title')}</span>
       </button>
     </div>
   )
