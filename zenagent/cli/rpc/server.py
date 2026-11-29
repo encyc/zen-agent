@@ -712,6 +712,12 @@ class RpcServer(
     async def _run_prompt(self, text: str, request_id, images=None) -> None:
         try:
             if self.chat is not None:
+                # Speaking in an automation run session claims it: the claim
+                # record lands before the prompt, so the session is a
+                # conversation from here on (sidebar shows it again).
+                from zenagent.app import records as records_module
+
+                records_module.claim_if_automation(self.runtime.session)
                 await self.chat.submit(text, images=images)
                 await self.chat.wait_for_idle()
             else:

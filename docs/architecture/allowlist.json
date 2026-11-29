@@ -7,7 +7,7 @@
     "zenagent/cli/tui/app.py": 822
   },
   "ts": {
-    "desktop/src/state/appStore.ts": 1195,
+    "desktop/src/state/appStore.ts": 1201,
     "desktop/src/dev/bridge.ts": 1040
   },
   "_notes": {

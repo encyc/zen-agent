@@ -1,5 +1,6 @@
 /** The desktop chrome's bilingual strings, pure data: no store, no bridge —
  * node --test loads this file directly to pin zh/en parity. */
+import { automationsEn, automationsZh } from './messages-automations.ts'
 import { pluginsEn, pluginsZh } from './messages-plugins.ts'
 import { settingsEn, settingsZh } from './messages-settings.ts'
 import { panesEn, panesZh } from './messages-panes.ts'
@@ -14,6 +15,7 @@ export const zh: Dict = {
   ...traceZh,
   ...settingsZh,
   ...pluginsZh,
+  ...automationsZh,
   'brand.subtitle': '桌面端',
   'sidebar.search': '搜索会话',
   'sidebar.new': '新会话',
@@ -75,7 +77,6 @@ export const zh: Dict = {
   'panel.open': '打开工作面板',
   'panel.close': '关闭工作面板',
   'panel.files': '文件',
-  'panel.automations': '自动化',
   'panel.terminal': '终端',
   'terminal.exited': '进程已退出（{code}）',
   'terminal.restart': '重新启动',
@@ -167,6 +168,7 @@ export const zh: Dict = {
   'panel.subagentStatus.interrupted': '已中断',
   'panel.subagentStatus.truncated': '已截断',
   'panel.memory': '记忆',
+  'panel.automations.title': '自动化',
   'panel.memory.count': '{count} 条记忆',
   'panel.memory.search': '搜索标题或正文',
   'panel.memory.add': '新建',
@@ -388,6 +390,7 @@ export const en: Dict = {
   ...traceEn,
   ...settingsEn,
   ...pluginsEn,
+  ...automationsEn,
   'brand.subtitle': 'Desktop',
   'sidebar.search': 'Search sessions',
   'sidebar.new': 'New session',
@@ -450,7 +453,6 @@ export const en: Dict = {
   'panel.close': 'Close work panel',
   'panel.files': 'Files',
   'panel.terminal': 'Terminal',
-  'panel.automations': 'Automations',
   'terminal.exited': 'Process exited ({code})',
   'terminal.restart': 'Restart',
   'rpc.error.promptFailed': 'The run failed; see the server log',
@@ -542,6 +544,7 @@ export const en: Dict = {
   'panel.subagentStatus.interrupted': 'Interrupted',
   'panel.subagentStatus.truncated': 'Truncated',
   'panel.memory': 'Memory',
+  'panel.automations.title': 'Automations',
   'panel.memory.count': '{count} entries',
   'panel.memory.search': 'Search titles and bodies',
   'panel.memory.add': 'New',

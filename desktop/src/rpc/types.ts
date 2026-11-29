@@ -7,9 +7,15 @@ import type { EventFrame } from './types-events.ts'
 export type {
   AgentEventFrame,
   AssistantEvent,
+  AutomationChangedEvent,
   EventFrame,
   MessageProjection,
 } from './types-events.ts'
+export type {
+  AutomationCurrent,
+  AutomationRunView,
+  AutomationTaskView,
+} from './wire.gen.ts'
 
 
 export type Mode = 'plan' | 'ask' | 'auto'

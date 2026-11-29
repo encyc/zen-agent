@@ -1,4 +1,5 @@
-/** The coding sidebar body: pinned sessions, the standalone sessions section
+/** The coding sidebar body: pinned sessions and the project groups (zen-agent
+ * sessions always belong to a project; there is no project-less section) —
  * with search and file actions, and collapsible project groups paginated ten
  * rows at a time. Session rows keep the dsh pattern: hover-revealed menu
  * trigger, inline rename, two-step delete. Rendered inside the sidebar shell,
@@ -83,7 +84,6 @@ export function SidebarCoding() {
   const compactNow = useAppStore((state) => state.compactNow)
   const busy = useAppStore((state) => state.busy)
   const pending = useStatusStore((state) => currentPending(state.status).length)
-  const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<RowMenu | null>(null)
   const [armed, setArmed] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -94,14 +94,13 @@ export function SidebarCoding() {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
 
-  const { pinned, standalone, projects } = useMemo(() => {
-    const sections = sessionSections(sessions, query)
+  const { pinned, projects } = useMemo(() => {
+    const sections = sessionSections(sessions, '')
     return {
       pinned: sections.pinned,
-      standalone: sections.standalone,
-      projects: mergeProjects(sections.projects, projectEntries, query),
+      projects: mergeProjects(sections.projects, projectEntries, ''),
     }
-  }, [sessions, query, projectEntries])
+  }, [sessions, projectEntries])
   const current = sessions.find((session) => session.path === currentPath) ?? null
   const currentProject = current?.project ?? null
   const registeredProjects = useMemo(
@@ -109,7 +108,7 @@ export function SidebarCoding() {
     [projectEntries],
   )
   const menuSession = menu === null ? null : sessions.find((session) => session.path === menu.path) ?? null
-  const empty = pinned.length === 0 && standalone.length === 0 && projects.length === 0
+  const empty = pinned.length === 0 && projects.length === 0
 
   const openMenu = (event: MouseEvent<HTMLButtonElement>, path: string) => {
     event.stopPropagation()
@@ -143,7 +142,6 @@ export function SidebarCoding() {
       return next
     })
   }
-  const sessionsClosed = closedSections.includes('sessions')
   const projectsClosed = closedSections.includes('projects')
 
   const commitRename = (path: string, title: string) => {
@@ -331,49 +329,6 @@ export function SidebarCoding() {
         </section>
       )}
 
-      <section className={css.sessions} data-sidebar-section="sessions" aria-labelledby="sessions-label">
-        <div className={css.sectionToolbar}>
-          <button
-            type="button"
-            className={css.sectionToggle}
-            aria-expanded={!sessionsClosed}
-            aria-label={t(sessionsClosed ? 'sidebar.expandSection' : 'sidebar.collapseSection', {
-              name: t('sidebar.sessions'),
-            })}
-            onClick={() => toggleSection('sessions')}
-          >
-            <ChevronDownIcon
-              size={12}
-              className={css.sectionChevron}
-              data-collapsed={sessionsClosed || undefined}
-            />
-            <span id="sessions-label" className={css.sectionLabel}>{t('sidebar.sessions')}</span>
-          </button>
-          <SessionTools />
-        </div>
-        {!sessionsClosed && (
-          <>
-            <div className={css.searchWrap}>
-              <input
-                className={css.search}
-                type="text"
-                placeholder={t('sidebar.search')}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                spellCheck={false}
-              />
-            </div>
-            <div className={css.standaloneList}>
-              {standalone.length > 0 ? (
-                standalone.map((session) => renderRow(session))
-              ) : (
-                <div className={css.sectionEmpty}>{t('sidebar.standalone')}</div>
-              )}
-            </div>
-          </>
-        )}
-      </section>
-
       <div className={css.sectionToolbar} data-sidebar-section="projects">
         <button
           type="button"
@@ -391,6 +346,7 @@ export function SidebarCoding() {
           />
           <span className={css.sectionLabel}>{t('sidebar.projects')}</span>
         </button>
+        <SessionTools />
         <Tooltip label={t('sidebar.newProject')}>
           <button
             type="button"

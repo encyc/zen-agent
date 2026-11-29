@@ -32,6 +32,24 @@ def isolated_project_home(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+async def close_automation_test_hosts():
+    """Close hosts the automation helpers built, once the test is over.
+
+    A real bootstrap acquires the process-wide job manager for its runtime;
+    only ``Runtime.close`` gives the reference back. A test that leaves its
+    host open leaks the reference into :mod:`zenagent.tools.jobs` globals and
+    the next refcount test in the suite inherits a phantom holder.
+    """
+    from tests.automation_helpers import _CREATED_HOSTS
+
+    yield
+    while _CREATED_HOSTS:
+        host = _CREATED_HOSTS.pop()
+        for slot in list(host._slots.values()):
+            await slot.close()
+
+
+@pytest.fixture(autouse=True)
 def restore_process_cwd():
     """A test that drives the CLI in-process must not move the suite's cwd.
 

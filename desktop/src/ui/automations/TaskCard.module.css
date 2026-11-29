@@ -1,0 +1,91 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2, 8px);
+  padding: 12px 14px;
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mark {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.mark.running {
+  color: var(--dsw-alias-label-primary);
+}
+
+.mark.failed {
+  color: var(--ds-text-danger, #d64545);
+}
+
+.mark.clock {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.status {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.schedule {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.line {
+  font-size: 12px;
+}
+
+.mark-running {
+  color: var(--dsw-alias-label-primary);
+}
+
+.mark-failed {
+  color: var(--ds-text-danger, #d64545);
+}
+
+.mark-clock {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.action {
+  padding: 3px 8px;
+  font-size: 11px;
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
+  color: var(--dsw-alias-label-primary);
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.action:disabled {
+  opacity: 0.45;
+}
+
+.danger {
+  color: var(--ds-text-danger, #d64545);
+}

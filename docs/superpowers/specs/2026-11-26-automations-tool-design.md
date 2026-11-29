@@ -1,5 +1,7 @@
 # 自动化任务：让 Agent 自己操作（automations tool）设计
 
+> **已由 `2026-11-28-automations-redo-design.md` 取代；本文保留为历史记录。**
+
 日期：2026-11-26
 状态：待批准
 前置：`docs/superpowers/specs/2026-11-26-automations-design.md`（已实现的 daemon/CLI/rpc/UI）

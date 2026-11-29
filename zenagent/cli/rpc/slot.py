@@ -4,6 +4,10 @@ A slot is the unit the host opens and evicts. Everything that used to be
 process-scoped in ``zen rpc`` — the in-flight run, text buffer, approval and
 ask futures — belongs to a slot now. A project may own several slots, one per
 live session.
+
+A slot can also go *unattended* for one automation round (``set_unattended``):
+its confirm hook and ask handler detach, so nothing waits on a UI nobody is
+looking at, and reattach afterwards so the user can keep chatting here.
 """
 
 from __future__ import annotations
@@ -17,7 +21,8 @@ from zenagent.project import project_key
 
 if TYPE_CHECKING:
     from zenagent.app.bootstrap import PreparedFrontend
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.permissions import PermissionBroker
+    from zenagent.app.runtime import Runtime, RuntimeOptions
 
 #: Matches ``RpcServer``'s default approval timeout.
 DEFAULT_APPROVAL_TIMEOUT_S = 120.0
@@ -40,6 +45,11 @@ class RuntimeSlot:
         self.key = key or project_key(self.root)
         self.server = server
         self.opened_at = time.monotonic() if opened_at is None else opened_at
+        #: Set by :meth:`adopt`; the approval broker this slot was born with.
+        self.broker: PermissionBroker | None = None
+        #: The ``provider/model-id`` this slot booted on — what
+        #: :meth:`reset_settings` returns to after a job-pinned round.
+        self.boot_model: str | None = None
 
     @property
     def project_key(self) -> str:
@@ -73,7 +83,69 @@ class RuntimeSlot:
         )
         prepared.broker.set_confirm(server.confirm)
         runtime.ask_handler = server.ask
-        return cls(root=root, server=server, key=key)
+        slot = cls(root=root, server=server, key=key)
+        slot.broker = prepared.broker
+        from zenagent.providers.catalog import model_ref
+
+        model = getattr(runtime.agent, "model", None)
+        try:
+            slot.boot_model = model_ref(model) if model is not None else None
+        except AttributeError:
+            # A test double's model namespace without .provider — remember the
+            # id only; a real agent always round-trips through model_ref.
+            slot.boot_model = getattr(model, "id", None)
+        return slot
+
+    def set_unattended(self, unattended: bool) -> None:
+        """Detach the interactive surface for an unattended round, or restore it.
+
+        ``True`` drops the broker's confirm hook and the ask handler: a
+        confirm-level verdict is refused *at once* with its reason (no
+        approval card waiting out a 120s timeout) and ``ask`` reports that no
+        UI exists. ``False`` reattaches both, so the user can keep chatting
+        in this session afterwards.
+        """
+        assert self.broker is not None  # adopt always sets it
+        if unattended:
+            self.broker.set_confirm(None)
+            self.runtime.ask_handler = None
+        else:
+            self.broker.set_confirm(self.server.confirm)
+            self.runtime.ask_handler = self.server.ask
+
+    def reset_settings(self, options: RuntimeOptions) -> None:
+        """Back to what a fresh slot built from ``options`` would carry.
+
+        Mode first, then read-only — ``set_mode`` lifts a read-only flag by
+        design. Thinking and the model go back to the boot values, so one
+        automation round cannot leave the user's next conversation on the
+        job's pinned model or thinking level.
+        """
+        from zenagent.app.models import apply_model_switch
+        from zenagent.app.modes import resolve_mode
+        from zenagent.providers.catalog import model_ref
+
+        mode = (
+            resolve_mode(
+                explicit=options.mode, assume_yes=False, read_only=options.read_only
+            )
+            or "ask"
+        )
+        self.runtime.set_mode(mode)
+        gate = getattr(self.broker, "gate", None)
+        if gate is not None:
+            gate.read_only = bool(options.read_only)
+        self.runtime.agent.thinking = (
+            None if options.thinking in (None, "off") else options.thinking
+        )
+        target = options.model_id or self.boot_model
+        if target and model_ref(self.runtime.agent.model) != target:
+            apply_model_switch(
+                self.runtime.agent,
+                self.runtime.catalog,
+                self.runtime.guard,
+                target,
+            )
 
     @property
     def runtime(self) -> Runtime:

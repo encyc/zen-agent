@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import sys
 import threading
 from pathlib import Path
@@ -84,8 +85,25 @@ async def _run(args) -> int:
         assume_yes=args.yes,
         warn=lambda text: print(f"zenagent: {text}", file=sys.stderr),
     )
+    watcher = None
     try:
-        return await host.run()
+        from zenagent.cli.rpc.automations import attach, detach
+        from zenagent.cli.rpc.power_watch import PowerWatcher
+
+        # The scheduler lives in THIS process on purpose (spec §7.4): when the
+        # app closes, its schedules stop with it. ``attach`` takes the
+        # machine-level lock, so a second `zen rpc` stays read-only.
+        await attach(host, enabled=bool(getattr(args, "automations", False)))
+        watcher = PowerWatcher(host)
+        watch_task = asyncio.create_task(watcher.run())
+        try:
+            return await host.run()
+        finally:
+            watcher.cancel()
+            watch_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await watch_task
+            await detach()
     finally:
         await host.close()
 
@@ -97,6 +115,12 @@ def main(argv: list[str] | None = None) -> int:
         prog="zenagent rpc", description=__doc__.splitlines()[0]
     )
     add_runtime_flags(parser)
+    parser.add_argument(
+        "--automations",
+        action="store_true",
+        help="run the automation scheduler in this process (off: this host "
+        "still reads and edits task definitions, but never fires them)",
+    )
     args = parser.parse_args(argv)
     if args.cwd:
         import os

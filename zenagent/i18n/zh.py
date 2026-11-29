@@ -13,6 +13,15 @@ CATALOG: dict[str, str] = {
     "test.greeting": "你好 {name}",
     "test.apples.one": "{n} 个苹果",
     "test.apples.other": "{n} 个苹果",
+    # 自动化任务的时间表
+    "automation.schedule.interval_minute": "每 {n} 分钟",
+    "automation.schedule.interval_hour": "每 {n} 小时（{minute} 分）",
+    "automation.schedule.daily": "每天 {at}",
+    "automation.schedule.weekly": "每周{days} {at}",
+    "automation.schedule.monthly": "每月 {day} 号 {at}",
+    "automation.schedule.monthly_last": "每月最后一天 {at}",
+    "automation.schedule.once": "{at}（仅一次）",
+    "automation.schedule.cron": "cron：{expr}",
     # TUI：状态带
     "tui.status.cache": "缓存 {pct}%",
     "tui.read_group.header": "read_file ×{count} · {files} 个文件",

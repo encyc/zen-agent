@@ -27,7 +27,9 @@ export interface MemoryEntryMock {
   source: string
 }
 
-export interface BridgeState extends PluginMockState, TranscriptMockState {
+import { handleAutomations, withAutomationRunRow, type AutomationMockState } from './bridge-automations.ts'
+
+export interface BridgeState extends PluginMockState, AutomationMockState, TranscriptMockState {
   running: boolean
   continuing?: number
   pending: PendingItemMock[]
@@ -151,7 +153,7 @@ export function installBridge(state: BridgeState) {
     id,
     ok: true,
     scope: scope === 'all' ? 'all' : 'project',
-    sessions: state.sessionRows ?? [
+    sessions: withAutomationRunRow(state.sessionRows ?? [
       {
         path: '/sessions/a.jsonl',
         name: 'a',
@@ -228,7 +230,7 @@ export function installBridge(state: BridgeState) {
             })),
           ]
         : []),
-    ],
+    ], currentSessionPath, state.sessionRows !== undefined),
   })
 
   const respond = async (payload: Record<string, unknown>) => {
@@ -908,6 +910,8 @@ export function installBridge(state: BridgeState) {
           resident: [...slotSessions.keys()],
         }
       }
+      case 'automations':
+        return handleAutomations(state, payload)
       default:
         return { type: 'error', id: payload.id, message: `unknown request kind: ${String(payload.type)}` }
     }

@@ -19,6 +19,7 @@ swallows ``OSError``, so observability can never abort a run.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from zenagent.types import (
 )
 
 __all__ = [
+    "AUTOMATION",
     "BRANCH",
     "COMPACTION",
     "GOAL",
@@ -46,11 +48,16 @@ __all__ = [
     "TOOL_DETAILS_LIMIT",
     "TOOL_DIFF_MAX_LINES",
     "TOOL_END",
+    "automation_claim",
+    "automation_origin",
+    "automation_start",
     "branch",
     "branch_window",
+    "claim_if_automation",
     "compaction",
     "drop_orphan_tool_results",
     "goal",
+    "is_automation",
     "is_branch",
     "is_compaction",
     "is_goal",
@@ -63,6 +70,7 @@ __all__ = [
     "retry",
     "run_end",
     "run_start",
+    "session_origin",
     "tool_end",
     "tool_start",
 ]
@@ -85,6 +93,9 @@ RETRY = "retry"
 MODE = "mode"
 #: A durable rewind branch: the live replay rescope and how much was abandoned.
 BRANCH = "branch"
+#: An automation round's boundary in the session: ``start`` marks a run
+#: session (hidden from the sidebar until the user claims it with a prompt).
+AUTOMATION = "automation"
 
 #: Record kinds this version defines. Anything else is carried verbatim by a
 #: transcript rewrite (see ``keep_for_rewrite``).
@@ -137,6 +148,93 @@ def branch(cut: int, skip: int, *, call: str = "", goal: str = "") -> dict:
 
 def is_branch(record: dict) -> bool:
     return record_type(record) == BRANCH
+
+
+# -- automation origin -----------------------------------------------------
+
+
+def automation_start(
+    *, task_id: str, title: str, run_id: str, run_number: int, at: int
+) -> dict:
+    """One run session's birth record: written before the round's prompt."""
+    return {
+        "type": AUTOMATION,
+        "kind": "start",
+        "taskId": task_id,
+        "title": title,
+        "runId": run_id,
+        "runNumber": int(run_number),
+        "at": int(at),
+    }
+
+
+def automation_claim(*, at: int) -> dict:
+    """The user spoke in a run session: it is a conversation now, not a log."""
+    return {"type": AUTOMATION, "kind": "claim", "at": int(at)}
+
+
+def is_automation(record: dict) -> bool:
+    return record_type(record) == AUTOMATION
+
+
+def automation_origin(records_list: list[dict]) -> str:
+    """``"automation"`` while the session is an unclaimed run, else ``""``.
+
+    A ``claim`` wins permanently: once the user has spoken here, later
+    ``start`` records (which the one-session-per-round design never produces)
+    cannot re-hide the session.
+    """
+    claimed = False
+    origin = ""
+    for record in records_list:
+        if record_type(record) != AUTOMATION:
+            continue
+        kind = record.get("kind")
+        if kind == "claim":
+            claimed = True
+            origin = ""
+        elif kind == "start" and not claimed:
+            origin = "automation"
+    return origin
+
+
+def session_origin(path: Path) -> str:
+    """Read one session file's automation records; ``""`` for anything unreadable."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.readlines()
+    except (OSError, UnicodeDecodeError):
+        return ""
+    marks: list[dict] = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            payload = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(payload, dict) and is_automation(payload):
+            marks.append(payload)
+    return automation_origin(marks)
+
+
+def claim_if_automation(session: Session) -> bool:
+    """Append the claim record on an unclaimed run session; ``True`` then.
+
+    Called from the prompt path before the first submit lands, so the claim
+    is on disk before any conversation follows it. The disk is the
+    authority: a session object that has not hydrated its records yet must
+    still claim correctly. The read goes through the listings' stat-keyed
+    cache — this runs on EVERY prompt, and a transcript only grows, so the
+    cache is sound and the hot path costs one stat.
+    """
+    from zenagent.app.sessions import cached_origin
+
+    if cached_origin(session.path) != "automation":
+        return False
+    session.append_meta(automation_claim(at=int(time.time())))
+    return True
 
 
 def drop_orphan_tool_results(messages: list[Message]) -> list[Message]:

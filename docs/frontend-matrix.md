@@ -67,7 +67,7 @@ slot 级 kind（`RpcServer`）：`hello` `prompt` `cancel` `status` `shutdown` `
 `ask` `session` `command` `fs_list` `fs_read` `fs_exists` `fs_index` `memory` `git_worktrees` `secrets`
 `skills` `prefs`/`set_pref` `limits` `plugins` `mcp` `project`
 
-宿主级 kind（`RpcHost`）：`project` `terminal` `runs`
+宿主级 kind（`RpcHost`）：`project` `terminal` `runs` `automations`
 
 二级 action（按域）：
 
@@ -75,6 +75,7 @@ slot 级 kind（`RpcServer`）：`hello` `prompt` `cancel` `status` `shutdown` `
 |---|---|
 | `session` | current · list · new · fork · resume · import · undo · delete · archive · compact · retry · export · promote · dequeue · interrupt_pending · clear_continuations · clear_pending · clear_todos |
 | `runs` | list · get |
+| `automations` | list · get · create · update · delete · set_enabled · run_now · stop · preview |
 | `project`(host) | open/switch · close · relocate |
 | `terminal` | start · write · resize · close |
 | `memory` | list · create · update · delete |

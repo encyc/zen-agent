@@ -232,7 +232,6 @@ export type WorkPanelTabKind =
   | 'files'
   | 'memory'
   | 'terminal'
-  | 'automations'
   | 'subagent'
 
 export interface WorkPanelTab {
@@ -268,7 +267,7 @@ interface WorkPanelState {
   openPanel(): void
   closePanel(): void
   toggleFullscreen(): void
-  showTab(kind: 'git' | 'files' | 'memory' | 'terminal' | 'automations'): void
+  showTab(kind: 'git' | 'files' | 'memory' | 'terminal'): void
   openFile(path: string): void
   consumeFileRequest(): void
   activate(id: string): void
@@ -550,7 +549,7 @@ export type ThemeMode = 'light' | 'dark' | 'auto'
 export type ThemeId = 'zen' | 'vscode' | 'github' | 'tokyonight'
 export const THEME_IDS: readonly ThemeId[] = ['zen', 'vscode', 'github', 'tokyonight']
 export type Locale = 'en' | 'zh'
-export type AppView = 'chat' | 'settings'
+export type AppView = 'automations' | 'chat' | 'settings'
 export const FONT_SCALE_MIN = 0.9
 export const FONT_SCALE_MAX = 1.2
 export const FONT_SCALE_DEFAULT = 1

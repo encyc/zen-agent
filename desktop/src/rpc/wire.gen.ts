@@ -189,6 +189,7 @@ export interface SessionSummary {
   updated_at: number
   model: string
   derived_from: string
+  origin: string
 }
 
 /** One call's cost, priced per component; `total` is their sum. */
@@ -1656,6 +1657,57 @@ export interface ResidentSlot {
   active: boolean
 }
 
+/** One automation run (RunRecord.to_json). */
+export interface AutomationRunView {
+  runId: string
+  taskId: string
+  title: string
+  project: string
+  session: string
+  runNumber: number
+  trigger: string
+  missed: number
+  anchor: number
+  startedAt: number
+  endedAt: number | null
+  status: string
+  termination: string | null
+  error: string | null
+  summary: string | null
+  cost: number
+  durationMs: number | null
+}
+
+/** What this task is doing right now, if anything. */
+export interface AutomationCurrent {
+  run: AutomationRunView | null
+  queued: boolean
+  reason: string
+}
+
+/** One automation task (Task.to_json) plus nextDue/lastRun/current. */
+export interface AutomationTaskView {
+  id: string
+  title: string
+  prompt: string
+  project: string
+  schedule: Record<string, unknown>
+  status: string
+  permission: string
+  model: string | null
+  thinking: string | null
+  timeout_minutes: number
+  max_runs: number | null
+  keep_runs: number
+  run_count: number
+  anchor_at: number
+  created_at: number
+  updated_at: number
+  nextDue: number | null
+  lastRun: AutomationRunView | null
+  current: AutomationCurrent | null
+}
+
 export interface HostHelloResult {
   type: 'result'
   id: string
@@ -1743,127 +1795,228 @@ export type HostProjectRequest =
   | HostProjectSwitchRequest
   | HostProjectRelocateRequest
 
-export interface HostAutomationsListAllRequest {
-  op: string
-  project?: string /** junk tolerated server-side (default applied). */
-  name?: string /** junk tolerated server-side (default applied). */
-  prompt?: string /** junk tolerated server-side (default applied). */
-  schedule?: string /** junk tolerated server-side (default applied). */
-  session?: string /** junk tolerated server-side (default applied). */
-  enabled?: boolean /** junk tolerated server-side (treated as false). */
-  timeout_s?: number
-}
-
-export interface HostAutomationsListAllResult {
-  type: 'result'
-  id: string
-  ok: true
-  jobs: Array<Record<string, unknown>>
-  warnings: Array<string>
-}
-
 export interface HostAutomationsListRequest {
   op: string
-  project?: string /** junk tolerated server-side (default applied). */
-  name?: string /** junk tolerated server-side (default applied). */
+  task_id?: string /** junk tolerated server-side (default applied). */
+  title?: string /** junk tolerated server-side (default applied). */
   prompt?: string /** junk tolerated server-side (default applied). */
+  project?: string /** junk tolerated server-side (default applied). */
   schedule?: string /** junk tolerated server-side (default applied). */
-  session?: string /** junk tolerated server-side (default applied). */
+  permission?: string /** junk tolerated server-side (default applied). */
+  model?: string /** junk tolerated server-side (default applied). */
+  thinking?: string /** junk tolerated server-side (default applied). */
+  timeout_minutes?: number
+  max_runs?: number
+  keep_runs?: number
   enabled?: boolean /** junk tolerated server-side (treated as false). */
-  timeout_s?: number
 }
 
 export interface HostAutomationsListResult {
   type: 'result'
   id: string
   ok: true
-  jobs: Array<Record<string, unknown>>
+  tasks: Array<AutomationTaskView>
   warnings: Array<string>
+  schedulerActive: boolean
 }
 
-export interface HostAutomationsAddRequest {
+export interface HostAutomationsGetRequest {
   op: string
-  project?: string /** junk tolerated server-side (default applied). */
-  name?: string /** junk tolerated server-side (default applied). */
+  task_id?: string /** junk tolerated server-side (default applied). */
+  title?: string /** junk tolerated server-side (default applied). */
   prompt?: string /** junk tolerated server-side (default applied). */
+  project?: string /** junk tolerated server-side (default applied). */
   schedule?: string /** junk tolerated server-side (default applied). */
-  session?: string /** junk tolerated server-side (default applied). */
+  permission?: string /** junk tolerated server-side (default applied). */
+  model?: string /** junk tolerated server-side (default applied). */
+  thinking?: string /** junk tolerated server-side (default applied). */
+  timeout_minutes?: number
+  max_runs?: number
+  keep_runs?: number
   enabled?: boolean /** junk tolerated server-side (treated as false). */
-  timeout_s?: number
 }
 
-export interface HostAutomationsAddResult {
+export interface HostAutomationsGetResult {
   type: 'result'
   id: string
   ok: true
-  jobs: Array<Record<string, unknown>>
-  warnings: Array<string>
+  task: AutomationTaskView
+  runs: Array<AutomationRunView>
+}
+
+export interface HostAutomationsCreateRequest {
+  op: string
+  task_id?: string /** junk tolerated server-side (default applied). */
+  title?: string /** junk tolerated server-side (default applied). */
+  prompt?: string /** junk tolerated server-side (default applied). */
+  project?: string /** junk tolerated server-side (default applied). */
+  schedule?: string /** junk tolerated server-side (default applied). */
+  permission?: string /** junk tolerated server-side (default applied). */
+  model?: string /** junk tolerated server-side (default applied). */
+  thinking?: string /** junk tolerated server-side (default applied). */
+  timeout_minutes?: number
+  max_runs?: number
+  keep_runs?: number
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+}
+
+export interface HostAutomationsCreateResult {
+  type: 'result'
+  id: string
+  ok: true
+  task: AutomationTaskView
 }
 
 export interface HostAutomationsUpdateRequest {
   op: string
-  project?: string /** junk tolerated server-side (default applied). */
-  name?: string /** junk tolerated server-side (default applied). */
+  task_id?: string /** junk tolerated server-side (default applied). */
+  title?: string /** junk tolerated server-side (default applied). */
   prompt?: string /** junk tolerated server-side (default applied). */
+  project?: string /** junk tolerated server-side (default applied). */
   schedule?: string /** junk tolerated server-side (default applied). */
-  session?: string /** junk tolerated server-side (default applied). */
+  permission?: string /** junk tolerated server-side (default applied). */
+  model?: string /** junk tolerated server-side (default applied). */
+  thinking?: string /** junk tolerated server-side (default applied). */
+  timeout_minutes?: number
+  max_runs?: number
+  keep_runs?: number
   enabled?: boolean /** junk tolerated server-side (treated as false). */
-  timeout_s?: number
 }
 
 export interface HostAutomationsUpdateResult {
   type: 'result'
   id: string
   ok: true
-  jobs: Array<Record<string, unknown>>
-  warnings: Array<string>
+  task: AutomationTaskView
 }
 
-export interface HostAutomationsRmRequest {
+export interface HostAutomationsDeleteRequest {
   op: string
-  project?: string /** junk tolerated server-side (default applied). */
-  name?: string /** junk tolerated server-side (default applied). */
+  task_id?: string /** junk tolerated server-side (default applied). */
+  title?: string /** junk tolerated server-side (default applied). */
   prompt?: string /** junk tolerated server-side (default applied). */
+  project?: string /** junk tolerated server-side (default applied). */
   schedule?: string /** junk tolerated server-side (default applied). */
-  session?: string /** junk tolerated server-side (default applied). */
+  permission?: string /** junk tolerated server-side (default applied). */
+  model?: string /** junk tolerated server-side (default applied). */
+  thinking?: string /** junk tolerated server-side (default applied). */
+  timeout_minutes?: number
+  max_runs?: number
+  keep_runs?: number
   enabled?: boolean /** junk tolerated server-side (treated as false). */
-  timeout_s?: number
 }
 
-export interface HostAutomationsRmResult {
+export interface HostAutomationsDeleteResult {
   type: 'result'
   id: string
   ok: true
-  jobs: Array<Record<string, unknown>>
-  warnings: Array<string>
+  removed: boolean
 }
 
-export interface HostAutomationsRunRequest {
+export interface HostAutomationsSetEnabledRequest {
   op: string
-  project?: string /** junk tolerated server-side (default applied). */
-  name?: string /** junk tolerated server-side (default applied). */
+  task_id?: string /** junk tolerated server-side (default applied). */
+  title?: string /** junk tolerated server-side (default applied). */
   prompt?: string /** junk tolerated server-side (default applied). */
+  project?: string /** junk tolerated server-side (default applied). */
   schedule?: string /** junk tolerated server-side (default applied). */
-  session?: string /** junk tolerated server-side (default applied). */
+  permission?: string /** junk tolerated server-side (default applied). */
+  model?: string /** junk tolerated server-side (default applied). */
+  thinking?: string /** junk tolerated server-side (default applied). */
+  timeout_minutes?: number
+  max_runs?: number
+  keep_runs?: number
   enabled?: boolean /** junk tolerated server-side (treated as false). */
-  timeout_s?: number
 }
 
-export interface HostAutomationsRunResult {
+export interface HostAutomationsSetEnabledResult {
   type: 'result'
   id: string
   ok: true
-  jobs: Array<Record<string, unknown>>
-  warnings: Array<string>
+  task: AutomationTaskView
+}
+
+export interface HostAutomationsRunNowRequest {
+  op: string
+  task_id?: string /** junk tolerated server-side (default applied). */
+  title?: string /** junk tolerated server-side (default applied). */
+  prompt?: string /** junk tolerated server-side (default applied). */
+  project?: string /** junk tolerated server-side (default applied). */
+  schedule?: string /** junk tolerated server-side (default applied). */
+  permission?: string /** junk tolerated server-side (default applied). */
+  model?: string /** junk tolerated server-side (default applied). */
+  thinking?: string /** junk tolerated server-side (default applied). */
+  timeout_minutes?: number
+  max_runs?: number
+  keep_runs?: number
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+}
+
+export interface HostAutomationsRunNowResult {
+  type: 'result'
+  id: string
+  ok: true
+  task: AutomationTaskView
+}
+
+export interface HostAutomationsStopRequest {
+  op: string
+  task_id?: string /** junk tolerated server-side (default applied). */
+  title?: string /** junk tolerated server-side (default applied). */
+  prompt?: string /** junk tolerated server-side (default applied). */
+  project?: string /** junk tolerated server-side (default applied). */
+  schedule?: string /** junk tolerated server-side (default applied). */
+  permission?: string /** junk tolerated server-side (default applied). */
+  model?: string /** junk tolerated server-side (default applied). */
+  thinking?: string /** junk tolerated server-side (default applied). */
+  timeout_minutes?: number
+  max_runs?: number
+  keep_runs?: number
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+}
+
+export interface HostAutomationsStopResult {
+  type: 'result'
+  id: string
+  ok: true
+  stopped: boolean
+}
+
+export interface HostAutomationsPreviewRequest {
+  op: string
+  task_id?: string /** junk tolerated server-side (default applied). */
+  title?: string /** junk tolerated server-side (default applied). */
+  prompt?: string /** junk tolerated server-side (default applied). */
+  project?: string /** junk tolerated server-side (default applied). */
+  schedule?: string /** junk tolerated server-side (default applied). */
+  permission?: string /** junk tolerated server-side (default applied). */
+  model?: string /** junk tolerated server-side (default applied). */
+  thinking?: string /** junk tolerated server-side (default applied). */
+  timeout_minutes?: number
+  max_runs?: number
+  keep_runs?: number
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+}
+
+export interface HostAutomationsPreviewResult {
+  type: 'result'
+  id: string
+  ok: true
+  valid: boolean
+  problem: string | null
+  next: Array<number>
 }
 
 export type HostAutomationsRequest =
-  | HostAutomationsListAllRequest
   | HostAutomationsListRequest
-  | HostAutomationsAddRequest
+  | HostAutomationsGetRequest
+  | HostAutomationsCreateRequest
   | HostAutomationsUpdateRequest
-  | HostAutomationsRmRequest
-  | HostAutomationsRunRequest
+  | HostAutomationsDeleteRequest
+  | HostAutomationsSetEnabledRequest
+  | HostAutomationsRunNowRequest
+  | HostAutomationsStopRequest
+  | HostAutomationsPreviewRequest
 
 export interface HostRunsListRequest {
   op: string

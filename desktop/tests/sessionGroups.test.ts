@@ -153,3 +153,14 @@ test('project names come from the last path segment', () => {
   assert.equal(projectName('/Users/me/work/zen-agent/'), 'zen-agent')
   assert.equal(projectName('C:\\work\\alpha'), 'alpha')
 })
+
+test('automation run sessions stay out of the sidebar until claimed', () => {
+  const run = make('/s/run.jsonl', 4, { origin: 'automation' })
+  const sections = sessionSections([make('/s/a.jsonl', 5), run], '')
+  const listed = [
+    ...sections.pinned,
+    ...sections.standalone,
+    ...sections.projects.flatMap((group) => group.sessions),
+  ].map((session) => session.path)
+  assert.deepEqual(listed, ['/s/a.jsonl'])
+})
