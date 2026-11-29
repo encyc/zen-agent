@@ -107,7 +107,7 @@ interface AppState {
   disconnect(): Promise<void>
   client(): RpcClient
   refreshStatus(): Promise<void>
-  refreshSessions(): Promise<void>
+  refreshSessions(options?: { adopt?: boolean }): Promise<void>
   refreshArchivedSessions(): Promise<void>
   refreshCatalog(): Promise<void>
   refreshSecrets(): Promise<void>
@@ -321,6 +321,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   refreshStatus() {
     if (statusInFlight) return Promise.resolve()
+    // A view no slot holds is a static disk snapshot: a status request would
+    // answer the project's active slot (someone else's run), so it never
+    // leaves. The next transcript refresh re-reads `resident`.
+    if (!useSessionStore.getState().resident) return Promise.resolve()
     statusInFlight = true
     return get()
       .client()
@@ -339,7 +343,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       })
   },
 
-  refreshSessions() {
+  refreshSessions(options?: { adopt?: boolean }) {
     // pi lists every project at once; the sidebar sections do the grouping.
     return get()
       .client()
@@ -348,8 +352,20 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (frame.type === 'result' && frame.ok) {
           const sessions = (frame.sessions ?? []) as { path: string; current: boolean }[]
           useSessionStore.getState().setSessions(sessions as never)
+          // The view is the client's own: a periodic listing must not yank it
+          // back to the slot's current session. Follow the server only when
+          // the caller asks (a session-changing action) or the viewed session
+          // has left the listing — but not for a held, file-less fresh
+          // session, which the listing cannot name yet.
           const current = sessions.find((session) => session.current)
-          useSessionStore.getState().setCurrent(current?.path ?? null)
+          const store = useSessionStore.getState()
+          const viewed = store.currentPath
+          if (
+            options?.adopt === true ||
+            (viewed !== null && !sessions.some((session) => session.path === viewed) && !store.resident)
+          ) {
+            useSessionStore.getState().setCurrent(current?.path ?? null)
+          }
         }
       })
       .catch((error) => reportRefreshFailure('sessions', error))
@@ -660,14 +676,20 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (frame.type !== 'result' || !frame.ok) return false
       // The request is tagged with the on-screen session; a reply naming a
       // different one (a tag that raced a switch, an older runtime) answers
-      // for the wrong conversation and must not paint.
+      // for the wrong conversation and must not paint. A cold boot has no
+      // view yet: the reply's own session IS the view.
       const replySession = typeof frame.session === 'string' ? frame.session : null
+      const store = useSessionStore.getState()
+      if (replySession !== null && store.currentPath === null) {
+        useSessionStore.getState().setCurrent(replySession)
+      }
       if (
         replySession !== null &&
         replySession !== useSessionStore.getState().currentPath
       ) {
         return false
       }
+      useSessionStore.getState().setResident(frame.resident !== false)
       const transcript = (frame.transcript ?? []) as never
       const notices = (frame.notices ?? []) as never
       const compactions = (frame.compactions ?? []) as CompactionRecord[]
@@ -928,14 +950,14 @@ export const useAppStore = create<AppState>((set, get) => ({
   async newSession() {
     await runSessionOp(get, { type: 'session', op: 'new' }, async (frame) => {
       adoptSessionPath(frame)
-      await refreshAfterSessionChange(get)
+      await refreshAfterSessionChange(get, { adopt: true })
     })
   },
 
   async forkSession() {
     await runSessionOp(get, { type: 'session', op: 'fork' }, async (frame) => {
       adoptSessionPath(frame)
-      await refreshAfterSessionChange(get)
+      await refreshAfterSessionChange(get, { adopt: true })
     })
   },
 
@@ -965,12 +987,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     // The host may answer with the canonical path of the session it activated.
     const effective = typeof frame.path === 'string' && frame.path !== '' ? frame.path : path
     useSessionStore.getState().setCurrent(effective)
-    await refreshAfterSessionChange(get)
+    await refreshAfterSessionChange(get, { adopt: true })
   },
 
   async deleteSession(path) {
     await runSessionOp(get, { type: 'session', op: 'delete', path }, () =>
-      refreshAfterSessionChange(get),
+      // Deleting the session on screen hands the view to the slot's current
+      // session; deleting another row must not move it.
+      refreshAfterSessionChange(get, { adopt: useSessionStore.getState().currentPath === path }),
     )
   },
 
@@ -1016,7 +1040,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     if (showFrameError(frame)) return false
     adoptSessionPath(frame)
-    await refreshAfterSessionChange(get)
+    await refreshAfterSessionChange(get, { adopt: true })
     return true
   },
 
@@ -1088,7 +1112,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   async undoLast() {
     await runSessionOp(get, { type: 'session', op: 'undo' }, () =>
-      refreshAfterSessionChange(get),
+      refreshAfterSessionChange(get, { adopt: true }),
     )
   },
 
@@ -1145,11 +1169,14 @@ function adoptSessionPath(frame: Record<string, unknown>): void {
   if (path !== null) useSessionStore.getState().setCurrent(path)
 }
 
-async function refreshAfterSessionChange(get: () => AppState): Promise<void> {
+async function refreshAfterSessionChange(
+  get: () => AppState,
+  options?: { adopt?: boolean },
+): Promise<void> {
   // The session list names the slot's now-current session; it lands first so
   // the transcript/status refreshes (session-tagged by the client) address
   // the session the switch produced, not the one it left behind.
-  await get().refreshSessions()
+  await get().refreshSessions(options)
   await Promise.all([get().refreshTranscript(), get().refreshStatus()])
 }
 
