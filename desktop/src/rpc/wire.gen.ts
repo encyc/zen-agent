@@ -51,6 +51,12 @@ export interface FilePayload {
   data_url?: string
 }
 
+/** One image block a tool result carried, ready for an <img>. */
+export interface ResultImage {
+  mime_type: string
+  data_url: string
+}
+
 /** One row of the composer's `@` snapshot. */
 export interface FsIndexEntry {
   path: string
@@ -298,6 +304,7 @@ export interface ToolCallView {
   status: 'running' | 'ok' | 'error' | 'interrupted' | 'timed_out'
   progress: string
   result_text: string
+  result_images?: Array<ResultImage>
   is_error: boolean
   duration_ms: number | null
   diff: string | null
@@ -1569,6 +1576,7 @@ export interface AgentEventWire {
   new_messages?: Array<Record<string, unknown>>
   args?: string
   result_text?: string
+  result_images?: Array<ResultImage>
   details?: string
   tool_stats?: Record<string, unknown>
   partial_result?: string

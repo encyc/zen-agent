@@ -13,6 +13,7 @@ from zenagent.app.views import (
 from zenagent.types import (
     AssistantMessage,
     Cost,
+    ImageContent,
     TextContent,
     ThinkingContent,
     ToolCall,
@@ -55,6 +56,43 @@ def test_tool_call_is_paired_with_its_result_and_degrades_missing_fields():
     assert card.call_id == "c1" and card.status == "ok"
     assert card.result_text == "print(1)"
     assert card.duration_ms is None and card.diff is None  # JSONL 没存这些
+
+
+def test_tool_result_images_reach_the_card_as_data_urls():
+    # ImageContent.data is base64 text, exactly what read_image_argument stores.
+    png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
+    png = bytes.fromhex("89504e470d0a1a0a0000000d494844520000000100000001")
+    messages = [
+        UserMessage(content="look", timestamp=1),
+        AssistantMessage(
+            content=[ToolCall(id="c2", name="read_image", arguments={"path": "shot.png"})],
+            provider="p",
+            model="m",
+            usage=Usage(input=10, output=5),
+            stop_reason="tool_use",
+            timestamp=2,
+        ),
+        ToolResultMessage(
+            tool_call_id="c2",
+            tool_name="read_image",
+            content=[
+                TextContent(text="shot.png (image/png, 8 bytes)"),
+                ImageContent(data=png_b64, mime_type="image/png"),
+            ],
+            is_error=False,
+            timestamp=3,
+        ),
+    ]
+    views = messages_to_views(messages)
+    card = views[-1]
+    assert isinstance(card, ToolCallView)
+    # The text projection renders a placeholder per image block; the images
+    # themselves travel as data URLs.
+    assert "shot.png (image/png, 8 bytes)" in card.result_text
+    assert "[image image/png]" in card.result_text
+    assert card.result_images == [
+        {"mime_type": "image/png", "data_url": f"data:image/png;base64,{png_b64}"}
+    ]
 
 
 def test_usage_total_sums_input_output_and_cache():

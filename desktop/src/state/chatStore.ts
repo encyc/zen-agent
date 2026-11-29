@@ -63,6 +63,8 @@ export interface ToolNode {
   state: 'running' | 'ok' | 'error' | 'interrupted' | 'timed_out'
   progress: string
   resultText: string
+  /** Images the result carried (read_image), ready for an `<img>`. */
+  resultImages: { data_url: string }[] | null
   isError: boolean
   durationMs: number | null
   diff: string | null
@@ -261,6 +263,9 @@ function viewToNode(
       state: tool.status,
       progress: tool.progress ?? '',
       resultText: tool.result_text ?? '',
+      resultImages: Array.isArray(tool.result_images)
+        ? tool.result_images.map((image) => ({ data_url: image.data_url }))
+        : null,
       isError: Boolean(tool.is_error),
       durationMs: tool.duration_ms ?? null,
       diff: typeof tool.diff === 'string' && tool.diff ? tool.diff : null,
@@ -533,6 +538,7 @@ export function createChatStore() {
           state: 'running',
           progress: '',
           resultText: '',
+          resultImages: null,
           isError: false,
           durationMs: null,
           diff: null,
@@ -563,6 +569,9 @@ export function createChatStore() {
           patchNode(id, {
             state: event.is_error ? 'error' : 'ok',
             resultText: event.result_text ?? '',
+            resultImages: Array.isArray(event.result_images)
+              ? event.result_images.map((image) => ({ data_url: image.data_url }))
+              : null,
             isError: Boolean(event.is_error),
             durationMs: event.duration_ms ?? null,
             details,

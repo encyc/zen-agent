@@ -247,6 +247,8 @@ export interface ToolCallView {
   status: 'running' | 'ok' | 'error' | 'interrupted' | 'timed_out'
   progress: string
   result_text: string
+  /** Images the result carried (`read_image`), ready for an `<img>`. */
+  result_images?: { mime_type: string; data_url: string }[]
   is_error: boolean
   duration_ms: number | null
   diff?: string | null

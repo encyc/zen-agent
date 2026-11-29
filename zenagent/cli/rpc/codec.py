@@ -12,6 +12,7 @@ from zenagent.app.skill_commands import (
     parse_skill_display,
 )
 from zenagent.app.views import usage_total
+from zenagent.attachments import images_to_wire
 from zenagent.events import AgentEvent
 from zenagent.types import (
     AssistantMessage,
@@ -175,6 +176,9 @@ def serialize_event(event: AgentEvent) -> dict:
         text = _text_of(result)
         if text:
             payload["result_text"] = text[-_PARTIAL_RESULT_CHARS:]
+        images = images_to_wire(getattr(result, "content", []))
+        if images:
+            payload["result_images"] = images
         details = getattr(result, "details", None)
         if details:
             # Structured tool data (diff, exit_code, task_id, todo phases,

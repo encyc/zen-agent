@@ -594,6 +594,7 @@ EVENT_FIELDS: dict[str, Field] = {
     "new_messages": Field(list_of(record(ANY)), optional=True),
     "args": Field(STRING, optional=True),
     "result_text": Field(STRING, optional=True),
+    "result_images": Field(list_of(ref("ResultImage")), optional=True),
     "details": Field(STRING, optional=True),
     "tool_stats": Field(record(ANY), optional=True),
     "partial_result": Field(STRING, optional=True),

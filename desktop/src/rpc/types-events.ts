@@ -67,6 +67,7 @@ export interface AgentEventFrame {
   args?: string
   partial_result?: string
   result_text?: string
+  result_images?: { mime_type: string; data_url: string }[]
   details?: string
   is_error?: boolean
   duration_ms?: number

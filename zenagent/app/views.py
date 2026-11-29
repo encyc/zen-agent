@@ -11,6 +11,7 @@ from typing import Literal
 from zenagent.app.context import ContextReport
 from zenagent.app.records import is_compaction, is_tool_end
 from zenagent.app.skill_commands import parse_skill_display
+from zenagent.attachments import images_to_wire
 from zenagent.events import AgentEvent
 from zenagent.types import (
     AssistantMessage,
@@ -121,6 +122,10 @@ class ToolCallView:
     #: (``tool_execution_update``); empty when the tool emits no progress.
     progress: str = ""
     result_text: str = ""
+    #: Images the result carried (``read_image``), as wire-ready data URLs;
+    #: an embedding UI renders them straight into the tool card. Empty for
+    #: text-only results.
+    result_images: list = field(default_factory=list)
     is_error: bool = False
     duration_ms: int | None = None
     diff: str | None = None
@@ -461,6 +466,7 @@ def messages_to_views(
                 continue  # orphan result from a compacted/torn history
             paired.add(message.tool_call_id)
             card.result_text = _text_of(message.content)
+            card.result_images = images_to_wire(message.content)
             card.is_error = message.is_error
             card.status = settle_tool_status(message.is_error, card.details)
 
@@ -638,6 +644,7 @@ class TranscriptBuilder:
                 card.is_error = bool(event.is_error)
                 card.status = settle_tool_status(card.is_error, details)
                 card.result_text = _result_text(event.result)
+                card.result_images = images_to_wire(getattr(event.result, "content", None))
                 card.details = details
                 diff = details.get("diff")
                 card.diff = diff if isinstance(diff, str) and diff else None

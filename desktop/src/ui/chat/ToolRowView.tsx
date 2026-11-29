@@ -160,6 +160,12 @@ export function ToolRowView({ node }: { node: ToolNode }) {
   const family = TOOL_FAMILIES[node.name]
   const target = useMemo(() => readImageTarget(node), [node])
   const imagePath = target === null ? null : target.path
+  // The result event carries the picture itself (result_images), so the
+  // preview shows what the model saw - including paths outside the workspace
+  // (/tmp screenshots), which the panel's fs_read would refuse. The fs_read
+  // fetch below is only the fallback for results that shipped no images.
+  const inlineImages = node.resultImages ?? []
+  const hasInline = inlineImages.length > 0
   const [image, setImage] = useState<WorkspaceFile | null>(null)
   const [imageState, setImageState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [zoomPane, setZoomPane] = useState<HTMLElement | null>(null)
@@ -167,6 +173,11 @@ export function ToolRowView({ node }: { node: ToolNode }) {
   // The zoom mask portals into the chat pane (found at click time) so it
   // covers the conversation area only, never the sidebar or the work rail.
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const zoomSrc = hasInline
+    ? (inlineImages[0]?.data_url ?? null)
+    : image !== null && image.kind === 'image'
+      ? image.data_url
+      : null
 
   // The image loads on first expansion (user request): the folded card stays
   // as-is and no bytes move until the person opens the body. One fetch per
@@ -176,7 +187,7 @@ export function ToolRowView({ node }: { node: ToolNode }) {
   // the in-flight request stale before its answer lands (the endless-
   // loading bug this replaces). React drops setState after unmount anyway.
   useEffect(() => {
-    if (!open || imagePath === null || fetchStarted.current) return
+    if (!open || imagePath === null || hasInline || fetchStarted.current) return
     fetchStarted.current = true
     setImageState('loading')
     const path = toWorkspacePath(imagePath, useAppStore.getState().project)
@@ -269,13 +280,27 @@ export function ToolRowView({ node }: { node: ToolNode }) {
         <div className={css.bodyWrap}>
           {target !== null && (
             <div className={css.imageCard}>
-              {imageState === 'loading' && (
+              {hasInline ? (
+                inlineImages.map((img, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    className={css.imageButton}
+                    onClick={() => setZoomPane(rootRef.current?.closest<HTMLElement>('[data-chat-pane]') ?? null)}
+                    aria-label={t('tool.zoomImage')}
+                  >
+                    <img
+                      className={css.imagePreview}
+                      src={img.data_url}
+                      alt={inlineImages.length > 1 ? `${target.path} (${index + 1})` : target.path}
+                    />
+                  </button>
+                ))
+              ) : imageState === 'loading' ? (
                 <div className={css.imageNote}>{t('panel.files.loading')}</div>
-              )}
-              {imageState === 'error' && (
+              ) : imageState === 'error' ? (
                 <div className={css.imageNote}>{t('panel.files.error')}</div>
-              )}
-              {image !== null && image.kind === 'image' && (
+              ) : image !== null && image.kind === 'image' ? (
                 <button
                   type="button"
                   className={css.imageButton}
@@ -284,7 +309,7 @@ export function ToolRowView({ node }: { node: ToolNode }) {
                 >
                   <img className={css.imagePreview} src={image.data_url} alt={target.path} />
                 </button>
-              )}
+              ) : null}
             </div>
           )}
           {diff !== null && (
@@ -332,13 +357,8 @@ export function ToolRowView({ node }: { node: ToolNode }) {
           )}
         </div>
       )}
-      {zoomPane !== null && target !== null && image !== null && image.kind === 'image' && (
-        <ImageLightbox
-          src={image.data_url}
-          alt={target.path}
-          mount={zoomPane}
-          onClose={() => setZoomPane(null)}
-        />
+      {zoomPane !== null && target !== null && zoomSrc !== null && (
+        <ImageLightbox src={zoomSrc} alt={target.path} mount={zoomPane} onClose={() => setZoomPane(null)} />
       )}
     </div>
   )

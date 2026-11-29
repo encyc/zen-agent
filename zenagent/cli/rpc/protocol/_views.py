@@ -55,6 +55,10 @@ SHAPES: dict[str, dict] = dict(
             "mime": Field(STRING, optional=True),
             "data_url": Field(STRING, optional=True),
         }, doc="One file's content: shape varies by `kind` (text/image/binary/tooLarge)."),
+        shape("ResultImage", {
+            "mime_type": Field(STRING),
+            "data_url": Field(STRING),
+        }, ts="ResultImage", doc="One image block a tool result carried, ready for an <img>."),
         shape("IndexEntry", {
             "path": Field(STRING),
             "kind": Field(one_of("dir", "file")),
@@ -255,6 +259,7 @@ SHAPES: dict[str, dict] = dict(
             "status": Field(one_of("running", "ok", "error", "interrupted", "timed_out")),
             "progress": Field(STRING),
             "result_text": Field(STRING),
+            "result_images": Field(list_of(ref("ResultImage")), optional=True),
             "is_error": Field(BOOL),
             "duration_ms": Field(INT, nullable=True),
             "diff": Field(STRING, nullable=True),
