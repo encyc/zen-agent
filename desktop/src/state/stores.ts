@@ -24,7 +24,9 @@ import type { AskDraft } from './askDraft.ts'
 
 interface StatusState {
   status: StatusResult | null
-  set(status: StatusResult): void
+  /** A null write clears the panel: a view switch must not show the previous
+   * session's model/running state for the session being opened. */
+  set(status: StatusResult | null): void
 }
 
 export const useStatusStore = create<StatusState>((set) => ({

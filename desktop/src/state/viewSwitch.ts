@@ -19,8 +19,9 @@
 
 import { showFrameError } from './frameRouter.ts'
 import { restorePrefs } from './prefsReplay.ts'
+import { useChatStore } from './chatStore.ts'
 import type { RpcClient } from '../rpc/client.ts'
-import { useNoticeStore, useSessionStore } from './stores.ts'
+import { useNoticeStore, useSessionStore, useStatusStore } from './stores.ts'
 
 /** What the progress strip shows while a switch runs; `kind: 'session'` is a
  * bind (the strip says "preparing session"), absence is a project switch. */
@@ -118,4 +119,29 @@ export async function sendForView(
     showActionError(error)
     return null
   }
+}
+
+/** Paint another session without touching the runtime: the highlight and the
+ * title move at once, the transcript is the one request the click costs, and
+ * the old conversation stays on screen until the snapshot lands (or the view
+ * is cleared when the session has neither slot nor file). A held session also
+ * gets a status round; an unheld one is idle by definition.
+ *
+ * This is the "look" half of view ≠ run — nothing here sends `session resume`;
+ * the write path (`bindSession`/`sendForView` above) is what makes that safe.
+ * A snapshot that answers after the person moved on is dropped by
+ * `refreshTranscript`'s session guard. */
+export async function viewSession(hooks: SwitchHooks, path: string): Promise<void> {
+  if (useSessionStore.getState().currentPath === path) return
+  useSessionStore.getState().setCurrent(path)
+  // The old session's status (model, running) must not show for this one.
+  useStatusStore.getState().set(null)
+  hooks.set({ busy: false })
+  const loaded = await hooks.get().refreshTranscript()
+  if (useSessionStore.getState().currentPath !== path) return
+  if (!loaded) {
+    useChatStore.getState().reset()
+    return
+  }
+  if (useSessionStore.getState().resident) await hooks.get().refreshStatus()
 }

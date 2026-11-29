@@ -58,6 +58,7 @@ import {
   resumeInto,
   sendForView,
   showActionError,
+  viewSession,
   type SwitchHooks,
   type Switching,
 } from './viewSwitch.ts'
@@ -170,7 +171,6 @@ interface AppState {
   newSession(): Promise<void>
   forkSession(): Promise<void>
   openSession(path: string): Promise<void>
-  resumeSession(path: string): Promise<void>
   deleteSession(path: string): Promise<void>
   archiveSession(path: string, archived: boolean): Promise<void>
   renameSession(title: string): Promise<void>
@@ -1002,12 +1002,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       await get().openProject(root, path)
       return
     }
-    await get().resumeSession(path)
-  },
-
-  async resumeSession(path) {
-    if (!(await resumeInto(appHooks(get, set), path))) return
-    await refreshAfterSessionChange(get, { adopt: true })
+    // Same project: look, don't bind. The click costs one transcript request;
+    // the session joins a slot only when something writes to it.
+    await viewSession(appHooks(get, set), path)
   },
 
   async deleteSession(path) {

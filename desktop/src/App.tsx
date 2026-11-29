@@ -324,7 +324,7 @@ export function App() {
             <SessionPanes />
           ) : (
             <>
-              <SessionView sessionPath={sessionPath} />
+              <SessionView key={sessionPath ?? 'none'} sessionPath={sessionPath} />
               {composable && <ComposerDock />}
             </>
           )}

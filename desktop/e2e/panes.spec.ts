@@ -20,8 +20,11 @@ test('two sessions sit side by side after open-in-split', async ({ page }) => {
   await expect(page.locator('[data-pane="/sessions/b.jsonl"]')).toBeVisible()
 })
 
-test('focusing a pane resumes its session and its composer addresses it', async ({ page }) => {
-  // Idle, so Enter in the dock composer submits a prompt (busy steers).
+test('focusing a pane views its session and its composer addresses it', async ({ page }) => {
+  // Idle, so Enter in the dock composer submits a prompt (busy steers). The
+  // boot pins /work/p: without it the shell starts at its default project and
+  // the pane's session would arrive through a cross-project switch.
+  await page.addInitScript(() => localStorage.setItem('zen.last.cwd', '/work/p'))
   const state: BridgeState = initialState({ running: false })
   await presetState(page, state)
   await page.goto('/')
@@ -31,23 +34,46 @@ test('focusing a pane resumes its session and its composer addresses it', async 
   await page.locator('[data-open-split]').click()
   await expect(page.locator('[data-pane-strip]')).toBeVisible()
 
-  // Click the second pane: it becomes the current session (a resume goes out).
+  // Click the second pane: it becomes the current view without a resume —
+  // focusing is a look, only the submit below binds.
   await page.locator('[data-pane="/sessions/b.jsonl"] [data-pane-header]').click()
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (window.__ZEN_E2E__.calls as { type: string; op?: string; path?: string }[]).some(
-          (call) => call.type === 'session' && call.op === 'resume' && call.path === '/sessions/b.jsonl',
+  await page.waitForTimeout(150)
+  assert.equal(
+    await page.evaluate(
+      () =>
+        (window.__ZEN_E2E__.calls as { type: string; op?: string }[]).some(
+          (call) => call.type === 'session' && call.op === 'resume',
         ),
-      ),
-    )
-    .toBe(true)
+    ),
+    false,
+  )
 
   // The focused pane carries the full dock composer; typing there addresses
-  // the pane's session (the current session), not the other one.
+  // the pane's session (the current session), not the other one. The prompt
+  // binds first (the pane is static), then goes out.
   const composer = page.locator('[data-pane="/sessions/b.jsonl"] [data-composer-plate] textarea')
   await composer.fill('查看这条会话')
   await composer.press('Enter')
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const calls = window.__ZEN_E2E__.calls as {
+          type: string
+          op?: string
+          session?: string
+          text?: string
+        }[]
+        const order = calls
+          .filter(
+            (call) =>
+              (call.type === 'session' && call.op === 'resume') ||
+              (call.type === 'prompt' && call.text === '查看这条会话'),
+          )
+          .map((call) => (call.type === 'session' ? 'resume' : 'prompt'))
+        return order.join(',')
+      }),
+    )
+    .toBe('resume,prompt')
   await expect
     .poll(() =>
       page.evaluate(() =>

@@ -97,6 +97,10 @@ export interface BridgeState extends PluginMockState, TranscriptMockState {
   /** Replaces the `git_show` payload served for any commit. */
   gitShow?: Record<string, unknown>
   statusSession?: string
+  /** The session the project's slot is on at boot (the `--resume` default is
+   * `/sessions/a.jsonl`); fixtures with custom `sessionRows` must name the
+   * same session here, or the boot transcript adopts a row the list lacks. */
+  heldSession?: string
   /** The runtime mode the fake status answers with (default zen). */
   statusMode?: string
   /** The last run failure the fake status reports (drives the inline row). */
@@ -957,7 +961,7 @@ export function installBridge(state: BridgeState) {
         const cwd = options.cwd ?? ''
         if (cwd !== '') {
           state.activeRoot = cwd
-          slotSessions.set(cwd, resumed !== '' ? resumed : '/sessions/a.jsonl')
+          slotSessions.set(cwd, resumed !== '' ? resumed : (state.heldSession ?? '/sessions/a.jsonl'))
           currentSessionPath = slotSessions.get(cwd) ?? currentSessionPath
         }
         if (state.startHangs === true) {

@@ -381,3 +381,88 @@ test('/new adopts the listed session before refetching its transcript', async ()
   assert.equal(host.log.requests[transcriptAt]?.session, FRESH)
   assert.equal(useSessionStore.getState().currentPath, FRESH)
 })
+
+// ---- viewing (Task 7): a click paints a session without binding it --------
+
+test('viewing a session costs one transcript request and no resume', async () => {
+  const host = scripted({
+    held: [A],
+    files: { [B]: [{ kind: 'user', id: 'b1', text: 'b 的行', timestamp: 1 }] },
+  })
+  reset(host, A)
+  await useAppStore.getState().openSession(B)
+  assert.deepEqual(kinds(host), ['transcript'])
+  assert.equal(useSessionStore.getState().currentPath, B)
+  assert.equal(useSessionStore.getState().resident, false)
+  assert.equal(useChatStore.getState().nodes.length, 1, 'painted from the file')
+  assert.equal(useChatStore.getState().nodes[0]?.kind, 'user')
+  assert.equal(useAppStore.getState().busy, false)
+  assert.equal(useStatusStore.getState().status, null)
+})
+
+test('clicking the session on screen again sends nothing', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  await useAppStore.getState().openSession(A)
+  assert.deepEqual(kinds(host), [])
+})
+
+test('a held session is viewed with its status', async () => {
+  const host = scripted({ held: [A, B], files: {} })
+  reset(host, A)
+  await useAppStore.getState().openSession(B)
+  assert.deepEqual(kinds(host), ['transcript', 'status'])
+  assert.equal(useSessionStore.getState().resident, true)
+})
+
+test('a late snapshot for a session the person already left does not paint', async () => {
+  let release!: () => void
+  const host = scripted({
+    held: [A],
+    files: {
+      [B]: [{ kind: 'user', id: 'b1', text: 'b 的行', timestamp: 1 }],
+      [C]: [{ kind: 'user', id: 'c1', text: 'c 的行', timestamp: 1 }],
+    },
+    transcriptGates: {
+      [B]: new Promise<void>((resolve) => {
+        release = resolve
+      }),
+    },
+  })
+  reset(host, A)
+  const toB = useAppStore.getState().openSession(B)
+  await useAppStore.getState().openSession(C)
+  release()
+  await toB
+  assert.deepEqual(useChatStore.getState().nodes.map((node) => node.id), ['c1'])
+  assert.equal(useSessionStore.getState().currentPath, C)
+})
+
+test('a refused snapshot clears the previous conversation', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  useChatStore
+    .getState()
+    .applyEvent({ type: 'message_start', message: { role: 'user', text: 'a 的旧行' } } as never)
+  await useAppStore.getState().openSession(C) // C has no file and no slot
+  assert.deepEqual(useChatStore.getState().nodes, [])
+})
+
+test('a bind that finishes after the person moved on does not pull the view back', async () => {
+  let release!: () => void
+  const host = scripted({
+    held: [A],
+    files: { [B]: [], [C]: [{ kind: 'user', id: 'c1', text: 'c 的行', timestamp: 1 }] },
+    resumeGate: new Promise<void>((resolve) => {
+      release = resolve
+    }),
+  })
+  reset(host, B)
+  useComposerStore.getState().setDraft('for b')
+  const sending = useAppStore.getState().submit()
+  await useAppStore.getState().openSession(C)
+  release()
+  await sending
+  assert.equal(useSessionStore.getState().currentPath, C)
+  assert.equal(host.log.requests.find((request) => request.type === 'prompt')?.session, B)
+})
