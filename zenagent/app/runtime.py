@@ -633,6 +633,16 @@ class Runtime:
         if self.tracer is not None:
             tracer, self.tracer = self.tracer, None
             tracer.close()
+        # The transcript comes first: the desktop shell grants a dying child
+        # only ~3 seconds before SIGKILL, and this flush is the last chance
+        # for a write the disk refused mid-run (best effort: a still-full disk
+        # must not make close fail). The scheduled write may still be in
+        # flight — join it first so ``_drop_unused_session`` cannot unlink a
+        # file it is writing.
+        await self._tail.join()
+        if self._tail:
+            with contextlib.suppress(OSError):
+                await self._flush_unpersisted(self.session)
         # Refcounted like the job manager: closing a sibling slot must not stop a
         # live runtime's language-server clients (last close wins).
         if self._lsp_acquired:
@@ -648,14 +658,6 @@ class Runtime:
             from zenagent.tools.jobs import release_job_manager
 
             await release_job_manager()
-        # A write that failed mid-run deferred its tail here; shutdown is the
-        # last chance to land it (best effort: a still-full disk must not make
-        # close fail). The scheduled write may still be in flight — join it
-        # first so ``_drop_unused_session`` cannot unlink a file it is writing.
-        await self._tail.join()
-        if self._tail:
-            with contextlib.suppress(OSError):
-                await self._flush_unpersisted(self.session)
         if self.auto_titler is not None:
             titler, self.auto_titler = self.auto_titler, None
             await titler.finish()
