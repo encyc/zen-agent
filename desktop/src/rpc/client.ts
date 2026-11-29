@@ -122,7 +122,7 @@ export class RpcClient {
     this.sessionProvider = get
   }
 
-  async start(options: StartOptions = {}): Promise<number> {
+  async start(options: StartOptions = {}): Promise<{ pid: number; cwdDropped: boolean }> {
     // A replaced child comes up at a new root; the handshake re-adopts it.
     this.project = null
     if (this.wiring === null) {
@@ -150,7 +150,7 @@ export class RpcClient {
           module.forgetLastProjectCwd(),
         )
       }
-      return report.pid
+      return { pid: report.pid, cwdDropped: report.cwdDropped === true }
     } catch (error) {
       // `rpc_start` rejects with a structured reason when the runtime is gone;
       // anything else keeps travelling as the string it always was.
