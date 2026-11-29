@@ -20,8 +20,15 @@
 import { showFrameError } from './frameRouter.ts'
 import { restorePrefs } from './prefsReplay.ts'
 import { useChatStore } from './chatStore.ts'
+import { PaneCache } from './projectPanes.ts'
 import type { RpcClient } from '../rpc/client.ts'
 import { useNoticeStore, useSessionStore, useStatusStore } from './stores.ts'
+
+/** The last few viewed sessions' painted panes, keyed by session path — the
+ * same retained-pane trick cross-project switches use, so back-and-forth
+ * between two sessions paints instantly and the snapshot revalidates. */
+export const SESSION_SNAPSHOT_LIMIT = 8
+export const sessionSnapshots = new PaneCache(SESSION_SNAPSHOT_LIMIT)
 
 /** What the progress strip shows while a switch runs; `kind: 'session'` is a
  * bind (the strip says "preparing session"), absence is a project switch. */
@@ -133,10 +140,17 @@ export async function sendForView(
  * `refreshTranscript`'s session guard. */
 export async function viewSession(hooks: SwitchHooks, path: string): Promise<void> {
   if (useSessionStore.getState().currentPath === path) return
+  const leaving = useSessionStore.getState().currentPath
+  const chat = useChatStore.getState()
+  if (leaving !== null) {
+    sessionSnapshots.set(leaving, { session: leaving, pane: chat.pane() })
+  }
   useSessionStore.getState().setCurrent(path)
   // The old session's status (model, running) must not show for this one.
   useStatusStore.getState().set(null)
   hooks.set({ busy: false })
+  const cached = sessionSnapshots.get(path)
+  if (cached !== undefined) useChatStore.getState().restorePane(cached.pane)
   const loaded = await hooks.get().refreshTranscript()
   if (useSessionStore.getState().currentPath !== path) return
   if (!loaded) {

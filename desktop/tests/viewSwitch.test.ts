@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { _useBridge, type Bridge } from '../src/rpc/client.ts'
 import { useAppStore, _resetClientForTests } from '../src/state/appStore.ts'
+import { sessionSnapshots } from '../src/state/viewSwitch.ts'
 import { useChatStore } from '../src/state/chatStore.ts'
 import { useComposerStore, useSessionStore, useStatusStore } from '../src/state/stores.ts'
 
@@ -215,6 +216,7 @@ function reset(host: Bridge & { held: Set<string> }, current: string | null): vo
   useSessionStore.getState().setSessions([])
   useSessionStore.getState().setCurrent(current)
   useSessionStore.getState().setResident(current !== null && host.held.has(current))
+  sessionSnapshots.clear()
   useAppStore.setState({ project: PROJECT, connection: 'ready', busy: false, switching: null, pid: 7 })
 }
 
@@ -506,4 +508,35 @@ test('new carries its own target and never binds first', async () => {
   reset(host, B)
   await useAppStore.getState().newSession()
   assert.equal(kinds(host)[0], 'session:new')
+})
+
+// ---- Task 9: per-session snapshot cache (instant back-and-forth) ----------
+
+test('returning to a session paints its cached pane before the snapshot', async () => {
+  let release!: () => void
+  const host = scripted({
+    held: [B],
+    files: {
+      [A]: [{ kind: 'user', id: 'a1', text: 'a 的行', timestamp: 1 }],
+      [B]: [],
+    },
+    transcriptGates: {
+      [A]: new Promise<void>((resolve) => {
+        release = resolve
+      }),
+    },
+  })
+  reset(host, A)
+  useChatStore
+    .getState()
+    .applyEvent({ type: 'message_start', message: { role: 'user', text: 'a 的行' } } as never)
+  await useAppStore.getState().openSession(B)
+  const back = useAppStore.getState().openSession(A)
+  // A's snapshot is still in flight; the cached pane is already on screen.
+  assert.equal(useChatStore.getState().nodes[0]?.kind, 'user')
+  release()
+  await back
+  // The snapshot revalidates to the file's own rows — the cached pane bought
+  // the first paint, not the last word.
+  assert.deepEqual(useChatStore.getState().nodes.map((node) => node.id), ['a1'])
 })
