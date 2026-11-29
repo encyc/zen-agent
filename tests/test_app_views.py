@@ -61,7 +61,6 @@ def test_tool_call_is_paired_with_its_result_and_degrades_missing_fields():
 def test_tool_result_images_reach_the_card_as_data_urls():
     # ImageContent.data is base64 text, exactly what read_image_argument stores.
     png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"
-    png = bytes.fromhex("89504e470d0a1a0a0000000d494844520000000100000001")
     messages = [
         UserMessage(content="look", timestamp=1),
         AssistantMessage(
