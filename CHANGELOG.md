@@ -3,6 +3,48 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.16.0 — 2026-11-29
+
+### Added
+
+- **The trajectory view: a chat / trace tab pair on the conversation lane.**
+  Every session can now be read as an execution ledger, not just as prose. The
+  trace tab carries a three-lane timing overview — model, tool and run spans
+  on a millisecond axis with drag-select zoom and pan — above a windowed
+  ledger of every recorded event; clicking a row opens the inspector with the
+  record's full detail. It is a pure projection by construction: the backend
+  only adds three collection points (an `app/clock.py` pair of millisecond
+  helpers, first-token time stamped on the model's first delta, and a
+  `tool_start` record carrying the tool's wall-clock start), the existing
+  transcript records cross the `transcript` RPC as a `trace` side payload, and
+  the desktop renders `views + trace` through two pure functions
+  (`trace/project.ts` groups turns, `trace/timeline.ts` lays out spans) — no
+  view layer holds state that can drift from the ledger. Live sessions stay in
+  step (a running turn updates as records land), each session remembers its
+  own tab, and both the single-pane and split layouts carry the tabs.
+  Degradation is specified, not incidental: sessions recorded before
+  milliseconds normalize on magnitude (same-second events may overlap rather
+  than crash), turns without first-token time draw the whole span instead of a
+  zero-width fake TTFT, tools without a start stamp show in the ledger only,
+  and rewritten sessions (undo/retry/compact/fork) degrade to a flat ledger
+  instead of mis-grouping.
+- **`read_image` cards render what the model saw.** The tool result now
+  carries its images across the wire (`result_images` on the view and the
+  `tool_execution_end` event, shipped as data URLs), so the desktop's tool
+  card previews the picture inline — expand to view, click to zoom in the
+  pane-scoped lightbox with wheel zoom, drag pan and double-click reset —
+  wherever the file lives. The previous preview re-read the path through the
+  workspace-fenced `fs_read` and showed *Could not read* for any screenshot
+  outside the project (that is to say: most of them, `/tmp` being the natural
+  home of a screenshot). Replayed sessions get the same images through the
+  persisted view; the fetch path survives only as a fallback.
+
+### Fixed
+
+- **A session persists each message as it ends, not when the run ends.** A
+  crash or kill mid-run used to lose the turn it died in; now every message
+  and tool result is on disk the moment it finishes.
+
 ## v0.15.8 — 2026-11-28
 
 ### Added
