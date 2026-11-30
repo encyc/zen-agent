@@ -54,7 +54,7 @@ docs/ 里只有三类东西：**给人读的产品文档**、**给未来的过�
 ### 5. 项目现状与开发
 
 - [功能地图](feature-map.md)：功能 → 源码 → 测试，任何功能都能从这里跳到实现
-- [四端能力矩阵](frontend-matrix.md)：tui / gui / repl / headless 各有什么，新增功能时同步维护
+- [五端能力矩阵](frontend-matrix.md)：tui / gui / repl / headless / acp 各有什么，新增功能时同步维护
 - [功能清单](feature-inventory.md) · [测试策略](testing.md) · [开发与发版](development.md) · [评测全景](eval-landscape.md)
 
 ## 二、档案区（历史记录，不需要读）
