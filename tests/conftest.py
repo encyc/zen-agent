@@ -32,6 +32,27 @@ def isolated_project_home(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def isolated_mcp_boot_config(monkeypatch):
+    """A runtime boot in a test must not spawn the developer's own MCP servers.
+
+    ``mcp.config.config_path`` is ``Path.home()``-relative rather than
+    project-home relative, so a bootstrap used to read the person's real
+    ``~/.zenagent/mcp.json``: every such test spawned their ``npx`` and
+    ``ssh`` servers and paged the network — slow, flaky offline, and not what
+    the test is about. Only the *boot* is redirected: the config-path
+    semantics (layering, the project trust gate) stay available to tests that
+    assert on them, and an explicit ``--mcp-file`` still reads that file.
+    """
+    from zenagent.app import plugin_wiring
+    from zenagent.mcp.config import load_mcp_config as real
+
+    def boot_config(path=None, *, cwd=None):
+        return real(path, cwd=cwd) if path is not None else {}
+
+    monkeypatch.setattr(plugin_wiring, "load_mcp_config", boot_config)
+
+
+@pytest.fixture(autouse=True)
 async def close_automation_test_hosts():
     """Close hosts the automation helpers built, once the test is over.
 
