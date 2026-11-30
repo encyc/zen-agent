@@ -80,12 +80,12 @@ const enWords: Record<string, string> = {
   'automations.trigger.schedule': 'schedule',
   'automations.trigger.catchup': 'catch-up',
   'automations.trigger.manual': 'manual',
-  'automations.status.done': 'done',
-  'automations.status.stopped': 'stopped',
-  'automations.status.timeout': 'timeout',
-  'automations.status.interrupted': 'interrupted',
-  'automations.failed': 'failed',
-  'automations.running': 'running',
+  'automations.status.done': 'Done',
+  'automations.status.stopped': 'Stopped',
+  'automations.status.timeout': 'Timeout',
+  'automations.status.interrupted': 'Interrupted',
+  'automations.failed': 'Failed',
+  'automations.running': 'Running',
 }
 
 

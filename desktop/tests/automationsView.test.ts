@@ -164,7 +164,22 @@ test('rowTime: live, queued, failed, paused, completed and a countdown', () => {
     'zh',
   )
   assert.deepEqual(live, { primary: '第 3 次', secondary: '已运行 3:12', tone: 'live' })
-  assert.equal(rowTime(make({ current: { run: null, queued: true, reason: '' } }), 'queued', now, 'en').primary, 'queued')
+  assert.deepEqual(
+    rowTime(
+      make({
+        current: {
+          run: { ...RUN_ROW, runNumber: 3, startedAt: now - 192, endedAt: null, status: 'running' },
+          queued: false,
+          reason: '',
+        },
+      }),
+      'running',
+      now,
+      'en',
+    ),
+    { primary: 'Run #3', secondary: '3:12 elapsed', tone: 'live' },
+  )
+  assert.equal(rowTime(make({ current: { run: null, queued: true, reason: '' } }), 'queued', now, 'en').primary, 'Queued')
   const failed = rowTime(
     make({ lastRun: { ...RUN_ROW, status: 'failed', startedAt: now - 7_200, error: 'x' } }),
     'failed',
@@ -188,9 +203,9 @@ test('rowTime: live, queued, failed, paused, completed and a countdown', () => {
     now,
     'en',
   )
-  assert.equal(stopped.primary, 'last stopped')
+  assert.equal(stopped.primary, 'Last stopped')
   assert.equal(stopped.tone, 'idle')
-  assert.equal(rowTime(make({ status: 'paused' }), 'paused', now, 'en').primary, 'paused')
+  assert.equal(rowTime(make({ status: 'paused' }), 'paused', now, 'en').primary, 'Paused')
   // A paused task stays paused in its time column; a failed last round is the
   // note below the prompt, not the state word.
   const pausedAfterFailure = make({
@@ -199,7 +214,7 @@ test('rowTime: live, queued, failed, paused, completed and a countdown', () => {
   })
   assert.equal(rowTime(pausedAfterFailure, 'paused', now, 'zh').primary, '已暂停')
   assert.equal(failureNote(pausedAfterFailure, 'paused'), 'boom')
-  assert.equal(rowTime(make({ status: 'completed', nextDue: null }), 'completed', now, 'en').primary, 'completed')
+  assert.equal(rowTime(make({ status: 'completed', nextDue: null }), 'completed', now, 'en').primary, 'Completed')
   const upcoming = rowTime(make({ nextDue: at(11, 30, 14) }), 'ok', now, 'zh')
   assert.equal(upcoming.primary, '今天 14:00')
   assert.equal(upcoming.secondary, '还有 4 小时')
@@ -209,9 +224,9 @@ test('rowTime: live, queued, failed, paused, completed and a countdown', () => {
 test('dueLabel says today, tomorrow, yesterday, then the calendar date', () => {
   const now = at(11, 30, 10)
   assert.equal(dueLabel(at(11, 30, 14), now, 'zh'), '今天 14:00')
-  assert.equal(dueLabel(at(11, 30, 14), now, 'en'), 'today 14:00')
+  assert.equal(dueLabel(at(11, 30, 14), now, 'en'), 'Today 14:00')
   assert.equal(dueLabel(at(12, 1, 9), now, 'zh'), '明天 09:00')
-  assert.equal(dueLabel(at(12, 1, 9), now, 'en'), 'tomorrow 09:00')
+  assert.equal(dueLabel(at(12, 1, 9), now, 'en'), 'Tomorrow 09:00')
   assert.equal(dueLabel(at(11, 29, 9), now, 'zh'), '昨天 09:00')
   assert.equal(dueLabel(at(12, 3, 9), now, 'zh'), '12月3日 09:00')
   assert.equal(dueLabel(at(12, 3, 9), now, 'en'), 'Dec 3 09:00')

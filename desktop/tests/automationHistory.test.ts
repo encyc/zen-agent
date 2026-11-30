@@ -71,5 +71,5 @@ test('trigger and status words in both locales', () => {
   assert.equal(rows.find((row) => row.runId === 'e')?.error, 'boom')
   const en = historyRows([make({ runId: 'a', trigger: 'catchup', status: 'done' })], null, 'en', 600)
   assert.equal(en[0].trigger, 'catch-up')
-  assert.equal(en[0].status, 'done')
+  assert.equal(en[0].status, 'Done')
 })

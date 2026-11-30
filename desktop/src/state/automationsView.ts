@@ -329,11 +329,11 @@ export function dueLabel(
   const time = clockLabel(nextDue)
   const prefix =
     dayGap === 0
-      ? locale === 'zh' ? '今天' : 'today'
+      ? locale === 'zh' ? '今天' : 'Today'
       : dayGap === 1
-        ? locale === 'zh' ? '明天' : 'tomorrow'
+        ? locale === 'zh' ? '明天' : 'Tomorrow'
         : dayGap === -1
-          ? locale === 'zh' ? '昨天' : 'yesterday'
+          ? locale === 'zh' ? '昨天' : 'Yesterday'
           : monthDay(nextDue, locale)
   return `${prefix} ${time}`
 }
@@ -420,23 +420,23 @@ export function rowTime(
   const live = task.current?.run
   if (live) {
     return {
-      primary: locale === 'zh' ? `第 ${live.runNumber} 次` : `run #${live.runNumber}`,
+      primary: locale === 'zh' ? `第 ${live.runNumber} 次` : `Run #${live.runNumber}`,
       secondary: locale === 'zh'
         ? `已运行 ${elapsedClock(live.startedAt, now)}`
-        : `${elapsedClock(live.startedAt, now)} in`,
+        : `${elapsedClock(live.startedAt, now)} elapsed`,
       tone: 'live',
     }
   }
   if (status === 'queued') {
     return {
-      primary: locale === 'zh' ? '排队中' : 'queued',
+      primary: locale === 'zh' ? '排队中' : 'Queued',
       secondary: locale === 'zh' ? '等待空位' : 'waiting for a slot',
       tone: 'idle',
     }
   }
   if (status === 'paused') {
     return {
-      primary: locale === 'zh' ? '已暂停' : 'paused',
+      primary: locale === 'zh' ? '已暂停' : 'Paused',
       secondary: task.lastRun !== null
         ? relativePast(task.lastRun.startedAt, now, locale)
         : '',
@@ -454,12 +454,12 @@ export function rowTime(
     const started = task.lastRun?.startedAt ?? now
     const primary =
       lastStatus === 'timeout'
-        ? locale === 'zh' ? '上次超时' : 'last timed out'
+        ? locale === 'zh' ? '上次超时' : 'Last timed out'
         : lastStatus === 'stopped'
-          ? locale === 'zh' ? '上次已停止' : 'last stopped'
+          ? locale === 'zh' ? '上次已停止' : 'Last stopped'
           : lastStatus === 'interrupted'
-            ? locale === 'zh' ? '上次被中断' : 'last interrupted'
-            : locale === 'zh' ? '上次失败' : 'last failed'
+            ? locale === 'zh' ? '上次被中断' : 'Last interrupted'
+            : locale === 'zh' ? '上次失败' : 'Last failed'
     return {
       primary,
       secondary: relativePast(started, now, locale),
@@ -468,7 +468,7 @@ export function rowTime(
   }
   if (status === 'completed' || status === 'expired') {
     return {
-      primary: locale === 'zh' ? '已完成' : 'completed',
+      primary: locale === 'zh' ? '已完成' : 'Completed',
       secondary: task.lastRun !== null
         ? relativePast(task.lastRun.startedAt, now, locale)
         : '',
@@ -477,7 +477,7 @@ export function rowTime(
   }
   if (task.nextDue === null) {
     return {
-      primary: locale === 'zh' ? '已完成' : 'completed',
+      primary: locale === 'zh' ? '已完成' : 'Completed',
       secondary: '',
       tone: 'idle',
     }
