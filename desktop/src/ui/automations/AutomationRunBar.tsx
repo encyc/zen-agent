@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useAutomationsStore } from '../../state/automationsStore.ts'
 import { runBarState } from '../../state/automationRunBar.ts'
 import { useT } from '../../i18n/locale'
+import { captureChatState } from '../pages/navigation'
 import css from './AutomationRunBar.module.css'
 
 export function AutomationRunBar(props: { currentPath: string; children?: ReactNode }) {
@@ -32,7 +33,10 @@ export function AutomationRunBar(props: { currentPath: string; children?: ReactN
       <button
         type="button"
         className={css.open}
-        onClick={() => goAutomations()}
+        onClick={() => {
+          captureChatState()
+          goAutomations()
+        }}
       >
         {t('automations.title')}
       </button>

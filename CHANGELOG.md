@@ -81,6 +81,22 @@ matches the release tag; older history is in the repository tags and commits.
 
 ### Changed
 
+- **The automations surface is a timetable now, not a card grid.** The page was
+  a blank canvas with three small cards and no answer to "what is happening,
+  what is next, what needs me". It opens on a 24-hour rail that places every
+  scheduled round on a real time axis, then a dispatch list grouped by urgency
+  (正在运行 / 需要关注 / 接下来 / 已暂停 / 已结束) whose rows carry the next
+  slot, a live elapsed clock, the failure reason and one verb, with the rest
+  behind a menu; deletion asks inline before it happens. Filters carry counts,
+  search covers the prompt and the project, and the empty state is four
+  templates that say what each one does.
+  The task profile got the same treatment: identity, a three-fact vitals strip
+  (next run, last round, permission), the instruction as the main artifact,
+  the last round's summary or error, the run history, and the schedule and
+  execution settings beside them instead of a single long form. The `已完成`
+  filter now means the schedule ended, not "the last round happened to
+  succeed".
+
 - **Every rounded corner now comes from one vocabulary.** The renderer carried
   ten numeric radius rungs two pixels apart (`--ds-radius-4` … `-24`) plus four
   hand-written values (1/3/5/7/9px), so a sidebar row landed on 10, a menu on
@@ -157,6 +173,20 @@ matches the release tag; older history is in the repository tags and commits.
   and relabels itself for that case. Clicking it returns to the card.
 
 ### Fixed
+
+- **A session row was a dead click while a page owned the center column.**
+  The automations board and a task profile replace the conversation, but
+  `openSession` only changed the selected session behind them: clicking any
+  session row (including the one already selected) left the page as it was,
+  with no visible answer. Opening a session, starting a new one or forking now
+  returns to the conversation from any surface, and the board carries its own
+  `返回会话` link.
+- **A task profile could open with blank fields when the list was still
+  landing.** The one-shot prefill keyed on the route, so a task that arrived a
+  tick after the page opened never hydrated — title, prompt and schedule read
+  empty while the save button stayed disabled. Hydration is now keyed per task
+  id and happens the first time the task is present, without a later push
+  refresh overwriting edits in progress.
 
 - **The desktop shell runs with MCP on.** It spawned its child with `--no-mcp`
   from the first shell commit, so `runtime.mcp` was `None` in the GUI: every

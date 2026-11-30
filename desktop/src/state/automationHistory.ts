@@ -11,8 +11,11 @@ export interface HistoryRow {
   live: boolean
   trigger: string
   status: string
+  /** The wire status, kept raw: the row's colour is a state, not a word. */
+  rawStatus: string
   error: string | null
   cost: number
+  durationMs: number | null
 }
 
 const TRIGGER_KEYS: Record<string, string> = {
@@ -54,8 +57,10 @@ export function historyRows(
     live: live !== null && row.runId === live.runId,
     trigger: word(TRIGGER_KEYS[row.trigger] ?? ''),
     status: word(STATUS_KEYS[row.status] ?? ''),
+    rawStatus: row.status,
     error: row.error,
     cost: row.cost,
+    durationMs: row.durationMs,
   }))
 }
 
@@ -83,5 +88,11 @@ const enWords: Record<string, string> = {
   'automations.running': 'running',
 }
 
+
+/** The catalog key for a round's ending (the profile's last-result block and
+ * its vitals use the same words as the history table). */
+export function runStatusKey(status: string): string {
+  return STATUS_KEYS[status] ?? 'automations.failed'
+}
 
 export { TRIGGER_KEYS, STATUS_KEYS }

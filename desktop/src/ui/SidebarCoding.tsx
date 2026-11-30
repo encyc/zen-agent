@@ -25,6 +25,7 @@ import {
   type SidebarProjectGroup,
 } from '../state/sessionGroups'
 import { armDelete, deleteArmed } from '../state/armedDelete'
+import { showConversation } from '../state/viewNav'
 import { useT } from '../i18n/locale'
 import type { SessionSummary } from '../rpc/types'
 import { Tooltip } from './primitives'
@@ -209,7 +210,10 @@ export function SidebarCoding() {
       pending={session.path === currentPath ? pending : 0}
       editing={editing === session.path}
       menuOpen={menu?.path === session.path}
-      onOpen={() => void openSession(session.path)}
+      onOpen={() => {
+        showConversation()
+        void openSession(session.path)
+      }}
       onMenu={(event) => openMenu(event, session.path)}
       onRename={(title) => commitRename(session.path, title)}
       onCancelRename={() => setEditing(null)}
@@ -226,6 +230,7 @@ export function SidebarCoding() {
   const newSessionIn = async (path: string) => {
     // A deliberate new conversation: boot that project fresh rather than
     // resuming its latest and switching away one frame later.
+    showConversation()
     await openProject(path, null)
     await newSession()
   }
@@ -450,6 +455,7 @@ export function SidebarCoding() {
                     className={css.menuItem}
                     onClick={() => {
                       setMenu(null)
+                      showConversation()
                       void forkSession()
                     }}
                   >
@@ -604,7 +610,10 @@ function SessionTools() {
           type="button"
           className={css.toolbarButton}
           aria-label={t('sidebar.new')}
-          onClick={() => void useAppStore.getState().newSession()}
+          onClick={() => {
+            showConversation()
+            void useAppStore.getState().newSession()
+          }}
         >
           <PlusIcon size={14} />
         </button>

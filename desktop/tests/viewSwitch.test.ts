@@ -11,7 +11,12 @@ import { _useBridge, type Bridge } from '../src/rpc/client.ts'
 import { useAppStore, _resetClientForTests } from '../src/state/appStore.ts'
 import { sessionSnapshots } from '../src/state/viewSwitch.ts'
 import { useChatStore } from '../src/state/chatStore.ts'
-import { useComposerStore, useSessionStore, useStatusStore } from '../src/state/stores.ts'
+import {
+  useComposerStore,
+  useSessionStore,
+  useSettingsStore,
+  useStatusStore,
+} from '../src/state/stores.ts'
 
 const PROJECT = '/work/p'
 const A = `${PROJECT}/sessions/a.jsonl`
@@ -402,6 +407,26 @@ test('viewing a session costs one transcript request and no resume', async () =>
   assert.equal(useStatusStore.getState().status, null)
 })
 
+/** The automations page replaces the conversation (App swaps the whole
+ * center column). A session row is still the way back: every click on one
+ * must land in the chat view, including a click on the row already selected
+ * (that one sends no request, so the view flip is the only visible answer). */
+test('a session row leaves the automations page for the conversation', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  useSettingsStore.getState().setView('automations')
+  await useAppStore.getState().openSession(B)
+  assert.equal(useSettingsStore.getState().view, 'chat')
+})
+
+test('clicking the selected session from another page still returns to chat', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  useSettingsStore.getState().setView('automations')
+  await useAppStore.getState().openSession(A)
+  assert.deepEqual(kinds(host), [])
+  assert.equal(useSettingsStore.getState().view, 'chat')
+})
 test('clicking the session on screen again sends nothing', async () => {
   const host = scripted({ held: [A], files: { [B]: [] } })
   reset(host, A)

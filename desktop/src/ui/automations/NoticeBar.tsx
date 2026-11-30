@@ -1,5 +1,6 @@
-/** The dismissible run_finished notice, shared by the automations page and
- * the detail page (spec §7.8: 完成提示). */
+/** The dismissible run_finished notice, shared by the board and the task
+ * profile. A finished round is a result first: one line naming the task and
+ * its ending, one action to open the session, one to dismiss. */
 
 import { useAutomationsStore } from '../../state/automationsStore.ts'
 import { useT } from '../../i18n/locale'
@@ -12,22 +13,29 @@ export function NoticeBar(props: {
   const notice = useAutomationsStore((state) => state.notice)
   const dismissNotice = useAutomationsStore((state) => state.dismissNotice)
   if (notice === null) return null
+  const done = notice.status === 'done'
   return (
-    <div className={css.warnBar} data-automation-notice>
-      <span>
-        {notice.status === 'done'
-          ? `${notice.title} · ${t('automations.noticeDone')}`
-          : t('automations.noticeFailed')}
+    <div className={css.notice} data-automation-notice data-tone={done ? 'done' : 'error'}>
+      <span className={css.noticeText}>
+        <span className={css.noticeTitle}>{notice.title}</span>
+        <span className={css.noticeStatus}>
+          {done ? t('automations.noticeDoneShort') : t('automations.noticeFailedShort')}
+        </span>
       </span>
       <button
         type="button"
-        className={css.ghost}
+        className={css.noticeAction}
         data-automation-notice-view
         onClick={() => props.onOpenSession(notice.taskId, notice.session)}
       >
         {t('automations.view')}
       </button>
-      <button type="button" className={css.ghost} onClick={dismissNotice}>
+      <button
+        type="button"
+        className={css.noticeDismiss}
+        aria-label={t('automations.dismiss')}
+        onClick={dismissNotice}
+      >
         ✕
       </button>
     </div>

@@ -56,6 +56,14 @@ export function SendArrowUpIcon(props: IconProps) {
   )
 }
 
+export function PlayIcon(props: IconProps) {
+  return (
+    <svg {...base(props.size, props.className, props.style)}>
+      <path d="M5.5 3.6 12 8l-6.5 4.4z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 export function StopIcon(props: IconProps) {
   return (
     <svg {...base(props.size, props.className, props.style)} fill="currentColor" stroke="none">

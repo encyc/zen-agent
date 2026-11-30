@@ -33,8 +33,8 @@
 .stop {
   padding: var(--ds-space-4) var(--ds-space-10);
   font-size: var(--ds-font-11);
-  border: 1px solid var(--ds-text-danger, #d64545);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);
   border-radius: var(--ds-radius-control);
   background: transparent;
-  color: var(--ds-text-danger, #d64545);
+  color: var(--dsw-alias-state-error-primary);
 }

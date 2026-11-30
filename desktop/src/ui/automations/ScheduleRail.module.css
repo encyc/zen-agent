@@ -1,0 +1,168 @@
+/* The rail is a quiet inset band: one axis, five wall-clock labels, and the
+ * markers that answer "when". Its only emphasis is the live marker, which
+ * borrows the state-success hue every other live surface in the shell uses. */
+
+.rail {
+  padding: var(--ds-space-16) var(--ds-space-20) var(--ds-space-14);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-surface-1);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-12);
+}
+
+.title {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-12);
+  font-weight: 600;
+  line-height: var(--ds-leading-ui);
+}
+
+.tz {
+  color: var(--dsw-alias-label-caption);
+  font-size: var(--ds-font-11);
+  font-variant-numeric: tabular-nums;
+}
+
+.axis {
+  position: relative;
+  height: 64px;
+  margin-top: var(--ds-space-6);
+}
+
+.line {
+  position: absolute;
+  top: var(--ds-space-24);
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--ds-hairline-strong);
+}
+
+.tick {
+  position: absolute;
+  top: var(--ds-space-20);
+  width: 1px;
+  height: var(--ds-space-9);
+  background: var(--ds-hairline-strong);
+}
+
+.tickLabel {
+  position: absolute;
+  top: var(--ds-space-36);
+  color: var(--dsw-alias-label-caption);
+  font-size: var(--ds-font-10);
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.tickLabel[data-edge='start'] {
+  transform: none;
+}
+
+.tickLabel[data-edge='end'] {
+  transform: translateX(-100%);
+}
+
+.marker {
+  position: absolute;
+  top: var(--ds-space-18);
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ds-radius-full);
+  background: transparent;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+
+.marker::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ds-radius-full);
+  background: var(--dsw-alias-label-tertiary);
+  transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.marker:hover::before,
+.marker:focus-visible::before {
+  background: var(--dsw-alias-label-primary);
+}
+
+.marker[data-live]::before {
+  background: var(--dsw-alias-state-success-primary);
+  box-shadow: 0 0 0 3px var(--ds-tint-success);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-6);
+  margin-top: var(--ds-space-4);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-6);
+  min-width: 0;
+  max-width: 240px;
+  padding: var(--ds-space-3) var(--ds-space-8);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: var(--ds-font-11);
+  line-height: var(--ds-leading-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    border-color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.chip:hover {
+  border-color: var(--ds-hairline-strong);
+  background: var(--ds-surface-1);
+}
+
+.chipTime {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.chipTime[data-live] {
+  color: var(--dsw-alias-state-success-primary);
+  font-weight: 600;
+}
+
+.chipTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  color: var(--dsw-alias-label-caption);
+  font-size: var(--ds-font-11);
+}
+
+.empty {
+  margin: var(--ds-space-6) 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-12);
+  line-height: var(--ds-leading-text);
+}

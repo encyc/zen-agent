@@ -10,6 +10,7 @@ import { goAutomations } from '../state/automationNav'
 import { usePaletteStore, useSessionStore, useWorkPanelStore } from '../state/stores'
 import { useT } from '../i18n/locale'
 import { FolderIcon, PanelLeftIcon, SearchIcon, TerminalIcon } from './icons'
+import { captureChatState } from './pages/navigation'
 import { Tooltip } from './primitives'
 import css from './ConversationTopbar.module.css'
 
@@ -93,7 +94,13 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
               className={css.originChip}
               data-topbar-origin
               title={t('automations.originChip')}
-              onClick={() => goAutomations()}
+              onClick={() => {
+                // The board replaces the conversation: remember where it was so
+                // coming back restores the scroll position, like the sidebar's
+                // own switch does.
+                captureChatState()
+                goAutomations()
+              }}
             >
               {originRun !== null
                 ? t('automations.originChipLive', { n: originRun.runNumber })

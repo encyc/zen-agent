@@ -23,6 +23,7 @@ import { useChatStore } from './chatStore.ts'
 import { PaneCache } from './projectPanes.ts'
 import type { RpcClient } from '../rpc/client.ts'
 import { useNoticeStore, useSessionStore, useStatusStore } from './stores.ts'
+import { showConversation } from './viewNav.ts'
 
 /** The last few viewed sessions' painted panes, keyed by session path — the
  * same retained-pane trick cross-project switches use, so back-and-forth
@@ -139,6 +140,10 @@ export async function sendForView(
  * A snapshot that answers after the person moved on is dropped by
  * `refreshTranscript`'s session guard. */
 export async function viewSession(hooks: SwitchHooks, path: string): Promise<void> {
+  // Looking at a session is also asking to see the conversation: when a page
+  // (the automations board, a task profile) owns the center column, the click
+  // must hand it back, including when the target is already selected.
+  showConversation()
   if (useSessionStore.getState().currentPath === path) return
   const leaving = useSessionStore.getState().currentPath
   const chat = useChatStore.getState()

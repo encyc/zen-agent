@@ -51,13 +51,6 @@ export const BASELINE = [
       'one glyph in a 16x14 box is pictogram geometry rather than text; --ds-font-11 overflows the box',
   },
   {
-    file: 'desktop/src/ui/automations/AutomationsPage.module.css',
-    line: 90,
-    concern: 'type',
-    value: '9px',
-    reason: 'a status dot sized as a glyph, not a text rung',
-  },
-  {
     file: 'desktop/src/ui/chat/ToolRowView.module.css',
     line: 251,
     concern: 'leading',

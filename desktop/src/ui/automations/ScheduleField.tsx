@@ -201,10 +201,9 @@ export function ScheduleField(props: {
       </div>
 
       <div className={css.preview}>
+        {schedule !== null && <span>{scheduleText(schedule, locale)}</span>}
         {schedule !== null && (
-          <span>
-            {scheduleText(schedule, locale)} · {tzLabel(-new Date().getTimezoneOffset())}
-          </span>
+          <span className={css.previewMuted}>{tzLabel(-new Date().getTimezoneOffset())}</span>
         )}
         {preview !== null && !preview.valid && preview.problem !== null && (
           <span className={css.problem} data-schedule-problem>
@@ -212,9 +211,13 @@ export function ScheduleField(props: {
           </span>
         )}
         {preview !== null && preview.valid && preview.next.length > 0 && (
-          <span data-schedule-next>
-            {t('automations.nextRuns')}{' '}
-            {preview.next.map((slot) => previewStamp(slot)).join(' · ')}
+          <span className={css.previewNext} data-schedule-next>
+            <span className={css.previewLabel}>{t('automations.nextRuns')}</span>
+            {preview.next.map((slot) => (
+              <span key={slot} className={css.previewTime}>
+                {previewStamp(slot)}
+              </span>
+            ))}
           </span>
         )}
       </div>
