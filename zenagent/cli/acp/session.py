@@ -94,7 +94,10 @@ class AcpSession:
         except ValueError as exc:
             raise RpcError(INVALID_PARAMS, str(exc)) from exc
         self._emit(
-            {"sessionUpdate": "current_mode_update", "currentModeId": mode_id}
+            {
+                "sessionUpdate": "current_mode_update",
+                "currentModeId": self.runtime.mode,
+            }
         )
 
     async def close(self) -> None:
