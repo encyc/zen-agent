@@ -5,6 +5,7 @@ import pytest
 
 from zenagent.tools.web import (
     FETCH,
+    MAX_FETCH_BYTES,
     MAX_FETCH_TIMEOUT_S,
     WEB_SEARCH,
     net,
@@ -144,6 +145,43 @@ async def test_fetch_strips_html_and_reports_status(monkeypatch):
 async def test_fetch_rejects_non_http_urls():
     result = await call(FETCH, url="file:///etc/passwd")
     assert result.is_error and "http" in result.content[0].text
+
+
+async def test_fetch_caps_the_download_at_the_byte_limit(monkeypatch):
+    """The tool asks the network layer for a cap: a 1 GB asset must not be
+    buffered in full just to keep 12k characters of it."""
+    seen: dict = {}
+
+    async def fake_get(url, **kwargs):
+        seen.update(kwargs)
+        return httpx.Response(
+            200,
+            text="ok",
+            headers={"content-type": "text/plain"},
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setattr(net, "get", fake_get)
+    result = await call(FETCH, url="https://example.com")
+    assert not result.is_error
+    assert seen["max_bytes"] == MAX_FETCH_BYTES
+    assert result.details["byte_capped"] is False
+
+
+async def test_net_get_stops_reading_at_the_byte_cap(monkeypatch):
+    """``net.get(max_bytes=...)`` streams and keeps only the cap."""
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, content=b"x" * (2 * 1024 * 1024))
+    )
+    monkeypatch.setattr(
+        net, "_client", lambda: httpx.AsyncClient(transport=transport)
+    )
+
+    response = await net.get("https://example.com/huge", max_bytes=1000)
+
+    assert len(response.content) == 1000
+    assert response.status_code == 200
+    assert response.text.startswith("x")
 
 
 async def test_fetch_truncates_long_pages(monkeypatch):

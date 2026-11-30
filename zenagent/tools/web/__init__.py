@@ -12,6 +12,7 @@ from zenagent.tools.web.registry import (
 )
 from zenagent.tools.web.tools import (
     FETCH,
+    MAX_FETCH_BYTES,
     MAX_FETCH_CHARS,
     MAX_FETCH_TIMEOUT_S,
     MAX_RESULTS,
@@ -25,6 +26,7 @@ __all__ = [
     "DEFAULT_ORDER",
     "FETCH",
     "LABELS",
+    "MAX_FETCH_BYTES",
     "MAX_FETCH_CHARS",
     "MAX_FETCH_TIMEOUT_S",
     "MAX_RESULTS",

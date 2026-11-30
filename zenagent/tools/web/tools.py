@@ -18,6 +18,7 @@ from zenagent.tools.web.types import SearchRequest
 
 __all__ = [
     "FETCH",
+    "MAX_FETCH_BYTES",
     "MAX_FETCH_CHARS",
     "MAX_RESULTS",
     "RECENCY_VALUES",
@@ -28,6 +29,9 @@ __all__ = [
 
 MAX_RESULTS = 8
 MAX_FETCH_CHARS = 12_000
+#: Hard cap on the downloaded body. The text cut above is ~100x smaller; this
+#: only bounds what the process holds while finding out how big the page is.
+MAX_FETCH_BYTES = 1_000_000
 #: Per-call fetch timeout bounds (seconds); the network layer's default applies
 #: when the model does not ask.
 MIN_FETCH_TIMEOUT_S = 1.0
@@ -153,7 +157,7 @@ async def _fetch(tool_call_id: str, args: dict, abort, on_update=None) -> ToolRe
     timeout_s = _clamp_fetch_timeout(args.get("timeout_s"))
     kwargs = {} if timeout_s is None else {"timeout": timeout_s}
     try:
-        response = await net.get(url, **kwargs)
+        response = await net.get(url, max_bytes=MAX_FETCH_BYTES, **kwargs)
         response.raise_for_status()
     except (httpx.HTTPError, OSError, UnicodeDecodeError) as exc:
         return text_result(f"fetch failed: {exc}", is_error=True)
@@ -167,11 +171,16 @@ async def _fetch(tool_call_id: str, args: dict, abort, on_update=None) -> ToolRe
     truncated = len(text) > MAX_FETCH_CHARS
     if truncated:
         text = text[:MAX_FETCH_CHARS] + "\n… (truncated)"
-    header = f"fetched {url} ({response.status_code}, {len(response.content)} bytes)"
+    byte_capped = len(response.content) >= MAX_FETCH_BYTES
+    size_note = f"{len(response.content)} bytes"
+    if byte_capped:
+        size_note += ", download capped"
+    header = f"fetched {url} ({response.status_code}, {size_note})"
     return text_result(
         f"{header}\n\n{text}",
         url=url,
         truncated=truncated,
+        byte_capped=byte_capped,
         timeout_s=timeout_s,
         method=method,
     )
