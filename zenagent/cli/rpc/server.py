@@ -151,6 +151,8 @@ class RpcServer(
         self._asks: dict[str, asyncio.Future] = {}
         self._ask_seq = 0
         self._closed = False
+        #: Watched children and their patch counters (see SessionOps).
+        self._init_subagent_stream()
         if chat is not None:
             # A child started with --resume already holds the session's
             # messages; seed the wire transcript from them so the first
@@ -158,6 +160,11 @@ class RpcServer(
             # conversation, not an empty builder waiting for an RPC resume.
             chat.reload_transcript()
         self.agent.subscribe(self._on_event)
+        if runtime is not None and chat is not None:
+            # Mirror `runtime.ask_handler`: this slot's live subagent hook is
+            # the server, so a watching client gets pushed row patches instead
+            # of re-reading the transcript.
+            runtime.subagent_observer = self.on_subagent_event
 
     # -- wire ---------------------------------------------------------------
 
@@ -780,3 +787,6 @@ class RpcServer(
             self.agent.abort()
         if self.chat is not None:
             await self.chat.wait_for_idle()
+        # The slot is going away: stop forwarding child patches into a writer
+        # that may already be closed.
+        self._close_subagent_stream()

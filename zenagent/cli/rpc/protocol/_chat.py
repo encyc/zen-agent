@@ -268,6 +268,9 @@ class _SubagentTranscriptRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
         "call_id": Field(STRING, required=True),
         "after": Field(INT),
+        #: Whether to stream this child's live row patches (default true);
+        #: ``false`` releases the watch when the panel closes.
+        "watch": Field(BOOL),
     }
 
 
@@ -374,6 +377,9 @@ OPS: dict[str, OpSpec] = {
 "available": Field(BOOL),
 "transcript": Field(list_of(refs("MessageView", "ToolCallView"))),
 "total": Field(INT, optional=True),
+#: The last row patch this slot pushed for the call: a panel that took the
+#: snapshot drops the buffered patches the snapshot already contains.
+"patch_seq": Field(INT, optional=True),
     }),
     "commands": OpSpec("commands", NoFields, {
 "commands": Field(list_of(ref("CommandSummary"))),

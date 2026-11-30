@@ -2479,3 +2479,133 @@ async def test_session_interrupt_pending_sends_the_row_now(runtime_factory):
     ]
     assert "go now" in texts
     assert server.chat.status.pending == []
+
+def _drive(server: RpcServer, queue: list[str]):
+    """Run the loop over a queue that blocks instead of ending after a batch."""
+    stop = asyncio.Event()
+
+    async def read_line() -> str | None:
+        while not queue:
+            if stop.is_set():
+                return None
+            await asyncio.sleep(0)
+        return queue.pop(0)
+
+    server._read_line = read_line
+    return asyncio.create_task(server.run()), stop
+
+
+async def _wait_until(ready, *, turns: int = 400) -> None:
+    for _ in range(turns):
+        if ready():
+            return
+        await asyncio.sleep(0)
+    raise AssertionError("the server never answered")
+
+
+async def test_a_watched_child_streams_row_patches(runtime_factory):
+    """Opening the panel subscribes the child; every visible change is pushed.
+
+    The snapshot stays as backfill (mount / settle), but the live rows come
+    from these patches — no one-second lag, no whole-message jumps.
+    """
+    runtime, server, writes, queue = await build(runtime_factory)
+    observer = runtime.subagent_observer
+    assert observer is not None, "the rpc slot must install the subagent hook"
+    # Nothing is watched yet: an unopened child costs the client nothing.
+    observer("c1", "start", {"name": "R", "model": "m"})
+    assert [frame for frame in decode(writes) if frame.get("type") == "subagent_event"] == []
+
+    driver, stop = _drive(server, queue)
+    try:
+        queue.append(json.dumps({"type": "subagent_transcript", "id": "open", "call_id": "c1"}))
+        await _wait_until(lambda: writes != [])
+        writes.clear()
+
+        prompt = UserMessage(content="go", timestamp=1)
+        empty = AssistantMessage(
+            content=[],
+            provider="p",
+            model="m",
+            usage=Usage(),
+            stop_reason="pending",
+            timestamp=2,
+        )
+        answer = AssistantMessage(
+            content=[TextContent(text="it is in the gateway")],
+            provider="p",
+            model="m",
+            usage=Usage(),
+            stop_reason="stop",
+            timestamp=2,
+        )
+        observer("c1", "event", {"event": AgentEvent(type="message_start", message=prompt)})
+        observer("c1", "event", {"event": AgentEvent(type="message_start", message=empty)})
+        observer(
+            "c1",
+            "event",
+            {
+                "event": AgentEvent(
+                    type="message_update",
+                    assistant_event=AssistantEvent(
+                        type="text_delta", partial=empty, delta="it is "
+                    ),
+                )
+            },
+        )
+        observer("c1", "event", {"event": AgentEvent(type="message_end", message=answer)})
+    finally:
+        stop.set()
+        await driver
+
+    frames = [frame for frame in decode(writes) if frame.get("type") == "subagent_event"]
+    assert [frame["patch"]["op"] for frame in frames] == [
+        "append",
+        "append",
+        "delta",
+        "replace",
+    ]
+    assert [frame["seq"] for frame in frames] == [1, 2, 3, 4]
+    assert all(frame["call_id"] == "c1" for frame in frames)
+    assert frames[0]["patch"]["view"]["text"] == "go"
+    assert frames[2]["patch"] == {
+        "op": "delta",
+        "id": frames[1]["patch"]["view"]["id"],
+        "field": "text",
+        "delta": "it is ",
+    }
+    assert frames[3]["patch"]["view"]["text"] == "it is in the gateway"
+
+
+async def test_closing_the_panel_releases_the_child_watch(runtime_factory):
+    _runtime, server, writes, queue = await build(runtime_factory)
+    observer = server.runtime.subagent_observer
+
+    driver, stop = _drive(server, queue)
+    try:
+        queue.append(json.dumps({"type": "subagent_transcript", "id": "open", "call_id": "c1"}))
+        await _wait_until(lambda: writes != [])
+        assert list(server._watched_subagents) == ["c1"]
+        # The snapshot names the last patch it folds in, so a client that
+        # buffered patches meanwhile can drop the ones it already has.
+        assert decode(writes)[0]["patch_seq"] == 0
+
+        queue.append(
+            json.dumps(
+                {
+                    "type": "subagent_transcript",
+                    "id": "close",
+                    "call_id": "c1",
+                    "watch": False,
+                }
+            )
+        )
+        await _wait_until(lambda: len(writes) == 2)
+        assert server._watched_subagents == {}
+        writes.clear()
+        observer("c1", "start", {"name": "R", "model": "m"})
+    finally:
+        stop.set()
+        await driver
+
+    assert [frame for frame in decode(writes) if frame.get("type") == "subagent_event"] == []
