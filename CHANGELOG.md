@@ -3,6 +3,200 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+### Added
+
+- **Computer Use: a builtin MCP server, off until you switch it on.** Vercel's
+  `agent-desktop` gives an agent computer use through the OS accessibility tree
+  (macOS AX / Windows UI Automation / Linux AT-SPI) instead of screenshots and
+  pixel matching: `snapshot` an app into a tree of elements each carrying a
+  `ref`, act on a ref, read again to confirm. It ships as a *builtin* server
+  rather than a plugin, because it needs no credentials, no bundled skill and no
+  install directory — the definition and its pin (`COMPUTE_USE_VERSION`) belong
+  to the zen release, and only the switch is yours, in
+  `settings.json` → `prefs.builtin_mcp`. Nothing is written to `mcp.json`: a pin
+  copied into a user file cannot be moved by an upgrade, which is the one
+  property this layer exists to guarantee. Builtins are the lowest merge layer,
+  so a definition of your own with the same name still wins, and an untrusted
+  project override falls back to the builtin instead of taking it down.
+  Enable it in Settings → MCP → Builtin (the card names the pinned
+  `agent-desktop` version and the `npx` requirement, and rolls the switch back
+  if it cannot connect), or with `zen mcp enable compute-use`. macOS needs the
+  Accessibility grant for the app that launches zen; the OS permission, not
+  zen's approval prompt, is the real boundary.
+- **The 75 upstream tools are folded behind one `desktop` tool.** `agent-desktop`
+  publishes 75 MCP tools whose schemas total ~44 KB — six times every builtin
+  tool this agent ships, combined — and not one of them declares
+  `readOnlyHint`. Hung raw on the model that is a large prompt slice per request
+  *and* one approval per click. So `desktop` takes `action=` plus flat arguments
+  (upstream names: `ref`/`text`/`app`/`value`/`combo`), dispatches to
+  `desktop_<action>`, and only forwards arguments it declares, so a model cannot
+  smuggle an unadvertised flag. The tool costs 895 characters of description and
+  1501 bytes of schema; `action=help` returns the binary's own version-matched
+  guide. `/desktop raw on` exposes the raw set for one session (paying the 44 KB)
+  — never persisted — and `/desktop` shows what is on.
+- **Read-only actions skip the approval prompt.** A proxy tool can be one
+  declaration that both reads and writes, so `AgentTool` now carries
+  `read_only_arg` / `read_only_values`: the permission gate downgrades a call to
+  read when the named argument holds one of the values. For `desktop` that means
+  `snapshot`/`find`/`get`/`is`/`screenshot`/`status`/`permissions`/`list_apps`/
+  `list_windows`/`help` work in plan mode and under `--read-only`, while
+  `click`/`type`/`press`/`drag`/`launch` stay `write` and stay gated.
+- **`zen mcp` grew the builtin switch.** `zen mcp enable|disable compute-use`
+  writes the preference and says it takes effect next session (a headless
+  process has no runtime to re-assemble); bare `zen mcp` lists the builtin row
+  beside the project-trust list.
+- **Sessions can be archived.** A session row's menu gains 归档: the transcript
+  file stays exactly where it is (an `.archive.json` sidecar next to it holds
+  the archived-at stamp), but the row leaves the sidebar, the command palette
+  and `zen sessions list`. Settings → Projects grows a per-project 已归档
+  section that lists what was put away and restores any of it with one click.
+  The model's session tools (`list_sessions` / `search_sessions` /
+  `read_session`) still see archived sessions — marked `(archived)` — because
+  archiving tidies the sidebar, not the model's memory; `--resume latest`
+  skips them.
+- **The ask card folds to one status row.** A chevron at the right of the
+  status strip collapses the card to icon · title · `1/3` · progress dots ·
+  queued count, and the progress dots keep working while folded — clicking one
+  unfolds the card onto that question. The folded flag rides the per-request
+  draft beside the answers, so a remount or a session snapshot refresh cannot
+  pop it back open, and it never carries into the next request; new questions
+  arrive expanded. The disclosure is the todo dock's
+  `grid-template-rows: 0fr → 1fr` transition, so the two surfaces open at the
+  same beat.
+- **Four design dimensions get a ladder, and two guards to hold them.** Radius,
+  colour and motion had a vocabulary and a guard; spacing, type, leading and
+  stacking had neither, which is how the renderer accumulated 1,035 raw spacing
+  lengths, 88 raw font sizes and 23 raw z-index values — each one a decision the
+  shared sheet could not see. `--ds-space-*`, `--ds-font-10`, `--ds-leading-*`
+  and `--ds-z-*` now name every rung in use, and every call site moved onto
+  them; the spacing and stacking rungs keep the numbers that were already there,
+  so this is a rename rather than a redesign. `pnpm lint:refs` and
+  `pnpm lint:scales` run in CI beside the three older guards: the first resolves
+  every `var()` against the definition table and discovers runtime-written
+  properties by scanning the TypeScript, so its allowlist cannot go stale; the
+  second rejects a raw number in a spacing, font-size, line-height or z-index
+  declaration, with a baseline for the ten deliberate exceptions.
+
+### Changed
+
+- **Every rounded corner now comes from one vocabulary.** The renderer carried
+  ten numeric radius rungs two pixels apart (`--ds-radius-4` … `-24`) plus four
+  hand-written values (1/3/5/7/9px), so a sidebar row landed on 10, a menu on
+  14, the app pane on 14 and the composer on 24: close enough to read as the
+  same corner, far enough to read as unfinished — the one the person actually
+  named was the input box not matching the surface it floats in. The numeric
+  scale is replaced by six named steps — micro 4, small 6, control 8, card 12,
+  surface 16, full — and all 286 `border-radius` declarations name one of them;
+  the old scale and the dead `--ds-composer-radius: 20px` (which contradicted
+  the composer's real 24px) are gone. The composer drops 24 → 16 and the app
+  pane rises 14 → 16 so the input and its pane share a corner; sidebar rows
+  10 → 8 and cards 14 → 12 restore the three-step nesting gap (row < card <
+  surface). Same-role pieces converged while in there — five search fields had
+  four shapes, tabs three, and the settings selects and segmented control were
+  pills sitting next to 8px inputs. `pnpm lint:radius`, wired into CI beside
+  the colour and motion guards, now rejects a raw corner so the ladder cannot
+  drift back.
+- **Text and the space around it now scale together.** `--ds-font-scale` moved
+  font sizes but not the line-heights beside them: sixty declarations carried
+  hand-tuned pixel leading — the same 11px label sat on 14px, 15px and 16px rows
+  — so raising the setting made the text grow inside boxes that did not. Leading
+  is now six unitless factors (`--ds-leading-compact` … `-loose`), the buckets
+  the old values already clustered in, and the largest move made to any
+  declaration is 0.5px. `--ds-font-10` also lands: 10px was in use two dozen
+  times and had no rung, so those labels could not scale at all. The
+  `--dsw-radius-*`, `--dsw-shadow-lv*` and `--dsw-font-xs-13`-style aliases the
+  port kept beside their replacements are retired for the same reason the
+  numeric radius scale went: one concept, one name.
+- **Boot no longer waits for MCP: a 12-second launch became a 0.3-second
+  one.** `zen rpc` awaited every configured MCP server inside `prepare`, so
+  the first `hello` — and with it the window, the sidebar and every request
+  behind them — waited on the slowest one. Measured on one machine, to
+  `hello`: `--no-mcp` 0.20 s, MCP enabled 1.6–12.6 s, with a single cold
+  `npx -y agent-desktop@1.3.1 mcp` at 11.8 s. Connections now run behind the
+  bootstrap (`Runtime.begin_mcp_start`), their tools are composed into the
+  agent at the next idle point (`apply_mcp_tools`), and a prompt waits a
+  bounded grace so the first run never starts on a partial list while a
+  wedged server cannot hang it. Boot to `hello` is 0.17–0.30 s; a
+  cross-project click, which re-runs `prepare` for the new slot, went 1.31 s
+  → 45 ms. One-shot `zen -p` runs still wait: they have no later chance to
+  compose tools. `ZEN_RPC_LOG=<file>` now records one line per handled
+  request (arrival, duration, which loop, kind/op, never the payload) so a
+  boot timeline can be read instead of guessed.
+
+- **`/desktop` joins the slash surface (55 commands).** It reads the builtin
+  server's state, switches it on or off, and opens the raw-tool escape hatch;
+  `/mcp` gained a line for the builtin row, because a builtin server appears in
+  neither `mcp.json` layer and `/mcp` is where a user looks first.
+- **The ask card is a transcript row, not a layer over it.** It used to ride
+  the floating composer dock: fine while the reader sat at the tail, but once
+  they scrolled up looking for context the card kept hanging over the lower
+  half of the reading area. It now renders inside the transcript's scroll
+  area, so scrolling up scrolls it away and the reader gets the full viewport
+  back; at the tail it sits below the last message, pushing the conversation up
+  rather than covering it. Card growth (unfolding, a growing multi-select, the
+  free-text input appearing, moving to a longer question) re-pins the scroll
+  while the view is following the tail, so a card that grows cannot land out of
+  sight. Its measured height is published as `--ask-card-height`, which the
+  jump pill, the conversation minimap and the chat-width handles subtract on
+  top of the composer dock's own reservation, so no floating surface ends up on
+  top of the card — and the variable returns to `0px` when a pane stops hosting
+  the card, rather than leaving that pane's overlays parked above empty space.
+  Split panes host exactly one card, the focused one, because the ask queue is
+  global and an untagged request would otherwise render in every pane and be
+  answerable twice.
+- **The ask card is smaller and denser.** The question went 16px → 14px, option
+  rows 9/12px → 7/10px of padding with a 5px gap, section spacing tightened and
+  the option list's cap 340px → 200px, which takes roughly a third off the
+  card's height. Selection fills, the recommendation pill and the focus rings
+  are unchanged: the whitespace got tighter, not the information.
+- **A pending question keeps a way back.** With the card inside the scroll
+  area, scrolling up hides it entirely, so the jump pill stays up whenever a
+  question is waiting — in any scroll mode, not only after leaving the tail —
+  and relabels itself for that case. Clicking it returns to the card.
+
+### Fixed
+
+- **The desktop shell runs with MCP on.** It spawned its child with `--no-mcp`
+  from the first shell commit, so `runtime.mcp` was `None` in the GUI: every
+  server on the MCP page read "off", every plugin read "ready" but could not be
+  reached, and enabling a builtin answered "did not connect". `/mcp test` still
+  connected, because that probe owns its own client — which is what made it look
+  like the server was broken. The flag is gone; a test pins it, and
+  `docs/frontend-matrix.md` records the trap so no future shell re-adds it.
+- **A builtin switch that cannot connect says why.** Three distinct causes were
+  folded into one `unknown error`: MCP disabled for this process, no manager
+  running, and a server that started and failed. Each now gets its own sentence,
+  and the write is rolled back so a switch never claims "on" with nothing behind
+  it.
+- **A request field may not be named `id` or `type`.** The client stamps both on
+  every send, so `{"op": "builtin", "id": "compute-use"}` arrived with `id`
+  replaced by the correlation id and the handler looked up a server literally
+  called `ral1u57`. The builtin switch now uses `name` (the `plugin` field's
+  precedent). `protocol.validate_registry()` rejects any request model declaring
+  an envelope key, so the next one is caught before it ships.
+- **Subagents no longer fail on a gateway that routes by session id.** The
+  `task` tool built its child agent without a session id, so every child
+  request went out without the `x-opencode-session` header and `opencode-go`
+  answered it with a 400 while the conversation itself kept working — any
+  subagent through that gateway, even without a model override. Each dispatch
+  now resolves the child's own session id from its (possibly overridden) model
+  and freezes it alongside the model: a child never borrows the parent's
+  session, and an override to another provider gets that provider's policy.
+  The `model` parameter description also stops advertising the bare ids the
+  strict resolver refuses, which had the agent burning turns on guesses.
+- **Twenty `var()` references pointed at tokens that did not exist.** Five names
+  were in use and none of them was defined: `--dsw-alias-state-warning-primary`
+  for `state-warn-primary` (twelve references, across two settings pages),
+  `stroke-subtle` and `stroke-strong` for `border-l2`/`l4`, `label-quaternary`
+  for `label-caption`, and a dark-theme menu icon naming a dimmed primary that
+  never existed. CSS drops such a declaration silently and moves on to the
+  inherited value, so a pending badge had been rendering without its amber tint
+  and a settings panel without its border, and nothing in the build said so —
+  the colour guard only ever looked at literals. `pnpm lint:refs` fails on the
+  next one.
+
 ## v0.16.3 — 2026-11-30
 
 ### Fixed
@@ -33,6 +227,19 @@ matches the release tag; older history is in the repository tags and commits.
 
 ### Added
 
+- **The desktop app grows an automations surface of its own.**
+  `desktop/src/ui/automations` is new: a page that opens on a live strip of what
+  is running right now — elapsed seconds tick locally, so the strip needs no
+  push traffic — then a filterable, searchable task list, a task detail page,
+  per-task run history with stop and view, and a schedule editor covering all
+  six kinds (interval, daily, weekly, monthly, once, cron). Four templates ship
+  instructions complete enough to run as-is in both languages; the two that only
+  read (`risk-scan`, `deps`) cannot be promoted to writing. A footer switch
+  keeps the machine awake so a schedule fires while the app idles, and the
+  footer states the timezone the schedules are read in. The sidebar's
+  automations row leads the list, replacing the project-less sessions section.
+  The backend half of this redo was v0.15.7 — the panel that entry removed was
+  the v1 one, not this.
 - **Shared skill libraries: `.agents/skills` is discovered.** Skills were read
   from `.zenagent/skills` only, so the cross-harness directory that Codex,
   Cursor, Copilot and Gemini CLI all read had to be symlinked into zen's own
@@ -244,150 +451,6 @@ matches the release tag; older history is in the repository tags and commits.
   `daemon_service.py` and their v1 tests; the desktop v1 AutomationsPanel and
   its store. `automations.state.json` / `automations.request.json` are no
   longer read or written by anything.
-
-## Unreleased
-
-
-### Added
-
-- **Computer Use: a builtin MCP server, off until you switch it on.** Vercel's
-  `agent-desktop` gives an agent computer use through the OS accessibility tree
-  (macOS AX / Windows UI Automation / Linux AT-SPI) instead of screenshots and
-  pixel matching: `snapshot` an app into a tree of elements each carrying a
-  `ref`, act on a ref, read again to confirm. It ships as a *builtin* server
-  rather than a plugin, because it needs no credentials, no bundled skill and no
-  install directory — the definition and its pin (`COMPUTE_USE_VERSION`) belong
-  to the zen release, and only the switch is yours, in
-  `settings.json` → `prefs.builtin_mcp`. Nothing is written to `mcp.json`: a pin
-  copied into a user file cannot be moved by an upgrade, which is the one
-  property this layer exists to guarantee. Builtins are the lowest merge layer,
-  so a definition of your own with the same name still wins, and an untrusted
-  project override falls back to the builtin instead of taking it down.
-  Enable it in Settings → MCP → Builtin (the card names the pinned
-  `agent-desktop` version and the `npx` requirement, and rolls the switch back
-  if it cannot connect), or with `zen mcp enable compute-use`. macOS needs the
-  Accessibility grant for the app that launches zen; the OS permission, not
-  zen's approval prompt, is the real boundary.
-- **The 75 upstream tools are folded behind one `desktop` tool.** `agent-desktop`
-  publishes 75 MCP tools whose schemas total ~44 KB — six times every builtin
-  tool this agent ships, combined — and not one of them declares
-  `readOnlyHint`. Hung raw on the model that is a large prompt slice per request
-  *and* one approval per click. So `desktop` takes `action=` plus flat arguments
-  (upstream names: `ref`/`text`/`app`/`value`/`combo`), dispatches to
-  `desktop_<action>`, and only forwards arguments it declares, so a model cannot
-  smuggle an unadvertised flag. The tool costs 895 characters of description and
-  1501 bytes of schema; `action=help` returns the binary's own version-matched
-  guide. `/desktop raw on` exposes the raw set for one session (paying the 44 KB)
-  — never persisted — and `/desktop` shows what is on.
-- **Read-only actions skip the approval prompt.** A proxy tool can be one
-  declaration that both reads and writes, so `AgentTool` now carries
-  `read_only_arg` / `read_only_values`: the permission gate downgrades a call to
-  read when the named argument holds one of the values. For `desktop` that means
-  `snapshot`/`find`/`get`/`is`/`screenshot`/`status`/`permissions`/`list_apps`/
-  `list_windows`/`help` work in plan mode and under `--read-only`, while
-  `click`/`type`/`press`/`drag`/`launch` stay `write` and stay gated.
-- **`zen mcp` grew the builtin switch.** `zen mcp enable|disable compute-use`
-  writes the preference and says it takes effect next session (a headless
-  process has no runtime to re-assemble); bare `zen mcp` lists the builtin row
-  beside the project-trust list.
-- **Sessions can be archived.** A session row's menu gains 归档: the transcript
-  file stays exactly where it is (an `.archive.json` sidecar next to it holds
-  the archived-at stamp), but the row leaves the sidebar, the command palette
-  and `zen sessions list`. Settings → Projects grows a per-project 已归档
-  section that lists what was put away and restores any of it with one click.
-  The model's session tools (`list_sessions` / `search_sessions` /
-  `read_session`) still see archived sessions — marked `(archived)` — because
-  archiving tidies the sidebar, not the model's memory; `--resume latest`
-  skips them.
-- **The ask card folds to one status row.** A chevron at the right of the
-  status strip collapses the card to icon · title · `1/3` · progress dots ·
-  queued count, and the progress dots keep working while folded — clicking one
-  unfolds the card onto that question. The folded flag rides the per-request
-  draft beside the answers, so a remount or a session snapshot refresh cannot
-  pop it back open, and it never carries into the next request; new questions
-  arrive expanded. The disclosure is the todo dock's
-  `grid-template-rows: 0fr → 1fr` transition, so the two surfaces open at the
-  same beat.
-
-### Changed
-
-- **Boot no longer waits for MCP: a 12-second launch became a 0.3-second
-  one.** `zen rpc` awaited every configured MCP server inside `prepare`, so
-  the first `hello` — and with it the window, the sidebar and every request
-  behind them — waited on the slowest one. Measured on one machine, to
-  `hello`: `--no-mcp` 0.20 s, MCP enabled 1.6–12.6 s, with a single cold
-  `npx -y agent-desktop@1.3.1 mcp` at 11.8 s. Connections now run behind the
-  bootstrap (`Runtime.begin_mcp_start`), their tools are composed into the
-  agent at the next idle point (`apply_mcp_tools`), and a prompt waits a
-  bounded grace so the first run never starts on a partial list while a
-  wedged server cannot hang it. Boot to `hello` is 0.17–0.30 s; a
-  cross-project click, which re-runs `prepare` for the new slot, went 1.31 s
-  → 45 ms. One-shot `zen -p` runs still wait: they have no later chance to
-  compose tools. `ZEN_RPC_LOG=<file>` now records one line per handled
-  request (arrival, duration, which loop, kind/op, never the payload) so a
-  boot timeline can be read instead of guessed.
-
-- **`/desktop` joins the slash surface (55 commands).** It reads the builtin
-  server's state, switches it on or off, and opens the raw-tool escape hatch;
-  `/mcp` gained a line for the builtin row, because a builtin server appears in
-  neither `mcp.json` layer and `/mcp` is where a user looks first.
-- **The ask card is a transcript row, not a layer over it.** It used to ride
-  the floating composer dock: fine while the reader sat at the tail, but once
-  they scrolled up looking for context the card kept hanging over the lower
-  half of the reading area. It now renders inside the transcript's scroll
-  area, so scrolling up scrolls it away and the reader gets the full viewport
-  back; at the tail it sits below the last message, pushing the conversation up
-  rather than covering it. Card growth (unfolding, a growing multi-select, the
-  free-text input appearing, moving to a longer question) re-pins the scroll
-  while the view is following the tail, so a card that grows cannot land out of
-  sight. Its measured height is published as `--ask-card-height`, which the
-  jump pill, the conversation minimap and the chat-width handles subtract on
-  top of the composer dock's own reservation, so no floating surface ends up on
-  top of the card — and the variable returns to `0px` when a pane stops hosting
-  the card, rather than leaving that pane's overlays parked above empty space.
-  Split panes host exactly one card, the focused one, because the ask queue is
-  global and an untagged request would otherwise render in every pane and be
-  answerable twice.
-- **The ask card is smaller and denser.** The question went 16px → 14px, option
-  rows 9/12px → 7/10px of padding with a 5px gap, section spacing tightened and
-  the option list's cap 340px → 200px, which takes roughly a third off the
-  card's height. Selection fills, the recommendation pill and the focus rings
-  are unchanged: the whitespace got tighter, not the information.
-- **A pending question keeps a way back.** With the card inside the scroll
-  area, scrolling up hides it entirely, so the jump pill stays up whenever a
-  question is waiting — in any scroll mode, not only after leaving the tail —
-  and relabels itself for that case. Clicking it returns to the card.
-
-### Fixed
-
-- **The desktop shell runs with MCP on.** It spawned its child with `--no-mcp`
-  from the first shell commit, so `runtime.mcp` was `None` in the GUI: every
-  server on the MCP page read "off", every plugin read "ready" but could not be
-  reached, and enabling a builtin answered "did not connect". `/mcp test` still
-  connected, because that probe owns its own client — which is what made it look
-  like the server was broken. The flag is gone; a test pins it, and
-  `docs/frontend-matrix.md` records the trap so no future shell re-adds it.
-- **A builtin switch that cannot connect says why.** Three distinct causes were
-  folded into one `unknown error`: MCP disabled for this process, no manager
-  running, and a server that started and failed. Each now gets its own sentence,
-  and the write is rolled back so a switch never claims "on" with nothing behind
-  it.
-- **A request field may not be named `id` or `type`.** The client stamps both on
-  every send, so `{"op": "builtin", "id": "compute-use"}` arrived with `id`
-  replaced by the correlation id and the handler looked up a server literally
-  called `ral1u57`. The builtin switch now uses `name` (the `plugin` field's
-  precedent). `protocol.validate_registry()` rejects any request model declaring
-  an envelope key, so the next one is caught before it ships.
-- **Subagents no longer fail on a gateway that routes by session id.** The
-  `task` tool built its child agent without a session id, so every child
-  request went out without the `x-opencode-session` header and `opencode-go`
-  answered it with a 400 while the conversation itself kept working — any
-  subagent through that gateway, even without a model override. Each dispatch
-  now resolves the child's own session id from its (possibly overridden) model
-  and freezes it alongside the model: a child never borrows the parent's
-  session, and an override to another provider gets that provider's policy.
-  The `model` parameter description also stops advertising the bare ids the
-  strict resolver refuses, which had the agent burning turns on guesses.
 
 ## v0.15.6 — 2026-11-27
 
