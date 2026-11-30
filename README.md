@@ -15,7 +15,7 @@ one-shot, or your own program.
 
 Repo <https://github.com/encyc/zen-agent> · PyPI `zenagent-py` (imports as `zenagent`)
 
-![ZenAgent desktop: a session with tool rows, an inline diff and a task list](https://raw.githubusercontent.com/encyc/zen-agent/main/assets/screenshots/desktop-chat.png)
+![ZenAgent desktop: a session with tool rows and a task list](https://raw.githubusercontent.com/encyc/zen-agent/main/assets/screenshots/desktop-chat.png)
 
 ## One session, one agent
 
@@ -122,6 +122,15 @@ file and draws the commit graph, so a change can be read without leaving the
 conversation.
 
 ![The work panel's Git review rail: grouped changes, an inline diff and the commit graph](https://raw.githubusercontent.com/encyc/zen-agent/main/assets/screenshots/desktop-review.png)
+
+#### Automations
+
+A task is a saved prompt plus a schedule. The board is a timetable: the next 24
+hours on one axis, live rounds and the tasks that need attention above the rest.
+Opening a task shows its instruction, its last report and the run history beside
+the schedule.
+
+![The automations board: a 24-hour rail, a live round and tasks grouped by urgency](https://raw.githubusercontent.com/encyc/zen-agent/main/assets/screenshots/desktop-automations.png)
 
 ## Contributing
 
