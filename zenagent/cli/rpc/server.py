@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from pathlib import Path
@@ -20,7 +21,7 @@ from zenagent.app.approval_router import (
     register_approval,
 )
 from zenagent.app.views import usage_total
-from zenagent.cli.rpc import protocol
+from zenagent.cli.rpc import protocol, reqlog
 from zenagent.cli.rpc.codec import serialize_event
 from zenagent.cli.rpc.errors import failure_frame
 from zenagent.cli.rpc.ops_config import ConfigOps
@@ -378,7 +379,10 @@ class RpcServer(
             line = line.strip()
             if not line:
                 continue
-            if not await self._handle_line(line):
+            started = time.perf_counter()
+            ok = await self._handle_line(line)
+            reqlog.record("slot", line, started)
+            if not ok:
                 await self._shutdown()
                 return 0
         await self._shutdown()

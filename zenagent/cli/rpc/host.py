@@ -12,6 +12,7 @@ slot's server.
 from __future__ import annotations
 
 import json
+import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import replace
@@ -24,6 +25,7 @@ from zenagent.app.session_lease import SessionLeaseBusy
 from zenagent.cli.rpc.codec import PROTOCOL_VERSION
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 from zenagent.cli.rpc.ops_automations import AutomationsOps
+from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.ops_runs import RunsOps
 from zenagent.cli.rpc.ops_session import (
     HostSessionOps,
@@ -115,7 +117,10 @@ class RpcHost(HostSessionOps, RunsOps, AutomationsOps):
             line = line.strip()
             if not line:
                 continue
-            if not await self._handle_line(line):
+            started = time.perf_counter()
+            ok = await self._handle_line(line)
+            reqlog.record("host", line, started)
+            if not ok:
                 break
         await self.close()
         return 0
