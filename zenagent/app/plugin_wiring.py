@@ -168,12 +168,26 @@ async def start_mcp(
     retry_interval_s: float,
     runtime: Runtime | None = None,
 ) -> McpManager | None:
+    """Build the MCP manager; with a live runtime, connect it off the boot path.
+
+    A server that spawns a process (``npx``, ``ssh``) or answers over the
+    network is routinely seconds away — one ``npx -y`` resolution alone can
+    take longer than everything else in the boot put together. Waiting for it
+    here used to hold the whole runtime hostage: no ``hello``, no window, and
+    every request behind a server that may never answer. The manager is handed
+    over immediately and :class:`Runtime` applies the tools the moment they
+    land (``Runtime.wait_mcp`` at the next prompt is the bounded backstop).
+
+    A caller without a runtime (tests, a one-shot headless build) still gets
+    the connected manager, because it has nowhere else to put the wait.
+    """
     if not configs:
         return None
     manager = McpManager(configs, retry_interval_s=retry_interval_s)
-    warnings = await manager.start()
     if runtime is not None:
-        runtime.warnings.extend(f"mcp {warning}" for warning in warnings)
+        runtime.begin_mcp_start(manager)
+        return manager
+    await manager.start()
     return manager
 
 

@@ -47,6 +47,11 @@ from zenagent.tools.jobs import get_job_manager
 from zenagent.tools.todo import coerce_todo_phases, load_todo_phases
 from zenagent.types import ImageContent, Usage
 
+#: How long one prompt waits for MCP servers that were still connecting when
+#: the app booted. Long enough for a normal server to land, short enough that
+#: a wedged one delays a prompt instead of appearing to hang it.
+MCP_PROMPT_GRACE_S = 2.0
+
 __all__ = ["ChatController"]
 
 
@@ -700,6 +705,11 @@ class ChatController:
         self._last_error = ""
         goal_chat.begin_goal_turn(self, goal)
         self._notify()
+        # Tools still connecting at boot land before the model sees them: a
+        # run that started on the partial list would silently lack them for
+        # its whole turn. Bounded, so a dead server costs this run a short
+        # wait and never the boot.
+        await self.runtime.wait_mcp(MCP_PROMPT_GRACE_S)
         started = time.monotonic()
         before_output = usage_total(self.runtime.agent.messages).output
         failure = ""

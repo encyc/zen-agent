@@ -155,6 +155,13 @@ class Runtime:
         self.user_config = UserConfig()
         self.guard: ContextGuard
         self.mcp: McpManager | None = None
+        #: In-flight MCP connections. The boot never waits for them: a server
+        #: that spawns ``npx`` or answers over the network can take seconds,
+        #: and the window waits on ``hello``, not on a dead endpoint.
+        self._mcp_task: asyncio.Task | None = None
+        #: False while connected tools still have to be composed into the
+        #: agent (the swap happens at the next idle point).
+        self._mcp_applied = True
         self.warnings: list[str] = []
         self.skills: list = []
         self.templates: list[PromptTemplate] = []
@@ -648,6 +655,15 @@ class Runtime:
         if self._lsp_acquired:
             self._lsp_acquired = False
             await release_clients()
+        # A connection still in flight is abandoned, not waited out: a dying
+        # app must not stall on the server that was already too slow.
+        task, self._mcp_task = self._mcp_task, None
+        if task is not None and not task.done():
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(asyncio.shield(task), 1.0)
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
         if self.mcp is not None:
             manager, self.mcp = self.mcp, None
             await manager.close()
@@ -688,6 +704,63 @@ class Runtime:
                     path.unlink(missing_ok=True)
             except OSError:
                 pass
+
+    async def wait_mcp(self, timeout: float | None = None) -> bool:
+        """Join in-flight MCP connections (bounded), then compose their tools.
+
+        The boot hands its connections to :meth:`begin_mcp_start` and moves on;
+        this is where a caller that needs the tools says so. ``timeout`` bounds
+        the wait so a wedged server costs one prompt a short delay instead of
+        hanging it — the connection keeps running and lands later.
+
+        Returns True when the tool list changed (a caller may need to repaint).
+        """
+        task = self._mcp_task
+        if task is not None and not task.done():
+            if timeout is None:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+            else:
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(asyncio.shield(task), timeout)
+        return self.apply_mcp_tools()
+
+    def begin_mcp_start(self, manager: McpManager) -> None:
+        """Connect ``manager`` in the background; the boot does not wait."""
+        self._mcp_task = asyncio.create_task(self._connect_mcp(manager))
+
+    async def _connect_mcp(self, manager: McpManager) -> None:
+        try:
+            warnings = await manager.start()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a dead server must not kill a runtime
+            self._note(f"mcp start failed: {type(exc).__name__}")
+            return
+        for warning in warnings:
+            self._note(f"mcp {warning}")
+        # A server that connected successfully can still have been the only
+        # one; either way the composed tool list is now stale.
+        self._mcp_applied = False
+        self.apply_mcp_tools()
+
+    def apply_mcp_tools(self) -> bool:
+        """Compose newly connected MCP tools into an idle agent.
+
+        Deferred, never forced: a run that is already streaming keeps the tool
+        list it was told about (the same invariant ``refresh_mcp`` enforces),
+        and the swap happens at the next prompt instead.
+        """
+        if self._mcp_applied or self.mcp is None:
+            return False
+        agent = getattr(self, "agent", None)
+        if agent is None:
+            return False
+        if agent.is_streaming:
+            return False
+        self._mcp_applied = True
+        self._recompose()
+        return True
 
     async def refresh_mcp(self, *, force: bool = False) -> list[str]:
         """Reconnect failed MCP servers and swap refreshed tools into the agent.

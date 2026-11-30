@@ -285,6 +285,10 @@ async def assemble(
         )
         agent.subscribe(runtime.guard.on_event)
         runtime.agent = agent
+        # MCP connections run behind the boot. If they already finished while
+        # the agent was being assembled, compose their tools now; the rest
+        # land through Runtime.apply_mcp_tools at the next idle point.
+        runtime.apply_mcp_tools()
         runtime.goal.configure(
             limits=GoalLimits.from_limits(runtime.limits),
             verifier=ModelVerifier(

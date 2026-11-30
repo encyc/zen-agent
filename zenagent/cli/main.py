@@ -209,6 +209,11 @@ async def run_headless(
         print(f"zenagent: {exc}", file=sys.stderr)
         return 1
     runtime = prepared.runtime
+    # A one-shot run has no later chance to compose tools: MCP connects behind
+    # the boot for every interactive frontend, so this one waits it out before
+    # printing warnings and prompting. A dead server costs its own timeout, as
+    # it always did here.
+    await runtime.wait_mcp()
     for warning in runtime.warnings:
         print(f"zenagent: {warning}", file=sys.stderr)
 
