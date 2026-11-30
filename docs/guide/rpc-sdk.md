@@ -41,6 +41,7 @@ TUI/REPL 是同一套实现（headless `-p` 例外，它自己装配 Agent，见
 | `usage` | — | tokens / cache / cost 汇总 |
 | `approval` | `request_id`, `decision` | 回答 `approval_request`：`allow` / `always` / `deny` |
 | `session` | `op`, `path?`, `scope?`, `format?` | `current` / `list` / `new` / `fork` / `resume` / `import` / `undo` / `delete` / `compact` / `retry` / `export` |
+| `subagent_transcript` | `call_id`, `after?`, `watch?` | 一个 `task` 子代理的只读转录：`available` / `transcript` / `total`，`patch_seq` 是快照已包含的最后一个补丁序号。`after` 只要客户端没持有的行；默认 `watch:true` 订阅该 call 的实时行补丁，面板关闭时发 `watch:false` 退订（未订阅的子代理不占任何推送） |
 | `command` | `name`, `argument?` | 跑**内置**斜杠命令（48 条；模板与扩展命令只在 TUI/REPL 可用），返回 `message` / `screen` / `target` / `show_help` / `reset_transcript` / `quit` / `appearance` / `language` / `model`；`/lang` 会在服务器侧生效 |
 
 ### 响应与事件
@@ -56,6 +57,13 @@ TUI/REPL 是同一套实现（headless `-p` 例外，它自己装配 Agent，见
   另带 `termination` 与 `detail`，以及
   assistant 失败时的 `assistant_event.error`；`partial_result` 仍是有界尾段。所有文本
   字段上限 4000 字符。
+- `subagent_event`（服务器主动推送，只发给 `watch` 过的 call id）：
+  `{"type":"subagent_event","call_id":"c1","seq":3,"patch":{"op":"delta","id":"v2","field":"text","delta":"…"}}`。
+  `patch.op` 是 `reset` / `append` / `replace` / `delta` / `drop` / `end`；行用服务端稳定 id
+  （`v{n}`）寻址，所以客户端按 id 就地打补丁，不必为每个 delta 重读转录。`seq` 单调递增，
+  快照的 `patch_seq` 及以下的补丁已被快照包含（在途补丁按此去重）；`end` 表示子代理已结束，
+  客户端此时取一次权威快照收尾。`delta` 走 `message_update`，所以子代理的正文是流式的，不是
+  每条消息落一次。
 - `approval_request`（服务器发起的事件）：
   `{"type":"event","event":{"type":"approval_request","request_id":"a0","tool_name":"bash","args":"{\"command\":\"ls\"}","kind":"confirm","risk":null,"target":null,"reason":"..."}}`，
   客户端用 `approval` 请求回答；默认 120 秒无响应按 `deny` 处理。
