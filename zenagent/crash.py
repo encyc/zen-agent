@@ -6,6 +6,7 @@ environment values or credentials — writing secrets to disk is worse than no l
 
 from __future__ import annotations
 
+import os
 import platform
 import sys
 import time
@@ -47,6 +48,12 @@ def write_crash_log(
         "".join(traceback.format_exception(exc_type, exc_value, exc_tb)),
     ]
     path.write_text("\n".join(lines), encoding="utf-8")
+    # A crash log is diagnostic, not public: ``argv`` can carry a prompt the
+    # user pasted a secret into, and write_text creates it world-readable.
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
     return path
 
 
