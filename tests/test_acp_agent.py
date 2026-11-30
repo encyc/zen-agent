@@ -50,6 +50,7 @@ async def test_initialize_advertises_only_implemented_capabilities(agent):
     assert result["protocolVersion"] == 1
     assert result["agentCapabilities"]["loadSession"] is False
     assert result["agentCapabilities"]["promptCapabilities"]["image"] is True
+    assert result["agentCapabilities"]["sessionCapabilities"] == {"close": {}}
     assert result["authMethods"] == []
     assert result["agentInfo"]["name"] == "zen"
 

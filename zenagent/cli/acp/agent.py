@@ -70,6 +70,7 @@ class AcpAgent:
             "agentCapabilities": {
                 "loadSession": False,
                 "promptCapabilities": {"image": True},
+                "sessionCapabilities": {"close": {}},
             },
             "agentInfo": {
                 "name": "zen",
