@@ -4,6 +4,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from zenagent import project
 from zenagent.app.automation_migrate import (
     legacy_units,
@@ -134,7 +136,37 @@ def test_legacy_units_are_unloaded_and_removed(tmp_path, monkeypatch):
     cleaned = remove_legacy_units(legacy_units())
     assert sorted(cleaned) == sorted([first.name, second.name])
     assert not first.exists() and not second.exists()
-    # One unload call per unit, naming the unit path (the platform command is
-    # chosen there: launchctl bootout on darwin, systemctl --user on linux).
-    assert sorted(c[-1] for c in calls if c) == sorted([str(first), str(second)])
+    # One unload call per unit. The platform command decides what identifies a
+    # unit: launchd takes the plist path, systemd takes the unit NAME
+    # (``systemctl --user disable --now zenagent-daemon-abc123``), so asserting
+    # the path on linux compares against something the real command never sends.
+    expected = (
+        [str(first), str(second)]
+        if sys.platform == "darwin"
+        else [first.stem, second.stem]
+    )
+    assert sorted(c[-1] for c in calls if c) == sorted(expected)
     assert legacy_units() == []  # nothing left to find
+
+
+@pytest.mark.parametrize(
+    "platform, filename, tail",
+    [
+        ("darwin", "com.zenagent.daemon.abc123.plist", "/tmp/x/com.zenagent.daemon.abc123.plist"),
+        ("linux", "zenagent-daemon-abc123.service", "zenagent-daemon-abc123"),
+    ],
+)
+def test_unload_identifies_a_unit_the_way_its_supervisor_does(
+    platform: str, filename: str, tail: str
+) -> None:
+    """Pinned per platform, so the non-host branch is covered on every host.
+
+    launchd addresses a plist by path; systemd addresses a unit by name (a path
+    there is rejected), which is why the two branches end differently. Asserting
+    this by running only on the host's platform is what let the linux branch
+    ship broken.
+    """
+    from zenagent.app.automation_migrate import _unload_command
+
+    path = Path("/tmp/x") / filename
+    assert _unload_command(path, platform)[-1] == tail
