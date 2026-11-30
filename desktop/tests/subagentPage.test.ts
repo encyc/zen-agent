@@ -198,8 +198,10 @@ test('the request cursor keeps the mutable rows in range', () => {
   )
 })
 
-test('the panel carries the merge resync into the next request', () => {
+test('the panel carries the merge resync into the reconcile request', () => {
   const panel = read('ui/rightbar/SubagentTranscript.tsx')
-  assert.match(panel, /nextSubagentCursor\(viewsRef\.current, resync\.current\)/)
-  assert.match(panel, /mergeSubagentPage\(viewsRef\.current, result, \{/)
+  assert.match(panel, /nextSubagentCursor\(rowsRef\.current, resync\.current\)/)
+  assert.match(panel, /mergeSubagentPage\(rowsRef\.current, result, \{/)
+  // The rows come from the pushed stream, not from this poll.
+  assert.match(panel, /useSubagentRows\(target\.callId\)/)
 })

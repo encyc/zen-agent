@@ -1,5 +1,11 @@
 /** One task child's real conversation in the work panel: the same rows the
- * main transcript uses, polled while the child (or its parent run) is live. */
+ * main transcript uses, painted from pushed patches while the child runs.
+ *
+ * The stream is the live path — the server sends one patch per visible change,
+ * so the child's prose streams at token rate. A slow reconcile poll stays
+ * behind it as a safety net (a stalled stream, an evicted watch), and the
+ * settle triggers one authoritative snapshot.
+ */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../state/appStore'
@@ -12,6 +18,15 @@ import {
 import { useStatusStore, type SubagentPanelTarget } from '../../state/stores'
 import { nodesFromViews, type ChatNode } from '../../state/chatStore'
 import { mergeSubagentPage, nextSubagentCursor } from '../../state/subagentPage'
+import {
+  abandonSubagentSnapshot,
+  commitSubagentSnapshot,
+  openSubagent,
+  setSubagentRows,
+  subagentRevision,
+  useSubagentEnded,
+  useSubagentRows,
+} from '../../state/subagentLive'
 import type { MessageView, SubagentTranscriptResult, ToolCallView } from '../../rpc/types'
 import { useT } from '../../i18n/locale'
 import { formatDuration } from '../format'
@@ -22,7 +37,8 @@ import { UserMessage, SkillMessage } from '../chat/MessageItem'
 import { ToolRowView } from '../chat/ToolRowView'
 import css from './SubagentTranscript.module.css'
 
-const POLL_MS = 1000
+/** Safety net only: the live rows arrive as pushes, not from this poll. */
+const RECONCILE_MS = 5000
 const REQUEST_TIMEOUT_MS = 8000
 const STICK_PX = 80
 
@@ -30,16 +46,14 @@ type View = MessageView | ToolCallView
 
 export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) {
   const t = useT()
-  const [views, setViews] = useState<View[] | null>(null)
-  /** The accumulated rows; the poll cursor and the merge read it without a
-   * re-render dependency. */
-  const viewsRef = useRef<View[] | null>(null)
-  /** Set when a poll found the server transcript shorter than the rows on
-   * screen: the held cursor points past it, so the next poll resends all. */
-  const resync = useRef(false)
+  const rows = useSubagentRows(target.callId)
+  const ended = useSubagentEnded(target.callId)
   const [available, setAvailable] = useState(true)
   const hasViews = useRef(false)
-  const requestSeq = useRef(0)
+  /** Set when a reconcile page could not describe the rows on screen: the
+   * next one resends the whole transcript. */
+  const resync = useRef(false)
+  const settled = useRef(false)
   const stick = useRef(true)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   // Mounted history is a trailing window (D261 parity with the main
@@ -49,24 +63,55 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
   const [initialCommit, setInitialCommit] = useState(true)
   const anchorRef = useRef<number | null>(null)
   const mountedRef = useRef(0)
+  const rowsRef = useRef<View[] | null>(rows)
+  rowsRef.current = rows
 
   const view = useStatusStore((state) =>
     state.status?.subagents?.find((entry) => entry.call_id === target.callId),
   )
   const busy = useStatusStore((state) => state.status?.running === true)
-  // Poll while either side is live: the child's rows arrive with its events,
-  // and the parent's status cadence is what settles the final snapshot.
+  // The reconcile poll runs while either side is live; the pushes arrive on
+  // their own, whether or not anything is still ticking.
   const active = busy || view?.status === 'running'
 
-  const load = useCallback(async () => {
-    const seq = (requestSeq.current += 1)
-    // Ask only for what the panel does not hold; the cursor stays on the
-    // earliest running card (plus one tail row) so in-place growth and a
-    // settlement both land. A pending resync asks for the whole transcript.
-    const after = nextSubagentCursor(viewsRef.current, resync.current)
+  /** The backfill: one full snapshot, which also subscribes this call id. */
+  const snapshot = useCallback(async () => {
+    const callId = target.callId
+    // Buffer pushes from here on: they are newer than anything the snapshot
+    // can carry, and the ones it does carry are dropped by `patch_seq`.
+    openSubagent(callId)
+    try {
+      const result = await useAppStore
+        .getState()
+        .client()
+        .send<SubagentTranscriptResult>(
+          { type: 'subagent_transcript', call_id: callId },
+          REQUEST_TIMEOUT_MS,
+        )
+      if (result.ok !== true) {
+        abandonSubagentSnapshot(callId)
+        if (!hasViews.current) setAvailable(false)
+        return
+      }
+      hasViews.current = true
+      setAvailable(result.available !== false)
+      commitSubagentSnapshot(callId, result, result.patch_seq ?? 0)
+    } catch {
+      // A failed snapshot must not wipe rows the stream already painted.
+      abandonSubagentSnapshot(callId)
+      if (!hasViews.current) setAvailable(false)
+    }
+  }, [target.callId])
+
+  /** The safety net: ask only for what the rows do not hold, and let the
+   * stream win whenever it moved while this request was in flight. */
+  const reconcile = useCallback(async () => {
+    const callId = target.callId
+    const revision = subagentRevision(callId)
+    const after = nextSubagentCursor(rowsRef.current, resync.current)
     const payload: Record<string, unknown> = {
       type: 'subagent_transcript',
-      call_id: target.callId,
+      call_id: callId,
     }
     if (after !== undefined) payload.after = after
     try {
@@ -74,50 +119,69 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
         .getState()
         .client()
         .send<SubagentTranscriptResult>(payload, REQUEST_TIMEOUT_MS)
-      if (seq !== requestSeq.current) return
-      if (result.ok !== true) {
-        if (!hasViews.current) setAvailable(false)
-        return
-      }
-      hasViews.current = true
-      setAvailable(result.available !== false)
-      // A shrink keeps the rows already on screen and resyncs next poll
-      // rather than blanking the panel with a partial page.
-      const merged = mergeSubagentPage(viewsRef.current, result, {
+      if (result.ok !== true) return
+      // A patch landed while this page was in flight: its rows are newer than
+      // the page, so merging would roll the live text back.
+      if (subagentRevision(callId) !== revision) return
+      const merged = mergeSubagentPage(rowsRef.current, result, {
         fullSnapshot: after === undefined,
       })
-      viewsRef.current = merged.views
       resync.current = merged.resync
-      // The merge returns the previous array identity when no row changed, so
-      // React skips the rebuild; a settlement or an append is a new array.
-      setViews(merged.views)
+      setSubagentRows(callId, merged.views)
     } catch {
-      // A failed poll must not wipe rows already on screen.
-      if (seq === requestSeq.current && !hasViews.current) setAvailable(false)
+      // A failed reconcile leaves the pushed rows alone.
     }
   }, [target.callId])
 
   useEffect(() => {
     hasViews.current = false
-    viewsRef.current = null
     resync.current = false
+    settled.current = false
     stick.current = true
-    setViews(null)
     setAvailable(true)
     setWindowSize(TRANSCRIPT_WINDOW_MIN)
     setInitialCommit(true)
     anchorRef.current = null
     mountedRef.current = 0
-    void load()
-  }, [load])
+    void snapshot()
+  }, [snapshot])
+
+  // Closing the panel releases the watch: an unwatched child costs the client
+  // nothing, and the next open re-seeds from a snapshot.
+  useEffect(() => {
+    const callId = target.callId
+    return () => {
+      try {
+        void useAppStore
+          .getState()
+          .client()
+          .send(
+            { type: 'subagent_transcript', call_id: callId, watch: false },
+            REQUEST_TIMEOUT_MS,
+          )
+          .catch(() => {
+            // The slot may already be gone; nothing to release.
+          })
+      } catch {
+        // No client (an exit mid-unmount): there is nothing to release.
+      }
+    }
+  }, [target.callId])
 
   useEffect(() => {
     if (!active) return
-    const timer = window.setInterval(() => void load(), POLL_MS)
+    const timer = window.setInterval(() => void reconcile(), RECONCILE_MS)
     return () => window.clearInterval(timer)
-  }, [active, load])
+  }, [active, reconcile])
 
-  const nodes = useMemo(() => nodesFromViews(views ?? []), [views])
+  useEffect(() => {
+    if (!ended || settled.current) return
+    settled.current = true
+    // Settled: one authoritative snapshot closes the run.
+    void snapshot()
+  }, [ended, snapshot])
+
+  const nodes = useMemo(() => nodesFromViews(rows ?? []), [rows])
 
   useEffect(() => {
     if (!initialCommit || nodes.length === 0) return
@@ -152,7 +216,7 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
   // dependencies because `mounted` only tracks the row count: the live row
   // growing its text (and a full window shifting its tail) leaves `mounted`
   // unchanged, and depending on it alone would strand the newest lines below
-  // the fold. The poll skip above keeps this from firing on unchanged polls.
+  // the fold.
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (element === null) return
@@ -224,14 +288,18 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
         onScroll={onScroll}
       >
         <div className={css.rows}>
-          {available === false ? (
+          {rows !== null ? (
+            nodes.length === 0 ? (
+              <p className={css.empty}>{t('panel.subagentEmpty')}</p>
+            ) : (
+              visible.map((node) => <TranscriptRow key={node.id} node={node} />)
+            )
+          ) : available === false ? (
+            // No rows yet and nothing stored: an old session whose sidecar is
+            // gone. A live child self-heals — its first patch makes rows.
             <p className={css.empty}>{t('panel.subagentUnavailable')}</p>
-          ) : views === null ? (
-            <p className={css.empty}>{t('panel.subagentLoading')}</p>
-          ) : nodes.length === 0 ? (
-            <p className={css.empty}>{t('panel.subagentEmpty')}</p>
           ) : (
-            visible.map((node) => <TranscriptRow key={node.id} node={node} />)
+            <p className={css.empty}>{t('panel.subagentLoading')}</p>
           )}
         </div>
       </div>

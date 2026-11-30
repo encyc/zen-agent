@@ -4,7 +4,7 @@
  * topbar terminal mounts a shell in the same panel. */
 
 import { expect, test } from '@playwright/test'
-import { boot, initialState } from './harness.ts'
+import { boot, emitFrame, initialState } from './harness.ts'
 
 test('the work panel opens on files and the git tab renders diff hunks', async ({ page }) => {
   await boot(
@@ -434,6 +434,55 @@ test('a task row opens the subagent conversation in the work panel', async ({ pa
     'true',
   )
 })
+test('a pushed subagent patch streams into the open panel', async ({ page }) => {
+  // The live path: the panel paints the row it took from the snapshot, then
+  // applies each pushed patch in place — no poll, no whole-message jump.
+  await boot(
+    page,
+    initialState({
+      running: true,
+      transcript: [
+        { kind: 'user', id: 'u1', text: 'delegate', timestamp: 1 },
+        {
+          id: 't1',
+          kind: 'tool',
+          call_id: 'c1',
+          name: 'task',
+          args_preview: '{"name":"Researcher"}',
+          args: { name: 'Researcher', prompt: 'find x' },
+          status: 'running',
+        },
+      ],
+      subagents: [
+        {
+          call_id: 'c1',
+          name: 'Researcher',
+          status: 'running',
+          duration_ms: 0,
+          cost: 0,
+          tokens: 0,
+          has_transcript: true,
+          transcript_truncated: false,
+        },
+      ],
+      subagentTranscripts: {
+        c1: [{ kind: 'assistant', id: 'v1', text: 'he' }],
+      },
+    }),
+  )
+  await page.locator('[data-tool="task"] button').click()
+  const transcript = page.getByTestId('subagent-transcript')
+  await expect(transcript).toContainText('he')
+
+  await emitFrame(page, {
+    type: 'subagent_event',
+    call_id: 'c1',
+    seq: 1,
+    patch: { op: 'delta', id: 'v1', field: 'text', delta: 'llo' },
+  })
+  await expect(transcript).toContainText('hello')
+})
+
 test('the topbar terminal opens a shell in the work panel', async ({ page }) => {
   // A fixed light start makes the palette flip deterministic.
   await page.addInitScript(() => localStorage.setItem('zen.theme', JSON.stringify('light')))

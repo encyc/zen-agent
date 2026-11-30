@@ -26,16 +26,22 @@ export async function boot(page: Page, state: BridgeState) {
   await expect(page.locator('[data-topbar-title]')).toHaveText(state.title)
 }
 
-/** Push an app event through the scripted bridge, as a real backend frame
- * would; specs use it to fake turns, notices and other async flow. */
-export async function emitEvent(page: Page, event: Record<string, unknown>) {
+/** Push one server frame through the scripted bridge, as a real backend frame
+ * would. */
+export async function emitFrame(page: Page, frame: Record<string, unknown>) {
   await page.evaluate((payload) => {
     window.__ZEN_E2E_EMIT__('rpc:frame', {
       event: 'rpc:frame',
       id: 1,
-      payload: { frame: { type: 'event', event: payload } },
+      payload: { frame: payload },
     })
-  }, event)
+  }, frame)
+}
+
+/** Push an app event through the scripted bridge; specs use it to fake turns,
+ * notices and other async flow. */
+export async function emitEvent(page: Page, event: Record<string, unknown>) {
+  await emitFrame(page, { type: 'event', event })
 }
 
 /** Replace the queued-message lane contents before boot. */
