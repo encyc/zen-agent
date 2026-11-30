@@ -7,8 +7,9 @@
 English · [简体中文](https://github.com/encyc/zen-agent/blob/main/README.zh-CN.md)
 
 A coding agent you can read, embed and change: one pure-Python kernel, one
-runtime dependency (`httpx`), four surfaces — TUI, REPL, headless and RPC — plus
-a desktop app that is just another client of the same runtime. It reads and edits
+runtime dependency (`httpx`), five surfaces — TUI, REPL, headless, RPC and ACP
+(for editors such as Zed) — plus a desktop app that is just another client of
+the same runtime. It reads and edits
 files, runs commands, searches the web, hands a self-contained job to a child
 agent and keeps a task list — from the desktop app, a terminal, a headless
 one-shot, or your own program.
@@ -86,7 +87,7 @@ in an evening, embed in an afternoon, and change without permission.
 
 - **One dependency.** `types`, `events`, `providers`, `agent` and `tools` import `httpx` and nothing else; the wheel stays under 1 MB and there is no daemon between you and the model.
 - **Pure Python.** No node runtime, no build step — `pip install`, then run it.
-- **One kernel, four surfaces.** TUI, REPL, headless (`-p`/`--json`) and `zen rpc` (a JSONL protocol) all drive the same runtime the same way.
+- **One kernel, five surfaces.** TUI, REPL, headless (`-p`/`--json`), `zen rpc` (a JSONL protocol) and `zen acp` (Agent Client Protocol for editors) all drive the same runtime the same way.
 - **A GUI is a client, not a rewrite.** The RPC surface already existed, so the Tauri desktop app reuses the same kernel instead of forking one — installers for macOS, Windows and Linux.
 - **Embed it in 30 lines.** `Agent(model=..., tools=..., api_key=...)` plus one subscribe callback: your tools, your storage, your event loop.
 - **Extend without restarting.** Skills, prompt templates, extensions, MCP servers and custom providers are all files; `/reload` picks them up mid-session.

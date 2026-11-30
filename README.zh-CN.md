@@ -7,7 +7,7 @@
 简体中文 · [English](https://github.com/encyc/zen-agent/blob/main/README.md)
 
 一个**能读完、能嵌进自己程序、能改**的编码代理：纯 Python 内核，运行时只依赖 `httpx`，
-四个入口（TUI、REPL、headless、RPC），外加一个桌面端——它只是同一个运行时的另一个客户端。
+五个入口（TUI、REPL、headless、RPC、ACP），外加一个桌面端——它只是同一个运行时的另一个客户端。
 它读写文件、跑命令、联网搜索、把自成一体的任务交给子代理、维护任务清单——从桌面端、终端、
 一次性的 headless 调用，或你自己的程序里都行。
 
@@ -18,7 +18,7 @@
 ## 一个会话，一个 agent
 
 ZenAgent 是编码代理，不是一个要在模式之间切换的工作区。一个会话就是：一个项目里、一段对话、
-一个 agent。桌面端按项目组织会话，四个入口驱动同一个运行时；没有第二个需要盯着看的编排器。
+一个 agent。桌面端按项目组织会话，五个入口驱动同一个运行时；没有第二个需要盯着看的编排器。
 定时轮次、找回旧会话、子代理，都是 agent 在这个会话里能用的工具。
 
 唯一的「模式」是权限：`plan`（只读）、`ask`（写操作与命令要确认）、`auto`（不打断）。
@@ -81,8 +81,8 @@ TUI 每小时最多查一次 PyPI，有新版本时安静打一行；`-p`/`--jso
 - **只有一个依赖。** `types`、`events`、`providers`、`agent`、`tools` 只 import `httpx`，
   没有别的；wheel 不到 1 MB，你和模型之间没有 daemon。
 - **纯 Python。** 没有 node runtime、没有编译步骤 —— `pip install` 就跑。
-- **一套内核，四个入口。** TUI、REPL、headless（`-p`/`--json`）和 `zen rpc`（JSONL 协议）
-  驱动的是同一个运行时，行为一致。
+- **一套内核，五个入口。** TUI、REPL、headless（`-p`/`--json`）、`zen rpc`（JSONL 协议）
+  和 `zen acp`（编辑器用的 Agent Client Protocol）驱动的是同一个运行时，行为一致。
 - **做 GUI 是写客户端，不是重写。** RPC 面已经存在，所以 Tauri 桌面端复用它，
   而不是 fork 一份内核 —— 提供 macOS、Windows、Linux 安装包。
 - **三十行嵌进你的程序。** `Agent(model=..., tools=..., api_key=...)` 加一个 subscribe 回调：
@@ -102,7 +102,7 @@ TUI 每小时最多查一次 PyPI，有新版本时安静打一行；`-p`/`--jso
 | | 你能拿到什么 | 去哪看 |
 |---|---|---|
 | **一个小的内核** | 六层依赖严格向下；每一层都能单独换掉 | [架构](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) |
-| **四个入口** | TUI（转录、工具卡、侧栏）、REPL、headless 一次性调用、RPC/SDK | [CLI](https://github.com/encyc/zen-agent/blob/main/docs/guide/cli.md) · [TUI](https://github.com/encyc/zen-agent/blob/main/docs/guide/tui.md) |
+| **五个入口** | TUI（转录、工具卡、侧栏）、REPL、headless 一次性调用、RPC/SDK、ACP（Zed 等编辑器） | [CLI](https://github.com/encyc/zen-agent/blob/main/docs/guide/cli.md) · [TUI](https://github.com/encyc/zen-agent/blob/main/docs/guide/tui.md) · [ACP](https://github.com/encyc/zen-agent/blob/main/docs/guide/acp.md) |
 | **内置工具** | 文件读写、带后台作业的 bash、grep/glob、联网搜索 + 抓取、子代理、任务清单、项目记忆、LSP、GitHub（装了 `gh` 才有）、checkpoint/rewind、跨会话检索 | [工具与权限](https://github.com/encyc/zen-agent/blob/main/docs/guide/tools-permissions.md) |
 | **55 条命令** | TUI 与 REPL 共用同一套斜杠命令，支持 Tab 补全 | [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
 | **可扩展** | skills、模板、扩展、MCP server、自定义 provider —— 全是文件驱动 | [扩展](https://github.com/encyc/zen-agent/blob/main/docs/guide/extensions.md) · [MCP](https://github.com/encyc/zen-agent/blob/main/docs/guide/mcp.md) |
