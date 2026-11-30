@@ -249,3 +249,37 @@ async def test_retry_surfaces_a_readable_error_when_reconnect_fails(
             await manager.call("flaky", "echo", {"text": "hi"})
     finally:
         await manager.close()
+
+
+async def test_cancelling_start_closes_the_half_built_transport(monkeypatch):
+    """A boot that shuts down mid-connect must not leak the server process.
+
+    The task is cancelled while `start()` is still handshaking, which is
+    exactly what app shutdown does now that connections run behind the boot.
+    """
+    from zenagent.mcp import manager as manager_module
+
+    closed: list[str] = []
+    gate = asyncio.Event()
+
+    class SlowClient:
+        def __init__(self, name, transport, timeout_s):
+            self.name = name
+
+        async def start(self) -> None:
+            await gate.wait()
+
+        async def close(self) -> None:
+            closed.append(self.name)
+
+    monkeypatch.setattr(manager_module, "McpClient", SlowClient)
+    manager = McpManager({"slow": stdio("slow", ECHO)})
+
+    task = asyncio.create_task(manager.start())
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert closed == ["slow"]
+    assert manager.status()[0].state == "failed"

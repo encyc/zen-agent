@@ -162,6 +162,14 @@ class McpManager:
                 with contextlib.suppress(Exception):
                     await client.close()
             return f"{name}: {server.error}"
+        except asyncio.CancelledError:
+            # The boot is shutting down while this server is still starting:
+            # a half-built transport owns a live process, and abandoning it
+            # leaks an `npx`/`ssh` child the app never reaps.
+            if client is not None:
+                with contextlib.suppress(Exception):
+                    await client.close()
+            raise
         server.client = client
         server.error = None
         return None
