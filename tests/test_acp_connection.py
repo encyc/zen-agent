@@ -77,6 +77,16 @@ async def test_agent_to_client_request_correlates():
     assert (await task)["outcome"]["outcome"] == "selected"
 
 
+async def test_cancel_pending_rejects_agent_request():
+    h = Harness([])
+    conn = Connection(h.read, h.write, on_request=h.on_request)
+    task = asyncio.create_task(conn.request("session/request_permission", {}))
+    await asyncio.sleep(0.05)
+    conn.cancel_pending()
+    with pytest.raises(RpcError):
+        await task
+
+
 async def test_parse_error_keeps_loop_alive():
     h = Harness(["not json", '{"jsonrpc":"2.0","id":1,"method":"ok"}'])
     conn = Connection(h.read, h.write, on_request=h.on_request)

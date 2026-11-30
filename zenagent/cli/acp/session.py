@@ -48,6 +48,7 @@ class AcpSession:
         self._agent_end = asyncio.Event()
         self._termination: str | None = None
         self._cancel_requested = False
+        self._prompt_active = False
         self._closed = False
         self._announced: set[str] = set()
         self._streamed_text = ""
@@ -60,20 +61,29 @@ class AcpSession:
         self, text: str, images: list[ImageContent] | None = None
     ) -> dict:
         async with self._prompt_lock:
-            if self._cancel_requested:
-                self._cancel_requested = False
-                return {"stopReason": "cancelled"}
             if self.chat.busy:
                 raise RpcError(-32000, "session busy")
             self._agent_end.clear()
             self._termination = None
-            await self.chat.submit(text, images=images)
-            await self._agent_end.wait()
-            await self.chat.wait_for_idle()
-            return {"stopReason": stop_reason(self._termination)}
+            self._prompt_active = True
+            try:
+                await self.chat.submit(text, images=images)
+                await self._agent_end.wait()
+                await self.chat.wait_for_idle()
+                return {"stopReason": stop_reason(self._termination)}
+            finally:
+                self._prompt_active = False
+                self._cancel_requested = False
 
     def cancel(self) -> None:
+        if not self._prompt_active:
+            return
         self._cancel_requested = True
+        # A permission dialog still waiting on the client would otherwise keep
+        # the tool call (and the turn) alive after the user pressed stop.
+        cancel_pending = getattr(self.connection, "cancel_pending", None)
+        if cancel_pending is not None:
+            cancel_pending()
         self.chat.abort()
 
     def set_mode(self, mode_id: str) -> None:
@@ -89,11 +99,13 @@ class AcpSession:
         if self._closed:
             return
         self._closed = True
+        self.cancel()
         self._unsubscribe()
         self.broker.set_confirm(None)
         self.chat.abort()
-        await self.chat.wait_for_idle()
-        await self.runtime.close()
+        async with self._prompt_lock:
+            await self.chat.wait_for_idle()
+            await self.runtime.close()
 
     # -- permission bridge --------------------------------------------------
 

@@ -159,6 +159,12 @@ async def test_second_prompt_waits(make_session):
     assert await second == {"stopReason": "end_turn"}
 
 
+async def test_cancel_while_idle_does_not_poison_the_next_prompt(make_session):
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    session.cancel()
+    assert await session.prompt("hi") == {"stopReason": "end_turn"}
+
+
 async def test_set_mode_updates_runtime_and_notifies(make_session):
     session = await make_session([[("text", "ok"), ("end", "stop")]])
     session.set_mode("plan")

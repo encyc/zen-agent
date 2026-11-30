@@ -158,6 +158,16 @@ class Connection:
         with self._write_lock:
             self._write_line(line)
 
+    def cancel_pending(self, message: str = "cancelled") -> None:
+        """Fail agent→client requests still awaiting a response.
+
+        ``session/cancel`` uses this so a permission dialog the client has not
+        answered cannot keep the turn alive after the user stopped it.
+        """
+        for future in list(self._pending.values()):
+            if not future.done():
+                future.set_exception(RpcError(CONNECTION_CLOSED, message))
+
     async def close(self) -> None:
         """Stop dispatching and fail every pending agent→client request."""
         if self._closed:
@@ -165,9 +175,7 @@ class Connection:
         self._closed = True
         for task in list(self._tasks):
             task.cancel()
-        for future in list(self._pending.values()):
-            if not future.done():
-                future.set_exception(RpcError(CONNECTION_CLOSED, "connection closed"))
+        self.cancel_pending("connection closed")
 
 
 def method_not_found(method: str) -> RpcError:

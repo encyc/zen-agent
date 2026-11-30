@@ -34,7 +34,9 @@ async def agent(app_env, tmp_path):
             allow_missing_key=True,
         )
 
-    return AcpAgent(FakeConnection(), factory)
+    instance = AcpAgent(FakeConnection(), factory)
+    yield instance
+    await instance.close()
 
 
 async def test_initialize_advertises_only_implemented_capabilities(agent):
