@@ -7,13 +7,13 @@
   left: max(8px, calc((100% - var(--ds-chat-content-width)) / 2 - 26px));
   top: 0;
   bottom: calc(var(--composer-dock-height, 168px) + var(--ask-card-height, 0px) + 16px);
-  z-index: 6;
+  z-index: var(--ds-z-float);
   display: flex;
   width: 26px;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: clamp(0px, calc(4px - var(--dash-count, 1) * 0.05px), 2px);
+  gap: clamp(0px, calc(var(--ds-space-4) - var(--dash-count, 1) * 0.05px), var(--ds-space-2));
 }
 
 .marker {
@@ -33,7 +33,7 @@
   content: '';
   width: 13px;
   height: 2px;
-  border-radius: 999px;
+  border-radius: var(--ds-radius-full);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 14%, transparent);
   transition: width var(--ds-motion-fast) var(--ds-ease-out), background var(--ds-motion-fast) var(--ds-ease-out);
 }

@@ -1,7 +1,14 @@
 /* ZenAgent desktop design tokens — ported 1:1 from the dsh design platform
  * (packages/client/ui-theme/src/styles/*.css). Static palette, alias layer
  * (light/dark), radii, elevation, typography ladder and font stacks keep the
- * dsh names so component CSS reads the same way. */
+ * dsh names so component CSS reads the same way.
+ *
+ * One concept, one name: the dsh radius, shadow and type-composite aliases
+ * (`--dsw-radius-*`, `--dsw-shadow-lv*`, `--dsw-font-xs-13` and friends) were
+ * retired once every call site had moved onto the ladders below. Keeping both
+ * spellings alive is what let the guard-era drift start. The ported colour
+ * aliases (`--dsw-alias-*`), the static ramp and the published `--dsh-*`
+ * values stay: those are the palette contract, not a second ladder. */
 
 :root {
   /* Parity layer — values measured from pi-desktop's rendered shell.
@@ -14,29 +21,113 @@
      12.5/13.5) used to sit between these; they rounded nothing and made CJK
      glyphs render muddy at the low end, so their usages were retargeted to the
      nearest whole step. Add a rung only when a new role needs it. */
+  /* Micro label: the 10px rung existed in fifty places and in no token, so it
+     could not ride --ds-font-scale. It is the floor of the ladder — below it a
+     glyph is a pictogram (see FileTypeBadge, which keeps 8px on purpose). */
+  --ds-font-10: calc(10px * var(--ds-font-scale));
   --ds-font-11: calc(11px * var(--ds-font-scale));
   --ds-font-12: calc(12px * var(--ds-font-scale));
   --ds-font-13: calc(13px * var(--ds-font-scale));
   --ds-font-14: calc(14px * var(--ds-font-scale));
   --ds-font-16: calc(16px * var(--ds-font-scale));
   --ds-font-28: calc(28px * var(--ds-font-scale));
-  --ds-radius-4: 4px;
-  --ds-radius-6: 6px;
-  --ds-radius-8: 8px;
-  --ds-radius-10: 10px;
-  --ds-radius-12: 12px;
-  --ds-radius-14: 14px;
-  --ds-radius-16: 16px;
-  --ds-radius-18: 18px;
-  --ds-radius-20: 20px;
-  --ds-radius-24: 24px;
+  /* One radius vocabulary: six named corners. The names are the ladder —
+     there is no numeric scale to pick a seventh value from — and the gaps
+     are deliberate. 4 micro, 6 small, 8 control, 12 card, 16 surface: a
+     control sits three steps inside a card and a card three inside a
+     surface, so the three nested layers read apart at a glance. The old
+     ladder also carried 10, 14, 18, 20 and 24; two pixels apart, they let a
+     sidebar row, a menu and the app pane land on almost-but-not-quite the
+     same corner — the "unfinished" look a radius scale exists to remove.
+     A stylesheet picks a name; it never writes a number. */
+  --ds-radius-micro: 4px;
+  --ds-radius-small: 6px;
+  --ds-radius-control: 8px;
+  --ds-radius-card: 12px;
+  --ds-radius-surface: 16px;
   --ds-radius-full: 999px;
+  /* Surfaces that name their intent rather than their size. Both resolve to
+     the surface step on purpose: a bubble and the composer float inside the
+     conversation pane, and giving the composer its own larger corner is what
+     made it read as a separate family from the pane it sits in. */
+  --ds-radius-bubble: var(--ds-radius-surface);
+  --ds-radius-composer: var(--ds-radius-surface);
+  /* One spacing ladder. The rungs are the values the renderer had already
+     settled on — 2/4/6/8/10/12 dominate, and 3 and 5 carry real work (a knob
+     that needs one pixel more than its neighbour), so the ladder records them
+     instead of rounding them away. Tokenising the inventory is value-preserving
+     on purpose: consolidating two rungs into one is a design decision that
+     moves pixels on every surface at once, and it should not ride along with a
+     mechanical pass. Naming follows --ds-font-11: the number is the rung, so a
+     stylesheet that wants 6px asks for it by name and the guard keeps anything
+     off-ladder from sneaking back in. The top rungs (40 and up) are layout
+     clearances rather than rhythm — a toolbar inset, the traffic-light rail,
+     the composer's bottom fade. */
+  --ds-space-1: 1px;
+  --ds-space-2: 2px;
+  --ds-space-3: 3px;
+  --ds-space-4: 4px;
+  --ds-space-5: 5px;
+  --ds-space-6: 6px;
+  --ds-space-7: 7px;
+  --ds-space-8: 8px;
+  --ds-space-9: 9px;
+  --ds-space-10: 10px;
+  --ds-space-11: 11px;
+  --ds-space-12: 12px;
+  --ds-space-14: 14px;
+  --ds-space-15: 15px;
+  --ds-space-16: 16px;
+  --ds-space-18: 18px;
+  --ds-space-20: 20px;
+  --ds-space-22: 22px;
+  --ds-space-24: 24px;
+  --ds-space-25: 25px;
+  --ds-space-26: 26px;
+  --ds-space-27: 27px;
+  --ds-space-28: 28px;
+  --ds-space-30: 30px;
+  --ds-space-32: 32px;
+  --ds-space-36: 36px;
+  --ds-space-40: 40px;
+  --ds-space-44: 44px;
+  --ds-space-48: 48px;
+  --ds-space-56: 56px;
+  --ds-space-78: 78px;
+  --ds-space-160: 160px;
+  /* One leading ladder, in factors rather than pixels. A px line-height does
+     not ride --ds-font-scale and does not inherit as a ratio, so the sixty-odd
+     hand-tuned values (14/15/16px against the same 11px label) both blocked
+     zoom and disagreed with each other. Each rung is the bucket the old
+     pixel values clustered in; the largest move a declaration made was 0.5px. */
+  --ds-leading-compact: 1.3;
+  --ds-leading-tight: 1.35;
+  --ds-leading-ui: 1.4;
+  --ds-leading-text: 1.45;
+  --ds-leading-relaxed: 1.5;
+  --ds-leading-loose: 1.6;
+  /* One stacking ladder. Like the radius vocabulary, the rung names a role and
+     the value is the one the renderer already used, so converting a sheet is
+     value-preserving: the numbers were chosen by what has to cover what, and
+     renumbering them would reorder surfaces that were deliberately layered.
+     A new overlay picks a role instead of inventing a number. The 4/5/6/7 run
+     and the 10/12 pair are clusters that could collapse in a design pass; they
+     are kept apart here because a wrong merge is a real stacking bug. */
+  --ds-z-shell: 1;
+  --ds-z-dock: 4;
+  --ds-z-bar: 5;
+  --ds-z-float: 6;
+  --ds-z-handle: 7;
+  --ds-z-sticky: 10;
+  --ds-z-grip: 20;
+  --ds-z-menu: 30;
+  --ds-z-overlay: 40;
+  --ds-z-modal: 60;
   --ds-chat-content-width: 760px;
   --ds-chat-composer-width: 768px;
   --ds-toolbar-height: 46px;
   --ds-topbar-height: var(--ds-toolbar-height);
   --ds-sidebar-footer-height: 40px;
-  --ds-composer-radius: 20px;
   --ds-shadow-composer: 0 3px 7.5px #0000000a, 0 0 20px #0000000d;
 
   --dsh-font-family-text-default: var(--ds-font-family-sans);
@@ -45,12 +136,6 @@
   --dsh-font-family-code-default: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas,
     'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei';
   --ds-font-family-code: var(--dsh-font-family-code-default);
-  --dsw-radius-xs: var(--ds-radius-4);
-  --dsw-radius-sm: var(--ds-radius-8);
-  --dsw-radius-md: var(--ds-radius-12);
-  --dsw-radius-lg: var(--ds-radius-16);
-  --dsw-radius-xl: var(--ds-radius-20);
-  --dsw-radius-panel: var(--ds-radius-24);
 
   /* Content type rides the same scale as chrome: pi multiplies every type
      token by --font-scale, so switching between chat and settings never
@@ -293,7 +378,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-300);
   --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-neutral-00) 45%, transparent);
   --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-400);
-  --dsw-alias-menu-icon: var(--dsw-alias-label-primary-dimmed);
+  --dsw-alias-menu-icon: var(--dsw-alias-label-dimmed);
   --dsw-alias-link: var(--dsw-static-deepseek-400);
   --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-800);
   --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-850);
@@ -352,10 +437,6 @@ html[data-platform='darwin'] body[data-ds-dark-theme] {
 
 body {
   /* ---- elevation ------------------------------------------------------- */
-  --dsw-shadow-lv1: 0 2px 4px 0 rgba(0, 0, 0, 0.05);
-  --dsw-shadow-lv2: 0 4px 12px 0 rgba(0, 0, 0, 0.02), 0 2px 8px 0 rgba(0, 0, 0, 0.04);
-  --dsw-shadow-lv3:
-    0 0 1px 0 rgba(0, 0, 0, 0.2), 0 0 4px 0 rgba(0, 0, 0, 0.02), 0 12px 32px 0 rgba(0, 0, 0, 0.08);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l4);
   --dsw-menu-backdrop-filter: blur(40px) saturate(150%);
   --dsw-linear-gradient-think: linear-gradient(180deg, #fff 20.19%, rgba(255, 255, 255, 0) 100%);
@@ -372,8 +453,6 @@ body * {
     var(--dsw-elevation-stroke), 0 3px 8px 0 rgba(0, 0, 0, 0.03), 0 0 16px 0 rgba(0, 0, 0, 0.02);
   --dsw-elevation-prominent:
     var(--dsw-elevation-stroke), 0 3px 8px 0 rgba(0, 0, 0, 0.04), 0 0 20px 0 rgba(0, 0, 0, 0.05);
-  --dsw-elevation-soft:
-    var(--dsw-elevation-stroke), 0 4px 16px 0 rgba(0, 0, 0, 0.03), 0 0 24px 0 rgba(0, 0, 0, 0.03);
 }
 
 /* ---- typography ladder ------------------------------------------------- */
@@ -392,16 +471,6 @@ body {
   --dsw-font-markdown-code: calc(12px + var(--dsh-code-font-delta)) / calc(19px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
   --dsw-font-markdown-code-block: var(--dsh-code-font-size, 12px) / calc(19px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
   --dsw-font-markdown-code-block-small: var(--dsh-code-font-size, 12px) / calc(16px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
-  --dsw-font-xl-24: 600 24px/32px var(--dsw-font-family);
-  --dsw-font-m-18: 500 16px/28px var(--dsw-font-family);
-  --dsw-font-base-16: 16px/24px var(--dsw-font-family);
-  --dsw-font-s-14: 14px/22px var(--dsw-font-family);
-  --dsw-font-s-strong-14: 500 14px/22px var(--dsw-font-family);
-  --dsw-font-xs-13: 13px/20px var(--dsw-font-family);
-  --dsw-font-xs-strong-13: 500 13px/20px var(--dsw-font-family);
-  --dsw-font-xxs-12: 12px/18px var(--dsw-font-family);
-  --dsw-font-xxs-strong-12: 500 12px/18px var(--dsw-font-family);
-  --dsw-font-xxxs-11: 11px/14px var(--dsw-font-family);
 }
 
 /* ---- chat layout axis --------------------------------------------------- */
@@ -444,11 +513,6 @@ body {
   --ds-tint-success: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);
   --ds-tint-warn: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, transparent);
   --ds-tint-error: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
-
-  --ds-radius-control: 10px;
-  --ds-radius-card: 14px;
-  --ds-radius-bubble: 18px;
-  --ds-radius-composer: 24px;
 
   --ds-shadow-soft: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 5%);
   --ds-shadow-raised: 0 1px 2px rgb(0 0 0 / 6%), 0 10px 32px rgb(0 0 0 / 8%);

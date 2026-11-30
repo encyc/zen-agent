@@ -16,7 +16,7 @@
   position: relative;
   border-right: 0.5px solid var(--dsw-alias-border-l1);
   color: var(--dsw-alias-label-caption);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   line-height: 1;
 }
 
@@ -52,7 +52,7 @@
   position: absolute;
   height: 8px;
   min-width: 1px;
-  border-radius: 1px;
+  border-radius: var(--ds-radius-micro);
   background: var(--dsw-alias-label-caption);
   opacity: 0.55;
 }
@@ -100,6 +100,6 @@
   top: 50%;
   left: 8px;
   color: var(--dsw-alias-label-caption);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   transform: translateY(-50%);
 }

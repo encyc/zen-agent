@@ -1,7 +1,7 @@
 .diff {
-  margin: 2px 0 6px;
+  margin: var(--ds-space-2) 0 var(--ds-space-6);
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-markdown-code-block);
   overflow: hidden;
   font: var(--dsw-font-markdown-code-block-small);
@@ -12,7 +12,7 @@
 }
 
 .hunkHeader {
-  padding: 3px 10px;
+  padding: var(--ds-space-3) var(--ds-space-10);
   background: var(--dsw-alias-markdown-code-block-banner);
   color: var(--dsw-alias-label-tertiary);
   white-space: pre;
@@ -46,7 +46,7 @@
 .gutter {
   flex: none;
   width: 34px;
-  padding-right: 6px;
+  padding-right: var(--ds-space-6);
   color: var(--dsw-alias-label-tertiary);
   text-align: right;
   user-select: none;
@@ -61,7 +61,7 @@
 }
 
 .code {
-  padding-right: 10px;
+  padding-right: var(--ds-space-10);
   white-space: pre;
 }
 
@@ -77,7 +77,7 @@
 }
 
 .truncated {
-  padding: 4px 10px;
+  padding: var(--ds-space-4) var(--ds-space-10);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
 }

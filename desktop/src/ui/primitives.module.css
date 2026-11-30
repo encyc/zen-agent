@@ -1,7 +1,7 @@
 .stateDot {
   display: inline-block;
   flex: none;
-  border-radius: 999px;
+  border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-state-idle-primary);
 }
 
@@ -54,13 +54,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   height: 28px;
-  padding: 0 12px;
+  padding: 0 var(--ds-space-12);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   font-size: var(--ds-font-13);
-  line-height: 20px;
+  line-height: var(--ds-leading-relaxed);
   font-weight: 500;
   cursor: pointer;
   transition: background-color var(--ds-motion-fast) var(--ds-ease-out), color var(--ds-motion-fast) var(--ds-ease-out), transform var(--ds-motion-fast) var(--ds-ease-out);
@@ -126,17 +126,17 @@
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px 8px;
-  border-radius: 7px;
+  padding: var(--ds-space-4) var(--ds-space-8);
+  border-radius: var(--ds-radius-small);
   background: var(--dsw-alias-tooltip-bg);
   color: var(--dsw-alias-label-primary-foreground);
   font-size: var(--ds-font-11);
-  line-height: 14px;
+  line-height: var(--ds-leading-compact);
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--ds-motion-fast) var(--ds-ease-out) var(--ds-motion-delay-tooltip);
-  z-index: 40;
+  z-index: var(--ds-z-overlay);
 }
 
 .tooltipHost[data-side='top'] .tooltip {
@@ -153,9 +153,9 @@
 }
 
 .keyHint {
-  margin-left: 8px;
-  padding: 1px 5px;
-  border-radius: 4px;
+  margin-left: var(--ds-space-8);
+  padding: var(--ds-space-1) var(--ds-space-5);
+  border-radius: var(--ds-radius-micro);
   background: var(--dsw-alias-tooltip-key-bg);
   font-family: var(--ds-font-family-code);
   font-size: var(--ds-font-11);

@@ -132,6 +132,51 @@ inherit launchd's minimal environment, so the shell spawns `zen rpc` with the
 user's **login-shell environment** merged in (same approach as the dsh
 desktop shell).
 
+## Design tokens and the style guards
+
+`src/styles/tokens.css` is the single source of every design value: the static
+palette, the light/dark alias layer, elevation, and six ladders — radius,
+spacing, type, leading, motion and stacking. A component stylesheet picks a
+rung; it never writes the number.
+
+| Ladder | Names | Example |
+| --- | --- | --- |
+| radius | `--ds-radius-micro…surface`, `full` | `var(--ds-radius-control)` |
+| spacing | `--ds-space-<px>` | `var(--ds-space-8)` |
+| type | `--ds-font-<px>` | `var(--ds-font-12)` |
+| leading | `--ds-leading-compact…loose` (unitless) | `var(--ds-leading-text)` |
+| motion | `--ds-motion-fast/normal/slow`, `--ds-ease-*` | `var(--ds-motion-fast)` |
+| stacking | `--ds-z-shell…modal` | `var(--ds-z-menu)` |
+
+Five guards enforce this and run in CI (`desktop` job) before the build:
+
+```bash
+pnpm lint:tokens   # no raw colour literal in a component stylesheet
+pnpm lint:motion   # no raw duration
+pnpm lint:radius   # no raw corner length
+pnpm lint:refs     # no var(--x) that no stylesheet defines
+pnpm lint:scales   # no raw px in spacing / font-size / line-height, no raw z-index
+```
+
+`lint:refs` matters most: CSS drops a declaration whose custom property is
+undefined and reports nothing, so a typo'd token is a silently unstyled
+surface. The runtime properties it cannot see in CSS (`--ds-font-scale`,
+`--ds-chat-content-width`, …) are discovered by scanning the TypeScript for
+`setProperty('--x', …)` and `'--x': …` style objects, so the allowlist cannot
+go stale.
+
+Every guard has a `BASELINE` list for values that are deliberate — a pictogram's
+8px "font", a code block's leading, a sub-pixel `clamp()` step. A baselined
+entry prints as skipped on every run, and an entry that stops matching fails the
+run, so the list cannot rot.
+
+Two conventions a new rung must respect. Adding one is a design decision, not a
+refactor: the ladders record values the renderer had already earned, so the
+spacing ladder carries 3px and 5px because they were in real use — consolidating
+them changes pixels on every surface at once and belongs in its own pass. And
+one concept gets one name; the retired `--dsw-radius-*` aliases are gone for
+exactly that reason.
+
 ## Known gaps (v1)
 
 - Pending queue rows are display-only: zen rpc has no promote/dequeue ops yet.

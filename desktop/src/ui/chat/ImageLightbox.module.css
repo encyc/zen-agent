@@ -1,7 +1,7 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--ds-z-modal);
   display: grid;
   place-items: center;
   padding: 4vh 4vw;
@@ -28,7 +28,7 @@
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  border-radius: var(--ds-radius-14);
+  border-radius: var(--ds-radius-card);
   box-shadow: var(--dsw-elevation-prominent);
   user-select: none;
   -webkit-user-drag: none;

@@ -46,6 +46,9 @@ jobs:
       # The token guards run nowhere else; without these steps they can rot.
       - run: pnpm lint:tokens
       - run: pnpm lint:motion
+      - run: pnpm lint:radius
+      - run: pnpm lint:refs
+      - run: pnpm lint:scales
       - run: pnpm test
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium

@@ -4,26 +4,26 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--ds-space-14);
 }
 
 .cardBlock {
-  margin-bottom: 28px;
+  margin-bottom: var(--ds-space-28);
 }
 
 .cardHeadline {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: var(--ds-space-12);
+  margin-bottom: var(--ds-space-10);
 }
 
 .headCopy {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--ds-space-3);
 }
 
 .cardHeading {
@@ -44,23 +44,23 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
 }
 
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--ds-space-6);
 }
 
 .server {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto;
-  column-gap: 10px;
-  row-gap: 8px;
+  column-gap: var(--ds-space-10);
+  row-gap: var(--ds-space-8);
   align-items: center;
-  border-radius: var(--ds-radius-14);
-  padding: 10px 12px;
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-10) var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
 }
 
@@ -69,7 +69,7 @@
   width: 28px;
   height: 28px;
   place-items: center;
-  border-radius: var(--ds-radius-8);
+  border-radius: var(--ds-radius-control);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 7%, transparent);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-12);
@@ -85,7 +85,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-14);
   font-weight: 500;
@@ -95,8 +95,8 @@
 .transport,
 .source,
 .override {
-  border-radius: var(--ds-radius-6);
-  padding: 0 5px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-5);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
@@ -105,13 +105,13 @@
 }
 
 .override {
-  background: color-mix(in oklab, var(--dsw-alias-state-warning-primary) 14%, transparent);
-  color: var(--dsw-alias-state-warning-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 14%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
   text-transform: none;
 }
 
 .endpoint {
-  margin-top: 3px;
+  margin-top: var(--ds-space-3);
   color: var(--dsw-alias-label-secondary);
   font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--ds-font-12);
@@ -125,8 +125,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 3px;
+  gap: var(--ds-space-6);
+  margin-top: var(--ds-space-3);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-12);
   line-height: 1.45;
@@ -153,17 +153,17 @@
 .actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--ds-space-2);
 }
 
 .action {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   height: 26px;
   border: 0;
-  border-radius: var(--ds-radius-6);
-  padding: 0 8px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
@@ -188,11 +188,11 @@
 .addButton {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   height: 26px;
   border: 0;
-  border-radius: var(--ds-radius-6);
-  padding: 0 9px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-9);
   background: var(--dsw-alias-label-primary);
   color: var(--dsw-alias-bg-base);
   font-family: inherit;
@@ -217,9 +217,9 @@
 }
 
 .problem {
-  margin-bottom: 10px;
-  border-radius: var(--ds-radius-10);
-  padding: 8px 10px;
+  margin-bottom: var(--ds-space-10);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-8) var(--ds-space-10);
   background: color-mix(in oklab, var(--dsw-alias-state-error-primary) 10%, transparent);
   color: var(--dsw-alias-state-error-primary);
   font-size: var(--ds-font-12);
@@ -228,8 +228,8 @@
 }
 
 .empty {
-  border-radius: var(--ds-radius-14);
-  padding: 16px 12px;
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-16) var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-12);
@@ -239,22 +239,22 @@
 /* ---- builtin servers ----------------------------------------------------- */
 
 .builtinSection {
-  margin-bottom: 18px;
+  margin-bottom: var(--ds-space-18);
 }
 
 .builtinList {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: var(--ds-space-8);
+  margin-bottom: var(--ds-space-14);
 }
 
 .builtin {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  border-radius: var(--ds-radius-14);
-  padding: 12px;
+  gap: var(--ds-space-6);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 5.5%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--dsw-alias-label-primary) 8%, transparent);
 }
@@ -263,7 +263,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
 }
 
 .builtinLabel {
@@ -274,8 +274,8 @@
 
 .builtinId,
 .builtinVersion {
-  border-radius: var(--ds-radius-6);
-  padding: 0 5px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-5);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 7%, transparent);
   color: var(--dsw-alias-label-tertiary);
   font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -292,7 +292,7 @@
 .builtinMeta {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--ds-space-10);
 }
 
 .builtinHint {
@@ -302,10 +302,10 @@
 
 .builtinWarning {
   margin: 0;
-  border-radius: var(--ds-radius-8);
-  padding: 6px 8px;
-  background: color-mix(in oklab, var(--dsw-alias-state-warning-primary) 12%, transparent);
-  color: var(--dsw-alias-state-warning-primary);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-6) var(--ds-space-8);
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
   font-size: var(--ds-font-11);
   line-height: 1.45;
 }
@@ -313,7 +313,7 @@
 .builtinActions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   color: var(--dsw-alias-state-success-primary);
 }
 
@@ -322,10 +322,10 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 10px;
-  border-radius: var(--ds-radius-14);
-  padding: 12px;
+  gap: var(--ds-space-10);
+  margin-bottom: var(--ds-space-10);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 4.5%, transparent);
 }
 
@@ -333,7 +333,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--ds-space-4);
 }
 
 .label {
@@ -345,10 +345,10 @@
 .input {
   height: 30px;
   border: 0;
-  border-radius: var(--ds-radius-8);
+  border-radius: var(--ds-radius-control);
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-primary);
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   font-family: inherit;
   font-size: var(--ds-font-13);
   outline: none;
@@ -367,10 +367,10 @@
 .textarea {
   min-height: 62px;
   border: 0;
-  border-radius: var(--ds-radius-8);
+  border-radius: var(--ds-radius-control);
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-primary);
-  padding: 7px 10px;
+  padding: var(--ds-space-7) var(--ds-space-10);
   font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--ds-font-12);
   line-height: 1.5;
@@ -381,17 +381,17 @@
 .segment {
   display: inline-flex;
   width: fit-content;
-  border-radius: var(--ds-radius-8);
-  padding: 2px;
+  border-radius: var(--ds-radius-control);
+  padding: var(--ds-space-2);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
-  gap: 2px;
+  gap: var(--ds-space-2);
 }
 
 .segmentItem {
   height: 24px;
   border: 0;
-  border-radius: var(--ds-radius-6);
-  padding: 0 10px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-10);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
@@ -412,10 +412,10 @@
 }
 
 .warning {
-  border-radius: var(--ds-radius-10);
-  padding: 7px 10px;
-  background: color-mix(in oklab, var(--dsw-alias-state-warning-primary) 12%, transparent);
-  color: var(--dsw-alias-state-warning-primary);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-7) var(--ds-space-10);
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
   font-size: var(--ds-font-12);
   line-height: 1.45;
 }
@@ -423,14 +423,14 @@
 .formActions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
 }
 
 .primary {
   height: 30px;
   border: 0;
-  border-radius: var(--ds-radius-8);
-  padding: 0 12px;
+  border-radius: var(--ds-radius-control);
+  padding: 0 var(--ds-space-12);
   background: var(--dsw-alias-label-primary);
   color: var(--dsw-alias-bg-base);
   font-family: inherit;

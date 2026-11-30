@@ -1,18 +1,18 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--ds-space-8);
 }
 
 .kinds {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--ds-space-4);
 }
 
 .kind {
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: var(--ds-space-4) var(--ds-space-10);
+  font-size: var(--ds-font-12);
   border: 1px solid transparent;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -28,13 +28,13 @@
 .inputs {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   flex-wrap: wrap;
 }
 
 .input {
-  padding: 5px 10px;
-  font-size: 12px;
+  padding: var(--ds-space-5) var(--ds-space-10);
+  font-size: var(--ds-font-12);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
@@ -43,12 +43,12 @@
 
 .days {
   display: flex;
-  gap: 3px;
+  gap: var(--ds-space-3);
 }
 
 .day {
-  padding: 4px 7px;
-  font-size: 11px;
+  padding: var(--ds-space-4) var(--ds-space-7);
+  font-size: var(--ds-font-11);
   border: 1px solid transparent;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -63,8 +63,8 @@
 
 .preview {
   display: flex;
-  gap: 12px;
-  font-size: 11px;
+  gap: var(--ds-space-12);
+  font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-secondary);
   flex-wrap: wrap;
 }

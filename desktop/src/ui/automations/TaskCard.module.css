@@ -1,21 +1,21 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-2, 8px);
-  padding: 12px 14px;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-12) var(--ds-space-14);
   border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-card);
   background: var(--ds-surface-raised);
 }
 
 .head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
 }
 
 .mark {
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   line-height: 1;
 }
 
@@ -32,24 +32,24 @@
 }
 
 .title {
-  font-size: 13px;
+  font-size: var(--ds-font-13);
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
 .status {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-secondary);
 }
 
 .schedule {
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-secondary);
 }
 
 .line {
-  font-size: 12px;
+  font-size: var(--ds-font-12);
 }
 
 .mark-running {
@@ -66,13 +66,13 @@
 
 .actions {
   display: flex;
-  gap: 6px;
-  margin-top: 2px;
+  gap: var(--ds-space-6);
+  margin-top: var(--ds-space-2);
 }
 
 .action {
-  padding: 3px 8px;
-  font-size: 11px;
+  padding: var(--ds-space-3) var(--ds-space-8);
+  font-size: var(--ds-font-11);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);

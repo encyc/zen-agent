@@ -12,6 +12,9 @@
     "e2e": "playwright test",
     "lint:tokens": "node ../scripts/check-style-tokens.mjs",
     "lint:motion": "node ../scripts/check-style-motion.mjs",
+    "lint:radius": "node ../scripts/check-style-radius.mjs",
+    "lint:refs": "node ../scripts/check-style-refs.mjs",
+    "lint:scales": "node ../scripts/check-style-scales.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

@@ -6,9 +6,9 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
-  font-size: 12px;
+  gap: var(--ds-space-10);
+  padding: var(--ds-space-6) var(--ds-space-8);
+  font-size: var(--ds-font-12);
   border-top: 1px solid var(--ds-hairline);
   color: var(--dsw-alias-label-primary);
 }
@@ -40,8 +40,8 @@
 }
 
 .action {
-  padding: 3px 8px;
-  font-size: 11px;
+  padding: var(--ds-space-3) var(--ds-space-8);
+  font-size: var(--ds-font-11);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
@@ -50,7 +50,7 @@
 }
 
 .empty {
-  padding: 16px 0;
-  font-size: 12px;
+  padding: var(--ds-space-16) 0;
+  font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-secondary);
 }

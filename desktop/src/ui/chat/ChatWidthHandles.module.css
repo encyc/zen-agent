@@ -1,7 +1,7 @@
 .host {
   position: absolute;
   inset: 0 0 calc(var(--composer-dock-height, 168px) + var(--ask-card-height, 0px) + 16px);
-  z-index: 7;
+  z-index: var(--ds-z-handle);
   pointer-events: none;
 }
 
@@ -31,7 +31,7 @@
   left: 50%;
   width: 2px;
   height: 40px;
-  border-radius: 999px;
+  border-radius: var(--ds-radius-full);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 18%, transparent);
   opacity: 0;
   transform: translate(-50%, -50%);

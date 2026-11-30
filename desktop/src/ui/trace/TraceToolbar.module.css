@@ -3,9 +3,9 @@
 .root {
   display: flex;
   flex: none;
-  gap: 8px;
+  gap: var(--ds-space-8);
   align-items: center;
-  padding: 6px 12px;
+  padding: var(--ds-space-6) var(--ds-space-12);
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-2);
   flex-wrap: wrap;
@@ -13,17 +13,17 @@
 
 .modes {
   display: flex;
-  gap: 2px;
+  gap: var(--ds-space-2);
 }
 
 .mode,
 .fold {
-  padding: 3px 8px;
+  padding: var(--ds-space-3) var(--ds-space-8);
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--ds-radius-micro);
   background: none;
   color: var(--dsw-alias-label-caption);
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   cursor: pointer;
 }
 
@@ -45,12 +45,12 @@
 .search {
   min-width: 90px;
   flex: 1;
-  padding: 3px 8px;
+  padding: var(--ds-space-3) var(--ds-space-8);
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 5px;
+  border-radius: var(--ds-radius-micro);
   background: var(--dsw-alias-bg-layer-1, transparent);
   color: var(--dsw-alias-label-primary);
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   outline: none;
 }
 

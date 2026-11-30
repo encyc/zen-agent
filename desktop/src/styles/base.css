@@ -57,7 +57,7 @@ html[data-platform='darwin'] #root {
 
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--ds-radius-full);
   background-color: var(--dsw-alias-scrollbar-bg-l1);
   background-clip: padding-box;
 }

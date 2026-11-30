@@ -2,9 +2,9 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 1px;
-  padding: 1px;
-  border-radius: 5px;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-1);
+  border-radius: var(--ds-radius-micro);
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
@@ -15,7 +15,7 @@
   height: 16px;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--ds-radius-micro);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;

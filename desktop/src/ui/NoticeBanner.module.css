@@ -5,13 +5,13 @@
 .root {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   flex: none;
   width: min(100%, var(--ds-chat-content-width));
   margin-inline: auto;
-  padding: 8px 12px;
+  padding: var(--ds-space-8) var(--ds-space-12);
   border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-12);
+  border-radius: var(--ds-radius-card);
   background: var(--dsw-alias-bg-layer-2);
   box-shadow: var(--ds-shadow-raised);
   color: var(--dsw-alias-label-secondary);
@@ -50,7 +50,7 @@
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: var(--ds-radius-4);
+  border-radius: var(--ds-radius-micro);
   background: transparent;
   color: inherit;
   cursor: pointer;

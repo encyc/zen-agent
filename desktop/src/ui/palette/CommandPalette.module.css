@@ -1,11 +1,11 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--ds-z-modal);
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 12vh 16px 16px;
+  padding: 12vh var(--ds-space-16) var(--ds-space-16);
   background: var(--dsw-alias-bg-mask-1);
   transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
 }
@@ -26,7 +26,7 @@
   max-height: 60vh;
   overflow: hidden;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--ds-radius-14);
+  border-radius: var(--ds-radius-surface);
   background: var(--dsw-specific-menu);
   box-shadow: var(--dsw-elevation-prominent);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
@@ -45,9 +45,9 @@
 .searchRow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   flex: none;
-  padding: 0 14px;
+  padding: 0 var(--ds-space-14);
   border-bottom: 1px solid var(--dsw-alias-border-l1);
 }
 
@@ -75,11 +75,11 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px;
+  padding: var(--ds-space-6);
 }
 
 .groupLabel {
-  padding: 8px 8px 4px;
+  padding: var(--ds-space-8) var(--ds-space-8) var(--ds-space-4);
   font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-caption);
 }
@@ -89,9 +89,9 @@
   align-items: center;
   width: 100%;
   min-height: 40px;
-  padding: 6px 10px;
+  padding: var(--ds-space-6) var(--ds-space-10);
   border: none;
-  border-radius: var(--ds-radius-8);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   text-align: left;
@@ -115,7 +115,7 @@
 
 .optionTitle {
   font-size: var(--ds-font-13);
-  line-height: 18px;
+  line-height: var(--ds-leading-ui);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -123,7 +123,7 @@
 
 .optionSub {
   font-size: var(--ds-font-11);
-  line-height: 15px;
+  line-height: var(--ds-leading-tight);
   color: var(--dsw-alias-label-caption);
   white-space: nowrap;
   overflow: hidden;
@@ -132,12 +132,12 @@
 
 .optionHint {
   font-size: var(--ds-font-11);
-  line-height: 14px;
+  line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
 }
 
 .empty {
-  padding: 24px 12px;
+  padding: var(--ds-space-24) var(--ds-space-12);
   text-align: center;
   font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-caption);
@@ -145,7 +145,7 @@
 
 .hint {
   flex: none;
-  padding: 8px 14px;
+  padding: var(--ds-space-8) var(--ds-space-14);
   border-top: 1px solid var(--dsw-alias-border-l1);
   font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-caption);

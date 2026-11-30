@@ -1,8 +1,8 @@
 .panel {
-  margin-top: 6px;
-  padding: 10px 12px;
+  margin-top: var(--ds-space-6);
+  padding: var(--ds-space-10) var(--ds-space-12);
   border: 1px solid var(--ds-hairline);
-  border-radius: 10px;
+  border-radius: var(--ds-radius-card);
   background: var(--ds-surface-2);
 }
 
@@ -10,43 +10,43 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
+  gap: var(--ds-space-12);
+  margin-bottom: var(--ds-space-6);
 }
 
 .close,
 .action {
   border: 1px solid var(--ds-hairline);
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
 }
 
 .close {
-  padding: 2px 8px;
+  padding: var(--ds-space-2) var(--ds-space-8);
 }
 
 .objective {
-  margin: 0 0 6px;
+  margin: 0 0 var(--ds-space-6);
   color: var(--dsw-alias-label-primary);
   word-break: break-word;
 }
 
 .meta {
-  margin: 2px 0;
+  margin: var(--ds-space-2) 0;
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-12);
 }
 
 .actions {
   display: flex;
-  gap: 8px;
-  margin-top: 10px;
+  gap: var(--ds-space-8);
+  margin-top: var(--ds-space-10);
 }
 
 .action {
-  padding: 4px 10px;
+  padding: var(--ds-space-4) var(--ds-space-10);
 }
 
 .action:disabled {

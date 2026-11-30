@@ -5,16 +5,16 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--ds-space-7);
   width: 100%;
   min-height: 27px;
-  padding: 3px 8px;
+  padding: var(--ds-space-3) var(--ds-space-8);
   border: none;
-  border-radius: 9px;
+  border-radius: var(--ds-radius-control);
   background: none;
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-13);
-  line-height: 18px;
+  line-height: var(--ds-leading-ui);
   cursor: pointer;
   text-align: left;
   transition:
@@ -54,7 +54,7 @@
   flex: none;
   width: 20px;
   height: 20px;
-  border-radius: 7px;
+  border-radius: var(--ds-radius-small);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -124,7 +124,7 @@
 .suffix {
   flex: none;
   font-size: var(--ds-font-11);
-  line-height: 14px;
+  line-height: var(--ds-leading-compact);
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-caption);
 }
@@ -151,7 +151,7 @@
 .okCue {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   flex: none;
   font-size: var(--ds-font-11);
   font-variant-numeric: tabular-nums;
@@ -161,7 +161,7 @@
 .interruptedCue {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   flex: none;
   font-size: var(--ds-font-11);
   font-variant-numeric: tabular-nums;
@@ -175,7 +175,7 @@
 .errorCue {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   flex: none;
   font-size: var(--ds-font-11);
   font-weight: 500;
@@ -188,8 +188,8 @@
 .bodyWrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 2px 0 6px 25px;
+  gap: var(--ds-space-6);
+  margin: var(--ds-space-2) 0 var(--ds-space-6) var(--ds-space-25);
   min-width: 0;
 }
 
@@ -198,10 +198,10 @@
 .imageCard {
   display: flex;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: var(--ds-radius-card);
   background: var(--dsw-alias-markdown-code-block);
   border: 1px solid var(--ds-hairline);
-  padding: 8px;
+  padding: var(--ds-space-8);
 }
 
 .imageButton {
@@ -217,19 +217,19 @@
   max-width: 100%;
   max-height: 320px;
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: var(--ds-radius-small);
 }
 
 .imageNote {
   font-size: var(--ds-font-11);
-  line-height: 14px;
+  line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
 }
 
 .diffWrap {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--ds-space-3);
   min-width: 0;
 }
 
@@ -241,10 +241,10 @@
 }
 
 .diffBlock {
-  border-radius: 10px;
+  border-radius: var(--ds-radius-card);
   background: var(--dsw-alias-markdown-code-block);
   border: 1px solid var(--ds-hairline);
-  padding: 6px 0;
+  padding: var(--ds-space-6) 0;
   max-height: 420px;
   overflow: auto;
   font: var(--dsw-font-markdown-code-block);
@@ -253,7 +253,7 @@
 
 .diffLine {
   display: flex;
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   white-space: pre;
 }
 
@@ -285,23 +285,23 @@
 .ioCard {
   display: flex;
   flex-direction: column;
-  border-radius: 10px;
+  border-radius: var(--ds-radius-card);
   background: var(--dsw-alias-markdown-code-block);
   border: 1px solid var(--ds-hairline);
-  padding: 8px 12px;
-  gap: 8px;
+  padding: var(--ds-space-8) var(--ds-space-12);
+  gap: var(--ds-space-8);
 }
 
 .ioSection {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--ds-space-3);
   min-width: 0;
 }
 
 .ioLabel {
   font-size: var(--ds-font-11);
-  line-height: 14px;
+  line-height: var(--ds-leading-compact);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--dsw-alias-label-caption);

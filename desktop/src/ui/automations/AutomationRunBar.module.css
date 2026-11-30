@@ -1,8 +1,8 @@
 .bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
+  gap: var(--ds-space-10);
+  padding: var(--ds-space-8) var(--ds-space-14);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
@@ -13,7 +13,7 @@
 }
 
 .text {
-  font-size: 12px;
+  font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -23,16 +23,16 @@
 
 .open {
   margin-left: auto;
-  padding: 3px 8px;
-  font-size: 11px;
+  padding: var(--ds-space-3) var(--ds-space-8);
+  font-size: var(--ds-font-11);
   border: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
 }
 
 .stop {
-  padding: 4px 10px;
-  font-size: 11px;
+  padding: var(--ds-space-4) var(--ds-space-10);
+  font-size: var(--ds-font-11);
   border: 1px solid var(--ds-text-danger, #d64545);
   border-radius: var(--ds-radius-control);
   background: transparent;

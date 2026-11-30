@@ -3,9 +3,9 @@
 .root {
   display: flex;
   flex: none;
-  gap: 2px;
+  gap: var(--ds-space-2);
   align-items: center;
-  padding: 0 12px;
+  padding: 0 var(--ds-space-12);
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-2);
   user-select: none;
@@ -13,15 +13,15 @@
 
 .tab {
   display: flex;
-  gap: 5px;
+  gap: var(--ds-space-5);
   align-items: center;
-  padding: 6px 9px;
+  padding: var(--ds-space-6) var(--ds-space-9);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--ds-radius-control);
   background: none;
   color: var(--dsw-alias-label-caption);
   font: var(--dsw-font-markdown-base);
-  font-size: 12px;
+  font-size: var(--ds-font-12);
   cursor: pointer;
 }
 

@@ -10,21 +10,21 @@
 
 .empty {
   margin: 0;
-  padding: 32px 16px;
+  padding: var(--ds-space-32) var(--ds-space-16);
   color: var(--dsw-alias-label-caption);
-  font-size: 12px;
+  font-size: var(--ds-font-12);
   text-align: center;
 }
 
 .more {
   display: block;
   width: 100%;
-  padding: 8px;
+  padding: var(--ds-space-8);
   border: 0;
   border-bottom: 0.5px solid var(--dsw-alias-border-l1);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-caption);
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   cursor: pointer;
 }
 
@@ -34,9 +34,9 @@
 
 .focusNote {
   margin: 0;
-  padding: 6px 12px;
+  padding: var(--ds-space-6) var(--ds-space-12);
   border-top: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-caption);
-  font-size: 11px;
+  font-size: var(--ds-font-11);
 }

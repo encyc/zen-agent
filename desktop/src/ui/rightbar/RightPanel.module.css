@@ -14,7 +14,7 @@
   inset-block: 0;
   left: -5px;
   width: 10px;
-  z-index: 30;
+  z-index: var(--ds-z-menu);
   cursor: col-resize;
   touch-action: none;
   user-select: none;
@@ -27,7 +27,7 @@
   left: 50%;
   width: 2px;
   height: 32px;
-  border-radius: 999px;
+  border-radius: var(--ds-radius-full);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 20%, transparent);
   opacity: 0;
   transform: translate(-50%, -50%);
@@ -53,9 +53,9 @@ html[data-work-panel-resizing] * {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   height: var(--ds-toolbar-height);
-  padding: 0 44px 0 10px;
+  padding: 0 var(--ds-space-44) 0 var(--ds-space-10);
   background: var(--ds-surface-sidebar);
   border-bottom: 1px solid var(--ds-hairline);
 }
@@ -64,7 +64,7 @@ html[data-work-panel-resizing] * {
  * macOS traffic lights. The rail's tab strip takes that job over, so it must
  * reserve the same 78px corner or the tabs sit under the lights. */
 html[data-platform='darwin'] .root[data-fullscreen] .header {
-  padding-left: 78px;
+  padding-left: var(--ds-space-78);
 }
 
 .tabs {
@@ -72,18 +72,18 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   flex: 1;
   min-width: 0;
   align-items: center;
-  gap: 2px;
+  gap: var(--ds-space-2);
   overflow: hidden;
 }
 
 .tab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   border: none;
-  border-radius: 9px;
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-13);
@@ -120,8 +120,8 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   flex: 0 1 auto;
   min-width: 0;
   align-items: center;
-  padding-right: 2px;
-  border-radius: 9px;
+  padding-right: var(--ds-space-2);
+  border-radius: var(--ds-radius-control);
 }
 
 .tabWrap[data-active] {
@@ -146,7 +146,7 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--ds-radius-small);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -164,7 +164,7 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -179,7 +179,7 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px;
+  padding: var(--ds-space-12);
 }
 
 /* The subagent transcript owns its own scroll area and status band. */
@@ -201,7 +201,7 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
@@ -217,12 +217,12 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  z-index: 40;
+  z-index: var(--ds-z-overlay);
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--ds-space-1);
   min-width: 168px;
-  padding: 5px;
+  padding: var(--ds-space-5);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-card);
   background: var(--ds-surface-raised);
@@ -232,11 +232,11 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
 .launcherRow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   height: 28px;
-  padding: 0 8px;
+  padding: 0 var(--ds-space-8);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-12);
@@ -252,7 +252,7 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 5px;
   height: 5px;
   margin-left: auto;
-  border-radius: 50%;
+  border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-state-business-primary);
 }
 

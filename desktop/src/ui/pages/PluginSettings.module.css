@@ -4,26 +4,26 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--ds-space-14);
 }
 
 .cardBlock {
-  margin-bottom: 28px;
+  margin-bottom: var(--ds-space-28);
 }
 
 .cardHeadline {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: var(--ds-space-12);
+  margin-bottom: var(--ds-space-10);
 }
 
 .headCopy {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--ds-space-3);
 }
 
 .cardHeading {
@@ -41,18 +41,18 @@
 }
 
 .pending {
-  border-radius: var(--ds-radius-10);
-  padding: 8px 10px;
-  background: color-mix(in oklab, var(--dsw-alias-state-warning-primary) 12%, transparent);
-  color: var(--dsw-alias-state-warning-primary);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-8) var(--ds-space-10);
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
   font-size: var(--ds-font-12);
   line-height: 1.45;
 }
 
 .problem {
-  margin-bottom: 10px;
-  border-radius: var(--ds-radius-10);
-  padding: 8px 10px;
+  margin-bottom: var(--ds-space-10);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-8) var(--ds-space-10);
   background: color-mix(in oklab, var(--dsw-alias-state-error-primary) 10%, transparent);
   color: var(--dsw-alias-state-error-primary);
   font-size: var(--ds-font-12);
@@ -65,16 +65,16 @@
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 8px;
+  gap: var(--ds-space-8);
 }
 
 .catalogCard {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 6px;
-  border-radius: var(--ds-radius-14);
-  padding: 12px;
+  gap: var(--ds-space-6);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
 }
 
@@ -82,7 +82,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--ds-space-6);
 }
 
 .catalogName {
@@ -108,12 +108,12 @@
 .catalogAction {
   display: flex;
   justify-content: flex-end;
-  margin-top: 2px;
+  margin-top: var(--ds-space-2);
 }
 
 .installedBadge {
-  border-radius: var(--ds-radius-6);
-  padding: 2px 7px;
+  border-radius: var(--ds-radius-small);
+  padding: var(--ds-space-2) var(--ds-space-7);
   background: color-mix(in oklab, var(--dsw-alias-state-success-primary) 14%, transparent);
   color: var(--dsw-alias-state-success-primary);
   font-size: var(--ds-font-11);
@@ -124,17 +124,17 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--ds-space-6);
 }
 
 .plugin {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 10px;
-  row-gap: 8px;
+  column-gap: var(--ds-space-10);
+  row-gap: var(--ds-space-8);
   align-items: center;
-  border-radius: var(--ds-radius-14);
-  padding: 10px 12px;
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-10) var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
 }
 
@@ -146,7 +146,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-14);
   font-weight: 500;
@@ -154,8 +154,8 @@
 }
 
 .version {
-  border-radius: var(--ds-radius-6);
-  padding: 0 5px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-5);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
@@ -163,8 +163,8 @@
 }
 
 .status {
-  border-radius: var(--ds-radius-6);
-  padding: 0 6px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-6);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
@@ -177,8 +177,8 @@
 }
 
 .status[data-status='needs_credentials'] {
-  background: color-mix(in oklab, var(--dsw-alias-state-warning-primary) 14%, transparent);
-  color: var(--dsw-alias-state-warning-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 14%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
 }
 
 .status[data-status='failed'] {
@@ -187,7 +187,7 @@
 }
 
 .description {
-  margin-top: 3px;
+  margin-top: var(--ds-space-3);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-12);
   line-height: 1.45;
@@ -197,8 +197,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 3px;
+  gap: var(--ds-space-6);
+  margin-top: var(--ds-space-3);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
   line-height: 1.45;
@@ -216,17 +216,17 @@
 .actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--ds-space-2);
 }
 
 .action {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   height: 26px;
   border: 0;
-  border-radius: var(--ds-radius-6);
-  padding: 0 8px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
@@ -250,10 +250,10 @@
 
 .warning {
   grid-column: 1 / -1;
-  border-radius: var(--ds-radius-10);
-  padding: 7px 10px;
-  background: color-mix(in oklab, var(--dsw-alias-state-warning-primary) 12%, transparent);
-  color: var(--dsw-alias-state-warning-primary);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-7) var(--ds-space-10);
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
   font-size: var(--ds-font-12);
   line-height: 1.45;
 }
@@ -286,7 +286,7 @@
   left: 2px;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-bg-base);
   transition: transform var(--ds-motion-fast) var(--ds-ease-out);
 }
@@ -296,8 +296,8 @@
 }
 
 .empty {
-  border-radius: var(--ds-radius-14);
-  padding: 16px 12px;
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-16) var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-12);
@@ -309,9 +309,9 @@
 .drawer {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  border-radius: var(--ds-radius-14);
-  padding: 12px;
+  gap: var(--ds-space-10);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 4.5%, transparent);
 }
 
@@ -319,7 +319,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--ds-space-8);
 }
 
 .drawerTitle {
@@ -332,9 +332,9 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  border-radius: var(--ds-radius-14);
-  padding: 12px;
+  gap: var(--ds-space-10);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 4.5%, transparent);
 }
 
@@ -342,13 +342,13 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--ds-space-4);
 }
 
 .fieldMeta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
 }
 
 .label {
@@ -371,10 +371,10 @@
 .input {
   height: 30px;
   border: 0;
-  border-radius: var(--ds-radius-8);
+  border-radius: var(--ds-radius-control);
   background: var(--dsw-specific-selector);
   color: var(--dsw-alias-label-primary);
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   font-family: inherit;
   font-size: var(--ds-font-13);
   outline: none;
@@ -397,14 +397,14 @@
 .formActions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
 }
 
 .primary {
   height: 30px;
   border: 0;
-  border-radius: var(--ds-radius-8);
-  padding: 0 12px;
+  border-radius: var(--ds-radius-control);
+  padding: 0 var(--ds-space-12);
   background: var(--dsw-alias-label-primary);
   color: var(--dsw-alias-bg-base);
   font-family: inherit;

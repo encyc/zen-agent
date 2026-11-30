@@ -4,11 +4,11 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--ds-space-14);
 }
 
 .cardBlock {
-  margin-bottom: 28px;
+  margin-bottom: var(--ds-space-28);
 }
 
 .cardHeadline {
@@ -16,8 +16,8 @@
   min-width: 0;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  margin-bottom: 10px;
+  gap: var(--ds-space-3);
+  margin-bottom: var(--ds-space-10);
 }
 
 .cardHeading {
@@ -37,12 +37,12 @@
 .rescan {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   height: 26px;
-  margin-top: 6px;
+  margin-top: var(--ds-space-6);
   border: 0;
-  border-radius: var(--ds-radius-6);
-  padding: 0 8px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
@@ -63,12 +63,12 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--ds-space-6);
 }
 
 .skill {
-  border-radius: var(--ds-radius-14);
-  padding: 10px 12px;
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-10) var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
 }
 
@@ -79,7 +79,7 @@
 .head {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--ds-space-10);
 }
 
 .main {
@@ -101,7 +101,7 @@
 .name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-14);
   font-weight: 500;
@@ -109,8 +109,8 @@
 }
 
 .source {
-  border-radius: var(--ds-radius-6);
-  padding: 0 5px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-5);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
@@ -118,14 +118,14 @@
 }
 
 .description {
-  margin-top: 3px;
+  margin-top: var(--ds-space-3);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-12);
   line-height: 1.45;
 }
 
 .path {
-  margin-top: 2px;
+  margin-top: var(--ds-space-2);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
   line-height: 1.4;
@@ -136,14 +136,14 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
 }
 
 .action {
   height: 26px;
   border: 0;
-  border-radius: var(--ds-radius-6);
-  padding: 0 8px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
@@ -184,7 +184,7 @@
   left: 2px;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-bg-base);
   transition: transform var(--ds-motion-fast) var(--ds-ease-out);
 }
@@ -194,9 +194,9 @@
 }
 
 .preview {
-  margin-top: 8px;
-  border-radius: var(--ds-radius-10);
-  padding: 8px 10px;
+  margin-top: var(--ds-space-8);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-8) var(--ds-space-10);
   background: var(--dsw-specific-selector);
 }
 
@@ -219,7 +219,7 @@
 }
 
 .error {
-  margin-top: 6px;
+  margin-top: var(--ds-space-6);
   color: var(--dsw-alias-state-error-primary);
   font-size: var(--ds-font-12);
   line-height: 1.4;
@@ -227,8 +227,8 @@
 }
 
 .empty {
-  border-radius: var(--ds-radius-14);
-  padding: 16px 12px;
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-16) var(--ds-space-12);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-12);

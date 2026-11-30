@@ -3,12 +3,12 @@
 .row {
   display: grid;
   grid-template-columns: 46px 74px minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: var(--ds-space-8);
   align-items: center;
-  padding: 5px 12px;
+  padding: var(--ds-space-5) var(--ds-space-12);
   border-bottom: 0.5px solid var(--dsw-alias-border-l1);
   font: var(--dsw-font-markdown-base);
-  font-size: 12px;
+  font-size: var(--ds-font-12);
   line-height: 1.5;
   cursor: pointer;
 }
@@ -33,16 +33,16 @@
 .index {
   color: var(--dsw-alias-label-caption);
   font: var(--dsh-font-family-code-default);
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   text-align: right;
 }
 
 .tag {
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: var(--ds-space-1) var(--ds-space-6);
+  border-radius: var(--ds-radius-micro);
   background: var(--dsw-alias-bg-layer-4, var(--dsw-alias-bg-layer-3));
   color: var(--dsw-alias-label-caption);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   text-align: center;
   white-space: nowrap;
 }
@@ -59,19 +59,19 @@
 }
 
 .tool {
-  margin-right: 6px;
+  margin-right: var(--ds-space-6);
   color: var(--dsw-alias-label-primary);
   font: var(--dsh-font-family-code-default);
-  font-size: 11px;
+  font-size: var(--ds-font-11);
 }
 
 .trailing {
   display: flex;
-  gap: 8px;
+  gap: var(--ds-space-8);
   align-items: center;
   color: var(--dsw-alias-label-caption);
   font: var(--dsh-font-family-code-default);
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   white-space: nowrap;
 }
 
@@ -86,15 +86,15 @@
 
 .header {
   display: flex;
-  gap: 8px;
+  gap: var(--ds-space-8);
   align-items: center;
   width: 100%;
-  padding: 6px 12px;
+  padding: var(--ds-space-6) var(--ds-space-12);
   border: 0;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-caption);
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   text-align: left;
   cursor: pointer;
 }

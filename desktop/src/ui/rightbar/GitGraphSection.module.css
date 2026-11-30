@@ -1,19 +1,19 @@
 /* Commit graph: VSCode-flavoured lane columns, compact two-line rows. */
 
 .root {
-  margin-top: 12px;
+  margin-top: var(--ds-space-12);
   border-top: 1px solid var(--ds-hairline);
-  padding-top: 2px;
+  padding-top: var(--ds-space-2);
 }
 
 .header {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
   height: 30px;
-  padding: 0 8px 0 4px;
+  padding: 0 var(--ds-space-8) 0 var(--ds-space-4);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -23,11 +23,11 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   height: 24px;
-  padding: 0 4px;
+  padding: 0 var(--ds-space-4);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--ds-radius-small);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -56,19 +56,19 @@
 .headerCount {
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
+  padding: 0 var(--ds-space-4);
+  border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   font-variant-numeric: tabular-nums;
-  line-height: 16px;
+  line-height: var(--ds-leading-loose);
   text-align: center;
 }
 
 .list {
   margin: 0;
-  padding: 0 6px;
+  padding: 0 var(--ds-space-6);
   list-style: none;
 }
 
@@ -77,9 +77,9 @@
   display: flex;
   width: 100%;
   min-height: 36px;
-  padding: 4px 8px 4px 0;
+  padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-4) 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--ds-radius-small);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -99,7 +99,7 @@
 
 /* List view drops the lane column: the text starts at the row edge. */
 .rowList {
-  padding-left: 8px;
+  padding-left: var(--ds-space-8);
 }
 
 .row[data-selected] {
@@ -147,15 +147,15 @@
   min-width: 0;
   flex-direction: column;
   justify-content: center;
-  gap: 1px;
-  padding-left: 3px;
+  gap: var(--ds-space-1);
+  padding-left: var(--ds-space-3);
 }
 
 .topLine {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
 }
 
 .ref {
@@ -163,14 +163,14 @@
   flex: none;
   max-width: 44%;
   height: 16px;
-  padding: 0 5px;
+  padding: 0 var(--ds-space-5);
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--ds-radius-micro);
   background: color-mix(in oklab, var(--dsw-static-blue-500) 12%, transparent);
   color: var(--dsw-static-blue-500);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   font-weight: 500;
-  line-height: 16px;
+  line-height: var(--ds-leading-loose);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -199,17 +199,17 @@
   display: flex;
   min-width: 0;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--ds-space-6);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
-  line-height: 14px;
+  line-height: var(--ds-leading-compact);
 }
 
 .hash {
   flex: none;
   color: var(--dsw-alias-label-secondary);
   font-family: var(--ds-font-family-code);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
 }
 
 .author {

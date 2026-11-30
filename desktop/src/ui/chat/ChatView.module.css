@@ -45,12 +45,12 @@
   flex-direction: column;
   width: min(100%, var(--ds-chat-content-width));
   margin: 0 auto;
-  padding: 20px 32px calc(var(--composer-dock-height, 168px) + 16px);
+  padding: var(--ds-space-20) var(--ds-space-32) calc(var(--composer-dock-height, 168px) + var(--ds-space-16));
   transition: width var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 
 .flow > * {
-  padding-block: 12px;
+  padding-block: var(--ds-space-12);
 }
 
 .earlierRow {
@@ -59,14 +59,14 @@
 }
 
 .earlier {
-  padding: 4px 12px;
+  padding: var(--ds-space-4) var(--ds-space-12);
   border: 1px solid var(--ds-hairline);
-  border-radius: 999px;
+  border-radius: var(--ds-radius-full);
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: var(--ds-font-12);
-  line-height: 16px;
+  line-height: var(--ds-leading-tight);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
@@ -93,14 +93,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
   /* A pill, not a fixed circle: with the unseen badge it grows sideways, and
    * the min-width keeps the bare icon case round. */
   min-width: 32px;
   height: 32px;
   padding: 0;
   border: 1px solid var(--ds-hairline);
-  border-radius: 999px;
+  border-radius: var(--ds-radius-full);
   background: var(--ds-surface-raised);
   box-shadow: var(--ds-shadow-raised);
   color: var(--dsw-alias-label-secondary);
@@ -109,7 +109,7 @@
 }
 
 .jump[data-unseen] {
-  padding: 0 10px 0 8px;
+  padding: 0 var(--ds-space-10) 0 var(--ds-space-8);
 }
 
 .jumpBadge {
@@ -132,11 +132,11 @@
 .runningRow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 0;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-2) 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-12);
-  line-height: 16px;
+  line-height: var(--ds-leading-tight);
 }
 
 .runningLabel {
@@ -149,5 +149,5 @@
   align-items: center;
   justify-content: center;
   min-height: 100%;
-  padding: 24px 24px 160px;
+  padding: var(--ds-space-24) var(--ds-space-24) var(--ds-space-160);
 }

@@ -5,33 +5,33 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--ds-space-14);
 }
 
 .cardBlock {
-  margin-bottom: 28px;
+  margin-bottom: var(--ds-space-28);
 }
 
 .cardHeadline {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: var(--ds-space-12);
+  margin-bottom: var(--ds-space-10);
 }
 
 .headCopy {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--ds-space-3);
 }
 
 .headActions {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
 }
 
 .cardHeading {
@@ -51,15 +51,15 @@
 .panel {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--dsw-alias-stroke-subtle);
-  border-radius: var(--ds-radius-10);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--ds-radius-card);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
 }
 
 .fileRow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
 }
 
 .filePath {
@@ -74,11 +74,11 @@
 .copyButton {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   height: 24px;
   border: 0;
-  border-radius: var(--ds-radius-6);
-  padding: 0 8px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
@@ -93,7 +93,7 @@
 }
 
 .fileNote {
-  margin-top: 6px;
+  margin-top: var(--ds-space-6);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-12);
   line-height: 1.45;
@@ -103,8 +103,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 9px 12px;
+  gap: var(--ds-space-12);
+  padding: var(--ds-space-9) var(--ds-space-12);
   transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
 }
 
@@ -127,7 +127,7 @@
 }
 
 .knob + .knob {
-  border-top: 1px solid var(--dsw-alias-stroke-subtle);
+  border-top: 1px solid var(--dsw-alias-border-l1);
 }
 
 .copy {
@@ -137,7 +137,7 @@
 .nameRow {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   flex-wrap: wrap;
 }
 
@@ -148,8 +148,8 @@
 }
 
 .chip {
-  border-radius: 999px;
-  padding: 1px 7px;
+  border-radius: var(--ds-radius-full);
+  padding: var(--ds-space-1) var(--ds-space-7);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-11);
@@ -157,8 +157,8 @@
 }
 
 .chipOverride {
-  border-radius: 999px;
-  padding: 1px 7px;
+  border-radius: var(--ds-radius-full);
+  padding: var(--ds-space-1) var(--ds-space-7);
   background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, transparent);
   font-size: var(--ds-font-11);
   white-space: nowrap;
@@ -168,7 +168,7 @@
 }
 
 .detail {
-  margin-top: 2px;
+  margin-top: var(--ds-space-2);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-12);
   line-height: 1.45;
@@ -181,7 +181,7 @@
 .control {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   flex: none;
 }
 
@@ -197,9 +197,9 @@
 .input {
   width: 110px;
   height: 26px;
-  border: 1px solid var(--dsw-alias-stroke-subtle);
-  border-radius: var(--ds-radius-6);
-  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: var(--ds-font-mono, ui-monospace, monospace);
@@ -210,9 +210,9 @@
 .select {
   width: 130px;
   height: 26px;
-  border: 1px solid var(--dsw-alias-stroke-subtle);
-  border-radius: var(--ds-radius-6);
-  padding: 0 6px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-6);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: var(--ds-font-mono, ui-monospace, monospace);
@@ -221,12 +221,12 @@
 
 .select:focus {
   outline: none;
-  border-color: var(--dsw-alias-stroke-strong);
+  border-color: var(--dsw-alias-border-l4);
 }
 
 .input:focus {
   outline: none;
-  border-color: var(--dsw-alias-stroke-strong);
+  border-color: var(--dsw-alias-border-l4);
 }
 
 .input[aria-invalid='true'] {
@@ -241,8 +241,8 @@
 .reset {
   height: 26px;
   border: 0;
-  border-radius: var(--ds-radius-6);
-  padding: 0 8px;
+  border-radius: var(--ds-radius-small);
+  padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
@@ -264,8 +264,8 @@
 .editButton {
   height: 30px;
   border: 0;
-  border-radius: var(--ds-radius-8);
-  padding: 0 12px;
+  border-radius: var(--ds-radius-control);
+  padding: 0 var(--ds-space-12);
   background: var(--dsw-alias-label-primary);
   color: var(--dsw-alias-bg-base);
   font-family: inherit;
@@ -286,8 +286,8 @@
 .cancelButton {
   height: 30px;
   border: 0;
-  border-radius: var(--ds-radius-8);
-  padding: 0 12px;
+  border-radius: var(--ds-radius-control);
+  padding: 0 var(--ds-space-12);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
@@ -312,8 +312,8 @@
 
 .error {
   border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
-  border-radius: var(--ds-radius-8);
-  padding: 8px 10px;
+  border-radius: var(--ds-radius-control);
+  padding: var(--ds-space-8) var(--ds-space-10);
   color: var(--dsw-alias-state-error-primary);
   font-size: var(--ds-font-12);
   white-space: pre-wrap;

@@ -4,7 +4,7 @@
   place-items: center;
   width: 16px;
   height: 14px;
-  border-radius: 3px;
+  border-radius: var(--ds-radius-micro);
   /* One glyph in a 16×14 box: this is pictogram geometry, not text, so it stays
      a literal instead of riding the type ladder (--ds-font-11 would overflow). */
   font-family: var(--ds-font-family-code);

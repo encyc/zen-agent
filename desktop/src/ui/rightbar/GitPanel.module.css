@@ -12,10 +12,10 @@
 }
 
 .note {
-  margin: 4px 2px;
+  margin: var(--ds-space-4) var(--ds-space-2);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-12);
-  line-height: 18px;
+  line-height: var(--ds-leading-relaxed);
 }
 
 /* The banner that says the Changes list belongs to another worktree. */
@@ -25,21 +25,21 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   height: 30px;
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   border-bottom: 1px solid var(--ds-hairline);
 }
 
 .side > .toolbar {
-  margin-top: 8px;
+  margin-top: var(--ds-space-8);
 }
 
 .toolbarLabel {
   flex: none;
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-overflow: ellipsis;
@@ -51,23 +51,23 @@
   flex: none;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
+  padding: 0 var(--ds-space-4);
+  border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   font-variant-numeric: tabular-nums;
-  line-height: 16px;
+  line-height: var(--ds-leading-loose);
   text-align: center;
 }
 
 .toolbarStat {
   display: inline-flex;
   flex: none;
-  gap: 5px;
+  gap: var(--ds-space-5);
   color: var(--dsw-alias-label-tertiary);
   font-family: var(--ds-font-family-code);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -81,12 +81,12 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  margin: 8px 8px 0;
-  padding: 4px 4px 4px 8px;
+  gap: var(--ds-space-6);
+  margin: var(--ds-space-8) var(--ds-space-8) 0;
+  padding: var(--ds-space-4) var(--ds-space-4) var(--ds-space-4) var(--ds-space-8);
   border: 1px solid color-mix(in oklab, var(--dsw-static-blue-500) 20%, transparent);
   border-left: 2px solid var(--dsw-static-blue-500);
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   background: color-mix(in oklab, var(--dsw-static-blue-500) 6%, transparent);
 }
 
@@ -103,12 +103,12 @@
 .scopeBack {
   flex: none;
   height: 20px;
-  padding: 0 6px;
+  padding: 0 var(--ds-space-6);
   border: 1px solid color-mix(in oklab, var(--dsw-static-blue-500) 24%, transparent);
-  border-radius: 6px;
+  border-radius: var(--ds-radius-small);
   background: transparent;
   color: var(--dsw-static-blue-500);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -129,7 +129,7 @@
   min-height: 0;
   overflow-y: auto;
   border-right: 1px solid var(--dsw-alias-border-l1);
-  padding-bottom: 16px;
+  padding-bottom: var(--ds-space-16);
 }
 
 .root:not([data-wide]) .side {
@@ -140,20 +140,20 @@
 }
 
 .group {
-  margin-top: 10px;
+  margin-top: var(--ds-space-10);
 }
 
 .groupHeader {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   height: 24px;
-  padding: 0 10px 0 6px;
+  padding: 0 var(--ds-space-10) 0 var(--ds-space-6);
   border: none;
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-align: left;
@@ -178,7 +178,7 @@
   flex: none;
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-label-tertiary);
 }
 
@@ -206,12 +206,12 @@
   flex: none;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
+  padding: 0 var(--ds-space-4);
+  border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-interactive-bg-hover);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   font-variant-numeric: tabular-nums;
-  line-height: 16px;
+  line-height: var(--ds-leading-loose);
   text-align: center;
 }
 
@@ -219,10 +219,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
   width: 100%;
   height: 25px;
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   border: none;
   background: transparent;
   color: inherit;
@@ -247,7 +247,7 @@
 .commitFileHeader:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--dsw-static-blue-500) 50%, transparent);
   outline-offset: -2px;
-  border-radius: 4px;
+  border-radius: var(--ds-radius-micro);
 }
 
 .chevronSpacer {
@@ -305,7 +305,7 @@
   flex: none;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-state-success-primary);
 }
 
@@ -314,10 +314,10 @@
   flex: none;
   min-width: 48px;
   justify-content: flex-end;
-  gap: 5px;
+  gap: var(--ds-space-5);
   color: var(--dsw-alias-label-tertiary);
   font-family: var(--ds-font-family-code);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   font-variant-numeric: tabular-nums;
 }
 
@@ -330,7 +330,7 @@
 }
 
 .moreRow {
-  margin: 6px 10px 0;
+  margin: var(--ds-space-6) var(--ds-space-10) 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
 }
@@ -358,7 +358,7 @@
   height: 24px;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--ds-radius-small);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
@@ -381,9 +381,9 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   height: 36px;
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   border-bottom: 1px solid var(--ds-hairline);
 }
 
@@ -391,13 +391,13 @@
   flex: none;
   max-width: 30%;
   overflow: hidden;
-  padding: 0 5px;
-  border-radius: 4px;
+  padding: 0 var(--ds-space-5);
+  border-radius: var(--ds-radius-micro);
   background: color-mix(in oklab, var(--dsw-static-blue-500) 12%, transparent);
   color: var(--dsw-static-blue-500);
   font-family: var(--ds-font-family-code);
-  font-size: 10px;
-  line-height: 16px;
+  font-size: var(--ds-font-10);
+  line-height: var(--ds-leading-loose);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -428,12 +428,12 @@
   flex: none;
   height: 22px;
   margin-left: auto;
-  padding: 0 8px;
+  padding: 0 var(--ds-space-8);
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
+  border-radius: var(--ds-radius-small);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: 10px;
+  font-size: var(--ds-font-10);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
@@ -449,7 +449,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 10px 10px 20px;
+  padding: var(--ds-space-10) var(--ds-space-10) var(--ds-space-20);
 }
 
 /* The wide pane with nothing selected: one quiet anchor instead of a bare
@@ -460,8 +460,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 32px 24px;
+  gap: var(--ds-space-6);
+  padding: var(--ds-space-32) var(--ds-space-24);
   text-align: center;
 }
 
@@ -470,8 +470,8 @@
   place-items: center;
   width: 42px;
   height: 42px;
-  margin-bottom: 2px;
-  border-radius: 12px;
+  margin-bottom: var(--ds-space-2);
+  border-radius: var(--ds-radius-card);
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-tertiary);
 }
@@ -492,7 +492,7 @@
 }
 
 .footnote {
-  margin: 6px 0;
+  margin: var(--ds-space-6) 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
 }
@@ -500,10 +500,10 @@
 .foldAll {
   flex: none;
   height: 20px;
-  margin-left: 4px;
-  padding: 0 6px;
+  margin-left: var(--ds-space-4);
+  padding: 0 var(--ds-space-6);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--ds-radius-small);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
@@ -519,19 +519,19 @@
 /* A changed file is a flat row (VSCode's list), not a card; only the diff
    that opens under it carries the bordered code-block surface. */
 .commitFile {
-  margin-bottom: 1px;
+  margin-bottom: var(--ds-space-1);
 }
 
 .commitFileHeader {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
   width: 100%;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--ds-radius-small);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   text-align: left;
@@ -552,7 +552,7 @@
 }
 
 .commitFileBody {
-  padding: 4px 0 8px 8px;
+  padding: var(--ds-space-4) 0 var(--ds-space-8) var(--ds-space-8);
 }
 
 @media (prefers-reduced-motion: reduce) {

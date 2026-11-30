@@ -10,20 +10,20 @@
 .header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   height: var(--ds-toolbar-height);
-  padding: 0 10px 0 14px;
+  padding: 0 var(--ds-space-10) 0 var(--ds-space-14);
   flex: none;
 }
 
 html[data-platform='darwin'] .header {
-  padding-left: 78px;
+  padding-left: var(--ds-space-78);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   flex: 1;
   min-width: 0;
   color: var(--dsw-alias-label-primary);
@@ -40,7 +40,7 @@ html[data-platform='darwin'] .brand {
   width: 24px;
   height: 24px;
   border: 1px solid var(--ds-hairline);
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
   box-shadow: var(--ds-shadow-thumb);
 }
@@ -76,23 +76,23 @@ html[data-platform='darwin'] .brand {
 .sectionToolbar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
   min-height: 30px;
-  padding: 4px 12px 2px;
+  padding: var(--ds-space-4) var(--ds-space-12) var(--ds-space-2);
   flex: none;
 }
 
 .sectionToggle {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
   flex: 1;
   min-width: 0;
   height: 22px;
-  margin-left: -4px;
-  padding: 0 4px;
+  margin-left: calc(-1 * var(--ds-space-4));
+  padding: 0 var(--ds-space-4);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -121,14 +121,14 @@ html[data-platform='darwin'] .brand {
   font-size: var(--ds-font-11);
   font-weight: 600;
   letter-spacing: 0.02em;
-  line-height: 14px;
+  line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
 }
 
 .toolbarActions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--ds-space-2);
   flex: none;
 }
 
@@ -138,7 +138,7 @@ html[data-platform='darwin'] .brand {
   width: 22px;
   height: 22px;
   border: none;
-  border-radius: var(--ds-radius-4);
+  border-radius: var(--ds-radius-micro);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -156,7 +156,7 @@ html[data-platform='darwin'] .brand {
 .pinnedList {
   max-height: min(233px, 30vh);
   overflow-y: auto;
-  padding: 0 8px 4px;
+  padding: 0 var(--ds-space-8) var(--ds-space-4);
 }
 
 .sessions {
@@ -164,14 +164,14 @@ html[data-platform='darwin'] .brand {
 }
 
 .searchWrap {
-  padding: 2px 12px 6px;
+  padding: var(--ds-space-2) var(--ds-space-12) var(--ds-space-6);
   flex: none;
 }
 
 .search {
   width: 100%;
   height: 30px;
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-1);
@@ -198,13 +198,13 @@ html[data-platform='darwin'] .brand {
 }
 
 .standaloneList {
-  padding: 0 8px 2px;
+  padding: 0 var(--ds-space-8) var(--ds-space-2);
 }
 
 .sectionEmpty {
-  padding: 4px 8px 8px;
+  padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-8);
   font-size: var(--ds-font-11);
-  line-height: 14px;
+  line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
 }
 
@@ -212,11 +212,11 @@ html[data-platform='darwin'] .brand {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 8px 8px;
+  padding: 0 var(--ds-space-8) var(--ds-space-8);
 }
 
 .projectGroup {
-  margin-bottom: 2px;
+  margin-bottom: var(--ds-space-2);
 }
 
 .projectHeader {
@@ -227,11 +227,11 @@ html[data-platform='darwin'] .brand {
 .projectToggle {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   flex: 1;
   min-width: 0;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 var(--ds-space-8);
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -281,8 +281,8 @@ html[data-platform='darwin'] .brand {
 .projectActions {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding-right: 4px;
+  gap: var(--ds-space-2);
+  padding-right: var(--ds-space-4);
   flex: none;
   opacity: 0;
   transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
@@ -299,7 +299,7 @@ html[data-platform='darwin'] .brand {
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: var(--ds-radius-4);
+  border-radius: var(--ds-radius-micro);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -311,15 +311,15 @@ html[data-platform='darwin'] .brand {
 }
 
 .projectBody {
-  padding-bottom: 2px;
+  padding-bottom: var(--ds-space-2);
 }
 
 .loadMore {
   width: 100%;
   height: 26px;
-  margin: 2px 0;
+  margin: var(--ds-space-2) 0;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-caption);
   font-family: inherit;
@@ -335,9 +335,9 @@ html[data-platform='darwin'] .brand {
 .sessionRow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   height: 40px;
-  padding: 0 6px 0 8px;
+  padding: 0 var(--ds-space-6) 0 var(--ds-space-8);
   border: 1px solid transparent;
   border-radius: var(--ds-radius-control);
   cursor: pointer;
@@ -386,7 +386,7 @@ html[data-platform='darwin'] .brand {
 
 .sessionTitle {
   font-size: var(--ds-font-13);
-  line-height: 17px;
+  line-height: var(--ds-leading-compact);
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
   white-space: nowrap;
@@ -396,7 +396,7 @@ html[data-platform='darwin'] .brand {
 
 .sessionSub {
   font-size: var(--ds-font-11);
-  line-height: 14px;
+  line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
   white-space: nowrap;
   overflow: hidden;
@@ -424,8 +424,8 @@ html[data-platform='darwin'] .brand {
 .sessionPending {
   flex: none;
   font-size: var(--ds-font-11);
-  line-height: 14px;
-  padding: 0 6px;
+  line-height: var(--ds-leading-compact);
+  padding: 0 var(--ds-space-6);
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-caption);
@@ -434,9 +434,9 @@ html[data-platform='darwin'] .brand {
 .renameInput {
   width: 100%;
   height: 20px;
-  padding: 0 4px;
+  padding: 0 var(--ds-space-4);
   border: none;
-  border-radius: var(--ds-radius-4);
+  border-radius: var(--ds-radius-small);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-13);
@@ -451,7 +451,7 @@ html[data-platform='darwin'] .brand {
   height: 22px;
   flex: none;
   border: none;
-  border-radius: var(--dsw-radius-xs);
+  border-radius: var(--ds-radius-micro);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -471,11 +471,11 @@ html[data-platform='darwin'] .brand {
 
 .menu {
   position: fixed;
-  z-index: 40;
+  z-index: var(--ds-z-overlay);
   display: flex;
   flex-direction: column;
   width: 176px;
-  padding: 5px;
+  padding: var(--ds-space-5);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-card);
   background: var(--ds-surface-raised);
@@ -488,9 +488,9 @@ html[data-platform='darwin'] .brand {
   align-items: center;
   width: 100%;
   height: 30px;
-  padding: 0 10px;
+  padding: 0 var(--ds-space-10);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-12);
@@ -520,8 +520,8 @@ html[data-platform='darwin'] .brand {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 32px 12px;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-32) var(--ds-space-12);
   color: var(--dsw-alias-label-caption);
   font-size: var(--ds-font-12);
 }
@@ -530,19 +530,19 @@ html[data-platform='darwin'] .brand {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: var(--ds-space-4);
   /* Pin the icon row when the scrollable project list is folded away. */
   margin-top: auto;
   flex: none;
   height: var(--ds-sidebar-footer-height);
   border-top: 1px solid var(--ds-hairline);
-  padding: 7px 12px 2px;
+  padding: var(--ds-space-7) var(--ds-space-12) var(--ds-space-2);
 }
 
 .footerActions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--ds-space-2);
 }
 
 .footerButton {
@@ -579,11 +579,11 @@ html[data-platform='darwin'] .brand {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  z-index: 30;
+  z-index: var(--ds-z-menu);
   display: flex;
   flex-direction: column;
   width: 184px;
-  padding: 5px;
+  padding: var(--ds-space-5);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-card);
   background: var(--ds-surface-raised);
@@ -594,19 +594,19 @@ html[data-platform='darwin'] .brand {
 /* The automations nav row: a full-width, left-aligned label row (not the
  * footer's square icon button). */
 .navWrap {
-  padding: 0 10px 8px;
+  padding: 0 var(--ds-space-10) var(--ds-space-8);
 }
 .navRow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   width: 100%;
-  padding: 6px 10px;
+  padding: var(--ds-space-6) var(--ds-space-10);
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--ds-font-12);
   text-align: left;
   cursor: pointer;
   transition:

@@ -22,13 +22,13 @@
  * tint behind its rounded corners plus a soft cast shadow draw both seams. */
 .centerCol {
   position: relative;
-  z-index: 1;
+  z-index: var(--ds-z-shell);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border-radius: var(--ds-radius-card);
+  border-radius: var(--ds-radius-surface);
   background: var(--ds-surface-raised);
   box-shadow: var(--ds-shadow-panel);
 }
@@ -49,7 +49,7 @@
   width: 9px;
   transform: translateX(-50%);
   cursor: col-resize;
-  z-index: 20;
+  z-index: var(--ds-z-grip);
 }
 
 .handle::after {

@@ -1,12 +1,12 @@
 .chip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   width: 100%;
   min-width: 0;
-  padding: 6px 10px;
+  padding: var(--ds-space-6) var(--ds-space-10);
   border: 1px solid var(--ds-hairline);
-  border-radius: 10px;
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-2);
   color: var(--dsw-alias-label-primary);
   text-align: left;

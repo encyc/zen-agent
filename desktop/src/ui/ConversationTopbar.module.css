@@ -3,13 +3,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--ds-space-8);
   height: var(--ds-toolbar-height);
   /* Reserves the fixed work-panel toggle's seat so it never covers the
      actions; the collapsed sidebar keeps the traffic-light inset. */
-  padding: 0 36px 0 12px;
+  padding: 0 var(--ds-space-36) 0 var(--ds-space-12);
   flex: none;
-  z-index: 5;
+  z-index: var(--ds-z-bar);
   border-bottom: 1px solid var(--ds-hairline);
   --ct-lead-inset: 12px;
   transition: padding-left var(--ds-transition-duration) var(--ds-ease-in-out);
@@ -22,13 +22,13 @@ html[data-platform='darwin'] .root {
 /* The expanded sidebar owns the traffic lights and its own collapse control;
    the conversation bar only reserves the seat once the dock is gone. */
 .root[data-collapsed] {
-  padding-left: calc(var(--ct-lead-inset) + 36px);
+  padding-left: calc(var(--ct-lead-inset) + var(--ds-space-36));
 }
 
 .left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -58,7 +58,7 @@ html[data-platform='darwin'] .root {
 .titleWrap {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--ds-space-6);
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -68,11 +68,11 @@ html[data-platform='darwin'] .root {
 .project {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--ds-space-5);
   flex: 0 1 auto;
   min-width: 0;
   height: 22px;
-  padding: 0 8px;
+  padding: 0 var(--ds-space-8);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-full);
   background: var(--ds-surface-1);
@@ -159,7 +159,7 @@ html[data-platform='darwin'] .root {
 .right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   flex: 0 0 auto;
   justify-content: flex-end;
 }
@@ -187,8 +187,8 @@ html[data-platform='darwin'] .root {
 }
 
 .originChip {
-  padding: 2px 8px;
-  font-size: 11px;
+  padding: var(--ds-space-2) var(--ds-space-8);
+  font-size: var(--ds-font-11);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);

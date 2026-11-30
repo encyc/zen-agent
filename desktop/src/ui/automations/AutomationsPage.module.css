@@ -5,41 +5,41 @@
 .page {
   height: 100%;
   overflow-y: auto;
-  padding: 28px 32px 20px;
+  padding: var(--ds-space-28) var(--ds-space-32) var(--ds-space-20);
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-3, 12px);
+  gap: var(--ds-space-12);
 }
 
 .header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 4px;
+  gap: var(--ds-space-12);
+  margin-bottom: var(--ds-space-4);
 }
 
 .title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--ds-font-16);
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
 .subtitle {
-  margin: 4px 0 0;
-  font-size: 12px;
+  margin: var(--ds-space-4) 0 0;
+  font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-secondary);
 }
 
 .headerActions {
   display: flex;
-  gap: 8px;
+  gap: var(--ds-space-8);
 }
 
 .primary {
-  padding: 6px 14px;
-  font-size: 12px;
+  padding: var(--ds-space-6) var(--ds-space-14);
+  font-size: var(--ds-font-12);
   font-weight: 600;
   border: 1px solid var(--dsw-alias-label-primary);
   border-radius: var(--ds-radius-control);
@@ -49,8 +49,8 @@
 }
 
 .ghost {
-  padding: 6px 10px;
-  font-size: 12px;
+  padding: var(--ds-space-6) var(--ds-space-10);
+  font-size: var(--ds-font-12);
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -62,27 +62,27 @@
 .liveStrip {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 10px 14px;
+  gap: var(--ds-space-16);
+  padding: var(--ds-space-10) var(--ds-space-14);
   border-left: 2px solid var(--dsw-alias-label-primary);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
 }
 
 .liveLabel {
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-secondary);
 }
 
 .liveItem {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 4px;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-2) var(--ds-space-4);
   border: none;
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: var(--ds-font-12);
   transition: color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
@@ -103,41 +103,41 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-8) var(--ds-space-12);
   border: 1px solid var(--ds-text-danger, #d64545);
   border-radius: var(--ds-radius-control);
   color: var(--ds-text-danger, #d64545);
-  font-size: 12px;
+  font-size: var(--ds-font-12);
 }
 
 .warnBar {
-  padding: 8px 12px;
+  padding: var(--ds-space-8) var(--ds-space-12);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--ds-font-12);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--ds-space-4);
 }
 
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--ds-space-12);
 }
 
 .filters {
   display: flex;
-  gap: 2px;
+  gap: var(--ds-space-2);
 }
 
 .filter {
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: var(--ds-space-4) var(--ds-space-10);
+  font-size: var(--ds-font-12);
   border: 1px solid transparent;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -155,8 +155,8 @@
 
 .search {
   min-width: 180px;
-  padding: 5px 10px;
-  font-size: 12px;
+  padding: var(--ds-space-5) var(--ds-space-10);
+  font-size: var(--ds-font-12);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
@@ -166,19 +166,19 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 10px;
+  gap: var(--ds-space-10);
 }
 
 .empty {
-  padding: 36px 0 8px;
+  padding: var(--ds-space-36) 0 var(--ds-space-8);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--ds-space-4);
 }
 
 .emptyTitle {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--ds-font-14);
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
@@ -186,24 +186,24 @@
 /* Templates: a quiet chip row with tasks; the whole invitation when empty. */
 .templates {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: var(--ds-space-12);
 }
 
 .templatesLabel {
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-secondary);
 }
 
 .templateRow {
   display: flex;
-  gap: 6px;
-  margin-top: 6px;
+  gap: var(--ds-space-6);
+  margin-top: var(--ds-space-6);
   flex-wrap: wrap;
 }
 
 .templateChip {
-  padding: 3px 10px;
-  font-size: 11px;
+  padding: var(--ds-space-3) var(--ds-space-10);
+  font-size: var(--ds-font-11);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -214,18 +214,18 @@
 .templateGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-  margin-top: 16px;
+  gap: var(--ds-space-10);
+  margin-top: var(--ds-space-16);
 }
 
 .templateCard {
-  padding: 14px 16px;
+  padding: var(--ds-space-14) var(--ds-space-16);
   text-align: left;
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--ds-font-13);
   font-weight: 600;
   transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
 }
@@ -233,29 +233,29 @@
 /* Settings sink to a quiet meta line at the bottom. */
 .meta {
   margin-top: auto;
-  padding-top: 10px;
+  padding-top: var(--ds-space-10);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--ds-space-12);
   border-top: 1px solid var(--ds-hairline);
 }
 
 .keepAwake {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
+  gap: var(--ds-space-6);
+  font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-secondary);
 }
 
 .tz {
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-secondary);
 }
 
 .nomatch {
-  padding: 18px 0;
-  font-size: 12px;
+  padding: var(--ds-space-18) 0;
+  font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-secondary);
 }
