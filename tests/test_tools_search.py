@@ -6,7 +6,6 @@ import shutil
 import pytest
 
 from zenagent.events import AbortToken
-
 from zenagent.tools import search as search_module
 from zenagent.tools.search import GLOB, GREP
 

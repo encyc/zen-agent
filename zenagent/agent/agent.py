@@ -32,6 +32,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from zenagent.agent import run_scope
 from zenagent.agent.guard import LOOP_GUARD_THRESHOLD
 from zenagent.agent.loop import (
     AgentConfig,
@@ -347,13 +348,18 @@ class Agent:
         self._error_message = None
         self._termination_detail = None
         try:
-            async for event in agent_loop(
-                prompt, self._state, self._config(), run.abort, user_goal=goal
-            ):
-                await self._dispatch(event)
-                if event.type == "agent_end":
-                    run.error_message = _terminal_error(self._state.messages)
-                    self._termination_detail = event.detail
+            # Tool tasks started inside the run inherit this scope, so per-run
+            # tool state (read-before-write) cannot leak between sessions that
+            # share one process.
+            scope_id = self.session_id or f"agent-{id(self)}"
+            with run_scope.scope(scope_id):
+                async for event in agent_loop(
+                    prompt, self._state, self._config(), run.abort, user_goal=goal
+                ):
+                    await self._dispatch(event)
+                    if event.type == "agent_end":
+                        run.error_message = _terminal_error(self._state.messages)
+                        self._termination_detail = event.detail
         except BaseException:
             # Task cancellation propagates, but the run must still become idle.
             self._error_message = run.error_message or "run cancelled"

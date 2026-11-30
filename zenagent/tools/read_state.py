@@ -6,19 +6,28 @@ write tools why to refuse: the file was never read this session, or it changed
 on disk since the read (the user, a formatter, a shell command). A successful
 write refreshes the fingerprint, so follow-up edits need no re-read.
 
-State is process-wide and deliberately not persisted: a fresh session starts
-clean, and an unseen file is simply "never read". The fingerprint is
-``(st_mtime_ns, st_size)`` — the same freshness signal mainstream coding
-harnesses use; a same-tick, same-size rewrite can slip through, and the
-edit-time exact match is the real content guard.
+State is keyed by the agent run that did the reading
+(:mod:`zenagent.agent.run_scope`), not by the process: one host serves several
+sessions, and a read in one conversation must not license a blind overwrite in
+another. Outside a run (a direct tool call in a test) the scope is empty and
+the map behaves as it always did.
+
+Nothing is persisted: a fresh session starts clean, and an unseen file is
+simply "never read". The fingerprint is ``(st_mtime_ns, st_size)`` — the same
+freshness signal mainstream coding harnesses use; a same-tick, same-size
+rewrite can slip through, and the edit-time exact match is the real content
+guard.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-#: Resolved path -> ``(st_mtime_ns, st_size)`` as of the last read/write.
-_FINGERPRINTS: dict[str, tuple[int, int]] = {}
+from zenagent.agent.run_scope import current_scope
+
+#: (run scope, resolved path) -> ``(st_mtime_ns, st_size)`` as of the last
+#: read/write. The scope keeps one session's reads out of another's writes.
+_FINGERPRINTS: dict[tuple[str, str], tuple[int, int]] = {}
 
 
 def reset() -> None:
@@ -26,8 +35,8 @@ def reset() -> None:
     _FINGERPRINTS.clear()
 
 
-def _key(path: Path) -> str:
-    return str(path.resolve())
+def _key(path: Path) -> tuple[str, str]:
+    return current_scope(), str(path.resolve())
 
 
 def _fingerprint(path: Path) -> tuple[int, int] | None:

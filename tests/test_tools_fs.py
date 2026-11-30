@@ -9,6 +9,7 @@ import threading
 
 import pytest
 
+from zenagent.agent import run_scope
 from zenagent.tools import read_state
 from zenagent.tools.fs import (
     DEFAULT_READ_LIMIT,
@@ -23,6 +24,35 @@ from zenagent.tools.fs import (
 
 async def call(tool, **args):
     return await tool.execute("call_1", args, None)
+
+
+async def test_read_before_write_is_scoped_to_the_agent_run(in_tmp):
+    """A read in one session must not license a blind write in another.
+
+    The desktop host keeps several sessions in one process; before the scope,
+    "this file was read" was process-wide, so B could overwrite a file only A
+    had ever seen.
+    """
+    target = in_tmp / "a.txt"
+    target.write_text("old\n")
+
+    with run_scope.scope("session-a"):
+        read = await call(READ_FILE, path=str(target))
+    assert not read.is_error
+
+    with run_scope.scope("session-b"):
+        blocked = await call(
+            EDIT_FILE, path=str(target), old_string="old", new_string="new"
+        )
+    assert blocked.is_error
+    assert "not been read" in blocked.content[0].text
+
+    # same file, the session that did read it: still allowed
+    with run_scope.scope("session-a"):
+        allowed = await call(
+            EDIT_FILE, path=str(target), old_string="old", new_string="new"
+        )
+    assert not allowed.is_error
 
 
 async def test_write_file_does_the_disk_write_off_the_loop(in_tmp, monkeypatch):
