@@ -290,6 +290,28 @@ def render_approval_prompt(
     return risk_line + t("perm.repl_prompt", tool=tool_name, args=preview)
 
 
+async def _terminal_confirm(
+    tool_name: str, args: dict, verdict: Verdict | None = None
+) -> str:
+    """Read one approval answer from stdin: ``allow`` / ``always`` / ``deny``.
+
+    The only prompting code is the broker's; this is the terminal's answer
+    reader, so an interactive gate and the TUI/desktop approval paths share
+    one implementation of the prompt and its "always" memory.
+    """
+    try:
+        answer = input(
+            render_approval_prompt(tool_name, args, verdict)
+        ).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        return "deny"
+    if answer in ("a", "all"):
+        return "always"
+    if answer in ("y", "yes"):
+        return "allow"
+    return "deny"
+
+
 class PermissionGate:
     """Decide whether a tool call may run, asking the user when needed."""
 
@@ -305,7 +327,6 @@ class PermissionGate:
         policy: GuardPolicy | None = None,
     ) -> None:
         self.assume_yes = assume_yes
-        self.interactive = interactive
         self.allow_dangerous = allow_dangerous
         self.allow = list(allow or [])
         self.deny = list(deny or [])
@@ -314,10 +335,12 @@ class PermissionGate:
         self.policy = policy or GuardPolicy(
             workspace=workspace_root(), allow_outside=default_allow_outside()
         )
-        #: Tools the user answered "a" for during this session.
-        self._always_allowed: set[str] = set()
-        #: Confirm-level risk targets the user explicitly allowed this session.
-        self._risk_grants: set[str] = set()
+        #: Interactive gates delegate prompting and its "always" grants to a
+        #: broker around themselves: one implementation, no drifting copies.
+        self._broker: PermissionBroker | None = None
+        if interactive:
+            self._broker = PermissionBroker.wrap(self)
+            self._broker.set_confirm(_terminal_confirm)
 
     @staticmethod
     def _validated_mode(mode: str) -> str:
@@ -434,63 +457,30 @@ class PermissionGate:
         return verdict.reason if verdict.kind == "refuse" else None
 
     async def check(self, tool_name: str, args: dict, tool=None) -> tuple[bool, str]:
-        """Return ``(allowed, reason)``; reason is empty when allowed."""
+        """Return ``(allowed, reason)``; reason is empty when allowed.
+
+        An interactive gate hands the whole decision to its broker: the broker
+        asks through the injected callback and remembers the "always" answers
+        in its own grants. Everything below is the non-interactive policy.
+        """
+        if self._broker is not None:
+            return await self._broker.check(tool_name, args, tool)
         verdict = self.assess(tool_name, args, tool)
         if verdict.kind == "refuse":
             return False, verdict.reason
         if verdict.kind == "confirm":
-            target = verdict.target or tool_target(tool_name, args)
-            if target is not None and target in self._risk_grants:
-                return True, ""
-            if self.interactive:
-                return self._ask(tool_name, args, verdict)
             hint = _RISK_HINTS.get(verdict.risk or "", "")
             return False, f"{verdict.reason}; {hint}" if hint else verdict.reason
         if matches_any(self.allow, tool_name) is not None:
             return True, ""
         if tool_is_read_only(tool_name, tool, args):
             return True, ""
-        if target_is_granted(tool_name, args, self._always_allowed):
+        if self.mode == "auto" or self.assume_yes:
             return True, ""
-        if (
-            self.mode == "auto"
-            or self.assume_yes
-            or tool_name in self._always_allowed
-        ):
-            return True, ""
-        if not self.interactive:
-            reason = (
-                f"permission denied for {tool_name!r}: this is a "
-                "non-interactive run without --yes"
-            )
-            return False, reason
-        return self._ask(tool_name, args)
-
-    def _ask(
-        self, tool_name: str, args: dict, verdict: Verdict | None = None
-    ) -> tuple[bool, str]:
-        target = tool_target(tool_name, args)
-        try:
-            answer = input(
-                render_approval_prompt(tool_name, args, verdict)
-            ).strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            return False, f"permission denied for {tool_name!r}: no answer"
-        if answer in ("a", "all"):
-            if verdict is not None and verdict.kind == "confirm":
-                if target is not None:
-                    self._risk_grants.add(target)
-                return True, ""
-            if target is not None:
-                self._always_allowed.add(target)
-            elif not expects_target(tool_name):
-                # Target-less tools fall back to a tool-wide grant; a tool with
-                # a natural target but a blank argument must not.
-                self._always_allowed.add(tool_name)
-            return True, ""
-        if answer in ("y", "yes"):
-            return True, ""
-        return False, f"permission denied for {tool_name!r} by the user"
+        return False, (
+            f"permission denied for {tool_name!r}: this is a "
+            "non-interactive run without --yes"
+        )
 
     async def before_tool_call(
         self, tool_call: ToolCall | str, args: dict, tool=None
@@ -665,3 +655,10 @@ class PermissionBroker:
                 self.allow_for_session(name)
             return None
         return {"block": True, "reason": f"denied by user: {name}"}
+
+    async def check(self, tool_name: str, args: dict, tool=None) -> tuple[bool, str]:
+        """``(allowed, reason)`` for callers that used the gate's old shape."""
+        verdict = await self.before_tool_call(tool_name, args, tool)
+        if verdict is None:
+            return True, ""
+        return False, str(verdict.get("reason", ""))
