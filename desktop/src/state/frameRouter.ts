@@ -20,6 +20,7 @@ import type {
   Usage,
 } from '../rpc/types.ts'
 import { useChatStore } from './chatStore.ts'
+import { applySubagentFrame } from './subagentLive.ts'
 import { wireAutomationEvents } from './automationNav.ts'
 import {
   useApprovalStore,
@@ -190,6 +191,15 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
     if (event.type === 'agent_end' || event.type === 'turn_end') {
       void handling.get().refreshStatus()
     }
+    return
+  }
+  if (frame.type === 'subagent_event') {
+    // Live child rows are painted only for the session on screen: the panel
+    // belongs to the visible conversation, not to a background pane.
+    if (!frameBelongsTo(frame, handling.get().project)) return
+    if (!frameSessionBelongsTo(frame, useSessionStore.getState().currentPath)) return
+    applySubagentFrame(frame)
+    if (frame.patch.op === 'end') void handling.get().refreshStatus()
     return
   }
   if (!frameBelongsTo(frame, handling.get().project)) return

@@ -7,8 +7,9 @@ observer contract and the tests keep addressing it the same way.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from zenagent.agent.subagents import SubagentStore
@@ -18,6 +19,11 @@ from zenagent.clock import now_ms
 __all__ = ["SubagentTracker"]
 
 _TASK_SUBAGENT_STATUSES = ("ok", "error", "aborted", "truncated", "interrupted")
+
+#: Minimum seconds between two progress patches: a chatty child tool streams
+#: far faster than a panel can paint, and the settle patch carries the end
+#: state anyway.
+_PATCH_INTERVAL = 0.1
 
 
 def _subagent_view(card: ToolCallView, *, meta=None, has_transcript=False) -> SubagentView:
@@ -65,12 +71,20 @@ class SubagentTracker:
         self._meta: dict[str, dict] = {}
         #: Cached read of the session's transcript sidecars (disk scan only).
         self._disk_metas: dict | None = None
+        #: Last progress patch per call id (throttles ``tool_execution_update``).
+        self._patched: dict[str, float] = {}
         #: Subagent spend/tokens accumulated from ``task`` tool results.
         self.cost = 0.0
         self.tokens = 0
 
-    def on_event(self, call_id: str, kind: str, payload: dict) -> None:
-        """Live hook from ``tools.task`` (the module-level observer)."""
+    def on_event(self, call_id: str, kind: str, payload: dict) -> dict | None:
+        """Live hook from ``tools.task``: apply the event, return its row patch.
+
+        The patch is what a watching frontend needs to paint the change without
+        re-reading the transcript: ``reset``/``append``/``replace``/``delta``/
+        ``drop`` while the child runs, ``end`` once it settles. ``None`` means
+        the event changed nothing a panel would show.
+        """
         if kind == "start":
             self._builders[call_id] = TranscriptBuilder()
             self._meta[call_id] = {
@@ -82,14 +96,19 @@ class SubagentTracker:
             }
             self._disk_metas = None
             self._notify()
-            return
+            return {"op": "reset"}
         if kind == "event":
             builder = self._builders.get(call_id)
             event = payload.get("event")
-            if builder is not None and event is not None and builder.apply(event):
-                self._disk_metas = None
-                self._notify()
-            return
+            if builder is None or event is None:
+                return None
+            before = len(builder.views)
+            current_id = builder.current.id if builder.current is not None else None
+            if not builder.apply(event):
+                return None
+            self._disk_metas = None
+            self._notify()
+            return self._patch_for(call_id, builder, event, before, current_id)
         if kind == "end":
             meta = self._meta.setdefault(
                 call_id, {"name": str(payload.get("name") or "task")}
@@ -102,6 +121,63 @@ class SubagentTracker:
             )
             self._disk_metas = None
             self._notify()
+            return {"op": "end"}
+        return None
+
+    def _patch_for(
+        self,
+        call_id: str,
+        builder: TranscriptBuilder,
+        event,
+        before: int,
+        current_id: str | None,
+    ) -> dict | None:
+        """The row patch for one applied event (the builder already holds it)."""
+        kind = event.type
+        views = builder.views
+        if kind in ("message_start", "tool_execution_start"):
+            # Only a row the builder actually appended is news: a tool-result
+            # message also announces itself as `message_start` and paints
+            # nothing new.
+            if len(views) <= before:
+                return None
+            return {"op": "append", "view": asdict(views[-1])}
+        if kind == "message_update":
+            current = builder.current
+            if current is None:
+                return None
+            if len(views) > before:
+                # The provider opened the row with its first delta: one append
+                # carries it whole, the following deltas patch it.
+                return {"op": "append", "view": asdict(current)}
+            assistant = event.assistant_event
+            delta = str(getattr(assistant, "delta", "") or "")
+            if not delta:
+                return None
+            field = (
+                "thinking"
+                if str(getattr(assistant, "type", "")).startswith("thinking")
+                else "text"
+            )
+            return {"op": "delta", "id": current.id, "field": field, "delta": delta}
+        if kind == "message_end":
+            # ``_message_end`` closes ``current`` (and may drop the row when the
+            # answer is empty), so the row is read back from the views.
+            for view in reversed(views):
+                if str(getattr(view, "id", "")) == (current_id or ""):
+                    return {"op": "replace", "view": asdict(view)}
+            if current_id is not None:
+                return {"op": "drop", "id": current_id}
+            return None
+        card = builder.cards.get(event.tool_call_id or "")
+        if card is None:
+            return None
+        if kind == "tool_execution_update":
+            now = time.monotonic()
+            if now - self._patched.get(call_id, 0.0) < _PATCH_INTERVAL:
+                return None
+            self._patched[call_id] = now
+        return {"op": "replace", "view": asdict(card)}
 
     def transcript(
         self, call_id: str, *, session_path: Path | None
@@ -164,6 +240,7 @@ class SubagentTracker:
         """Drop live transcripts/caches but keep the spend bucket (retry)."""
         self._builders.clear()
         self._meta.clear()
+        self._patched.clear()
         self._disk_metas = None
 
     def add_spend(self, cost: float, tokens: int) -> None:

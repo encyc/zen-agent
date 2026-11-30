@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from collections import OrderedDict
 from collections.abc import Iterable
 from dataclasses import asdict
 from pathlib import Path
 
 from zenagent.app.session_lease import SessionLeaseBusy
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
+
+#: Server-side diagnostics; raw exception detail never crosses the wire.
+logger = logging.getLogger(__name__)
+
+#: Subagent transcripts a client may watch at once (tabs, mostly closed ones).
+_MAX_WATCHED_SUBAGENTS = 16
+#: Patch counters kept for unwatched children (a re-opened panel reads one).
+_MAX_SUBAGENT_SEQ = 256
 
 
 async def session_list_frame(
@@ -266,6 +276,66 @@ class HostSessionOps:
 class SessionOps:
     """Mixin: see server.py for the composed RpcServer."""
 
+    # -- live subagent rows -------------------------------------------------
+
+    def _init_subagent_stream(self) -> None:
+        #: Call ids a client is painting: only those get live row patches, so
+        #: an unopened child costs a watcher nothing. Bounded, oldest evicted.
+        self._watched_subagents: OrderedDict[str, None] = OrderedDict()
+        #: Patch counter per call id. It survives an unwatch so a re-opened
+        #: panel can tell which buffered patches its snapshot already has.
+        self._subagent_seq: OrderedDict[str, int] = OrderedDict()
+
+    def on_subagent_event(self, call_id: str, kind: str, payload: dict) -> None:
+        """Forward one child row patch to the clients watching that call id.
+
+        Installed as the runtime's subagent observer, so it runs on the child's
+        event loop for every forwarded event; a failure here would surface as a
+        broken child, hence the guard.
+        """
+        if self.chat is None:
+            return
+        try:
+            patch = self.chat.on_subagent_event(call_id, kind, payload)
+        except Exception:  # observability must not break a run
+            logger.debug("subagent observer failed", exc_info=True)
+            return
+        if patch is None or call_id not in self._watched_subagents:
+            return
+        self._send(
+            {
+                "type": "subagent_event",
+                "call_id": call_id,
+                "seq": self._bump_subagent_seq(call_id),
+                "patch": patch,
+            }
+        )
+
+    def _bump_subagent_seq(self, call_id: str) -> int:
+        seq = self._subagent_seq.get(call_id, 0) + 1
+        self._subagent_seq[call_id] = seq
+        self._subagent_seq.move_to_end(call_id)
+        while len(self._subagent_seq) > _MAX_SUBAGENT_SEQ:
+            self._subagent_seq.popitem(last=False)
+        return seq
+
+    def _watch_subagent(self, call_id: str) -> None:
+        """Remember that a client paints this child; the oldest watch evicts."""
+        self._watched_subagents[call_id] = None
+        self._watched_subagents.move_to_end(call_id)
+        while len(self._watched_subagents) > _MAX_WATCHED_SUBAGENTS:
+            self._watched_subagents.popitem(last=False)
+
+    def _unwatch_subagent(self, call_id: str) -> None:
+        self._watched_subagents.pop(call_id, None)
+
+    def _close_subagent_stream(self) -> None:
+        """Slot teardown: stop forwarding into a writer that may be closing."""
+        runtime = getattr(self, "runtime", None)
+        if runtime is not None and runtime.subagent_observer == self.on_subagent_event:
+            runtime.subagent_observer = None
+        self._watched_subagents.clear()
+
     def _transcript_result(
         self, request_id, request: dict | None = None
     ) -> dict:
@@ -332,9 +402,17 @@ class SessionOps:
         sidecar is gone), so the client can say so instead of showing an
         empty conversation. Optional ``after`` returns only the views the
         client does not hold yet; ``total`` is the full count, so a poller
-        can prove it did not skip a row.
+        can prove it did not skip a row. Optional ``watch`` (default true)
+        subscribes this call's live row patches; ``false`` releases them when
+        the panel closes.
         """
 
+        if (request or {}).get("watch") is False:
+            self._unwatch_subagent(call_id)
+        else:
+            # Watch first, snapshot second — one event-loop step, so no patch
+            # can slip between them and be lost.
+            self._watch_subagent(call_id)
         transcript = (
             self.chat.subagent_transcript(call_id) if self.chat is not None else None
         )
@@ -357,6 +435,9 @@ class SessionOps:
             "available": transcript is not None,
             "transcript": views,
             "total": len(transcript or []),
+            # The client buffers patches while this snapshot is in flight; the
+            # ones already folded into it carry a seq at or below this.
+            "patch_seq": self._subagent_seq.get(call_id, 0),
         }
 
 

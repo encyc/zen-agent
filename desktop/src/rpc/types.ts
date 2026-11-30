@@ -325,7 +325,34 @@ export interface AskQuestion {
   recommended?: string
 }
 
-export type ServerFrame = ResultFrame | EventFrame
+export type ServerFrame = ResultFrame | EventFrame | SubagentEventFrame
+
+// ---- subagent live stream ------------------------------------------------
+
+/** One patch to a child's transcript rows, pushed to a watcher.
+ *
+ *  Rows are addressed by the server's stable view id (`v{n}`), so a panel
+ *  patches the row it already renders instead of rebuilding the conversation.
+ *  `reset` opens a run, `end` settles it (the panel then takes a snapshot). */
+export type SubagentPatch =
+  | { op: 'reset' }
+  | { op: 'append'; view: MessageView | ToolCallView }
+  | { op: 'replace'; view: MessageView | ToolCallView }
+  | { op: 'delta'; id: string; field: 'text' | 'thinking'; delta: string }
+  | { op: 'drop'; id: string }
+  | { op: 'end' }
+
+export interface SubagentEventFrame {
+  type: 'subagent_event'
+  /** The slot that emitted the frame (host tag, absent on a v2 server). */
+  project?: string
+  /** The session the child belongs to. */
+  session?: string
+  call_id: string
+  /** Monotonic per call id; a snapshot names the last patch it already has. */
+  seq: number
+  patch: SubagentPatch
+}
 
 export function isEventFrame(frame: ServerFrame): frame is EventFrame {
   return frame.type === 'event'

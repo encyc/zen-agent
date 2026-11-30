@@ -557,6 +557,7 @@ export interface TranscriptRequest {
 export interface SubagentTranscriptRequest {
   call_id: string
   after?: number
+  watch?: boolean
 }
 
 export interface PromptRequest {
@@ -765,6 +766,7 @@ export interface SubagentTranscriptResult {
   available: boolean
   transcript: Array<MessageView | ToolCallView>
   total?: number
+  patch_seq?: number
 }
 
 export interface CommandsResult {
