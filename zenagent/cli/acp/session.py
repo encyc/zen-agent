@@ -61,6 +61,8 @@ class AcpSession:
         self, text: str, images: list[ImageContent] | None = None
     ) -> dict:
         async with self._prompt_lock:
+            if self._closed:
+                raise RpcError(-32000, "session closed")
             if self.chat.busy:
                 raise RpcError(-32000, "session busy")
             self._agent_end.clear()

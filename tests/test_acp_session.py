@@ -159,6 +159,14 @@ async def test_second_prompt_waits(make_session):
     assert await second == {"stopReason": "end_turn"}
 
 
+async def test_prompt_after_close_is_refused(make_session):
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    await session.close()
+    with pytest.raises(Exception) as info:
+        await session.prompt("hi")
+    assert "closed" in str(info.value)
+
+
 async def test_cancel_while_idle_does_not_poison_the_next_prompt(make_session):
     session = await make_session([[("text", "ok"), ("end", "stop")]])
     session.cancel()
