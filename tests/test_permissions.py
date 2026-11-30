@@ -25,6 +25,9 @@ from zenagent.types import ToolCall
         "chmod -R 777 /",
         "shutdown -h now",
         "reboot",
+        "sudo shutdown -h now",
+        "sudo reboot",
+        "doas reboot",
         "echo x > /dev/sda",
         "init 0",
     ],
@@ -44,6 +47,7 @@ def test_catastrophic_commands_are_flagged(command):
         "echo hi > out.txt",
         "ls -la",
         "mkdocs build",
+        "sudo apt update",
     ],
 )
 def test_normal_commands_pass(command):

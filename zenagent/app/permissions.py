@@ -250,7 +250,12 @@ def dangerous_command_reason(command: str) -> str | None:
         return "chmod -R 777 /"
     if re.search(r">\s*/dev/(sd|disk|nvme)", normalized):
         return "overwrite a block device via redirection"
-    first = normalized.split()[0].removeprefix("sudo ").split()[0]
+    tokens = normalized.split()
+    # ``sudo reboot`` is the same catastrophe as ``reboot``: the wrapper is
+    # what a model reaches for on a machine where the plain command fails.
+    while tokens and tokens[0] in ("sudo", "doas"):
+        tokens = tokens[1:]
+    first = tokens[0] if tokens else ""
     if first in _DISRUPTIVE_COMMANDS:
         return f"system power command ({first})"
     if re.search(r"\b(init|telinit)\s+[06]\b", normalized):
