@@ -150,7 +150,7 @@
 | 4 | `23595763` fix(permissions): `sudo reboot` is the same catastrophe as `reboot` |
 | 5, 9 | `dfb9519d` perf(search): one pruned walker for glob and for the rg-less grep |
 | 6 | `db44f372` perf(fs): write and edit off the event loop, like read already was |
-| 7 | `1f6433e8` fix(tools): scope read-before-write state to the agent run |
+| 7 | `1f6433e8` fix(tools): scope read-before-write state to the agent run；模块改名为 `active_run` 见 `2e654e11` |
 | 8 | `04fc26cf` fix(result-budget): the truncation notice names the bytes it kept |
 | 10 | `ba44764b` refactor(permissions): one approval implementation, not two |
 | 11 | `af550878` fix(crash): keep the crash log private |
