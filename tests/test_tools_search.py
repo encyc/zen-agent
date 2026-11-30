@@ -1,8 +1,11 @@
 """glob/grep tests against a temporary tree; the rg path is skipped without rg."""
 
+import re
 import shutil
 
 import pytest
+
+from zenagent.events import AbortToken
 
 from zenagent.tools import search as search_module
 from zenagent.tools.search import GLOB, GREP
@@ -113,6 +116,63 @@ async def test_grep_pattern_ripgrep_rejects_is_not_a_no_match(tmp_path):
     assert not result.is_error
     assert result.details["matches"] >= 1
     assert "look.py:1" in result.content[0].text
+
+
+async def test_grep_fallback_skips_git_and_ignored_directories(monkeypatch, tmp_path):
+    """Without rg the fallback must behave like rg: no .git, .gitignore wins."""
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    (tmp_path / ".gitignore").write_text("build/\n")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "config.py").write_text("needle\n")
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "gen.py").write_text("needle\n")
+    (tmp_path / "keep.py").write_text("needle\n")
+
+    result = await call(GREP, pattern="needle")
+
+    text = result.content[0].text
+    assert "keep.py" in text
+    assert ".git/config.py" not in text
+    assert "build/gen.py" not in text
+
+
+def test_python_grep_stops_when_aborted(tmp_path):
+    """The fallback checks the abort token between files; a cancel must land."""
+    (tmp_path / "a.txt").write_text("needle\n")
+    token = AbortToken()
+    token.abort()
+
+    hits = search_module._python_grep(re.compile("needle"), tmp_path, "*", token)
+
+    assert hits.total == 0
+
+
+async def test_glob_prunes_hidden_and_ignored_directories(tmp_path, monkeypatch):
+    """The walk must not descend into .venv/.git or a gitignored tree."""
+    (tmp_path / ".gitignore").write_text("node_modules/\n")
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "lib.py").write_text("x")
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "dep.py").write_text("x")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.py").write_text("x")
+    (tmp_path / "top.py").write_text("x")
+
+    result = await call(GLOB, pattern="**/*.py")
+
+    text = result.content[0].text
+    assert "src/a.py" in text
+    assert "top.py" in text  # pathlib's ** also matches zero directories
+    assert "lib.py" not in text and "dep.py" not in text
+
+
+async def test_glob_include_hidden_still_sees_dot_directories(tmp_path):
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "lib.py").write_text("x")
+
+    result = await call(GLOB, pattern="**/*.py", include_hidden=True)
+
+    assert ".venv/lib.py" in result.content[0].text
 
 
 # ---------------------------------------------------------------------------

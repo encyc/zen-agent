@@ -15,9 +15,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import fnmatch
 import json
+import os
 import re
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 
 from zenagent.agent.loop import AgentTool, ToolResultAgent
@@ -116,11 +119,17 @@ def _gitignore_rules(root: Path) -> list[tuple[str, bool, bool, bool]]:
     return rules
 
 
-def _gitignored(rel: Path, rules: list[tuple[str, bool, bool, bool]]) -> bool:
-    """Whether a path is ignored by ``rules`` (last matching rule wins)."""
+def _gitignored(
+    rel: Path, rules: list[tuple[str, bool, bool, bool]], *, is_dir: bool = False
+) -> bool:
+    """Whether a path is ignored by ``rules`` (last matching rule wins).
+
+    ``is_dir`` matters for the ``build/`` form: a trailing-slash rule matches
+    a directory (and, for a file, one of its parents) but not a plain file of
+    the same name.
+    """
     if not rules:
         return False
-    import fnmatch
 
     rel_posix = rel.as_posix()
     parts = rel.parts
@@ -132,12 +141,99 @@ def _gitignored(rel: Path, rules: list[tuple[str, bool, bool, bool]]) -> bool:
                 rel_posix == prefix or rel_posix.startswith(prefix + "/")
             )
         elif dir_only:
-            matched = any(fnmatch.fnmatch(part, pattern) for part in parts[:-1])
+            candidates = parts if is_dir else parts[:-1]
+            matched = any(fnmatch.fnmatch(part, pattern) for part in candidates)
         else:
             matched = any(fnmatch.fnmatch(part, pattern) for part in parts)
         if matched:
             ignored = not negated
     return ignored
+
+
+def _ignored_rules(
+    root: Path, *, include_ignored: bool
+) -> list[tuple[str, bool, bool, bool]]:
+    """The root ``.gitignore`` rules a walk should apply (none when ignored
+    paths were asked for)."""
+    return [] if include_ignored else _gitignore_rules(root)
+
+
+def _match_glob(rel: str, pattern: str) -> bool:
+    """Whether ``rel`` matches ``pattern`` with pathlib's ``**`` semantics.
+
+    ``fnmatch`` alone is not enough: pathlib lets ``**`` match zero
+    directories, so ``**/*.py`` finds a top-level ``a.py`` while fnmatch
+    needs a slash. Dropping the ``**/`` segments covers that case.
+    """
+    if fnmatch.fnmatchcase(rel, pattern):
+        return True
+    if "**/" in pattern:
+        return fnmatch.fnmatchcase(rel, pattern.replace("**/", ""))
+    return False
+
+
+def _walk_files(
+    root: Path,
+    rules: list[tuple[str, bool, bool, bool]],
+    *,
+    include_hidden: bool = False,
+) -> Iterator[Path]:
+    """Yield relative file paths under ``root``, pruning whole directories.
+
+    ``rglob`` descends into everything and filters after the fact, so finding
+    one file still stat-walks ``.venv`` and ``node_modules``; pruning
+    ``dirnames`` in place is the difference between a scan and a stall. The
+    walk is deterministic (sorted) because both a page and the next page's
+    ``skip`` must agree on the order.
+    """
+    for dirpath, dirnames, filenames in os.walk(root):
+        base = Path(dirpath)
+        rel_base = base.relative_to(root)
+        kept: list[str] = []
+        for name in sorted(dirnames):
+            if name == ".git":  # never useful, potentially enormous
+                continue
+            if not include_hidden and name.startswith("."):
+                continue
+            if rules and _gitignored(rel_base / name, rules, is_dir=True):
+                continue
+            kept.append(name)
+        dirnames[:] = kept
+        for name in sorted(filenames):
+            yield rel_base / name if rel_base.parts else Path(name)
+
+
+def _mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def _glob_scan(
+    root: Path,
+    pattern: str,
+    *,
+    include_hidden: bool,
+    include_ignored: bool,
+    sort: str,
+) -> list[str]:
+    """One pruned walk, applied to the pattern and sorted (runs in a thread)."""
+    rules = _ignored_rules(root, include_ignored=include_ignored)
+    found: list[Path] = []
+    for rel in _walk_files(root, rules, include_hidden=include_hidden):
+        if not _match_glob(rel.as_posix(), pattern):
+            continue
+        if not include_hidden and any(part.startswith(".") for part in rel.parts):
+            continue
+        if not include_ignored and _gitignored(rel, rules):
+            continue
+        found.append(rel)
+    if sort == "mtime":
+        found.sort(key=lambda item: (-_mtime(root / item), item.as_posix()))
+    else:
+        found.sort(key=lambda item: item.as_posix())
+    return [str(item) for item in found]
 
 
 async def _glob(tool_call_id: str, args: dict, abort, on_update=None) -> ToolResultAgent:
@@ -160,36 +256,20 @@ async def _glob(tool_call_id: str, args: dict, abort, on_update=None) -> ToolRes
     )
     include_hidden = bool(args.get("include_hidden", False)) or pattern_names_hidden
     include_ignored = bool(args.get("include_ignored", False))
-    rules = [] if include_ignored else _gitignore_rules(root)
     sort = args.get("sort") or "path"
     if sort not in ("path", "mtime"):
         return text_result("sort must be 'path' or 'mtime'", is_error=True)
 
     try:
-        found: list[Path] = []
-        for path in root.rglob(pattern):
-            if not path.is_file():
-                continue
-            rel = path.relative_to(root) if path != root else path
-            parts = rel.parts
-            if ".git" in parts:  # never useful, potentially enormous
-                continue
-            if not include_hidden and any(part.startswith(".") for part in parts):
-                continue
-            if _gitignored(rel, rules):
-                continue
-            found.append(rel)
-        if sort == "mtime":
-            def _mtime(item: Path) -> float:
-                try:
-                    return (root / item).stat().st_mtime
-                except OSError:
-                    return 0.0
-
-            found.sort(key=lambda item: (-_mtime(item), item.as_posix()))
-        else:
-            found.sort(key=lambda item: item.as_posix())
-        matches = [str(item) for item in found]
+        # Off the loop: the walk is blocking I/O over the whole tree.
+        matches = await asyncio.to_thread(
+            _glob_scan,
+            root,
+            pattern,
+            include_hidden=include_hidden,
+            include_ignored=include_ignored,
+            sort=sort,
+        )
     except (ValueError, NotImplementedError, OSError) as exc:
         return text_result(f"invalid glob pattern {pattern!r}: {exc}", is_error=True)
 
@@ -202,14 +282,30 @@ async def _glob(tool_call_id: str, args: dict, abort, on_update=None) -> ToolRes
     return text_result(body, matches=total, shown=len(shown), limit=limit)
 
 
-def _python_grep(pattern: re.Pattern, root: Path, file_glob: str) -> _GrepHits:
-    """Fallback line scan used when ripgrep is unavailable."""
+def _python_grep(
+    pattern: re.Pattern, root: Path, file_glob: str, abort=None
+) -> _GrepHits:
+    """Fallback line scan used when ripgrep is unavailable.
+
+    It mirrors the rg path instead of being a dumb walk: no hidden files, no
+    ``.git``, the root ``.gitignore`` honoured, and ``abort`` checked between
+    files. On a machine without rg this is the *only* engine, and it runs in a
+    worker thread (``_grep``) because a synchronous walk of a big tree used to
+    freeze the event loop with no way to cancel it.
+    """
     hits = _GrepHits()
-    for path in sorted(root.rglob(file_glob)):
-        if not path.is_file():
+    rules = _ignored_rules(root, include_ignored=False)
+    for rel in _walk_files(root, rules):
+        if abort is not None and abort.aborted:
+            return hits
+        if not _match_glob(rel.as_posix(), file_glob):
+            continue
+        if any(part.startswith(".") for part in rel.parts):
+            continue
+        if _gitignored(rel, rules):
             continue
         try:
-            raw = path.read_bytes()
+            raw = (root / rel).read_bytes()
         except OSError:
             continue
         if b"\x00" in raw[:_BINARY_SNIFF]:
@@ -217,7 +313,7 @@ def _python_grep(pattern: re.Pattern, root: Path, file_glob: str) -> _GrepHits:
         text = raw.decode("utf-8", errors="replace")
         for lineno, line in enumerate(text.splitlines(), start=1):
             if pattern.search(line) and not hits.add(
-                str(path), lineno, line.strip()
+                str(rel), lineno, line.strip()
             ):
                 return hits
     return hits
@@ -383,7 +479,9 @@ async def _grep(tool_call_id: str, args: dict, abort, on_update=None) -> ToolRes
     hits = await _rg_grep(pattern_text, root, file_glob)
     engine = "rg"
     if hits is None:
-        hits = _python_grep(compiled, root, file_glob)
+        hits = await asyncio.to_thread(
+            _python_grep, compiled, root, file_glob, abort
+        )
         engine = "python"
     return _grep_page(hits, pattern_text, root, skip, engine)
 
