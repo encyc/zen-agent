@@ -477,6 +477,31 @@ async def test_compact_full_summarize_when_nothing_fits(isolated_sessions):
     assert Session(session.path).load() == original + agent.messages
 
 
+async def test_a_crash_between_the_boundary_and_the_tail_loses_nothing(
+    isolated_sessions,
+):
+    """The boundary lands before the kept tail; a kill in between must not
+    shrink the replay to "summary + whatever made it to disk".
+
+    ``compact`` writes the ``compaction`` record, then the summary, then the
+    tail one fsynced line at a time. Reproducing that half-written state is
+    the only way to see the guard: replay has to notice the segment is
+    shorter than the record's own ``kept`` and fall back to the whole file.
+    """
+    agent = agent_with_history(summary_stream("S"))
+    session = live_session(agent, isolated_sessions)
+    original = list(agent.messages)
+
+    session.append_meta(records.compaction(1000, reason="auto", kept=2))
+    await session.append(UserMessage(content="# 此前会话摘要\n\nS", timestamp=10))
+    await session.append(original[-1])  # one of the two kept messages
+
+    loaded = records.open_session(session.path).load()
+
+    assert loaded[: len(original)] == original
+    assert loaded[-1] == original[-1]
+
+
 async def test_compact_merges_into_the_previous_summary(isolated_sessions):
     agent = agent_with_history(summary_stream("第一份摘要内容"))
     session = live_session(agent, isolated_sessions)

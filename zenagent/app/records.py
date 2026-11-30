@@ -371,6 +371,50 @@ def compaction(tokens_before: int, reason: str, *, kept: int = 0) -> dict:
     }
 
 
+def _kept_after_last_compaction(records_list: list[dict]) -> int | None:
+    """The ``kept`` tail of the newest compaction record, when it has one."""
+    for record in reversed(records_list):
+        if record_type(record) != COMPACTION:
+            continue
+        kept = record.get("kept")
+        return kept if isinstance(kept, int) and not isinstance(kept, bool) else None
+    return None
+
+
+class _ReplaySession(Session):
+    """A session whose replay also checks that the boundary's tail is complete.
+
+    ``compact`` writes the boundary record first and the kept tail after it,
+    one fsynced line at a time. A process killed in that window leaves a
+    boundary followed by the summary and only part of the tail; boundary-aware
+    replay would then return "summary + the few lines that made it" and the
+    rest of the conversation would vanish from the model's context while still
+    sitting in the file.
+
+    The record itself says how many tail messages there should be
+    (``kept``), so an incomplete segment is detectable: when it holds fewer
+    than ``1 + kept`` messages the boundary did not finish, and replay falls
+    back to the whole file (nothing is lost; the summary simply stays inline
+    as a normal message).
+    """
+
+    def load(self) -> list[Message]:
+        messages = super().load()
+        kept = _kept_after_last_compaction(self.records)
+        if (
+            kept is not None
+            and self.segment_start is not None
+            and len(messages) - 1 < kept
+        ):
+            boundary = self.boundary
+            self.boundary = None
+            try:
+                messages = super().load()
+            finally:
+                self.boundary = boundary
+        return messages
+
+
 def open_session(
     path: Path,
     *,
@@ -384,13 +428,15 @@ def open_session(
     titles and export keep the whole file (bare ``Session``). The display reads
     the full view and positions the divider from ``Session.segment_start``.
     Branch records rescope the replay the same way: a durable rewind's
-    abandoned span stays in the file but out of the live context.
+    abandoned span stays in the file but out of the live context. A boundary
+    whose kept tail never finished writing is ignored (see
+    :class:`_ReplaySession`).
 
     ``lazy`` is for sessions the runtime itself just created: their header and
     starting records stay in memory until the first message (see
     :meth:`Session.materialize`), so an idle launch writes no transcript.
     """
-    return Session(
+    return _ReplaySession(
         path,
         boundary=is_compaction,
         window=branch_window,
