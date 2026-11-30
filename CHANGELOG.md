@@ -3,6 +3,37 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.16.5 — 2026-11-30
+
+### Added
+
+- **A subagent's transcript streams into the work panel instead of being
+  re-read once a second.** The panel pulled `subagent_transcript` on a
+  one-second timer and every poll replayed the child's sidecar from disk, so
+  its text arrived in jump cuts — a whole message at a time, up to a second
+  late — while the main transcript next to it streamed token by token. Three
+  gaps made one symptom: the RPC slot never installed the runtime's
+  `subagent_observer`, so the tracker's live buffer stayed empty and the poll
+  fell back to the file; the task recorder dropped `message_update`, so a
+  child's deltas never left the kernel even when something was watching; and
+  the panel had nothing to subscribe to. Opening a panel now subscribes that
+  `task` call, and the server pushes one row patch per visible change
+  (`reset` / `append` / `replace` / `delta` / `drop` / `end`) addressed by the
+  row id the transcript builder already assigns. Prose and reasoning stream at
+  token rate, a tool card patches its progress in place, and a settle lands the
+  final status immediately rather than on the next tick.
+- **The push costs nothing when nobody is watching.** A child is streamed only
+  after a client opens its panel (`watch`, released when the panel closes), and
+  the slot keeps a bounded watch set, so an unopened `task` run sends no frames
+  at all. The snapshot request answers `patch_seq` — the last patch it already
+  folded in — so a panel that took its snapshot mid-run drops the buffered
+  patches the snapshot contains instead of applying them twice.
+- **A slow reconcile stays behind the stream.** Five seconds, not one: it
+  repairs an evicted watch or a stalled stream, and it yields whenever a patch
+  landed while its page was in flight, so a late page can never roll live text
+  back. The poll is redundant now — the stream is the paint path, and the
+  reconcile only has to make the panel converge.
+
 ## v0.16.4 — 2026-11-30
 
 ### Added
