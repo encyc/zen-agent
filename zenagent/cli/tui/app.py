@@ -408,6 +408,17 @@ class ZenAgentApp(
         self._refresh_status()
 
     def _refresh_status(self) -> None:
+        # ``_on_change`` coalesces a streaming burst into one ``call_later``,
+        # and that callback outlives the mount it was queued before: it can run
+        # while the app is still composing, and then no widget exists to read by
+        # id. ``#transcript`` is the only one fetched that way, so a missing tree
+        # ends the refresh here instead of letting ``NoMatches`` escape from an
+        # event handler and kill the app. Everything below tolerates absent
+        # widgets; a screen pushed on top (the job log) must still see updates,
+        # which is why the lookup is app-wide rather than ``self.screen``.
+        parent = next(iter(self.query("#transcript").results(TranscriptView)), None)
+        if parent is None:
+            return
         status = self.chat.status
         width = self._band_width()
         for band in self.query(StatusBand):
@@ -422,7 +433,6 @@ class ZenAgentApp(
             hud.set_todos(status.todos)
         for goal_hud in self.query(GoalHud):
             goal_hud.set_goal(status.goal)
-        parent = self.query_one("#transcript", TranscriptView)
         parent.sync(self.chat.transcript, status)
         if self._viewing is not None:
             child_views = self.chat.subagent_transcript(self._viewing)

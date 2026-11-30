@@ -172,3 +172,28 @@ async def test_a_poll_before_the_screen_composes_does_not_crash(
         assert isinstance(screen, JobLogScreen)
         text = " ".join(str(widget.content) for widget in screen.query(".job-log-text"))
         assert "collecting" in text
+
+
+
+
+async def test_a_refresh_without_a_transcript_does_not_crash(fake_runtime, monkeypatch):
+    """``_run_refresh`` may fire while the tree it reads has no ``#transcript``.
+
+    ``_on_change`` coalesces a streaming burst into one ``call_later``; that
+    callback is not bound to the mount it was queued during, so it can land
+    while the app is still composing. The transcript lookup then raises
+    ``NoMatches`` inside an event handler, which takes the whole app down — one
+    macos/py3.11 CI failure, and the same window ``4ac44531`` fixed for the job
+    log screen. Removing the widget reproduces that tree state without depending
+    on timing.
+    """
+    manager = FakeManager(FakeJob())
+    monkeypatch.setattr("zenagent.app.chat.get_job_manager", lambda: manager)
+
+    app = ZenAgentApp(fake_runtime)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await app.query_one("#transcript", TranscriptView).remove()
+        await pilot.pause()
+
+        app._refresh_status()  # NoMatches before the guard existed
