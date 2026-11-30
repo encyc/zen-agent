@@ -102,6 +102,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     add_runtime_flags(parser)
     args = parser.parse_args(argv)
+    if args.resume:
+        print(
+            "zenagent acp: --resume is not supported yet; each ACP session starts fresh",
+            file=sys.stderr,
+        )
     if args.cwd:
         target = Path(args.cwd).expanduser()
         if not target.is_dir():
