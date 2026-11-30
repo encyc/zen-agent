@@ -279,7 +279,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "command",
         nargs="?",
-        help="optional subcommand: doctor, sessions, mcp, usage, export",
+        help="optional subcommand: doctor, sessions, mcp, usage, export, rpc, acp",
     )
     parser.add_argument(
         "-V",
