@@ -226,6 +226,22 @@ matches the release tag; older history is in the repository tags and commits.
 
 ### Changed
 
+- **Boot no longer waits for MCP: a 12-second launch became a 0.3-second
+  one.** `zen rpc` awaited every configured MCP server inside `prepare`, so
+  the first `hello` — and with it the window, the sidebar and every request
+  behind them — waited on the slowest one. Measured on one machine, to
+  `hello`: `--no-mcp` 0.20 s, MCP enabled 1.6–12.6 s, with a single cold
+  `npx -y agent-desktop@1.3.1 mcp` at 11.8 s. Connections now run behind the
+  bootstrap (`Runtime.begin_mcp_start`), their tools are composed into the
+  agent at the next idle point (`apply_mcp_tools`), and a prompt waits a
+  bounded grace so the first run never starts on a partial list while a
+  wedged server cannot hang it. Boot to `hello` is 0.17–0.30 s; a
+  cross-project click, which re-runs `prepare` for the new slot, went 1.31 s
+  → 45 ms. One-shot `zen -p` runs still wait: they have no later chance to
+  compose tools. `ZEN_RPC_LOG=<file>` now records one line per handled
+  request (arrival, duration, which loop, kind/op, never the payload) so a
+  boot timeline can be read instead of guessed.
+
 - **`/desktop` joins the slash surface (55 commands).** It reads the builtin
   server's state, switches it on or off, and opens the raw-tool escape hatch;
   `/mcp` gained a line for the builtin row, because a builtin server appears in
