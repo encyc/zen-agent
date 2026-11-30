@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from zenagent.agent import Agent, run_scope
+from zenagent.agent import Agent, active_run
 from zenagent.agent.loop import AgentTool, ToolResultAgent
 from zenagent.events import Aborted, AgentEvent, AssistantEvent
 from zenagent.providers.catalog import Model
@@ -233,7 +233,7 @@ async def test_a_run_scopes_its_tool_calls_to_the_session():
     seen: list[str] = []
 
     async def probe(name, args, abort, on_update=None):
-        seen.append(run_scope.current_scope())
+        seen.append(active_run.current_id())
         return ToolResultAgent(content=[TextContent(text="ok")])
 
     agent = make_agent(
@@ -244,7 +244,7 @@ async def test_a_run_scopes_its_tool_calls_to_the_session():
     await agent.prompt("go")
 
     assert seen == ["session-7"]
-    assert run_scope.current_scope() == ""  # the scope ends with the run
+    assert active_run.current_id() == ""  # the scope ends with the run
 
 
 # ---------------------------------------------------------------------------

@@ -83,9 +83,10 @@
   - 位置：`zenagent/tools/read_state.py` 的 `_FINGERPRINTS`。
   - 现象：桌面宿主一个进程跑多个会话；会话 A 读过 `app.py`，会话 B（从没读过）能直接覆盖它。
     「只能改自己看过的字节」跨会话不成立。
-  - 修法：`Agent._drive` 用 contextvar 打开一个 run scope，工具任务继承它；`read_state` 以
-    `(scope, path)` 为键。内核知道 run、工具看不到 run，所以需要一个内核自有的作用域（新增
-    `zenagent/agent/run_scope.py`，约 40 行）。
+  - 修法：`Agent._drive` 用 contextvar 绑定"当前 run"，工具任务继承它；`read_state` 以
+    `(run id, path)` 为键。内核知道 run、工具看不到 run，所以需要一个内核自有的身份（新增
+    `zenagent/agent/active_run.py`，约 40 行；刻意不叫 `run_scope`，那个名字已经被 run ledger 的
+    `runtime.run_scope` 占用）。
   - 验收：`tests/test_tools_fs.py` 的两会话用例 + `tests/test_agent_class.py` 的穿透用例（真实 loop 里工具
     确实看到 session id）。
 

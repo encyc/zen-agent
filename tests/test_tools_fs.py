@@ -9,7 +9,7 @@ import threading
 
 import pytest
 
-from zenagent.agent import run_scope
+from zenagent.agent import active_run
 from zenagent.tools import read_state
 from zenagent.tools.fs import (
     DEFAULT_READ_LIMIT,
@@ -36,11 +36,11 @@ async def test_read_before_write_is_scoped_to_the_agent_run(in_tmp):
     target = in_tmp / "a.txt"
     target.write_text("old\n")
 
-    with run_scope.scope("session-a"):
+    with active_run.bind("session-a"):
         read = await call(READ_FILE, path=str(target))
     assert not read.is_error
 
-    with run_scope.scope("session-b"):
+    with active_run.bind("session-b"):
         blocked = await call(
             EDIT_FILE, path=str(target), old_string="old", new_string="new"
         )
@@ -48,7 +48,7 @@ async def test_read_before_write_is_scoped_to_the_agent_run(in_tmp):
     assert "not been read" in blocked.content[0].text
 
     # same file, the session that did read it: still allowed
-    with run_scope.scope("session-a"):
+    with active_run.bind("session-a"):
         allowed = await call(
             EDIT_FILE, path=str(target), old_string="old", new_string="new"
         )

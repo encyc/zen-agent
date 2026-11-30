@@ -32,7 +32,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from zenagent.agent import run_scope
+from zenagent.agent import active_run
 from zenagent.agent.guard import LOOP_GUARD_THRESHOLD
 from zenagent.agent.loop import (
     AgentConfig,
@@ -348,11 +348,11 @@ class Agent:
         self._error_message = None
         self._termination_detail = None
         try:
-            # Tool tasks started inside the run inherit this scope, so per-run
-            # tool state (read-before-write) cannot leak between sessions that
-            # share one process.
-            scope_id = self.session_id or f"agent-{id(self)}"
-            with run_scope.scope(scope_id):
+            # Tool tasks started inside the run inherit this identity, so
+            # per-run tool state (read-before-write) cannot leak between
+            # sessions that share one process.
+            run_id = self.session_id or f"agent-{id(self)}"
+            with active_run.bind(run_id):
                 async for event in agent_loop(
                     prompt, self._state, self._config(), run.abort, user_goal=goal
                 ):
