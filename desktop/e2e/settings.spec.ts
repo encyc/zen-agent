@@ -214,7 +214,9 @@ test('limit settings: 修改 dims the copy, 保存 submits the whole batch', asy
   await expect(stack).toBeVisible()
   const index = page.locator('[data-knob="limits.skills.max_index_bytes"]')
   const guard = page.locator('[data-knob="limits.agent.loop_guard_threshold"]')
-  await index.getByRole('textbox').fill('16384')
+  // Deliberately not the default (16384): filling the default in would leave
+  // the batch at one change and the button's label would stop matching.
+  await index.getByRole('textbox').fill('24576')
   await guard.getByRole('textbox').fill('50')
   // Two changed knobs, one save: the button names the batch.
   await page.getByRole('button', { name: '保存（2 项改动）' }).click()
@@ -224,7 +226,7 @@ test('limit settings: 修改 dims the copy, 保存 submits the whole batch', asy
     .filter((call) => call.type === 'limits' && call.op === 'set')
     .map(({ type, op, key, value }) => ({ type, op, key, value }))
   assert.deepEqual(sets, [
-    { type: 'limits', op: 'set', key: 'limits.skills.max_index_bytes', value: 16384 },
+    { type: 'limits', op: 'set', key: 'limits.skills.max_index_bytes', value: 24576 },
     { type: 'limits', op: 'set', key: 'limits.agent.loop_guard_threshold', value: 50 },
   ])
   // Back to read-only, values now read from the saved state.
@@ -239,7 +241,7 @@ test('limit settings: one bad value blocks the whole save', async ({ page }) => 
   await page.getByRole('button', { name: '修改' }).click()
   const index = page.locator('[data-knob="limits.skills.max_index_bytes"]')
   const guard = page.locator('[data-knob="limits.agent.loop_guard_threshold"]')
-  await index.getByRole('textbox').fill('16384')
+  await index.getByRole('textbox').fill('24576') // not the default: a real change
   await guard.getByRole('textbox').fill('99999999') // over the knob's max
   const save = page.getByRole('button', { name: '保存（2 项改动）' })
   await expect(save).toBeDisabled()
