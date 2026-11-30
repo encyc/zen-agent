@@ -95,7 +95,7 @@ def _truncate_bytes(
     removed = total_bytes - head_bytes - tail_bytes
     notice = (
         f"\n\n… [truncated {removed} of {total_bytes} bytes: kept the first "
-        f"{HEAD_BYTES} and last {TAIL_BYTES} (long lines trimmed); narrow the "
+        f"{head_bytes} and last {tail_bytes} (long lines trimmed); narrow the "
         "tool call (read with offset/limit, or grep) for the rest] …"
     )
     if artifact:

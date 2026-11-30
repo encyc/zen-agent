@@ -36,6 +36,18 @@ def test_small_result_passes_through_untouched():
     assert budgeted.is_error is False
 
 
+def test_truncation_notice_reports_the_configured_split():
+    """The notice must name the bytes actually kept, not the default split.
+
+    ``[limits.agent].max_result_bytes`` is a user knob; with a smaller budget
+    the old text still claimed "first 20000 and last 12000".
+    """
+    budgeted = apply_result_budget(_text_result("x" * 50_000), max_bytes=8_000)
+    text = _all_text(budgeted)
+
+    assert "kept the first 4000 and last 2400" in text
+
+
 def test_large_result_keeps_head_and_tail_and_says_so():
     text = "HEAD-" + ("x" * 100_000) + "-TAIL"
     budgeted = apply_result_budget(_text_result(text))
