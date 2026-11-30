@@ -4,6 +4,9 @@ Tools are driven directly (``execute(tool_call_id, args, abort)``) rather than
 through the loop; the loop integration is covered by ``test_loop.py``.
 """
 
+import pathlib
+import threading
+
 import pytest
 
 from zenagent.tools import read_state
@@ -20,6 +23,23 @@ from zenagent.tools.fs import (
 
 async def call(tool, **args):
     return await tool.execute("call_1", args, None)
+
+
+async def test_write_file_does_the_disk_write_off_the_loop(in_tmp, monkeypatch):
+    """A cold or network disk must not stall the stream while the file lands."""
+    seen: dict = {}
+    real = pathlib.Path.write_bytes
+
+    def spy(self, data):
+        seen["thread"] = threading.get_ident()
+        return real(self, data)
+
+    monkeypatch.setattr(pathlib.Path, "write_bytes", spy)
+
+    result = await call(WRITE_FILE, path="slow.txt", content="x")
+
+    assert not result.is_error
+    assert seen["thread"] != threading.get_ident()
 
 
 @pytest.fixture(autouse=True)

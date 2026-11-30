@@ -321,7 +321,7 @@ async def _write_file(
         return text_result(
             f"refusing to overwrite {path}: {reason}.", is_error=True, path=str(path)
         )
-    previous, raw = _read_existing(path)
+    previous, raw = await asyncio.to_thread(_read_existing, path)
     # A model that read one page and writes it back would silently truncate the
     # file. Refuse when the payload is still a truncated read projection and is
     # smaller than what is on disk; the error tells it how to recover.
@@ -349,7 +349,8 @@ async def _write_file(
     payload = _apply_file_conventions(content, has_bom=has_bom, newline=newline)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(payload.encode("utf-8"))
+        # Off the loop: a cold or network disk must not stall the stream.
+        await asyncio.to_thread(path.write_bytes, payload.encode("utf-8"))
     except OSError as exc:
         return text_result(f"cannot write {path}: {exc}", is_error=True)
     read_state.note_write(path)
@@ -387,7 +388,7 @@ async def _edit_file(
         )
 
     try:
-        raw = path.read_bytes()
+        raw = await asyncio.to_thread(path.read_bytes)
     except FileNotFoundError:
         return text_result(f"file not found: {path}", is_error=True)
     except OSError as exc:
@@ -435,7 +436,7 @@ async def _edit_file(
     if has_bom:
         updated = _BOM + updated
     try:
-        path.write_bytes(updated.encode("utf-8"))
+        await asyncio.to_thread(path.write_bytes, updated.encode("utf-8"))
     except OSError as exc:
         return text_result(f"cannot write {path}: {exc}", is_error=True)
     read_state.note_write(path)
