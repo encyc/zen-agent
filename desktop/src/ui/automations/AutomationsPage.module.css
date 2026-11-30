@@ -6,7 +6,25 @@
 .page {
   height: 100%;
   overflow-y: auto;
-  padding: var(--ds-space-24) var(--ds-space-32) var(--ds-space-20);
+  padding: 0 var(--ds-space-32) var(--ds-space-20);
+}
+
+/* The title, the exit and the verbs stay put: this surface is scrolled a
+ * lot, and losing the way back or the way to create is what made the old
+ * page feel like a document rather than a place. The hairline is transparent
+ * at rest so the header reads as part of the page, and appears only once
+ * content actually slides underneath it. */
+.stickyHead {
+  position: sticky;
+  top: 0;
+  z-index: var(--ds-z-sticky);
+  padding: var(--ds-space-24) 0 var(--ds-space-8);
+  border-bottom: 1px solid transparent;
+  background: var(--ds-surface-canvas);
+}
+
+.stickyHead[data-stuck] {
+  border-bottom-color: var(--ds-hairline-strong);
 }
 
 .frame {
@@ -58,7 +76,7 @@
 }
 
 .lede {
-  margin: var(--ds-space-8) 0 0;
+  margin: 0;
   max-width: 62ch;
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-13);
@@ -565,12 +583,11 @@
 
 @media (max-width: 900px) {
   .page {
-    padding: var(--ds-space-20) var(--ds-space-20) var(--ds-space-16);
+    padding: 0 var(--ds-space-20) var(--ds-space-16);
   }
 
-  .header {
-    flex-direction: column;
-    gap: var(--ds-space-12);
+  .stickyHead {
+    padding-top: var(--ds-space-20);
   }
 
   .toolbar {
@@ -594,5 +611,14 @@
 @media (max-width: 640px) {
   .templateGrid {
     grid-template-columns: 1fr;
+  }
+
+  .header {
+    flex-direction: column;
+    gap: var(--ds-space-12);
+  }
+
+  .headerActions {
+    align-self: flex-start;
   }
 }

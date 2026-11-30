@@ -103,6 +103,38 @@ test('starting a new conversation from the board returns to chat', async ({ page
   await expect(page.locator('[data-topbar-title]')).toBeVisible()
 })
 
+test('the board keeps its title, exit and verbs pinned while scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 380 })
+  await boot(page, idleState())
+  await openAutomations(page)
+  const board = page.locator('[data-automations-page]')
+  await board.evaluate((el) => {
+    el.scrollTop = 260
+    el.dispatchEvent(new Event('scroll'))
+  })
+  await expect(page.locator('[data-stuck="true"]')).toBeVisible()
+  await expect(page.locator('[data-back-to-chat]')).toBeInViewport()
+  await expect(page.getByRole('heading', { name: '自动化' })).toBeInViewport()
+  await expect(page.locator('[data-automations-create]')).toBeInViewport()
+})
+
+test('the task profile keeps its title, exit and save pinned while scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 420 })
+  await boot(page, idleState())
+  await openAutomations(page)
+  await page.locator('[data-task-card="a_1"] [data-card-open]').click()
+  await expect(page.locator('[data-automations-detail-page]')).toBeVisible()
+  const profile = page.locator('[data-automations-detail-page]')
+  await profile.evaluate((el) => {
+    el.scrollTop = 320
+    el.dispatchEvent(new Event('scroll'))
+  })
+  await expect(page.locator('[data-stuck="true"]')).toBeVisible()
+  await expect(page.locator('[data-detail-back]')).toBeInViewport()
+  await expect(page.locator('[data-field="title"]')).toBeInViewport()
+  await expect(page.locator('[data-detail-save]')).toBeInViewport()
+})
+
 test('a rail chip opens its task profile', async ({ page }) => {
   await boot(page, idleState())
   await openAutomations(page)

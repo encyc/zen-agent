@@ -97,6 +97,15 @@ matches the release tag; older history is in the repository tags and commits.
   filter now means the schedule ended, not "the last round happened to
   succeed".
 
+- **Both automations pages keep their header while the page scrolls.** On the
+  board and on a task profile the exit, the title, the row's verbs and Save
+  were part of the scrolling content, so editing a long instruction or walking
+  the history took away the way out and the task's name. The header is now
+  sticky, the descriptive line scrolls away under it to keep the bar compact,
+  and a hairline appears only once content is actually sliding underneath
+  (a transparent border at rest, so nothing shifts when it turns on). The bar
+  stays one row until 640px, then the verbs drop below the title.
+
 - **Every rounded corner now comes from one vocabulary.** The renderer carried
   ten numeric radius rungs two pixels apart (`--ds-radius-4` … `-24`) plus four
   hand-written values (1/3/5/7/9px), so a sidebar row landed on 10, a menu on

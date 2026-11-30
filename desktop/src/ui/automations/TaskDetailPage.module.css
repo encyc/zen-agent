@@ -7,7 +7,28 @@
 .page {
   height: 100%;
   overflow-y: auto;
-  padding: var(--ds-space-24) var(--ds-space-32) var(--ds-space-20);
+  padding: 0 var(--ds-space-32) var(--ds-space-20);
+}
+
+/* Identity, exit and verbs are pinned: editing the instruction or walking
+ * the history must not take away the way out, the task's name, or Save.
+ * The hairline only shows once content is actually underneath. */
+.stickyHead {
+  position: sticky;
+  top: 0;
+  z-index: var(--ds-z-sticky);
+  padding: var(--ds-space-24) 0 var(--ds-space-8);
+  border-bottom: 1px solid transparent;
+  background: var(--ds-surface-canvas);
+}
+
+.stickyHead[data-stuck] {
+  border-bottom-color: var(--ds-hairline-strong);
+}
+
+/* The missing-task screen is not a header, so it keeps the page inset. */
+.page[data-mode='missing'] {
+  padding-top: var(--ds-space-24);
 }
 
 .frame {
@@ -125,7 +146,7 @@
 }
 
 .lede {
-  margin: var(--ds-space-8) 0 0;
+  margin: 0;
   max-width: 62ch;
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-13);
@@ -137,7 +158,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-8);
-  margin-top: var(--ds-space-10);
+  margin-top: 0;
   color: var(--dsw-alias-label-caption);
   font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
@@ -658,9 +679,19 @@
 
 @media (max-width: 900px) {
   .page {
-    padding: var(--ds-space-20) var(--ds-space-20) var(--ds-space-16);
+    padding: 0 var(--ds-space-20) var(--ds-space-16);
   }
 
+  .stickyHead {
+    padding-top: var(--ds-space-20);
+  }
+
+  .advancedGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
   .header {
     flex-direction: column;
     gap: var(--ds-space-12);
@@ -668,10 +699,6 @@
 
   .headerActions {
     align-self: flex-start;
-  }
-
-  .advancedGrid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

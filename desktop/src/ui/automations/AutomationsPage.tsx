@@ -29,6 +29,7 @@ import { ScheduleRail } from './ScheduleRail'
 import { NoticeBar } from './NoticeBar'
 import { TaskDetailPage } from './TaskDetailPage'
 import { AUTOMATION_TEMPLATES } from './templates'
+import { useStuckHead } from './useStuckHead'
 import css from './AutomationsPage.module.css'
 
 const FILTERS: Array<{ key: Filter; label: string }> = [
@@ -74,6 +75,7 @@ export function AutomationsPage() {
   const [keepAwake, setKeepAwake] = useState<boolean | null>(null)
   const [detail, setDetail] = useState<string | 'new' | null>(null)
   const [templateId, setTemplateId] = useState<string | undefined>(undefined)
+  const { stuck, onScroll } = useStuckHead()
 
   // A 1s tick keeps the live row's clock honest without push traffic.
   useEffect(() => {
@@ -156,39 +158,42 @@ export function AutomationsPage() {
   }
 
   return (
-    <div className={css.page} data-automations-page>
+    <div className={css.page} data-automations-page onScroll={onScroll}>
       <div className={css.frame}>
-        <button type="button" className={css.backLink} data-back-to-chat onClick={backToChat}>
-          <ArrowLeftIcon size={13} />
-          {t('automations.backToChat')}
-        </button>
+        <div className={css.stickyHead} data-stuck={stuck || undefined}>
+          <button type="button" className={css.backLink} data-back-to-chat onClick={backToChat}>
+            <ArrowLeftIcon size={13} />
+            {t('automations.backToChat')}
+          </button>
 
-        <header className={css.header}>
-          <div className={css.titleBlock}>
-            <h1 className={css.title}>{t('automations.title')}</h1>
-            <p className={css.lede}>{t('automations.subtitle')}</p>
-          </div>
-          <div className={css.headerActions}>
-            <button
-              type="button"
-              className={css.ghost}
-              data-automations-refresh
-              onClick={() => void refresh()}
-            >
-              <RefreshIcon size={13} />
-              {t('automations.refresh')}
-            </button>
-            <button
-              type="button"
-              className={css.primary}
-              data-automations-create
-              onClick={() => openNew()}
-            >
-              <PlusIcon size={13} />
-              {t('automations.create')}
-            </button>
-          </div>
-        </header>
+          <header className={css.header}>
+            <div className={css.titleBlock}>
+              <h1 className={css.title}>{t('automations.title')}</h1>
+            </div>
+            <div className={css.headerActions}>
+              <button
+                type="button"
+                className={css.ghost}
+                data-automations-refresh
+                onClick={() => void refresh()}
+              >
+                <RefreshIcon size={13} />
+                {t('automations.refresh')}
+              </button>
+              <button
+                type="button"
+                className={css.primary}
+                data-automations-create
+                onClick={() => openNew()}
+              >
+                <PlusIcon size={13} />
+                {t('automations.create')}
+              </button>
+            </div>
+          </header>
+        </div>
+
+        <p className={css.lede}>{t('automations.subtitle')}</p>
 
         {error !== null && (
           <div className={css.errorBar} data-automations-error role="alert">

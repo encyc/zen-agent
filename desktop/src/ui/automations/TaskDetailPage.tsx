@@ -47,6 +47,7 @@ import { ActionMenu } from './ActionMenu'
 import { ScheduleField } from './ScheduleField'
 import { NoticeBar } from './NoticeBar'
 import { RunHistory } from './RunHistory'
+import { useStuckHead } from './useStuckHead'
 import css from './TaskDetailPage.module.css'
 
 const THINKING_LEVELS = ['off', 'low', 'medium', 'high', 'max'] as const
@@ -104,6 +105,7 @@ export function TaskDetailPage(props: {
   const [advanced, setAdvanced] = useState(false)
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const { stuck, onScroll } = useStuckHead()
   // A task can arrive a tick after the page opens (the list is refreshed on
   // mount). Hydrate once per task id — not once per effect pass — so a later
   // push refresh cannot overwrite what is being typed.
@@ -299,118 +301,122 @@ export function TaskDetailPage(props: {
       className={css.page}
       data-automations-detail-page
       data-mode={isNew ? 'create' : 'edit'}
+      onScroll={onScroll}
     >
       <div className={css.frame}>
-        <button type="button" className={css.backLink} data-detail-back onClick={props.onBack}>
-          <ArrowLeftIcon size={13} />
-          {t('automations.title')}
-        </button>
+        <div className={css.stickyHead} data-stuck={stuck || undefined}>
+          <button type="button" className={css.backLink} data-detail-back onClick={props.onBack}>
+            <ArrowLeftIcon size={13} />
+            {t('automations.title')}
+          </button>
 
-        <header className={css.header}>
-          <div className={css.identity}>
-            <div className={css.titleRow}>
-              {isNew ? <h1 className={css.title}>{t('automations.newTask')}</h1> : titleField}
-            </div>
-            {isNew ? (
-              <p className={css.lede}>
-                {template !== null
-                  ? t('automations.fromTemplate', { name: template.title[locale] })
-                  : t('automations.newTaskHint')}
-              </p>
-            ) : existing !== null ? (
-              <div className={css.subline}>
-                {status !== null && (
-                  <span
-                    className={css.statusChip}
-                    data-detail-status
-                    data-tone={statusTone(status)}
-                  >
-                    {t(statusKey(status))}
-                  </span>
-                )}
-                <span>{scheduleTextValue}</span>
-                <span className={css.sublineSep} aria-hidden />
-                <span>
-                  {existing.permission === 'read-only'
-                    ? t('automations.readOnly')
-                    : t('automations.auto')}
-                </span>
-                <span className={css.sublineSep} aria-hidden />
-                <span>{t('automations.runCount', { n: existing.run_count })}</span>
+          <header className={css.header}>
+            <div className={css.identity}>
+              <div className={css.titleRow}>
+                {isNew ? <h1 className={css.title}>{t('automations.newTask')}</h1> : titleField}
               </div>
-            ) : null}
-          </div>
+            </div>
 
-          <div className={css.headerActions}>
-            {existing !== null &&
-              (liveRun !== null ? (
-                <button
-                  type="button"
-                  className={css.ghost}
-                  data-detail-stop
-                  onClick={() => void stop(existing.id)}
-                >
-                  <StopIcon size={13} />
-                  {t('automations.stop')}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={css.ghost}
-                  data-detail-run
-                  disabled={!schedulerActive}
-                  title={schedulerActive ? undefined : t('automations.schedulerInactive')}
-                  onClick={() => void runNow(existing.id)}
-                >
-                  <PlayIcon size={13} />
-                  {t('automations.run')}
-                </button>
-              ))}
-            {existing !== null && (
-              <ActionMenu
-                label={t('automations.more')}
-                triggerData={{ 'data-detail-menu': existing.id }}
-                items={[
-                  {
-                    key: 'pause',
-                    label: existing.status === 'paused'
-                      ? t('automations.resume')
-                      : t('automations.pause'),
-                    disabled: !schedulerActive,
-                    onSelect: () => toggleEnabled(existing.status === 'paused'),
-                  },
-                  {
-                    key: 'copy',
-                    label: t('automations.menu.copy'),
-                    icon: <CopyIcon size={13} />,
-                    onSelect: duplicate,
-                  },
-                  {
-                    key: 'delete',
-                    label: t('automations.delete'),
-                    icon: <TrashIcon size={13} />,
-                    danger: true,
-                    separated: true,
-                    onSelect: () => setConfirmDelete(true),
-                  },
-                ]}
-              />
+            <div className={css.headerActions}>
+              {existing !== null &&
+                (liveRun !== null ? (
+                  <button
+                    type="button"
+                    className={css.ghost}
+                    data-detail-stop
+                    onClick={() => void stop(existing.id)}
+                  >
+                    <StopIcon size={13} />
+                    {t('automations.stop')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={css.ghost}
+                    data-detail-run
+                    disabled={!schedulerActive}
+                    title={schedulerActive ? undefined : t('automations.schedulerInactive')}
+                    onClick={() => void runNow(existing.id)}
+                  >
+                    <PlayIcon size={13} />
+                    {t('automations.run')}
+                  </button>
+                ))}
+              {existing !== null && (
+                <ActionMenu
+                  label={t('automations.more')}
+                  triggerData={{ 'data-detail-menu': existing.id }}
+                  items={[
+                    {
+                      key: 'pause',
+                      label: existing.status === 'paused'
+                        ? t('automations.resume')
+                        : t('automations.pause'),
+                      disabled: !schedulerActive,
+                      onSelect: () => toggleEnabled(existing.status === 'paused'),
+                    },
+                    {
+                      key: 'copy',
+                      label: t('automations.menu.copy'),
+                      icon: <CopyIcon size={13} />,
+                      onSelect: duplicate,
+                    },
+                    {
+                      key: 'delete',
+                      label: t('automations.delete'),
+                      icon: <TrashIcon size={13} />,
+                      danger: true,
+                      separated: true,
+                      onSelect: () => setConfirmDelete(true),
+                    },
+                  ]}
+                />
+              )}
+              <button
+                type="button"
+                className={css.primary}
+                data-detail-save
+                disabled={!canSave}
+                onClick={() => void save()}
+              >
+                {saving
+                  ? t('automations.saving')
+                  : isNew
+                    ? t('automations.createTask')
+                    : t('automations.save')}
+              </button>
+            </div>
+          </header>
+        </div>
+
+        {isNew ? (
+          <p className={css.lede}>
+            {template !== null
+              ? t('automations.fromTemplate', { name: template.title[locale] })
+              : t('automations.newTaskHint')}
+          </p>
+        ) : existing !== null ? (
+          <div className={css.subline}>
+            {status !== null && (
+              <span
+                className={css.statusChip}
+                data-detail-status
+                data-tone={statusTone(status)}
+              >
+                {t(statusKey(status))}
+              </span>
             )}
-            <button
-              type="button"
-              className={css.primary}
-              data-detail-save
-              disabled={!canSave}
-              onClick={() => void save()}
-            >
-              {saving
-                ? t('automations.saving')
-                : isNew
-                  ? t('automations.createTask')
-                  : t('automations.save')}
-            </button>
+            <span>{scheduleTextValue}</span>
+            <span className={css.sublineSep} aria-hidden />
+            <span>
+              {existing.permission === 'read-only'
+                ? t('automations.readOnly')
+                : t('automations.auto')}
+            </span>
+            <span className={css.sublineSep} aria-hidden />
+            <span>{t('automations.runCount', { n: existing.run_count })}</span>
           </div>
-        </header>
+        ) : null}
 
         {error !== null && (
           <div className={css.errorBar} data-detail-error role="alert">
