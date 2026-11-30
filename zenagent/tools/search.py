@@ -226,7 +226,12 @@ def _python_grep(pattern: re.Pattern, root: Path, file_glob: str) -> _GrepHits:
 async def _rg_grep(
     pattern: str, root: Path, file_glob: str
 ) -> _GrepHits | None:
-    """Run ``rg --json``; returns None when rg is missing or fails to start."""
+    """Run ``rg --json``; returns None when rg cannot run the search.
+
+    None also covers a rejected pattern (rg exits 2 on lookaround and
+    backreferences, which RE2 does not have) and an unreadable root: an empty
+    result there would be a false "no matches", so the Python engine retries.
+    """
     rg = shutil.which("rg")
     if rg is None:
         return None
@@ -273,6 +278,12 @@ async def _rg_grep(
         with contextlib.suppress(ProcessLookupError):
             proc.kill()
     await proc.wait()
+    # Exit 1 is the ordinary "no match". Anything else (2 = a pattern it
+    # rejected, an unreadable root, a bad glob) is not an answer, so the
+    # caller falls back to the Python engine instead of reporting no matches.
+    # A capped scan is ours: it killed rg itself.
+    if proc.returncode not in (0, 1) and not hits.scan_capped:
+        return None
     return hits
 
 
@@ -422,7 +433,13 @@ GREP = AgentTool(
     parameters={
         "type": "object",
         "properties": {
-            "pattern": {"type": "string", "description": "Python/RE2 regular expression."},
+            "pattern": {
+                "type": "string",
+                "description": (
+                    "Regular expression. RE2 syntax when ripgrep is installed "
+                    "(no lookaround or backreferences); Python re otherwise."
+                ),
+            },
             "path": {"type": "string", "description": "Directory to search (default .)."},
             "glob": {
                 "type": "string",

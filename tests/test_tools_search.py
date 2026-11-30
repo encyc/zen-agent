@@ -100,6 +100,21 @@ async def test_grep_with_ripgrep_matches_the_fallback():
     assert "# TODO: fix" in text and "TODO: write docs" in text
 
 
+@pytest.mark.skipif(shutil.which("rg") is None, reason="ripgrep not installed")
+async def test_grep_pattern_ripgrep_rejects_is_not_a_no_match(tmp_path):
+    """rg exits 2 on a lookaround; that must fall back, not report no matches.
+
+    RE2 has no lookaround or backreferences. Before the fallback, the tool
+    answered "no matches" for patterns the model writes all the time — a
+    silent false negative that changed with the machine's PATH.
+    """
+    (tmp_path / "look.py").write_text("def foo():\n    pass\n")
+    result = await call(GREP, pattern=r"(?<=def )foo")
+    assert not result.is_error
+    assert result.details["matches"] >= 1
+    assert "look.py:1" in result.content[0].text
+
+
 # ---------------------------------------------------------------------------
 # grep pagination: a page is 20 files, 20 hits per file, skip pages by file
 # ---------------------------------------------------------------------------
