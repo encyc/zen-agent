@@ -22,10 +22,10 @@ from typing import TYPE_CHECKING
 from zenagent.app.approval_router import ApprovalRouter
 from zenagent.app.bootstrap import prepare
 from zenagent.app.session_lease import SessionLeaseBusy
+from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.codec import PROTOCOL_VERSION
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 from zenagent.cli.rpc.ops_automations import AutomationsOps
-from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.ops_runs import RunsOps
 from zenagent.cli.rpc.ops_session import (
     HostSessionOps,
