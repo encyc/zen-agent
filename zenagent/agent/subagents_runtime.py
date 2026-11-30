@@ -404,10 +404,13 @@ async def close_task_manager() -> None:
 class _TaskRecorder:
     """Per-call side effects: persistence, card progress, live observer events."""
 
-    #: Structural events the live viewer needs; text arrives at message_end.
+    #: Events a live viewer paints. Deltas ride along so a watching panel can
+    #: stream the child's prose instead of waiting for each whole message; the
+    #: sidecar still persists at message boundaries only.
     _FORWARDED = frozenset(
         {
             "message_start",
+            "message_update",
             "message_end",
             "tool_execution_start",
             "tool_execution_update",
