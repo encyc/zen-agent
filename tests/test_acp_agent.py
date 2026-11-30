@@ -89,6 +89,17 @@ async def test_prompt_returns_stop_reason(agent, tmp_path):
     assert result == {"stopReason": "end_turn"}
 
 
+async def test_empty_prompt_is_invalid_params(agent, tmp_path):
+    new = await agent.handle_request(
+        "session/new", {"cwd": str(tmp_path), "mcpServers": []}
+    )
+    with pytest.raises(RpcError) as info:
+        await agent.handle_request(
+            "session/prompt", {"sessionId": new["sessionId"], "prompt": []}
+        )
+    assert info.value.code == -32602
+
+
 async def test_set_mode_and_close(agent, tmp_path):
     new = await agent.handle_request(
         "session/new", {"cwd": str(tmp_path), "mcpServers": []}

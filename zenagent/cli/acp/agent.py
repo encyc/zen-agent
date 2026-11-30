@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from zenagent import __version__
 from zenagent.acp.connection import method_not_found
@@ -104,6 +105,8 @@ class AcpAgent:
         if not isinstance(blocks, list):
             raise RpcError(INVALID_PARAMS, "prompt must be a content block list")
         text, images = _convert_prompt(blocks)
+        if not text and not images:
+            raise RpcError(INVALID_PARAMS, "prompt is empty")
         return await session.prompt(text, images=images or None)
 
     def _set_mode(self, params: dict) -> dict:
@@ -147,7 +150,7 @@ def _convert_prompt(blocks: list) -> tuple[str, list[ImageContent]]:
         elif block_type == "resource_link":
             uri = block.get("uri")
             if isinstance(uri, str):
-                text_parts.append(f"[resource: {uri}]")
+                text_parts.append(_resource_text(uri))
         elif block_type == "resource":
             resource = block.get("resource")
             if isinstance(resource, dict):
@@ -156,8 +159,16 @@ def _convert_prompt(blocks: list) -> tuple[str, list[ImageContent]]:
                 if isinstance(content, str):
                     text_parts.append(content)
                 elif isinstance(uri, str):
-                    text_parts.append(f"[resource: {uri}]")
+                    text_parts.append(_resource_text(uri))
     return "\n".join(part for part in text_parts if part), images
+
+
+def _resource_text(uri: str) -> str:
+    """Render a resource link as something the local tools can open."""
+    if uri.startswith("file://"):
+        parsed = urlparse(uri)
+        return f"[resource: {unquote(parsed.path)}]"
+    return f"[resource: {uri}]"
 
 
 __all__ = ["AcpAgent"]
