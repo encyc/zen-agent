@@ -3,6 +3,32 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.16.3 — 2026-11-30
+
+### Fixed
+
+- **A deferred status refresh no longer crashes the TUI.** `_on_change`
+  coalesces a streaming burst into one `call_later` callback, and that callback
+  is not bound to the mount it was queued during: Textual can run it while the
+  tree is still composing. `_refresh_status` fetched `#transcript` by id at that
+  point, so a missing tree raised `NoMatches` from inside an event handler and
+  took the app down. The lookup now yields `None` and the refresh ends there.
+  This is the same window 4ac44531 fixed for the job-log screen; the guard was
+  the other place that read a widget by id without asking. `v0.16.2` shipped
+  without this fix — its tag points at the commit before it.
+- **The v1 unit cleanup test asserts what each supervisor actually takes.**
+  It expected the unload call to end with the unit's *path* everywhere, but on
+  linux the command is `systemctl --user disable --now <stem>` — systemd
+  addresses a unit by name and rejects a path. It passed on macOS and had never
+  run on linux. Both branches are now pinned explicitly, so the non-host one is
+  covered on every host. No product change; the implementation was right.
+- **The settings e2e batch types values that are not the defaults.** Two cases
+  typed `16384` into `limits.skills.max_index_bytes` as their "changed" value;
+  that became the default in v0.16.2, so the edit stopped registering and the
+  `保存（2 项改动）` button they click no longer existed. They now type 24576 —
+  still in range, still not the default — so they assert two edits and one save
+  instead of depending on a number a tuning change may move.
+
 ## v0.16.2 — 2026-11-30
 
 ### Added

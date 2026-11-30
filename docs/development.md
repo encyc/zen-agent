@@ -49,14 +49,23 @@ uv run zen doctor          # 环境自检：python、key、catalog、config、se
 
 ## 发版
 
-`zenagent-py` 从 tag 出货，tag 之前的一切都在本地跑完：
+`zenagent-py` 从 tag 出货。**本地门禁绿了不等于能发**——本地跑的是你那一台机器、那一个
+Python 版本，CI 跑的是 6 个矩阵加 desktop；tag 一旦推上去就直接进 PyPI，不可撤回。所以顺序
+是「先推 main、等 CI 全绿、再打 tag」，不是「本地绿了就打 tag」：
 
 ```bash
-bash scripts/check.sh            # 1. lint + 全量测试
+bash scripts/check.sh            # 1. lint + 全量测试（本地）
 bash scripts/release-check.sh    # 2. 构建 sdist/wheel，两种安装各验一遍
-git tag vX.Y.Z                   # 3. 打 tag（轻量 tag，与历史一致）
-git push origin main vX.Y.Z      # 4. push tag 触发 publish workflow
+git push origin main             # 3. 先推功能提交，让 CI 看见它们
+gh run list --limit 3            # 4. 等 ci / desktop 全绿——**这一步不能跳**
+git tag vX.Y.Z                   # 5. 打 tag（轻量 tag，与历史一致）
+git push origin vX.Y.Z           # 6. push tag 触发 publish workflow
 ```
+
+第 4 步是硬要求，因为 `release-check.sh` **不查 CI 状态**：它只看构建产物能不能装。本地
+macOS + 一个 Python 版本通过，完全可能盖住 ubuntu 上的失败和 desktop e2e 的失败。v0.16.2
+就是这么发的——tag 指向第一个提交，后面三个修 CI 的提交没进去，PyPI 上留下一个带 TUI
+竞态的版本。**tag 是发布点，它必须指向一个 CI 全绿的提交。**
 
 `.github/workflows/publish.yml` 在 tag 上重跑同一个打包门禁，通过后上传 PyPI。**手动触发永远是
 dry run**——它构建并校验，但不会上传；只有 `v*` tag 才能到 PyPI：
@@ -64,6 +73,9 @@ dry run**——它构建并校验，但不会上传；只有 `v*` tag 才能到 
 ```bash
 gh workflow run publish.yml      # 可选：在 CI 上 dry run 一次
 ```
+
+发版后验证：`pip index versions` 会命中本地缓存（看起来像失败），改查
+`https://pypi.org/pypi/zenagent-py/json`；新装 venv 也要带 `--no-cache-dir`。
 
 `CHANGELOG.md` 的版本号必须与 tag 一致（文件头一行写的就是这条约定）；发版提交按历史惯例是一个
 只改版本号与 CHANGELOG 的 `chore: release X.Y.Z` 提交，与功能提交分开。
