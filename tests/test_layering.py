@@ -83,3 +83,18 @@ def test_plugins_never_import_upward():
         mods = _imported_modules(src)
         bad = [m for m in mods if m.startswith(("zenagent.app", "zenagent.cli", "zenagent.agent"))]
         assert not bad, f"{name} violates the plugins-only-downward invariant: {bad}"
+
+
+def test_acp_core_is_standalone():
+    """The ACP transport must stay a stdlib-only edge of the package."""
+    acp = APP_DIR.parent / "acp"
+    for path in acp.glob("*.py"):
+        mods = _imported_modules(path.read_text())
+        bad = sorted(
+            m
+            for m in mods
+            if m.startswith(
+                ("zenagent.app", "zenagent.cli", "zenagent.agent", "zenagent.types")
+            )
+        )
+        assert not bad, f"{path.name} imports runtime layers: {bad}"

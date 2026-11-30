@@ -31,6 +31,10 @@ GUI(Tauri) ── zen rpc sidecar(JSONL) ──► RpcHost(多项目) ──► 
 - **GUI**：`desktop/`，后端是 `zen rpc` 子进程（`desktop/src-tauri/src/rpc.rs`）。RPC 服务端两层：
   slot 级 `cli/rpc/server.py::RpcServer`（单会话协议），宿主级 `cli/rpc/host.py::RpcHost`
   （多项目路由 + runs/terminal）。
+- **ACP（Zed）**：`zen acp`，ACP v1 over stdio，一个连接多个 session；只覆盖 prompt、流式
+  更新、工具卡片、权限、取消和 plan/ask/auto 模式。不提供会话 load/list/resume/fork、
+  客户端 MCP、`fs/*`、`terminal/*`、automations、secrets、plugins、runs；这些仍走 TUI/REPL/
+  `zen rpc`。详见 [ACP（Zed）](guide/acp.md)。
 
 ## 能力矩阵
 
