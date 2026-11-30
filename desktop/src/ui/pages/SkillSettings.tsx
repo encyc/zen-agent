@@ -13,6 +13,19 @@ function messageOf(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
+/** Map a wire `source` onto its label key; unknown values fall back to global. */
+function sourceLabel(source: SkillRow['source']): string {
+  switch (source) {
+    case 'project':
+      return 'settings.skillProject'
+    case 'project-shared':
+    case 'shared':
+      return 'settings.skillShared'
+    default:
+      return 'settings.skillGlobal'
+  }
+}
+
 function SkillCard({ row }: { row: SkillRow }) {
   const t = useT()
   const readSkill = useAppStore((state) => state.readSkill)
@@ -71,9 +84,7 @@ function SkillCard({ row }: { row: SkillRow }) {
           <div className={css.copy}>
             <div className={css.name}>
               <span>{row.name}</span>
-              <span className={css.source}>
-                {t(row.source === 'project' ? 'settings.skillProject' : 'settings.skillGlobal')}
-              </span>
+              <span className={css.source}>{t(sourceLabel(row.source))}</span>
             </div>
             <div className={css.description}>{row.description}</div>
             <div className={css.path}>{row.path}</div>

@@ -59,6 +59,7 @@ from zenagent.i18n import t
 
 _log = logging.getLogger(__name__)
 from zenagent.limits import Limits
+from zenagent.llm_hints import HintCache
 from zenagent.mcp.manager import McpManager
 from zenagent.prompts import (
     PromptContext,
@@ -223,6 +224,8 @@ class Runtime:
         self.goal_resume: Callable[[], None] | None = None
         #: Background namer for a new conversation; prepare() installs it.
         self.auto_titler: AutoTitler | None = None
+        #: Cached model-compressed skill hints; only on zen's own provider.
+        self.hint_cache: HintCache | None = None
         #: Extra workspace roots tracked by /add-dir (display only for now).
         self.extra_dirs: list[Path] = []
         #: JSONL trace path when the frontend started with --trace.
@@ -674,9 +677,10 @@ class Runtime:
             from zenagent.tools.jobs import release_job_manager
 
             await release_job_manager()
-        if self.auto_titler is not None:
-            titler, self.auto_titler = self.auto_titler, None
-            await titler.finish()
+        for background in (self.hint_cache, self.auto_titler):
+            if background is not None:
+                await background.finish()
+        self.hint_cache = self.auto_titler = None
         self._drop_unused_session()
         leases.release_session_lease(self)
         # A mid-switch close (abort during session switch) may have left the

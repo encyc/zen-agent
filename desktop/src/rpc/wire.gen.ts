@@ -418,12 +418,12 @@ export interface SecretProviderRow {
   current?: boolean
 }
 
-/** One discovered skill of the settings list. */
+/** One discovered skill; `source` names its root (tier x layout). */
 export interface SkillRow {
   name: string
   description: string
   path: string
-  source: 'project' | 'global'
+  source: 'project' | 'project-shared' | 'shared' | 'global'
   enabled: boolean
 }
 

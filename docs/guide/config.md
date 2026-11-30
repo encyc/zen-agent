@@ -160,7 +160,8 @@ max_transcript_file_bytes = 8388608  # 单条转录超过 8 MiB 就截断并标�
 
 ```toml
 [limits.skills]
-max_index_bytes = 12288        # 系统提示里技能索引的总大小上限（超出显示 "more skills omitted"）
+max_index_bytes = 16384        # 系统提示里技能索引的总大小上限（超出先缩 hint，再显示 "more skills omitted"）
+description_chars = 90         # 每条 routing hint 的字符上限（首句 + 触发子句，按子句边界截断）
 max_body_bytes = 32768         # 单次 read_skill / /skill: 注入正文的上限，超出截断并标注
 
 [limits.context]

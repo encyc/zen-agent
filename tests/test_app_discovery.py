@@ -430,3 +430,24 @@ async def test_the_session_tools_are_pinned_to_the_runtime_root(
     assert "only in the other project" in result.content[0].text
     # The listing asked for the runtime's root, resolved -- not the process cwd.
     assert asked and asked[-1] == runtime.root
+
+
+async def test_a_cached_hint_reaches_the_prompt(runtime_factory, skill_root, tmp_path):
+    """The model's compressed hint wins over the deterministic preview."""
+    from zenagent.llm_hints import HintCache
+
+    write_skill(
+        skill_root, "deploy", description="Ship the app. Use when releasing to prod."
+    )
+    runtime = await runtime_factory(skills=True)
+    preview = runtime.agent.system_prompt
+    assert "Ship the app" in preview
+
+    cache = HintCache(tmp_path / "hints.json")
+    cache.store("Ship the app. Use when releasing to prod.", 90, "prod releases")
+    runtime.hint_cache = cache
+    from zenagent.app import skills_recompose
+
+    skills_recompose.recompose(runtime)
+
+    assert "deploy: prod releases" in runtime.agent.system_prompt

@@ -24,7 +24,7 @@ __all__ = [
 
 #: Bumped whenever block content changes; recorded in eval reports and the
 #: prompt CHANGELOG.
-PROMPT_VERSION = "2026-11-28.2"
+PROMPT_VERSION = "2026-11-30.1"
 
 CacheClass = Literal["stable", "session", "volatile"]
 
@@ -196,6 +196,22 @@ BLOCKS: dict[str, BlockSpec] = {
         required_vars=("entries",),
         optional=True,
     ),
+    "skill.hint.system": BlockSpec(
+        id="skill.hint.system",
+        path="skills_hint_system.md",
+        version=PROMPT_VERSION,
+        cache_class="stable",
+        budget_chars=700,
+        required_vars=("max_words",),
+    ),
+    "skill.hint.user": BlockSpec(
+        id="skill.hint.user",
+        path="skills_hint_user.md",
+        version=PROMPT_VERSION,
+        cache_class="volatile",
+        budget_chars=4000,
+        required_vars=("name", "description"),
+    ),
 }
 #: Assembly order for the base system prompt. Sub-blocks are joined with a
 #: single newline (the v0.4.1 text is line-oriented).
@@ -243,7 +259,10 @@ _TOOL_VARS: dict[str, tuple[str, ...]] = {
     "glob": ("max_glob_results",),
     "grep": ("max_grep_files_per_page", "max_grep_hits_per_file"),
     "web_search": ("max_results",),
-    "read_skill": ("skill_names",),
+    #: The roster used to be inlined here as ``skill_names``; it duplicated the
+    #: index in the skills block (~2 KB at 115 skills) and the count is all this
+    #: sentence needs — the names are already in the prompt.
+    "read_skill": ("skill_count",),
     #: The builtin Computer Use server pin; the description names the version it
     #: maps to, so a stale mapping is visible in the prompt itself.
     "desktop": ("version",),

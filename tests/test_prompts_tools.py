@@ -67,10 +67,12 @@ def test_read_file_constants_flow_into_block() -> None:
     assert rendered == _golden()["read_file"]["text"]
 
 
-def test_read_skill_names_flow_into_block() -> None:
-    assert tool_description("read_skill", skill_names="alpha, beta") == _golden()[
-        "read_skill"
-    ]["text"]
+def test_read_skill_count_flows_into_block() -> None:
+    """The roster is not duplicated into the tool description any more."""
+    assert tool_description("read_skill", skill_count="2") == _golden()["read_skill"][
+        "text"
+    ]
+    assert "alpha" not in tool_description("read_skill", skill_count="2")
 
 
 def test_task_child_system_prompt_comes_from_block() -> None:

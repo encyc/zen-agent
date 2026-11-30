@@ -1,27 +1,29 @@
 {
   "python": {
     "zenagent/app/commands.py": 920,
-    "zenagent/app/chat.py": 881,
+    "zenagent/app/chat.py": 883,
     "zenagent/agent/session.py": 840,
     "zenagent/limits.py": 963,
-    "zenagent/cli/tui/app.py": 822
+    "zenagent/cli/tui/app.py": 822,
+    "zenagent/app/runtime.py": 850
   },
   "ts": {
-    "desktop/src/state/appStore.ts": 1201,
+    "desktop/src/state/appStore.ts": 1218,
     "desktop/src/dev/bridge.ts": 1040
   },
   "_notes": {
     "_readme": "Entries beyond the 800-line default cap, each recorded at real size +10. Catalog files (message dictionaries) are measured in entries against an 800-entry cap instead, so they no longer appear here — see scripts/check_architecture.py. The entries below must be paid back by 2026-12-31 (audit §6.4 follow-up plan: runtime assembly slice, commands split, desktop store/spec splits).",
     "python": {
       "zenagent/app/commands.py": "payback 2026-12-31 (TUI panel/command surface; split job subcommands next)",
-      "zenagent/app/chat.py": "payback 2026-12-31 (goal hooks; split job/subagent views next)",
+      "zenagent/app/chat.py": "payback 2026-12-31 (883: post-StringAnalysisStream growth, recorded here so the release gate is honest rather than bypassed; split job/subagent views next)",
       "zenagent/agent/session.py": "payback 2026-12-31 (sidecars extracted to session_sidecars.py; 920→840)",
       "zenagent/limits.py": "payback 2026-12-31 (goal knob registry split; config field refusals)",
-      "zenagent/cli/tui/app.py": "payback 2026-12-31 (surface launchers; split pickers/panels next)"
+      "zenagent/cli/tui/app.py": "payback 2026-12-31 (surface launchers; split pickers/panels next)",
+      "zenagent/app/runtime.py": "payback 2026-12-31 (850: boot no longer gates on MCP connections plus the background skill-hint cache; the audit §6.4 runtime-assembly slice is the payback)"
     },
     "ts": {
       "desktop/src/dev/bridge.ts": "payback 2026-12-31 (mirrors follow-up/continuation/interrupt frames, now git review mocks)",
-      "desktop/src/state/appStore.ts": "payback 2026-12-31 (slice stores; follow-up + interrupt lane actions)"
+      "desktop/src/state/appStore.ts": "payback 2026-12-31 (1218: recorded at real size so the gate blocks new growth; slice stores; follow-up + interrupt lane actions)"
     }
   }
 }

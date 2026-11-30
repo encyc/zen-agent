@@ -362,9 +362,9 @@ SHAPES: dict[str, dict] = dict(
             "name": Field(STRING),
             "description": Field(STRING),
             "path": Field(STRING),
-            "source": Field(one_of("project", "global")),
+            "source": Field(one_of("project", "project-shared", "shared", "global")),
             "enabled": Field(BOOL),
-        }, doc="One discovered skill of the settings list."),
+        }, doc="One discovered skill; `source` names its root (tier x layout)."),
         shape("LimitKnob", {
             "key": Field(STRING),
             "section": Field(STRING),
@@ -455,9 +455,9 @@ shape("SkillRow", {
     "name": Field(STRING),
     "description": Field(STRING),
     "path": Field(STRING),
-    "source": Field(one_of("project", "global")),
+    "source": Field(one_of("project", "project-shared", "shared", "global")),
     "enabled": Field(BOOL),
-}, doc="One discovered skill of the settings list."),
+}, doc="One discovered skill; `source` names its root (tier x layout)."),
 shape("LimitKnob", {
     "key": Field(STRING),
     "section": Field(STRING),

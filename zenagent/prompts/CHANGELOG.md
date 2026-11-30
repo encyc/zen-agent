@@ -4,6 +4,26 @@ Every content change bumps `PROMPT_VERSION` (`zenagent/prompts/spec.py`) and get
 one entry here: what changed, why, and the experiment/report that justified it.
 P0 extracted the v0.4.1 text verbatim — no behavior change.
 
+## 2026-11-30.1 — skill hints, and one roster stops being duplicated
+
+- `tool.read_skill` stops inlining every skill name. At 115 skills the roster
+  was 2,060 B of a 3,209-character tool budget, and it said nothing the skills
+  block does not already say — the model lost no information, the prompt lost
+  ~2 KB. The variable changed from `skill_names` to `skill_count`, and the
+  sentence now points at the system prompt for the roster.
+- Two blocks are new: `skill.hint.system` (budget 700) and `skill.hint.user`
+  (budget 4000). They drive the background compression of a SKILL.md
+  description into a routing hint: ≤12 words, say *when* to use it, keep the
+  trigger words, do not restate the name, answer in the description's language.
+  Same shape as the title and compaction calls — prose in the blocks, values
+  passed by the caller.
+- The `skills` block header is unchanged; what it lists changed. Each line is
+  now a routing hint (first sentence + trigger clause, or the compressed one
+  when cached) instead of a 120-character slice of raw description.
+- Index budget: `MAX_INDEX_BYTES` is no longer the binding description of the
+  contract, `[limits.skills].description_chars` is. Measured on a 178-skill
+  library, 90-character hints render to ~15.2 KB.
+
 ## 2026-11-28.2 — `read_image` joins the roster
 
 - One block is new: `tool.read_image` (204 chars, budget 900). It documents the

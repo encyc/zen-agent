@@ -3,6 +3,65 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.16.2 — 2026-11-30
+
+### Added
+
+- **Shared skill libraries: `.agents/skills` is discovered.** Skills were read
+  from `.zenagent/skills` only, so the cross-harness directory that Codex,
+  Cursor, Copilot and Gemini CLI all read had to be symlinked into zen's own
+  layout to be seen. Four roots are now searched, highest priority first:
+  `<repo>/.zenagent/skills`, `<repo>/.agents/skills`, `~/.zenagent/skills`,
+  `~/.agents/skills`. A library copied into both layouts is not an error: an
+  identical duplicate is deduplicated silently, and only a *diverged* fork
+  warns. Measured on one real machine, the extra roots take the library from 59
+  skills to 178.
+- **Model-compressed routing hints** (`zenagent/llm_hints.py`). The system
+  prompt carries one line per skill, and a SKILL.md description is 200-1000
+  characters of prose written for a human. Each line is now a routing hint —
+  what the skill is *and when to use it*. Two sources, best-available-wins: a
+  deterministic preview (first sentence + the trigger clause, cut at a clause
+  boundary, no network) is what always ships, and a cached small-model
+  compression (`~/.zenagent/skill-hints.json`, keyed by description content)
+  replaces it once it exists. Compression runs in the background and is never
+  awaited, so a session start is never blocked and an unreachable provider just
+  leaves the preview in place.
+- `[limits.skills].description_chars` (default 90) caps one hint; the settings
+  page, `zen doctor` and `config.toml` all read the same registry entry.
+
+### Changed
+
+- **The skill index shrinks hints before it drops entries.**
+  `[limits.skills].max_index_bytes` default rises 12288 → 16384 (the old figure
+  was sized for a 15-skill library; 178 skills at 90-character hints is ~15.2
+  KB). Past the cap the hint budget steps down 90 → 70 → 55 → 40 and every
+  skill keeps its name; only when even that floor overflows does the list end
+  with `... more skills omitted`.
+- **The `read_skill` description no longer repeats every skill name.** The names
+  are already in the prompt's skills block; duplicating them cost ~2 KB at 115
+  skills for no extra information. The description now states the count.
+- `SkillRow.source` on the wire gained `shared` and `project-shared`, so the
+  settings page can tell a shared library from zen's own.
+
+### Fixed
+
+- **Frontmatter parsing accepts the YAML real skills use.** The reader only
+  understood flat `key: value`, so a SKILL.md using a folded/literal block
+  scalar (`description: >-`) or nested metadata (`compatibility:`,
+  `triggers:`) was rejected and skipped. On one real shared library that was
+  66 of 148 directories silently missing. Block scalars are now joined and
+  nested mappings/lists are skipped rather than treated as malformed; only a
+  genuinely broken file is still reported.
+- **Hint compression does not fire from synchronous callers, and a failure is
+  not retried forever.** `recompose` is synchronous but runs inside the prompt
+  path, so `schedule` can be reached with no event loop; it used to raise
+  `RuntimeError: no running event loop` out of the prompt. It now returns 0 and
+  claims nothing, so a later async caller still gets its turn. Separately, a
+  provider that failed left the cache empty, so every `recompose` — every
+  prompt, every reload — re-queued the whole library; failures are now
+  remembered per description for the life of the process, and editing a skill's
+  description clears the memo for that skill.
+
 ## v0.16.1 — 2026-11-29
 
 ### Added

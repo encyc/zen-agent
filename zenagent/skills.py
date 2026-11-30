@@ -8,12 +8,27 @@ A skill is a directory with a ``SKILL.md``:
     ---
     (instructions the model reads when it decides the skill applies)
 
-Only the name + description go into the system prompt; the body is fetched with
-the ``read_skill`` tool, so a large library of skills costs almost no context.
+Only the name + a short routing hint go into the system prompt; the body is
+fetched with the ``read_skill`` tool, so a large library costs little context.
+
+The hint is the part worth reading carefully. A SKILL.md description is written
+for a human and is often 200-1000 characters of prose; pasting it into the
+system prompt at 150 skills is the dominant prompt cost. Two things keep it in
+check, both in :func:`routing_hint`:
+
+* **Deterministic preview** — the first sentence plus the trigger clause
+  (``Use when…`` / ``当…时``), cut at a clause boundary. No model call, no
+  network, available in the first millisecond of a session.
+* **A model-compressed hint**, when one has been cached (:mod:`zenagent.llm_hints`).
+  The preview is what ships until that lands, and what ships forever if the
+  provider is unreachable — a skill library must never be blocked on a
+  background call.
 """
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,11 +42,14 @@ from zenagent.types import TextContent
 __all__ = [
     "MAX_INDEX_BYTES",
     "MAX_SKILL_BODY_BYTES",
+    "SKILL_FILE",
+    "HintFn",
     "Skill",
     "build_skill_tool",
     "default_skill_roots",
     "discover_skills",
     "format_skill_entries",
+    "routing_hint",
     "skills_prompt_index",
 ]
 
@@ -54,6 +72,24 @@ MAX_SKILL_BODY_BYTES = 32768
 #: Cap for a derived description line.
 _MAX_DESCRIPTION = 120
 
+#: Default cap for one routing hint (``[limits.skills].description_chars``).
+#:
+#: Measured on a 178-skill library (``~/.zenagent`` + ``~/.agents``): 90 chars
+#: renders to ~12.3 KB, i.e. it fits :data:`MAX_INDEX_BYTES` on its own. Below
+#: 70 the hints stop carrying a trigger clause and degrade into headline-only,
+#: so the shrink ladder floors there.
+DEFAULT_DESCRIPTION_CHARS = 90
+
+#: Sentence boundaries that end a description's first sentence.
+_SENTENCE_END = re.compile(r"(?<=[.。!?！？])\s*")
+
+#: The clause that says *when* to use a skill — the half a hint must keep.
+_TRIGGER = re.compile(
+    r"(?i)(?:use (?:this )?(?:when|for|if|before|after)"
+    r"|triggers? (?:on|when)|activate when|invoke (?:for|when)"
+    r"|when (?:the user|you)|当[^，。]{0,18}时|需要[^，。]{0,18}时)"
+)
+
 
 @dataclass
 class Skill:
@@ -65,6 +101,13 @@ class Skill:
     body: str
 
 
+#: How a skill's index line is produced: ``(skill, limit) -> hint``.
+#:
+#: The default is :func:`routing_hint`; the runtime passes a lookup that prefers a
+#: model-compressed hint and falls back to that preview.
+HintFn = Callable[["Skill", int], str]
+
+
 def _first_line(text: str) -> str:
     for line in text.splitlines():
         stripped = line.strip()
@@ -73,12 +116,69 @@ def _first_line(text: str) -> str:
     return ""
 
 
+def _sentences(text: str) -> list[str]:
+    return [part.strip() for part in _SENTENCE_END.split(" ".join(text.split())) if part.strip()]
+
+
+def _trigger_sentence(sentences: list[str]) -> str:
+    """The sentence that names the trigger, preferring one after the headline."""
+    for sentence in sentences[1:]:
+        if _TRIGGER.search(sentence):
+            return sentence
+    for sentence in sentences:
+        if _TRIGGER.search(sentence):
+            return sentence
+    return ""
+
+
+def _cut(text: str, limit: int) -> str:
+    """Truncate at a clause boundary near ``limit``, marking the cut with ``…``."""
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    for separator in ("; ", ", ", "，", " — ", " - "):
+        at = head.rfind(separator)
+        if at > limit * 0.55:
+            return head[:at].rstrip(" ,;，；-—") + "…"
+    at = head.rfind(" ")
+    return (head[:at] if at > limit * 0.5 else head).rstrip(" ,;，；-—") + "…"
+
+
+def routing_hint(description: str, limit: int = DEFAULT_DESCRIPTION_CHARS) -> str:
+    """A SKILL.md description -> one line that says what *and* when.
+
+    The headline sentence answers "what is this"; the trigger sentence answers
+    the question the model is actually asking ("does this apply *now*"). Keeping
+    both, each cut at a clause boundary, is what makes a 90-character line more
+    useful than a 200-character one truncated mid-word.
+
+    Deliberately pure and deterministic: it must be cheap enough to run on every
+    session start and predictable enough to test.
+    """
+    if not description:
+        return ""
+    sentences = _sentences(description)
+    if not sentences:
+        return ""
+    headline = sentences[0]
+    trigger = _trigger_sentence(sentences)
+    if not trigger or trigger == headline:
+        return _cut(headline, limit)
+    head = _cut(headline, int(limit * 0.6))
+    return f"{head} {_cut(trigger, max(24, limit - len(head) - 1))}".strip()
+
+
 def discover_skills(roots: list[Path]) -> tuple[list[Skill], list[str]]:
     """Find ``<root>/<dir>/SKILL.md`` skills; returns ``(skills, warnings)``.
 
     Roots are searched in order and the first definition of a name wins, so put
     the project root before the user root to let a project override a global
     skill.
+
+    Duplicates are quiet when the two files are the same skill (a ``.agents``
+    library symlinked or copied into ``.zenagent`` is the normal case, not a
+    mistake) and a warning only when the shadowed copy differs — that is the one
+    a user wants to know about.
     """
     skills: dict[str, Skill] = {}
     warnings: list[str] = []
@@ -105,10 +205,13 @@ def discover_skills(roots: list[Path]) -> tuple[list[Skill], list[str]]:
             description = (
                 meta.get("description") or _first_line(body) or "(no description)"
             )
-            if name in skills:
-                warnings.append(
-                    f"{path}: duplicate skill {name!r} (keeping {skills[name].path})"
-                )
+            kept = skills.get(name)
+            if kept is not None:
+                if kept.description != description or kept.body != body:
+                    warnings.append(
+                        f"{path}: duplicate skill {name!r} differs from "
+                        f"{kept.path} (keeping the earlier root's copy)"
+                    )
                 continue
             skills[name] = Skill(
                 name=name, description=description, path=path, body=body
@@ -153,7 +256,7 @@ def build_skill_tool(
 
     return AgentTool(
         name="read_skill",
-        description=tool_description("read_skill", skill_names=names or "(none)"),
+        description=tool_description("read_skill", skill_count=str(len(available))),
         parameters={
             "type": "object",
             "properties": {
@@ -166,28 +269,71 @@ def build_skill_tool(
     )
 
 
-def format_skill_entries(skills: list[Skill], max_bytes: int = MAX_INDEX_BYTES) -> str:
-    """Format the bounded ``- name: description`` entries for the skills block.
+def _render_entries(
+    skills: list[Skill], hint_chars: int, hint: HintFn | None = None
+) -> str:
+    def resolve(skill: Skill) -> str:
+        if hint is not None:
+            return hint(skill, hint_chars)
+        return routing_hint(skill.description, hint_chars)
+
+    return "\n".join(f"- {skill.name}: {resolve(skill)}" for skill in skills)
+
+
+def format_skill_entries(
+    skills: list[Skill],
+    max_bytes: int = MAX_INDEX_BYTES,
+    hint_chars: int = DEFAULT_DESCRIPTION_CHARS,
+    hint: HintFn | None = None,
+) -> str:
+    """Format the bounded ``- name: hint`` entries for the skills block.
 
     The header lives in ``zenagent/prompts/blocks/skills.md``; its rendered
     length is included in the byte cap so the visible index stays bounded.
+
+    ``hint`` overrides the deterministic preview — the runtime passes the
+    model-compressed lookup (:mod:`zenagent.llm_hints`), which falls back to the
+    preview per skill. It stays a parameter instead of an import so this module
+    keeps no dependency on providers or on the cache file.
+
+    When the library outgrows the cap, the hints shrink before anything is
+    dropped: a 30-character hint for every skill beats a full paragraph for
+    half of them, because the model's first question is *which* skills exist,
+    not what each one says in detail. Only when even that floor overflows does
+    the list get cut, and the names stay reachable (the ``read_skill`` error
+    lists them).
     """
     if not skills:
         return ""
     header = render(read_block("skills"), {"entries": ""})
-    entries: list[str] = []
+    budget = max_bytes - len(header.encode("utf-8"))
+    ladder = [hint_chars] + [step for step in (70, 55, 40) if step < hint_chars]
+    for step in ladder:
+        entries = _render_entries(skills, step, hint)
+        if len(entries.encode("utf-8")) <= budget:
+            return entries
+    kept: list[str] = []
     for skill in skills:
-        entry = f"- {skill.name}: {skill.description}"
-        if len((header + "\n".join([*entries, entry])).encode("utf-8")) > max_bytes:
-            entries.append("- ... more skills omitted")
+        text = (
+            hint(skill, ladder[-1])
+            if hint is not None
+            else routing_hint(skill.description, ladder[-1])
+        )
+        entry = f"- {skill.name}: {text}"
+        if len((header + "\n".join([*kept, entry])).encode("utf-8")) > max_bytes:
+            kept.append("- ... more skills omitted")
             break
-        entries.append(entry)
-    return "\n".join(entries)
+        kept.append(entry)
+    return "\n".join(kept)
 
 
-def skills_prompt_index(skills: list[Skill], max_bytes: int = MAX_INDEX_BYTES) -> str:
+def skills_prompt_index(
+    skills: list[Skill],
+    max_bytes: int = MAX_INDEX_BYTES,
+    hint_chars: int = DEFAULT_DESCRIPTION_CHARS,
+) -> str:
     """A bounded index of available skills for the system prompt."""
-    entries = format_skill_entries(skills, max_bytes)
+    entries = format_skill_entries(skills, max_bytes, hint_chars)
     if not entries:
         return ""
     return render(read_block("skills"), {"entries": entries})
@@ -198,8 +344,48 @@ def default_skill_roots(cwd: Path) -> list[Path]:
 
     The project directory is the nearest ancestor with a ``.git`` marker, so
     opening the agent in a subdirectory still finds the repository's skills.
+
+    Four roots in two tiers. ``.zenagent`` is zen's own layout and wins; the
+    ``.agents`` tier is the cross-harness convention (Codex, Cursor, Copilot and
+    Gemini CLI read it), so a library shared with those tools is discovered
+    without symlinking it into every harness's directory. Within one tier the
+    project root beats the user root.
     """
-    from zenagent.project import find_project_root
+    from zenagent.project import find_project_root, zenagent_home
 
     root = find_project_root(cwd)
-    return [root / ".zenagent" / "skills", Path.home() / ".zenagent" / "skills"]
+    home = Path.home()
+    return [
+        root / ".zenagent" / "skills",
+        root / ".agents" / "skills",
+        zenagent_home() / "skills",
+        home / ".agents" / "skills",
+    ]
+
+
+def skill_source(path: Path, roots: list[Path]) -> str:
+    """Label the root a skill came from: ``project``/``shared``/``global``.
+
+    Two independent axes, derived from the *root*, never from the file's
+    location: the tier (a root under the project vs under the user's home) and
+    the layout (``.zenagent`` is zen's own; ``.agents`` is the cross-harness
+    directory). A project skill in the shared directory is
+    ``project-shared`` — the settings page needs both halves to tell a shared
+    library from zen's own.
+
+    Roots are matched in order, so the caller's precedence decides the label.
+    """
+    home = Path.home().expanduser()
+    target = Path(path).expanduser()
+    for root in roots:
+        candidate = Path(root).expanduser()
+        try:
+            target.relative_to(candidate)
+        except ValueError:
+            continue
+        shared = candidate.parent.name == ".agents"
+        project = home != candidate and home not in candidate.parents
+        if project:
+            return "project-shared" if shared else "project"
+        return "shared" if shared else "global"
+    return "global"

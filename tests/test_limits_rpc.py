@@ -64,13 +64,17 @@ async def test_get_lists_every_knob_with_defaults(runtime_factory, config_file):
     ]
     knobs = knobs_by_key(result)
     # The retired turn/spend and orchestration knobs are gone from the registry.
-    assert len(knobs) == 13
+    assert len(knobs) == 14
     index = knobs["limits.skills.max_index_bytes"]
-    assert index["value"] == 12288
-    assert index["default"] == 12288
+    assert index["value"] == 16384
+    assert index["default"] == 16384
     assert index["explicit"] is False
     assert index["apply"] == "immediate"
     assert index["unit"] == "bytes"
+    # The per-hint cap is the knob that keeps a 150-skill library in budget.
+    hint = knobs["limits.skills.description_chars"]
+    assert hint["value"] == 90
+    assert hint["unit"] == "characters per routing hint"
     # The already-shipped subagent budgets are part of the same page.
     assert knobs["task.timeout_s"]["section"] == "subagents"
     assert knobs["task.timeout_s"]["value"] == 900

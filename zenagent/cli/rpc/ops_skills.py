@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import shlex
-from pathlib import Path
 
 from zenagent import settings
 from zenagent.cli.rpc.errors import failure_frame
@@ -20,6 +19,7 @@ from zenagent.skills import (
     MAX_SKILL_BODY_BYTES,
     default_skill_roots,
     discover_skills,
+    skill_source,
 )
 
 #: Server-side diagnostics; raw exception detail never crosses the wire.
@@ -40,23 +40,20 @@ class SkillsOps:
 
     @staticmethod
     def _skill_rows(roots, skills) -> list[dict]:
-        project_root = Path(roots[0]).expanduser() if roots else None
+        """One row per skill, labelled with the root it came from.
+
+        The labelling lives in :func:`zenagent.skills.skill_source` so it stays
+        in one place with the root order it describes.
+        """
         disabled = settings.disabled_skills()
         rows = []
         for skill in sorted(skills, key=lambda item: item.name):
-            source = "global"
-            if project_root is not None:
-                try:
-                    skill.path.relative_to(project_root)
-                    source = "project"
-                except ValueError:
-                    pass
             rows.append(
                 {
                     "name": skill.name,
                     "description": skill.description,
                     "path": str(skill.path),
-                    "source": source,
+                    "source": skill_source(skill.path, roots),
                     "enabled": skill.name not in disabled,
                 }
             )

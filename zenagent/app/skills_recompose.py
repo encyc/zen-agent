@@ -16,6 +16,7 @@ from zenagent.agent.memory_store import MemoryStore
 from zenagent.app.rewind import build_checkpoint_tools
 from zenagent.extensions import load_extensions
 from zenagent.i18n import t
+from zenagent.llm_hints import hint_for
 from zenagent.mcp.builtin import BUILTIN_SERVERS
 from zenagent.skills import (
     build_skill_tool,
@@ -179,9 +180,18 @@ def recompose(runtime: Runtime) -> None:
     if runtime.profile.tools_allow is not None:
         tools = [tool for tool in tools if tool.name in runtime.profile.tools_allow]
     tools = [*tools, *runtime.profile.extra_tools]
+    hint_chars = runtime.limits.description_chars
+    cache = getattr(runtime, "hint_cache", None)
     runtime._skill_entries = format_skill_entries(
-        runtime.skills, max_bytes=runtime.limits.max_index_bytes
+        runtime.skills,
+        max_bytes=runtime.limits.max_index_bytes,
+        hint_chars=hint_chars,
+        hint=(lambda skill, limit: hint_for(skill, cache, limit)) if cache else None,
     )
+    if cache is not None:
+        # Fill the missing hints in the background: this session uses whatever
+        # was cached, the next one gets the model's wording. Never awaited.
+        cache.schedule(runtime, runtime.skills, hint_chars)
     runtime.tool_registry.reconcile(tools)
     active = runtime.tool_registry.active()
     runtime._base_tools = list(active)

@@ -8,7 +8,7 @@ unit and when a change takes effect — so the settings page, ``zen doctor`` and
 the config parser cannot drift apart:
 
     [limits.skills]
-    max_index_bytes = 12288
+    max_index_bytes = 16384
 
     [limits.context]
     compact_threshold = 0.85
@@ -144,12 +144,28 @@ LIMITS: tuple[Limit, ...] = (
         name="max_index_bytes",
         section="skills",
         attr="max_index_bytes",
-        default=12288,
+        #: 12288 was sized for a 15-skill library in 2024. A library that
+        #: unions ``.zenagent`` with the cross-harness ``.agents`` directory is
+        #: routinely 150-200 skills; at the 90-character hint default that is
+        #: ~15.2 KB, so the cap has to clear it or the tail is dropped.
+        default=16384,
         kind="int",
         minimum=1024,
         maximum=262144,
         apply="immediate",
         unit="bytes",
+    ),
+    Limit(
+        table="limits.skills",
+        name="description_chars",
+        section="skills",
+        attr="description_chars",
+        default=90,
+        kind="int",
+        minimum=32,
+        maximum=400,
+        apply="immediate",
+        unit="characters per routing hint",
     ),
     Limit(
         table="limits.skills",
@@ -338,7 +354,8 @@ class Limits:
     emits keys that are explicit.
     """
 
-    max_index_bytes: int = 12288
+    max_index_bytes: int = 16384
+    description_chars: int = 90
     max_body_bytes: int = 32768
     max_context_bytes: int = 32768
     compact_threshold: float = 0.85

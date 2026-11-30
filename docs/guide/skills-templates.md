@@ -2,20 +2,26 @@
 
 两者都是「文件即扩展」，但用途不同：
 
-- **Skills**：给**模型**用。只把 `name + description` 放进 system prompt，正文由模型按需用
-  `read_skill` 加载——所以放 100 个 skill 也几乎不占上下文。
+- **Skills**：给**模型**用。只把 `name + 一行 routing hint` 放进 system prompt，正文由模型按需用
+  `read_skill` 加载——所以放 100+ 个 skill 也只占十几 KB。
 - **Templates**：给**你**用。在 REPL 里敲 `/name args`，展开成一段 prompt 发出去。
 
 ## Skills
 
-目录结构：
+目录结构（四个根，按优先级从高到低）：
 
 ```
-.zenagent/skills/pdf-report/SKILL.md      # 项目级（优先）
-~/.zenagent/skills/pdf-report/SKILL.md    # 用户级
+<repo>/.zenagent/skills/pdf-report/SKILL.md   # 项目级（zen 自己的布局，最优先）
+<repo>/.agents/skills/pdf-report/SKILL.md     # 项目级 · 跨工具共享
+~/.zenagent/skills/pdf-report/SKILL.md        # 用户级（zen 自己的布局）
+~/.agents/skills/pdf-report/SKILL.md          # 用户级 · 跨工具共享
 ```
 
-文件格式（frontmatter 可选，手写解析，不依赖 YAML）：
+`.agents/skills` 是跨 harness 的事实约定（Codex、Cursor、Copilot、Gemini CLI 都读它），
+所以和这些工具共用的技能库不用再软链进每个 harness 的目录。同一层里项目根压过用户根；
+同名的重复项只在两份内容**不同**时才 warning，相同（复制或软链）视为正常，静默去重。
+
+文件格式（frontmatter 手写解析，不依赖 YAML；支持 SKILL.md 实际会用的那部分 YAML）：
 
 ```markdown
 ---
@@ -29,11 +35,28 @@ description: Build a PDF status report from a CSV
 行为：
 
 - `name` 缺省用目录名；`description` 缺省用正文第一行。
-- 项目根优先于用户根，同名时项目赢并 warning。
-- frontmatter 未闭合 / 行缺冒号 → 跳过该 skill 并 warning，不影响其他。
-- prompt 里的索引上限 12KB（`MAX_INDEX_BYTES`；超出显示 "more skills omitted"，
-  被省略的 skill 仍能按名字 `read_skill` / `/skill:<name>` 调用——`read_skill`
-  的工具描述列的是全部名字，丢的只是"什么时候该用"那一行）。
+- 支持折叠/字面块标量（`description: >-` / `|`）和嵌套元数据（`compatibility:`、
+  `triggers:` 等列表/映射会被跳过而不是判为格式错误），所以带这类元数据的第三方
+  SKILL.md 也能被读到。
+- frontmatter 未闭合 / 顶层行缺冒号 → 跳过该 skill 并 warning，不影响其他。
+- 进 prompt 的不是原始 description，而是一行 **routing hint**：首句 + 触发子句
+  （`Use when…` / `当…时`），按子句边界截断到 `[limits.skills].description_chars`
+  （默认 90 字符）。200 个技能的原始描述会长到 30–40KB，hint 让它落在 15KB 量级，
+  而"什么时候该用"这个关键信息还在。
+- 索引上限 `[limits.skills].max_index_bytes`（默认 16KB）。超预算时先**缩 hint**
+  （90 → 70 → 55 → 40）再考虑丢条目——模型第一个要回答的问题是"有哪些技能"，
+  不是"每个技能细节"。只有缩到地板还放不下才显示 "more skills omitted"，
+  被省略的名字仍能按 `read_skill` / `/skill:<name>` 调用。
+- hint 有**两档来源**，取"现在能拿到的最好那个"：
+  1. **确定性预览**（默认，永远可用、零延迟）：首句 + 触发子句，纯函数，无网络。
+  2. **模型压缩**（后台填充，命中即用）：同一份提示词走一次小请求，压成
+     ≤12 个词的 routing hint，结果按 description 内容哈希存进
+     `~/.zenagent/skill-hints.json`。**从不阻塞会话启动**——本次用预览，
+     下次启动（或 `/reload`）拿到压缩结果就换掉；provider 不可用时预览一直用下去。
+     描述一改，哈希变，旧 hint 自动失效。注入 stream_fn 的调用方（测试/SDK）
+     不会触发这些后台请求。
+- `read_skill` 的工具描述只说技能数量，不再重复列出全部名字（名字已经在索引里，
+  115 个技能会让描述白涨 2KB）。
 - `read_skill` 返回正文，上限 32KB，超出截断并标注。
 - `read_skill` 是只读工具，不需要 `--yes`。
 - `/skills` **先重扫 skills 根目录再列出**（纯文件读取，15 个 skill 约 0.7ms），

@@ -54,6 +54,7 @@ def overrides(runtime: Runtime) -> dict[str, str]:
     active: dict[str, str] = {}
     if not runtime.skills_enabled:
         active["max_index_bytes"] = "--no-skills"
+        active["description_chars"] = "--no-skills"
         active["max_body_bytes"] = "--no-skills"
     if not runtime.profile.context_files:
         active["max_context_bytes"] = "--no-context-files"

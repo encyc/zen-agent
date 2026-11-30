@@ -66,6 +66,7 @@ from zenagent.config import (
 )
 from zenagent.extensions import load_extensions
 from zenagent.i18n import t
+from zenagent.llm_hints import HintCache
 from zenagent.providers.catalog import load_catalog
 from zenagent.skills import default_skill_roots, discover_skills
 from zenagent.templates import default_template_roots, discover_templates
@@ -339,6 +340,9 @@ async def assemble(
             titler = AutoTitler(runtime)
             runtime.auto_titler = titler
             agent.subscribe(titler)
+            # Same rule for model-compressed skill hints: the cache file is
+            # shared, but only a runtime on zen's own provider fills it.
+            runtime.hint_cache = HintCache()
         runtime.session.append_meta(mode_record(runtime._mode))
         if runtime.journal is not None:
             attach_journal(agent, runtime.journal)

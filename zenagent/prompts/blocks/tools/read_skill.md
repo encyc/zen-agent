@@ -1,1 +1,1 @@
-Load a skill's instructions by name before following it. Available skills: {{skill_names}}
+Load a skill's instructions by name before following it. {{skill_count}} skills are installed; the system prompt lists each one's name and when to use it.

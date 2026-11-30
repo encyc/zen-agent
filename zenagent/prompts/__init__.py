@@ -31,6 +31,7 @@ __all__ = [
     "RenderedPrompt",
     "compact_result",
     "compose_compact",
+    "compose_skill_hint",
     "compose_system",
     "compose_title",
     "render",
@@ -257,3 +258,19 @@ def compose_title(prompt: str) -> tuple[str, str]:
 def compact_result(summary: str, *, root: Path | None = None) -> str:
     """Render the user message that replaces the transcript after compaction."""
     return render(read_block("compact.result", root), {"summary": summary})
+
+
+def compose_skill_hint(name: str, description: str, max_words: int = 12) -> tuple[str, str]:
+    """Render the skill-description compression request as ``(system, user)``.
+
+    The third kind of background call (omp's ``compress-description``): same
+    model, same retry-free failure mode. The result is cached per description, so
+    this runs once per skill, not once per session.
+    """
+    return (
+        render(read_block("skill.hint.system"), {"max_words": str(max_words)}),
+        render(
+            read_block("skill.hint.user"),
+            {"name": name, "description": description},
+        ),
+    )

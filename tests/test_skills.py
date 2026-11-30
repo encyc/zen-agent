@@ -54,6 +54,40 @@ def test_bad_frontmatter_line_is_reported(tmp_path):
     assert warnings and "bad frontmatter line" in warnings[0]
 
 
+def test_yaml_block_scalars_and_nested_metadata_are_read(tmp_path):
+    """Real SKILL.md files use ``>-`` and ``triggers:``; neither may skip a skill."""
+    make_skill(
+        tmp_path,
+        "aminer",
+        "---\n"
+        "name: aminer\n"
+        "description: >-\n"
+        "  Query academic data.\n"
+        "  当用户需要查询论文时使用。\n"
+        "compatibility:\n"
+        "  requires:\n"
+        "    - python3\n"
+        "triggers:\n"
+        "  - papers\n"
+        "---\nbody\n",
+    )
+    skills, warnings = discover_skills([tmp_path])
+    assert warnings == []
+    assert skills[0].name == "aminer"
+    assert "Query academic data." in skills[0].description
+    assert "查询论文" in skills[0].description
+
+
+def test_literal_block_scalar_keeps_its_lines(tmp_path):
+    from zenagent.frontmatter import parse_frontmatter
+
+    meta, _body, problem = parse_frontmatter(
+        "---\ndescription: |\n  line one\n  line two\n---\nbody\n"
+    )
+    assert problem is None
+    assert meta["description"] == "line one line two"
+
+
 def test_project_root_wins_over_user_root(tmp_path):
     project = tmp_path / "project"
     user = tmp_path / "user"
@@ -107,4 +141,75 @@ def test_empty_skills_produce_no_index():
 def test_default_roots_put_the_project_first(tmp_path):
     roots = default_skill_roots(tmp_path)
     assert roots[0] == tmp_path / ".zenagent" / "skills"
-    assert roots[1].name == "skills"
+    assert roots[1] == tmp_path / ".agents" / "skills"
+    # Both user tiers follow, zen's own layout before the cross-harness one.
+    assert roots[2].name == "skills"
+    assert roots[3].parent.name == ".agents"
+
+
+def test_the_cross_harness_directory_is_discovered(tmp_path, monkeypatch):
+    """``.agents/skills`` is the shape Codex/Cursor/Copilot read; zen joins it."""
+    from zenagent.skills import default_skill_roots
+
+    home = tmp_path / "home"
+    project = tmp_path / "repo"
+    (project / ".git").mkdir(parents=True)
+    make_skill(project, ".agents/skills/shared", "---\ndescription: Shared skill\n---\n")
+    make_skill(home, ".agents/skills/loose", "---\ndescription: Loose skill\n---\n")
+    monkeypatch.setattr("zenagent.project.zenagent_home", lambda: home / ".zenagent")
+    monkeypatch.setattr(Path, "home", lambda: home)
+    skills, _warnings = discover_skills(default_skill_roots(project))
+    assert {skill.name for skill in skills} == {"shared", "loose"}
+
+
+def test_an_identical_duplicate_is_quiet_but_a_diverged_one_warns(tmp_path):
+    """A library copied or symlinked between roots is normal; a fork is not."""
+    project, shared = tmp_path / "project", tmp_path / "user"
+    body = "---\ndescription: Same\n---\nStep one.\n"
+    make_skill(project, "same", body)
+    make_skill(shared, "same", body)
+    assert discover_skills([project, shared])[1] == []
+
+    (shared / "same" / "SKILL.md").write_text(
+        "---\ndescription: Forked\n---\nStep two.\n", encoding="utf-8"
+    )
+    warnings = discover_skills([project, shared])[1]
+    assert warnings and "differs" in warnings[0]
+
+
+def test_routing_hint_keeps_the_headline_and_the_trigger():
+    from zenagent.skills import routing_hint
+
+    hint = routing_hint(
+        "Compare coding agents on pass rate and cost. "
+        "Use when choosing between agents.",
+        90,
+    )
+    assert hint.startswith("Compare coding agents")
+    assert "Use when choosing" in hint
+    assert len(hint) <= 90
+
+
+def test_routing_hint_survives_a_description_without_a_trigger():
+    from zenagent.skills import routing_hint
+
+    assert routing_hint("Extract frames from videos.", 90) == "Extract frames from videos."
+
+
+def test_index_shrinks_hints_before_dropping_entries():
+    """178 skills must not lose their names just because hints are long."""
+    from zenagent.skills import format_skill_entries
+
+    skills = [
+        Skill(
+            name=f"skill-{index:03d}",
+            description="A long-winded description. " * 10,
+            path=Path("/x/SKILL.md"),
+            body="",
+        )
+        for index in range(178)
+    ]
+    entries = format_skill_entries(skills, max_bytes=16384, hint_chars=90)
+    assert "more skills omitted" not in entries
+    assert len(entries.splitlines()) == 178
+    assert len(entries.encode("utf-8")) <= 16384

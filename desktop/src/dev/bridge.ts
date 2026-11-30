@@ -422,7 +422,8 @@ export function installBridge(state: BridgeState) {
         // Ranges mirror the backend registry (zenagent/limits.py) so specs can
         // rely on client-side range rejection.
         const knobs = [
-          ['limits.skills', 'max_index_bytes', 12288, 'int', 'immediate', 1024, 262144, []],
+          ['limits.skills', 'max_index_bytes', 16384, 'int', 'immediate', 1024, 262144, []],
+          ['limits.skills', 'description_chars', 90, 'int', 'immediate', 32, 400, []],
           ['limits.skills', 'max_body_bytes', 32768, 'int', 'immediate', 1024, 1048576, []],
           ['limits.context', 'max_context_bytes', 32768, 'int', 'session', 0, 1048576, []],
           ['limits.context', 'compact_threshold', 0.85, 'float', 'session', 0.3, 0.99, []],

@@ -29,17 +29,32 @@ def write_skill(root: Path, name: str, description: str, body: str = "") -> Path
     return target
 
 
-def roots(tmp_path: Path) -> list[Path]:
-    return [tmp_path / "project-skills", tmp_path / "global-skills"]
+def roots(tmp_path: Path, monkeypatch=None) -> list[Path]:
+    """The four roots in their real shape: two project-tier, two user-tier.
+
+    ``skill_source`` distinguishes the tiers by the home directory (a root under
+    home is a user root), so a fixture must keep that property or the label is
+    meaningless.
+    """
+    home = tmp_path / "home"
+    project = tmp_path / "repo"
+    if monkeypatch is not None:
+        monkeypatch.setattr(Path, "home", lambda: home)
+    return [
+        project / ".zenagent" / "skills",
+        project / ".agents" / "skills",
+        home / ".zenagent" / "skills",
+        home / ".agents" / "skills",
+    ]
 
 
 async def test_list_reports_project_and_global_skills_with_enabled_state(
     runtime_factory, monkeypatch, tmp_path
 ):
-    project_root, global_root = roots(tmp_path)
+    project_root, _project_shared, global_root, _user_shared = roots(tmp_path, monkeypatch)
     write_skill(project_root, "deploy", "Ship the app")
     write_skill(global_root, "pdf", "Build a PDF")
-    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path))
+    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path, monkeypatch))
     runtime = await runtime_factory()
     writes: list[str] = []
     server = build_server(runtime, writes)
@@ -64,8 +79,8 @@ async def test_list_reports_project_and_global_skills_with_enabled_state(
 async def test_read_returns_the_body_and_rejects_unknown_skills(
     runtime_factory, monkeypatch, tmp_path
 ):
-    write_skill(roots(tmp_path)[0], "deploy", "Ship the app", "Run `make ship`.\n")
-    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path))
+    write_skill(roots(tmp_path, monkeypatch)[0], "deploy", "Ship the app", "Run `make ship`.\n")
+    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path, monkeypatch))
     runtime = await runtime_factory()
     writes: list[str] = []
     server = build_server(runtime, writes)
@@ -83,16 +98,16 @@ async def test_read_returns_the_body_and_rejects_unknown_skills(
 async def test_toggle_persists_and_filters_the_live_runtime(
     runtime_factory, monkeypatch, tmp_path
 ):
-    project_root, global_root = roots(tmp_path)
+    project_root, _project_shared, global_root, _user_shared = roots(tmp_path, monkeypatch)
     write_skill(project_root, "deploy", "Ship the app")
     write_skill(global_root, "pdf", "Build a PDF")
-    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path))
+    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path, monkeypatch))
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.default_skill_roots", lambda cwd: roots(tmp_path)
+        "zenagent.app.bootstrap.default_skill_roots", lambda cwd: roots(tmp_path, monkeypatch)
     )
     monkeypatch.setattr(
         "zenagent.app.skills_recompose.default_skill_roots",
-        lambda cwd: roots(tmp_path),
+        lambda cwd: roots(tmp_path, monkeypatch),
     )
     runtime = await runtime_factory(skills=True)
     assert {skill.name for skill in runtime.skills} == {"deploy", "pdf"}
@@ -116,8 +131,8 @@ async def test_toggle_persists_and_filters_the_live_runtime(
 
 
 async def test_toggle_rejects_unknown_skills(runtime_factory, monkeypatch, tmp_path):
-    write_skill(roots(tmp_path)[0], "deploy", "Ship the app")
-    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path))
+    write_skill(roots(tmp_path, monkeypatch)[0], "deploy", "Ship the app")
+    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path, monkeypatch))
     runtime = await runtime_factory()
     writes: list[str] = []
     server = build_server(runtime, writes)
@@ -133,9 +148,9 @@ async def test_toggle_rejects_unknown_skills(runtime_factory, monkeypatch, tmp_p
 async def test_rescan_picks_up_a_skill_added_on_disk(
     runtime_factory, monkeypatch, tmp_path
 ):
-    project_root, _ = roots(tmp_path)
+    project_root, _project_shared = roots(tmp_path, monkeypatch)[:2]
     write_skill(project_root, "deploy", "Ship the app")
-    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path))
+    monkeypatch.setattr("zenagent.cli.rpc.ops_skills.default_skill_roots", lambda cwd: roots(tmp_path, monkeypatch))
     runtime = await runtime_factory()
     writes: list[str] = []
     server = build_server(runtime, writes)
