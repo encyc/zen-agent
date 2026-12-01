@@ -3,6 +3,39 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.16.7 — 2026-12-01
+
+### Changed
+
+- **The package ships `py.typed`, so downstream hosts type-check against the
+  real API instead of `Any`.** Inline annotations are the contract: no stubs,
+  no compatibility layer, breaking changes still allowed. Seven modules (the
+  shared `types` vocabulary plus `app.{bootstrap,chat,commands,compact,
+  runtime,views}`) left the mypy ratchet — 60 remain — so the existing CI gate
+  now guards the SDK surface instead of freezing it.
+
+### Fixed
+
+- **Deserialized messages only carry blocks legal for their role.** Assistant
+  content keeps text/thinking/toolCall, tool results keep text/image, user
+  messages keep text/image; a block illegal for its role is filtered on read
+  instead of leaking past the declared union. Malformed input still raises
+  `ValueError` under the same contract.
+- **The release gate accepts the deliberately empty `py.typed` marker** while
+  still failing any other zero-byte wheel entry, and now requires the marker
+  to exist at publish time. The artifact assertions live in
+  `scripts/check_dist.py`, so the test suite runs the same checks the release
+  does, against a real `uv build`.
+- **The goal verifier follows a `/model` switch.** It resolves the provider
+  stream against the current model on every verification; before, the
+  bootstrap adapter stayed pinned, so crossing providers under `/goal` sent
+  the wrong wire format until restart.
+- **Typing-only fixes with no behavior change**: the full `TranscriptView`
+  union on the transcript, the tool-card status literal, a duck-typed
+  `JobLike` protocol for the sidebar's job list, an explicit `list[Message]`
+  for the summarizer request, and runtime attribute annotations that turn
+  optional-slot misuse into a type error.
+
 ## v0.16.6 — 2026-12-01
 
 ### Changed
