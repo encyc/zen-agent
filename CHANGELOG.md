@@ -3,6 +3,38 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.16.6 — 2026-12-01
+
+### Changed
+
+- **The desktop's first paint waits on 377 kB of JavaScript instead of 522
+  kB.** React and its runtime now build into their own chunk, and the settings
+  pages and side panels load when opened instead of riding the boot bundle.
+  Nothing about the interaction changed; the window's first frame simply has
+  less to parse.
+- **The desktop's two oversized modules were split along their real seams.**
+  `appStore.ts` was one 1,218-line file that mixed connection, catalogs,
+  transcript, turns and session ops; it is now five slices (two of them new
+  outright) behind an assembly-only orchestrator. The scripted e2e bridge was
+  one 1,036-line switch over every mock answer; it is now domain modules
+  (`bridgeChat`, `bridgeSettings`, `bridgeSession`, `bridgeWorkspace`,
+  `bridgeGit`, `bridgeProject`) over a shared context, with the Tauri IPC
+  surface in its own file. Both were the last desktop entries on the
+  architecture gate's allowlist — the TypeScript side of it is now empty, and
+  the 800-line cap holds with no exemptions for new code.
+- **A `shared/` layer holds what neither `state/` nor `ui/` owns** (lane
+  bookkeeping, workspace paths, layout math), and the message catalog is typed
+  rather than a string map, so a misspelled key fails the type check instead of
+  rendering blank at runtime.
+- **Seven floating surfaces dismiss through one hook.** Menus, the command
+  palette, the image lightbox, docks and popovers had each grown their own
+  outside-click/Escape handling; `useDismiss` now carries the rules, so the
+  surfaces agree on what a click-through and an Escape do.
+- **The desktop lint gate fails on warnings** and covers the hooks, a11y and
+  floating-promise rules, running beside the five style guards
+  (tokens/motion/radius/refs/scales). Two source-pin tests moved with the code
+  they pin rather than widening their scope.
+
 ## v0.16.5 — 2026-11-30
 
 ### Added
