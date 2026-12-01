@@ -40,5 +40,27 @@ export default defineConfig({
     target: 'es2022',
     outDir: 'dist',
     emptyOutDir: true,
+    // React and its scheduler never change between releases of app code, so
+    // they get their own chunk: a rebundle of the shell no longer re-parses
+    // them, and the app chunk stops carrying them past the 500 kB warning.
+    // Shiki is deliberately absent — its grammars are already split per
+    // language by the dynamic imports in highlight.ts, and folding them into
+    // one vendor chunk would undo that.
+    // The only chunk over Vite's 500 kB default is a Shiki grammar (cpp ~797
+    // kB), fetched the first time such a file is opened. The boot path is now
+    // index 377 kB + vendor-react 143 kB, so the warning would only fire on the
+    // lazy grammar and teach everyone to ignore it.
+    chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string): string | undefined {
+          if (!id.includes('node_modules')) return undefined
+          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
+            return 'vendor-react'
+          }
+          return undefined
+        },
+      },
+    },
   },
 })
