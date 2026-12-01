@@ -13,7 +13,7 @@
  * what keeps the graph from turning into a solid barcode.
  */
 
-import type { GitCommit } from '../../rpc/types.ts'
+import type { GitCommit } from '../rpc/types.ts'
 
 export interface LaneEdge {
   hash: string

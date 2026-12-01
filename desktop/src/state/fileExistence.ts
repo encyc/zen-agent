@@ -15,7 +15,7 @@
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import type { FsExistsResult } from '../rpc/types.ts'
-import { toWorkspacePath } from '../ui/rightbar/workspacePath.ts'
+import { toWorkspacePath } from '../shared/workspacePath.ts'
 import { useAppStore } from './appStore.ts'
 
 const REQUEST_TIMEOUT_MS = 8000

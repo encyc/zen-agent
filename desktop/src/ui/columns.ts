@@ -1,6 +1,8 @@
 /** Column solve — port of dsh ui-layout columns.ts. The right column shrinks,
  * then loses its track, before the center drops below its minimum. */
 
+import { CHAT_WIDTH_DEFAULT } from '../shared/layout.ts'
+
 export interface Columns {
   sidebar: number
   center: number
@@ -24,7 +26,7 @@ export const RIGHTBAR_DEFAULT_RATIO = 0.45
 
 export const CHAT_WIDTH_MIN = 560
 export const CHAT_WIDTH_MAX = 900
-export const CHAT_WIDTH_DEFAULT = 760
+export { CHAT_WIDTH_DEFAULT } from '../shared/layout.ts'
 
 export function clampChatWidth(px: number): number {
   return Number.isFinite(px) ? clampWidth(px, CHAT_WIDTH_MIN, CHAT_WIDTH_MAX) : CHAT_WIDTH_DEFAULT

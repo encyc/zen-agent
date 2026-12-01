@@ -5,7 +5,7 @@
 import type { ChatNode } from '../../state/chatStore.ts'
 import type { GitFileChange } from '../../rpc/types.ts'
 import { collectFileChanges } from './review.ts'
-import { toWorkspacePath } from './workspacePath.ts'
+import { toWorkspacePath } from '../../shared/workspacePath.ts'
 
 export interface GroupedChanges {
   staged: GitFileChange[]

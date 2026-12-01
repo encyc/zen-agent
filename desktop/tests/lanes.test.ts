@@ -4,7 +4,7 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assignLanes, mergeCommits } from '../src/ui/rightbar/lanes.ts'
+import { assignLanes, mergeCommits } from '../src/shared/lanes.ts'
 import type { GitCommit } from '../src/rpc/types.ts'
 
 function commit(hash: string, parents: string[] = []): GitCommit {

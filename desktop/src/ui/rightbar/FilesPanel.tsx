@@ -11,7 +11,7 @@ import { useMarkdown } from '../chat/markdown'
 import chatCss from '../chat/AssistantNodeView.module.css'
 import type { FsListResult, FsReadResult, WorkspaceEntry, WorkspaceFile } from '../../rpc/types'
 import { frameErrorNotice, type ReplyLike } from '../../rpc/frames'
-import { toWorkspacePath } from './workspacePath'
+import { toWorkspacePath } from '../../shared/workspacePath.ts'
 import { FileTypeBadge } from './FileTypeBadge.tsx'
 import {
   ensureLang,
