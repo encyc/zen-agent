@@ -569,6 +569,7 @@ async def _memory(services: AppServices, argument: str) -> CommandResult:
         entry = store.read_entry(rest[0]) if store else None
         if entry is None:
             return CommandResult(message=t("cmdmsg.memory_not_found", id=rest[0]))
+        assert store is not None  # entry is not None only when store was
         store.delete_entry(rest[0], reason="ui delete (/memory rm)")
         return CommandResult(
             message=t("cmdmsg.memory_deleted", id=rest[0], title=entry.title)
