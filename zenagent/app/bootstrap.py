@@ -68,6 +68,7 @@ from zenagent.extensions import load_extensions
 from zenagent.i18n import t
 from zenagent.llm_hints import HintCache
 from zenagent.providers.catalog import load_catalog
+from zenagent.providers.registry import stream_fn_for
 from zenagent.skills import default_skill_roots, discover_skills
 from zenagent.templates import default_template_roots, discover_templates
 from zenagent.tools import base_tools
@@ -87,7 +88,7 @@ async def assemble(
     *,
     stream_fn: StreamFn | None = None,
     assume_yes: bool = False,
-    gate: PermissionGate | None = None,
+    gate: PermissionGate | PermissionBroker | None = None,
     allow_missing_key: bool = False,
 ) -> None:
     """Assemble one runtime from ``options`` (the body of ``Runtime.bootstrap``).
@@ -293,7 +294,10 @@ async def assemble(
         runtime.goal.configure(
             limits=GoalLimits.from_limits(runtime.limits),
             verifier=ModelVerifier(
-                stream_fn=agent.stream_fn,
+                # ``agent.stream_fn`` is None when the caller injected no stream
+                # and the Agent defaults per-model; resolve it the same way the
+                # Agent would so the verifier always has a concrete caller.
+                stream_fn=agent.stream_fn or stream_fn_for(agent.model),
                 model=lambda: runtime.agent.model,
                 api_key=lambda: runtime.agent.api_key,
                 max_tokens=runtime.limits.goal_verifier_max_tokens,
@@ -360,7 +364,9 @@ async def assemble(
         runtime.warnings.extend(
             f"session {warning}" for warning in runtime.session.warnings
         )
-        return runtime
+        # ``assemble`` mutates ``runtime`` in place and returns nothing; the
+        # classmethod ``Runtime.bootstrap`` is what hands the object back.
+        return
     except BaseException:
         # Roll the partial runtime down: close() releases the session
         # lease, LSP/job refcounts and MCP in reverse order and is

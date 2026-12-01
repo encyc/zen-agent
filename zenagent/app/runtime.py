@@ -13,6 +13,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from zenagent import project
 from zenagent.agent import Agent
@@ -36,7 +37,7 @@ from zenagent.app.modes import (
     mode_prompt_note,
     normalize_mode,
 )
-from zenagent.app.permissions import PermissionGate
+from zenagent.app.permissions import PermissionBroker, PermissionGate
 from zenagent.app.rewind import RewindState
 from zenagent.app.session_meta import (
     mode_record,
@@ -58,6 +59,10 @@ from zenagent.context_files import (
 from zenagent.i18n import t
 
 _log = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from zenagent.app.journal import SnapshotJournal
+    from zenagent.tools.task import TaskTool
 from zenagent.limits import Limits
 from zenagent.llm_hints import HintCache
 from zenagent.mcp.manager import McpManager
@@ -176,11 +181,11 @@ class Runtime:
         #: Per-session escape hatch: expose the builtin server's raw tools.
         self.desktop_raw: bool = False
         self.hooks: dict[str, list] = {}
-        self.extension_files: list[str] = []
+        self.extension_files: list[str | Path] = []
         self.before_switch: SwitchHook | None = None
-        self.gate: PermissionGate | None = None
+        self.gate: PermissionGate | PermissionBroker | None = None
         #: Pre-write snapshot log; set by bootstrap when backups are enabled.
-        self.journal = None
+        self.journal: SnapshotJournal | None = None
         #: The per-session todo tool; ``switch_session`` re-points its sidecar.
         self.todo_tool: TodoTool | None = None
         #: Spill sink for oversized tool results; follows the session.
@@ -193,7 +198,7 @@ class Runtime:
         #: unused one is removed at close instead of left in the listings.
         self._created_sessions: set[Path] = set()
         #: Per-session task/subagent tool (read-only children share this model).
-        self.task_tool = None
+        self.task_tool: TaskTool | None = None
         #: The frontend that answers ``ask`` calls, installed after bootstrap
         #: (REPL reader, RPC server, the mounted TUI). None degrades gracefully.
         self.ask_handler: AskHandler | None = None
@@ -364,7 +369,7 @@ class Runtime:
         *,
         stream_fn: StreamFn | None = None,
         assume_yes: bool = False,
-        gate: PermissionGate | None = None,
+        gate: PermissionGate | PermissionBroker | None = None,
         allow_missing_key: bool = False,
     ) -> Runtime:
         from zenagent.app.bootstrap import (
