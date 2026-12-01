@@ -3,7 +3,8 @@
 
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { showShellWindow } from './state/windowShow.ts'
-import { defaultProjectCwd, lastProjectCwd, useAppStore } from './state/appStore'
+import { useAppStore } from './state/appStore'
+import { defaultProjectCwd, lastProjectCwd } from './state/lastCwd'
 import {
   clampFontScale,
   useApprovalStore,

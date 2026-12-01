@@ -8,7 +8,6 @@
     "zenagent/app/runtime.py": 850
   },
   "ts": {
-    "desktop/src/state/appStore.ts": 1218,
     "desktop/src/dev/bridge.ts": 1040
   },
   "_notes": {
@@ -22,8 +21,7 @@
       "zenagent/app/runtime.py": "payback 2026-12-31 (850: boot no longer gates on MCP connections plus the background skill-hint cache; the audit §6.4 runtime-assembly slice is the payback)"
     },
     "ts": {
-      "desktop/src/dev/bridge.ts": "payback 2026-12-31 (mirrors follow-up/continuation/interrupt frames, now git review mocks)",
-      "desktop/src/state/appStore.ts": "payback 2026-12-31 (1218: recorded at real size so the gate blocks new growth; slice stores; follow-up + interrupt lane actions)"
+      "desktop/src/dev/bridge.ts": "payback 2026-12-31 (mirrors follow-up/continuation/interrupt frames, now git review mocks)"
     }
   }
 }
