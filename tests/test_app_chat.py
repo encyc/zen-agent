@@ -6,7 +6,7 @@ import pytest
 from conftest import text_stream
 
 from zenagent.app.chat import ChatController
-from zenagent.events import AssistantEvent
+from zenagent.events import AgentEvent, AssistantEvent
 from zenagent.i18n import t
 from zenagent.types import AssistantMessage, TextContent, Usage, UserMessage
 
@@ -1354,3 +1354,22 @@ async def test_a_guard_kill_names_the_repeated_batch_in_the_transcript(runtime_f
     notices = chat.take_notices()
     assert notices and "echo" in notices[-1].text
     assert "again" not in notices[-1].text, "the notice names the call, not the output"
+
+
+async def test_last_assistant_text_returns_latest_assistant_prose(runtime_factory):
+    runtime = await runtime_factory()
+    chat = ChatController(runtime)
+    assert chat.last_assistant_text() == ""
+
+    message = AssistantMessage(
+        content=[TextContent(text="here is the plan")],
+        provider="p",
+        model="m",
+        usage=Usage(),
+        stop_reason="stop",
+        timestamp=1,
+    )
+    chat._on_event(AgentEvent(type="message_start", message=message))
+    chat._on_event(AgentEvent(type="message_end", message=message))
+
+    assert chat.last_assistant_text() == "here is the plan"
