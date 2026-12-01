@@ -35,6 +35,17 @@ matches the release tag; older history is in the repository tags and commits.
   (tokens/motion/radius/refs/scales). Two source-pin tests moved with the code
   they pin rather than widening their scope.
 
+### Fixed
+
+- **A job-log poll can no longer take the TUI down in a compose window.** The
+  one-second poll calls `JobLogScreen.set_view` from `_refresh_status`, and
+  guarding on `is_mounted` was not enough: the screen reports mounted before
+  `compose()` has added its children, so `query_one("#dialog-body")` raised
+  `NoMatches` from inside an event handler. The lookup now yields `None` and
+  the poll ends there — `compose()` renders the same snapshot anyway. This is
+  the window v0.16.3 closed for `#transcript`; CI hit it on the macOS/py3.14
+  leg while the other five legs passed.
+
 ## v0.16.5 — 2026-11-30
 
 ### Added

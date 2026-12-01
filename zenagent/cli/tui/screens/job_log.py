@@ -67,11 +67,17 @@ class JobLogScreen(DialogScreen[None]):
         """Swap the snapshot (the 1s poll calls this while the job runs)."""
         self.view = view
         # The poll can land between push_screen and the first compose: the
-        # widgets do not exist yet, and compose() renders this view anyway.
+        # screen reports mounted then, but its children do not exist yet, and
+        # compose() renders this view anyway. The lookup yields None in that
+        # window instead of letting NoMatches escape from an event handler.
         if not self.is_mounted:
             return
-        self.query_one("#dialog-body", Static).update(self._header())
-        self.query_one("#job-log-output", Static).update(self._output())
+        body = next(iter(self.query("#dialog-body").results(Static)), None)
+        output = next(iter(self.query("#job-log-output").results(Static)), None)
+        if body is None or output is None:
+            return
+        body.update(self._header())
+        output.update(self._output())
 
     def _header(self) -> Text:
         status = self.view.status
