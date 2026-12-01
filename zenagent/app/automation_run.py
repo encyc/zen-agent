@@ -156,9 +156,13 @@ def classify_outcome(
 
 #: Import seam for tests (they drive the real bootstrap off a fake stream).
 async def _prepare_headless(options):
+    # ``views=True``: a round is *driven* — it submits through a ChatController
+    # and waits on its idle edge — so the frontend stack is a dependency, not
+    # GUI decoration. ``views=False`` returns a frontend with ``chat=None`` and
+    # the round dies on its first line.
     from zenagent.app.bootstrap import prepare
 
-    return await prepare(options, assume_yes=True, views=False)
+    return await prepare(options, assume_yes=True)
 
 
 #: How long an abort may take to land before the idle wait is cut (same
@@ -230,6 +234,11 @@ async def run_headless(
         pass
 
     chat = prepared.chat
+    if chat is None:  # a prepare seam that asked for a view-less frontend
+        raise RunSetupError(
+            "an automation round drives a ChatController; "
+            "the bootstrap returned none"
+        )
     await chat.submit(wrap_prompt(task, task.run_count + 1, moment))
     idle = asyncio.create_task(chat.wait_for_idle())
     budget = timeout_s if timeout_s is not None else task.timeout_minutes * 60

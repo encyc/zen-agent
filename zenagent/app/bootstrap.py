@@ -78,7 +78,7 @@ from zenagent.trace import TraceRecorder
 if TYPE_CHECKING:
     from zenagent.providers.registry import StreamFn
 
-__all__ = ["PreparedFrontend", "assemble", "prepare"]
+__all__ = ["PreparedFrontend", "adopt_frontend_stack", "assemble", "prepare"]
 
 
 async def assemble(
@@ -388,6 +388,33 @@ class PreparedFrontend:
     commands: CommandRegistry | None = None
 
 
+def adopt_frontend_stack(
+    runtime: Runtime,
+    *,
+    chat: ChatController | None = None,
+    services: AppServices | None = None,
+    commands: CommandRegistry | None = None,
+) -> tuple[ChatController, AppServices, CommandRegistry]:
+    """The chat/service stack a frontend drives, built only where it is missing.
+
+    A frontend that already holds part of the stack must not rebuild the rest:
+    a service added here would then exist for some surfaces and silently not
+    for others. The TUI used to rebuild the whole stack for exactly that
+    reason, so the pieces it was handed win.
+    """
+    chat = chat or ChatController(runtime)
+    if services is None:
+        services = AppServices(
+            runtime=runtime,
+            chat=chat,
+            models=ModelManager(runtime),
+            sessions=SessionManager(runtime),
+        )
+    if commands is None:
+        commands = build_default_commands(services)
+    return chat, services, commands
+
+
 async def prepare(
     options: RuntimeOptions,
     *,
@@ -426,14 +453,7 @@ async def prepare(
     if not views:
         return PreparedFrontend(runtime=runtime, broker=broker)
 
-    chat = ChatController(runtime)
-    services = AppServices(
-        runtime=runtime,
-        chat=chat,
-        models=ModelManager(runtime),
-        sessions=SessionManager(runtime),
-    )
-    commands = build_default_commands(services)
+    chat, services, commands = adopt_frontend_stack(runtime)
     return PreparedFrontend(
         runtime=runtime, broker=broker, chat=chat, services=services, commands=commands
     )

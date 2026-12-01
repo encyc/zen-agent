@@ -539,7 +539,10 @@ def main(argv: list[str] | None = None) -> int:
                 # below instead of escaping as a traceback.
                 from zenagent.cli.tui import run as tui_run
 
-                prepared = await prepare(options, allow_missing_key=True, views=False)
+                # ``views=True``: the app adopts the bootstrapped chat service
+                # stack instead of rebuilding a second copy of it, so a service
+                # added to ``prepare()`` reaches the TUI automatically.
+                prepared = await prepare(options, allow_missing_key=True)
                 try:
                     image_blocks = _read_images(
                         prepared.runtime.agent.model, args.images

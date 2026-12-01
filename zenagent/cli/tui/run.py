@@ -23,6 +23,9 @@ async def run_tui_session(
     """Run the Textual app on a prepared frontend; returns the exit code."""
     app = ZenAgentApp(
         prepared.runtime,
+        chat=prepared.chat,
+        services=prepared.services,
+        commands=prepared.commands,
         theme=theme,
         language=language,
         images=images,

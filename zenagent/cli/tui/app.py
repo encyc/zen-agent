@@ -20,11 +20,10 @@ from textual.app import App
 from textual.containers import Horizontal, Vertical
 
 from zenagent.app.appearance import APPEARANCES, resolve_theme
+from zenagent.app.bootstrap import adopt_frontend_stack
 from zenagent.app.chat import ChatController
-from zenagent.app.commands import AppServices, build_default_commands
-from zenagent.app.models import ModelManager
+from zenagent.app.commands import AppServices, CommandRegistry
 from zenagent.app.runtime import Runtime
-from zenagent.app.sessions import SessionManager
 from zenagent.app.views import RunStatus
 from zenagent.cli.tui import palette
 from zenagent.cli.tui.app_parts.appearance import AppearanceMixin
@@ -133,6 +132,8 @@ class ZenAgentApp(
         runtime: Runtime,
         *,
         chat: ChatController | None = None,
+        services: AppServices | None = None,
+        commands: CommandRegistry | None = None,
         history_path: Path | None = None,
         theme: str | None = None,
         language: str | None = None,
@@ -169,7 +170,6 @@ class ZenAgentApp(
         )
         self._language_warnings = language_warnings
         self.runtime = runtime
-        self.chat = chat or ChatController(runtime, on_change=self._on_change)
         self.history = PromptHistory(history_path)
         self.exit_summary: str | None = None
         self._menus: dict[str, object] = {}
@@ -197,13 +197,13 @@ class ZenAgentApp(
         #: The open job-log overlay, refreshed while the job is running.
         self._job_log_screen = None
         self.command_hints: CommandHints | None = None
-        self.models = ModelManager(runtime)
-        self.sessions = SessionManager(runtime)
-        self.commands = build_default_commands(
-            AppServices(
-                runtime=runtime, chat=self.chat, models=self.models, sessions=self.sessions
-            )
+        # Adopt the stack ``prepare()`` built; only what is missing is built here.
+        self.chat, services, self.commands = adopt_frontend_stack(
+            runtime, chat=chat, services=services, commands=commands
         )
+        self.services = services
+        self.models, self.sessions = services.models, services.sessions
+        self.chat.on_change = self._on_change
 
     #: Seconds an ask-mode tool approval may stay open before it counts as Deny.
     approval_timeout_s: float = 120.0
