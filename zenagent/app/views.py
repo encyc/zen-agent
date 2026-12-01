@@ -6,7 +6,7 @@ import json
 import time
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from typing import Literal
+from typing import Literal, Protocol
 
 from zenagent.app.context import ContextReport
 from zenagent.app.records import is_compaction, is_tool_end
@@ -29,6 +29,7 @@ from zenagent.types import (
 
 __all__ = [
     "GoalView",
+    "JobLike",
     "JobLogView",
     "JobStatusView",
     "JobView",
@@ -37,9 +38,11 @@ __all__ = [
     "PendingMessage",
     "RunStatus",
     "SubagentView",
+    "ToolCallStatus",
     "ToolCallView",
     "TranscriptBuilder",
     "TranscriptNotice",
+    "TranscriptView",
     "args_preview",
     "job_views",
     "last_request_usage",
@@ -108,6 +111,11 @@ def user_view(
     )
 
 
+#: Every state a tool card can hold: the live ``running`` state plus the four
+#: settled outcomes :func:`settle_tool_status` returns.
+ToolCallStatus = Literal["running", "ok", "error", "interrupted", "timed_out"]
+
+
 @dataclass
 class ToolCallView:
     """A tool call card; history lacks duration/diff, live events fill them."""
@@ -121,7 +129,7 @@ class ToolCallView:
     #: Structured tool-result data for UI rendering only (never persisted or sent
     #: to the model); empty on history replay, which keeps cards generic.
     details: dict = field(default_factory=dict)
-    status: Literal["running", "ok", "error", "interrupted", "timed_out"] = "running"
+    status: ToolCallStatus = "running"
     #: Last non-empty streamed output line while the tool is running
     #: (``tool_execution_update``); empty when the tool emits no progress.
     progress: str = ""
@@ -348,7 +356,9 @@ def _text_of(content) -> str:
     return "\n".join(part for part in parts if part)
 
 
-def settle_tool_status(is_error: bool, details: dict | None) -> str:
+def settle_tool_status(
+    is_error: bool, details: dict | None
+) -> Literal["ok", "error", "timed_out", "interrupted"]:
     """The status a finished call shows, from its result.
 
     ``is_error`` stays False for a command that exits non-zero or gets killed
@@ -379,7 +389,10 @@ def _apply_tool_records(
     for record in records or ():
         if not is_tool_end(record):
             continue
-        card = cards.get(record.get("call_id"))
+        call_id = record.get("call_id")
+        if not isinstance(call_id, str):
+            continue
+        card = cards.get(call_id)
         if card is None:
             continue
         duration = record.get("duration_ms")
@@ -465,14 +478,14 @@ def messages_to_views(
                 cards[block.id] = card
                 views.append(card)
         elif isinstance(message, ToolResultMessage):
-            card = cards.get(message.tool_call_id)
-            if card is None:
+            result_card = cards.get(message.tool_call_id)
+            if result_card is None:
                 continue  # orphan result from a compacted/torn history
             paired.add(message.tool_call_id)
-            card.result_text = _text_of(message.content)
-            card.result_images = images_to_wire(message.content)
-            card.is_error = message.is_error
-            card.status = settle_tool_status(message.is_error, card.details)
+            result_card.result_text = _text_of(message.content)
+            result_card.result_images = images_to_wire(message.content)
+            result_card.is_error = message.is_error
+            result_card.status = settle_tool_status(message.is_error, result_card.details)
 
     for call_id, card in cards.items():
         if call_id not in paired and card.status == "running":
@@ -483,7 +496,18 @@ def messages_to_views(
     return views
 
 
-def job_views(jobs: Iterable[object]) -> list[JobView]:
+class JobLike(Protocol):
+    """The slice of ``zenagent.tools.jobs.Job`` the sidebar renders."""
+
+    id: str
+    command: str
+    status: JobStatusView
+    started_at: float
+    duration_ms: int | None
+    exit_code: int | None
+
+
+def job_views(jobs: Iterable[JobLike]) -> list[JobView]:
     """Map ``JobManager`` entries to UI-neutral views (duck-typed)."""
     return [
         JobView(
@@ -640,22 +664,22 @@ class TranscriptBuilder:
             self.cards[card.call_id] = card
             self._append(card)
         elif event.type == "tool_execution_update":
-            card = self.cards.get(event.tool_call_id or "")
-            if card is None or card.status != "running" or event.partial_result is None:
+            pending = self.cards.get(event.tool_call_id or "")
+            if pending is None or pending.status != "running" or event.partial_result is None:
                 return False
-            card.progress = _progress_line(event.partial_result)
+            pending.progress = _progress_line(event.partial_result)
         elif event.type == "tool_execution_end":
-            card = self.cards.get(event.tool_call_id or "")
+            finished = self.cards.get(event.tool_call_id or "")
             details = dict(getattr(event.result, "details", None) or {})
-            if card is not None:
-                card.is_error = bool(event.is_error)
-                card.status = settle_tool_status(card.is_error, details)
-                card.result_text = _result_text(event.result)
-                card.result_images = images_to_wire(getattr(event.result, "content", None))
-                card.details = details
+            if finished is not None:
+                finished.is_error = bool(event.is_error)
+                finished.status = settle_tool_status(finished.is_error, details)
+                finished.result_text = _result_text(event.result)
+                finished.result_images = images_to_wire(getattr(event.result, "content", None))
+                finished.details = details
                 diff = details.get("diff")
-                card.diff = diff if isinstance(diff, str) and diff else None
-                card.duration_ms = event.duration_ms
+                finished.diff = diff if isinstance(diff, str) and diff else None
+                finished.duration_ms = event.duration_ms
         else:
             return False
         return True

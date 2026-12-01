@@ -36,6 +36,7 @@ from zenagent.app.views import (
     ToolCallView,
     TranscriptBuilder,
     TranscriptNotice,
+    TranscriptView,
     job_views,
     last_request_usage,
     sort_jobs,
@@ -115,7 +116,7 @@ class ChatController:
     # -- snapshots ----------------------------------------------------------
 
     @property
-    def transcript(self) -> list[ToolCallView]:
+    def transcript(self) -> list[TranscriptView]:
         return list(self._builder.views)
 
     def reload_todos(self) -> None:
@@ -130,7 +131,11 @@ class ChatController:
         so the plan itself is just the model's last answer.
         """
         for view in reversed(self.transcript):
-            if getattr(view, "kind", None) == "assistant" and view.text.strip():
+            if (
+                isinstance(view, MessageView)
+                and view.kind == "assistant"
+                and view.text.strip()
+            ):
                 return view.text.strip()
         return ""
 
@@ -622,6 +627,7 @@ class ChatController:
         if divider_at is None:
             self._builder.load(self.runtime.agent.messages, records)
         else:
+            assert session is not None  # a segment start only exists with a session
             display = Session(session.path).load()
             self._builder.load(display, records, divider_at=divider_at)
         # Switching sessions/compaction changes the sidecar the HUD reads and

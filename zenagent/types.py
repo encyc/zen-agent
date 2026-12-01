@@ -3,6 +3,9 @@
 This module is the vocabulary of the whole project. Every layer speaks these
 types; the JSON shapes produced by ``to_json`` are the on-disk session format
 (one message per JSONL line), so serialization is lossless by contract.
+``message_from_json`` is deliberately stricter than the writer: malformed
+input raises ValueError, and a content block illegal for the message's role
+is dropped rather than leaked past the type.
 """
 
 from __future__ import annotations
@@ -331,7 +334,12 @@ def message_from_json(d: dict) -> Message:
                 f"got {type(content).__name__}"
             )
         if isinstance(content, list):
-            content = _blocks_from_json(content, "user message content")
+            blocks = _blocks_from_json(content, "user message content")
+            content = [
+                block
+                for block in blocks
+                if isinstance(block, (TextContent, ImageContent))
+            ]
         return UserMessage(
             content=content,
             timestamp=_require(d, "timestamp", "user message"),
@@ -339,10 +347,14 @@ def message_from_json(d: dict) -> Message:
             goal=d.get("goal") is True,
         )
     if role == "assistant":
+        blocks = _blocks_from_json(
+            _require(d, "content", "assistant message"), "assistant message content"
+        )
+        assistant_content = [
+            b for b in blocks if isinstance(b, (TextContent, ThinkingContent, ToolCall))
+        ]
         return AssistantMessage(
-            content=_blocks_from_json(
-                _require(d, "content", "assistant message"), "assistant message content"
-            ),
+            content=assistant_content,
             provider=_require(d, "provider", "assistant message"),
             model=_require(d, "model", "assistant message"),
             usage=_usage_from_json(_require(d, "usage", "assistant message")),
@@ -354,13 +366,15 @@ def message_from_json(d: dict) -> Message:
             first_token_at=d.get("first_token_at"),
         )
     if role == "toolResult":
+        blocks = _blocks_from_json(
+            _require(d, "content", "toolResult message"),
+            "toolResult message content",
+        )
+        result_content = [b for b in blocks if isinstance(b, (TextContent, ImageContent))]
         return ToolResultMessage(
             tool_call_id=_require(d, "tool_call_id", "toolResult message"),
             tool_name=_require(d, "tool_name", "toolResult message"),
-            content=_blocks_from_json(
-                _require(d, "content", "toolResult message"),
-                "toolResult message content",
-            ),
+            content=result_content,
             is_error=_require(d, "is_error", "toolResult message"),
             timestamp=_require(d, "timestamp", "toolResult message"),
         )

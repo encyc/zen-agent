@@ -87,7 +87,7 @@ async def assemble(
     *,
     stream_fn: StreamFn | None = None,
     assume_yes: bool = False,
-    gate: PermissionGate | None = None,
+    gate: PermissionGate | PermissionBroker | None = None,
     allow_missing_key: bool = False,
 ) -> None:
     """Assemble one runtime from ``options`` (the body of ``Runtime.bootstrap``).
@@ -293,6 +293,8 @@ async def assemble(
         runtime.goal.configure(
             limits=GoalLimits.from_limits(runtime.limits),
             verifier=ModelVerifier(
+                # Verbatim: the verifier resolves a None against the current
+                # model on every call, so a /model switch moves it too.
                 stream_fn=agent.stream_fn,
                 model=lambda: runtime.agent.model,
                 api_key=lambda: runtime.agent.api_key,
@@ -360,7 +362,9 @@ async def assemble(
         runtime.warnings.extend(
             f"session {warning}" for warning in runtime.session.warnings
         )
-        return runtime
+        # ``assemble`` mutates ``runtime`` in place and returns nothing; the
+        # classmethod ``Runtime.bootstrap`` is what hands the object back.
+        return
     except BaseException:
         # Roll the partial runtime down: close() releases the session
         # lease, LSP/job refcounts and MCP in reverse order and is

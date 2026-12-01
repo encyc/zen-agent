@@ -26,7 +26,7 @@ from zenagent.app.goal import (
     goal_tokens,
 )
 from zenagent.providers.catalog import Model
-from zenagent.providers.registry import StreamFn, safe_stream
+from zenagent.providers.registry import StreamFn, safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.types import (
     AssistantMessage,
@@ -119,7 +119,7 @@ class ModelVerifier:
     def __init__(
         self,
         *,
-        stream_fn: StreamFn,
+        stream_fn: StreamFn | None,
         model: Model | Callable[[], Model],
         api_key: str | Callable[[], str],
         max_tokens: int,
@@ -166,8 +166,12 @@ class ModelVerifier:
         options: StreamOptions,
     ) -> tuple[str, int]:
         last: AssistantMessage | None = None
+        # Resolve against the model actually passed in, not the one captured at
+        # assembly: verify() re-reads the model, so a /model switch must move
+        # the verifier to the matching adapter or the body/URL pair mismatches.
+        fn = self._stream_fn or stream_fn_for(model)
         async for event in safe_stream(
-            self._stream_fn, model, messages, [], options
+            fn, model, messages, [], options
         ):
             last = event.partial
             if event.type == "error":
