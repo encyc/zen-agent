@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useAppStore } from '../../state/appStore'
 import { useSkillsStore } from '../../state/stores'
 import { useT } from '../../i18n/locale'
+import type { MessageKey } from '../../i18n/messages'
 import type { SkillRow } from '../../rpc/types'
 import { RefreshIcon } from '../icons'
 import css from './SkillSettings.module.css'
@@ -14,7 +15,7 @@ function messageOf(value: unknown): string {
 }
 
 /** Map a wire `source` onto its label key; unknown values fall back to global. */
-function sourceLabel(source: SkillRow['source']): string {
+function sourceLabel(source: SkillRow['source']): MessageKey {
   switch (source) {
     case 'project':
       return 'settings.skillProject'

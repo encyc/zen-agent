@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { toWorkspacePath } from '../src/ui/rightbar/workspacePath.ts'
+import { toWorkspacePath } from '../src/shared/workspacePath.ts'
 
 test('an absolute path inside the project folds back to the tree form', () => {
   assert.equal(toWorkspacePath('/work/zen/src/a.ts', '/work/zen'), 'src/a.ts')

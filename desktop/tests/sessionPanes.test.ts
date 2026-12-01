@@ -92,7 +92,7 @@ function scripted(options: {
       }
       return { type: 'result', id, ok: true } as T
     },
-    async listen<T>(): Promise<() => void> {
+    async listen<_T>(): Promise<() => void> {
       return () => {}
     },
     async relaunch(): Promise<void> {},

@@ -2,7 +2,7 @@
  * dictionary under the architecture line budget. Keys are prefixed `panes.`;
  * the two locales mirror each other exactly. */
 
-export const panesZh: Record<string, string> = {
+export const panesZh = {
   'panes.openInSplit': '在旁边打开',
   'panes.capReached': '最多同时打开 3 个会话面板。',
   'panes.close': '关闭面板',
@@ -18,7 +18,7 @@ export const panesZh: Record<string, string> = {
   'panes.currentOnScreen': '当前会话已在主视图；选择其他会话即可并排查看。',
 }
 
-export const panesEn: Record<string, string> = {
+export const panesEn = {
   'panes.openInSplit': 'Open in split',
   'panes.capReached': 'At most 3 session panes can be open at once.',
   'panes.close': 'Close pane',

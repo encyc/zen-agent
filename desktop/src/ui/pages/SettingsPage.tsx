@@ -36,6 +36,8 @@ import {
 } from '../columns'
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '../icons'
 import { NAV_GROUPS, NAV_ITEMS, type Tab } from './settingsNav'
+import type { MessageKey } from '../../i18n/messages'
+import { useDismiss } from '../useDismiss'
 import { ZenWordmark } from '../ZenWordmark'
 import css from './SettingsPage.module.css'
 
@@ -60,7 +62,7 @@ const ProjectSettings = lazy(() =>
   import('./ProjectSettings').then((module) => ({ default: module.ProjectSettings })),
 )
 
-const THEMES: { value: ThemeMode; labelKey: string }[] = [
+const THEMES: { value: ThemeMode; labelKey: MessageKey }[] = [
   { value: 'auto', labelKey: 'theme.auto' },
   { value: 'light', labelKey: 'theme.light' },
   { value: 'dark', labelKey: 'theme.dark' },
@@ -76,7 +78,12 @@ interface PalettePreview {
   edge: string
 }
 
-const PALETTES: { value: ThemeId; labelKey: string; light: PalettePreview; dark: PalettePreview }[] = [  {
+const PALETTES: {
+  value: ThemeId
+  labelKey: MessageKey
+  light: PalettePreview
+  dark: PalettePreview
+}[] = [  {
     value: 'zen',
     labelKey: 'theme.zen',
     light: { bg: '#ffffff', line: '#0f1115', lineSoft: '#adb2b8', accent: '#0f1115', edge: 'rgba(0,0,0,0.1)' },
@@ -106,12 +113,12 @@ function resolvesToDark(mode: ThemeMode, systemDark: boolean): boolean {
   return mode === 'dark' || (mode === 'auto' && systemDark)
 }
 
-const LOCALES: { value: Locale; labelKey: string }[] = [
+const LOCALES: { value: Locale; labelKey: MessageKey }[] = [
   { value: 'zh', labelKey: 'language.zh' },
   { value: 'en', labelKey: 'language.en' },
 ]
 
-const FONT_PRESETS = [
+const FONT_PRESETS: { scale: number; labelKey: MessageKey }[] = [
   { scale: FONT_SCALE_MIN, labelKey: 'settings.fontSizeSmall' },
   { scale: 1, labelKey: 'settings.fontSizeDefault' },
   { scale: 1.1, labelKey: 'settings.fontSizeLarge' },
@@ -159,22 +166,7 @@ function Picker<T extends string>(props: {
   const root = useRef<HTMLDivElement | null>(null)
   const selected = props.options.find((option) => option.value === props.value) ?? props.options[0]
 
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (root.current?.contains(event.target as Node)) return
-      setOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
+  useDismiss({ inside: [root], active: open, onDismiss: () => setOpen(false) })
 
   return (
     <div className={css.picker} ref={root}>

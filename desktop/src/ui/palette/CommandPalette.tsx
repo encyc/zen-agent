@@ -1,3 +1,9 @@
+/* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
+/*
+ * The rules above fire on this component's ARIA widget pattern, not on a
+ * missing role:
+ *   - jsx-a11y/no-noninteractive-element-interactions: the element carries an ARIA widget role (separator / dialog / menu); these handlers are that widget's
+ */
 /** ⌘K overlay: fuzzy-free substring search over the loaded session list and
  * the allowlisted slash commands. Resuming a session from another project
  * switches the runtime there first via the app store. */

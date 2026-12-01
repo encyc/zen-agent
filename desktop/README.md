@@ -156,6 +156,7 @@ pnpm lint:motion   # no raw duration
 pnpm lint:radius   # no raw corner length
 pnpm lint:refs     # no var(--x) that no stylesheet defines
 pnpm lint:scales   # no raw px in spacing / font-size / line-height, no raw z-index
+pnpm lint          # hooks, a11y and un-awaited promises (eslint, warnings are errors)
 ```
 
 `lint:refs` matters most: CSS drops a declaration whose custom property is

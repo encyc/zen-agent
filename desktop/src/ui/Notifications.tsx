@@ -3,7 +3,7 @@
  * release rides the same bell: the offer needs a click, not a strip above the
  * composer. */
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useAppStore } from '../state/appStore'
 import {
   useApprovalStore,
@@ -17,6 +17,7 @@ import { formatAge } from './format'
 import { BellIcon, XIcon } from './icons'
 import { inertProps, usePresence, PRESENCE_LEAVE_MS } from './presence'
 import css from './Notifications.module.css'
+import { useDismiss } from './useDismiss'
 
 const RELEASES = 'https://github.com/encyc/zen-agent/releases/latest'
 
@@ -40,25 +41,12 @@ export function Notifications() {
   const presence = usePresence(open, PRESENCE_LEAVE_MS)
   const anchorRef = useRef<HTMLDivElement | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (anchorRef.current?.contains(event.target as Node)) return
-      setOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      setOpen(false)
-      event.stopPropagation()
-      event.stopImmediatePropagation()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [open])
+  useDismiss({
+    inside: [anchorRef],
+    active: open,
+    onDismiss: () => setOpen(false),
+    captureEscape: true,
+  })
 
   const toggle = () => {
     if (!open) markRead()

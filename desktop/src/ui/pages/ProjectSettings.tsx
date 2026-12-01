@@ -5,7 +5,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
-import { lastProjectCwd, useAppStore } from '../../state/appStore'
+import { useAppStore } from '../../state/appStore'
+import { lastProjectCwd } from '../../state/lastCwd'
 import { projectRows } from '../../state/projectRows'
 import {
   useArchivedStore,

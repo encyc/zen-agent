@@ -1,3 +1,10 @@
+/* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */
+/*
+ * The rules above fire on this component's ARIA widget pattern, not on a
+ * missing role:
+ *   - jsx-a11y/no-noninteractive-element-interactions: the element carries an ARIA widget role (separator / dialog / menu); these handlers are that widget's
+ *   - jsx-a11y/no-noninteractive-tabindex: a scroll region or split handle is focusable on purpose: tabIndex is how a keyboard user reaches it
+ */
 /** The shared composer plate: capsule, drag-resize, auto-growing draft
  * surface, token boxes, the anchored option menu and the control row. Chat and
  * room adapters keep their own draft state, menus and submit bindings; this

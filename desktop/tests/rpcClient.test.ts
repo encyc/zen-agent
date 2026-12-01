@@ -25,7 +25,7 @@ function record(script: (command: string) => unknown): Recorder {
         invokes.push({ command, args })
         return script(command) as T
       },
-      async listen<T>(): Promise<() => void> {
+      async listen<_T>(): Promise<() => void> {
         listens.push('listen')
         await new Promise((resolve) => setTimeout(resolve, 1))
         return () => {}
@@ -82,7 +82,7 @@ test('a partial registration is released before the retry registers again', asyn
     async invoke<T>(command: string): Promise<T> {
       return (command === 'rpc_start' ? { pid: 9, cwdDropped: false } : null) as T
     },
-    async listen<T>(event: string): Promise<() => void> {
+    async listen<_T>(event: string): Promise<() => void> {
       calls += 1
       // Reach `rpc:stderr` before failing, so `rpc:frame` already succeeded.
       if (calls === 2) throw new Error('event plugin unavailable')
@@ -110,7 +110,7 @@ test('a failed listener registration does not poison the later starts', async ()
     async invoke<T>(command: string): Promise<T> {
       return (command === 'rpc_start' ? { pid: 7 } : null) as T
     },
-    async listen<T>(event: string): Promise<() => void> {
+    async listen<_T>(event: string): Promise<() => void> {
       listens.push(event)
       if (listens.length === 1) throw new Error('event plugin unavailable')
       return () => {}

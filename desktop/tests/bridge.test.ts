@@ -3,14 +3,20 @@ import { test } from 'node:test'
 import { installBridge, initialState, type BridgeState } from '../src/dev/bridge.ts'
 import { PROTOCOL_VERSION } from '../src/rpc/types.ts'
 
+/** The slice of the scripted Tauri surface this harness drives. */
+interface ScriptedInternals {
+  invoke(command: string, args?: Record<string, unknown>): Promise<unknown>
+}
+
 /** Headless bridge harness: install the scripted Tauri surface and drive it
  * through the same `rpc_send` invoke the real shell uses, with no Rust side.
  * T9 extends this to cover the default→error and limits paths. */
 function bootBridge(overrides: Partial<BridgeState> = {}) {
   const state = initialState(overrides)
-  ;(globalThis as any).window = {}
+  ;(globalThis as { window?: unknown }).window = {}
   installBridge(state)
-  const internals = (globalThis as any).window.__TAURI_INTERNALS__
+  const internals = (globalThis as { window: { __TAURI_INTERNALS__: ScriptedInternals } }).window
+    .__TAURI_INTERNALS__
   return {
     state,
     internals,
@@ -58,7 +64,7 @@ test('unknown request kind returns an error frame, not fake success', async () =
 test('limits get carries the registry tables with their choices', async () => {
   const { invoke } = bootBridge()
   const frame = await invoke({ type: 'limits', op: 'get', id: 'l1' })
-  const knobs = frame.knobs as Record<string, any>[]
+  const knobs = frame.knobs as { key: string; default?: unknown }[]
   const byKey = new Map(knobs.map((knob) => [knob.key, knob]))
 
   assert.equal(byKey.get('limits.skills.max_index_bytes')?.default, 16384)

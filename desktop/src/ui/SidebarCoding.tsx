@@ -44,6 +44,7 @@ import { formatAge } from './format'
 import { pickProjectFolder, pickSessionFileToOpen } from './sessions/fileDialog'
 import { RunningMark } from './RunningMark'
 import css from './Sidebar.module.css'
+import { useDismiss } from './useDismiss'
 
 interface RowMenu {
   path: string
@@ -165,32 +166,22 @@ export function SidebarCoding() {
   useEffect(() => {
     if (menu === null) return
     menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (menuRef.current?.contains(target)) return
-      if (
-        target instanceof Element &&
-        target.closest('[data-session-path]')?.getAttribute('data-session-path') === menu.path
-      ) {
-        return
-      }
-      closeMenu()
-    }
+  }, [menu])
+
+  useDismiss({
+    inside: [menuRef],
+    active: menu !== null,
+    onDismiss: closeMenu,
+    onEscape: () => closeMenu(true),
+    // A second click on the row that owns this menu toggles it rather than
+    // closing and immediately reopening it.
+    isInside: (target) =>
+      target instanceof Element &&
+      target.closest('[data-session-path]')?.getAttribute('data-session-path') === menu?.path,
     // Capture phase: App's document listener would otherwise cancel the run
     // before this menu sees the Escape.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      closeMenu(true)
-      event.stopPropagation()
-      event.stopImmediatePropagation()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [menu])
+    captureEscape: true,
+  })
 
   const renderRow = (session: SessionSummary, showProject = false) => (
     <SessionRow
@@ -381,6 +372,7 @@ export function SidebarCoding() {
             ref={menuRef}
             className={css.menu}
             role="menu"
+            tabIndex={-1}
             style={{ left: menu.left, top: menu.top }}
             onKeyDown={(event) => {
               if (event.key === 'Tab') {
@@ -525,26 +517,12 @@ function SessionTools() {
   const [exportOpen, setExportOpen] = useState(false)
   const exportRef = useRef<HTMLDivElement | null>(null)
 
-  useEffect(() => {
-    if (!exportOpen) return
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (exportRef.current?.contains(target)) return
-      setExportOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      setExportOpen(false)
-      event.stopPropagation()
-      event.stopImmediatePropagation()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown, true)
-    }
-  }, [exportOpen])
+  useDismiss({
+    inside: [exportRef],
+    active: exportOpen,
+    onDismiss: () => setExportOpen(false),
+    captureEscape: true,
+  })
 
   const openFile = async () => {
     const path = await pickSessionFileToOpen()

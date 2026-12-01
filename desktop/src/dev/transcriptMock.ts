@@ -8,7 +8,7 @@
  * latest `session resume`), `payload.session` names an explicit target, and
  * `sessionTranscripts` overrides rows per session path. */
 
-import type { BridgeState } from './bridge.ts'
+import type { BridgeState } from './bridgeTypes.ts'
 
 export interface TranscriptMockState {
   /** Rows per session path; falls back to the per-project/project defaults. */

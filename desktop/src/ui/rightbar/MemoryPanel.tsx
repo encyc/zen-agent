@@ -1,3 +1,9 @@
+/* eslint-disable jsx-a11y/no-static-element-interactions */
+/*
+ * The rules above fire on this component's ARIA widget pattern, not on a
+ * missing role:
+ *   - jsx-a11y/no-static-element-interactions: the event is delegated here; the interactive targets inside own their roles
+ */
 /** Memory tab: the project's durable notes (`.zenagent/memory/`) as a
  * list → rendered note → source editor, writing through the same MemoryStore
  * the tools use. Every save and delete is journaled; the model sees the

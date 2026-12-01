@@ -2,7 +2,7 @@
  * composer draft, settings (theme/locale). */
 
 import { create } from 'zustand'
-import { CHAT_WIDTH_DEFAULT } from '../ui/columns.ts'
+import { CHAT_WIDTH_DEFAULT } from '../shared/layout.ts'
 import { projectName } from './sessionGroups.ts'
 import type {
   AskQuestion,

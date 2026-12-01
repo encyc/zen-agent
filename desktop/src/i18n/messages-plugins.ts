@@ -1,7 +1,7 @@
 /** Settings → Plugins copy: the official connector catalog, the installed
  * list, and the credential drawer. Keys are prefixed `settings.plugins`. */
 
-export const pluginsZh: Record<string, string> = {
+export const pluginsZh = {
   'settings.plugins': '插件',
   'settings.pluginsHint': '把 zen 接到钉钉、飞书、企业微信等外部应用。',
   'settings.pluginsCatalog': '官方连接器',
@@ -51,7 +51,7 @@ export const pluginsZh: Record<string, string> = {
   'settings.pluginsFailedSummary': '连接错误：{message}',
 }
 
-export const pluginsEn: Record<string, string> = {
+export const pluginsEn = {
   'settings.plugins': 'Plugins',
   'settings.pluginsHint': 'Connect zen to external apps like DingTalk, Feishu and WeCom.',
   'settings.pluginsCatalog': 'Official connectors',

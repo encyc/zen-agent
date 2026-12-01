@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { zh, en, translate } from '../src/i18n/messages.ts'
+import { zh, en, translate, findKey, dataLabel, type T } from '../src/i18n/messages.ts'
 import { localizeError } from '../src/i18n/errors.ts'
 
 test('the two dictionaries carry the same key set', () => {
@@ -22,11 +22,12 @@ test('both locales carry the same placeholders for every key', () => {
   // `{name}` on screen verbatim, so a zh string that renames a placeholder
   // ships a literal brace to a user. The TUI catalog is pinned the same way
   // (tests/test_i18n.py).
-  const mismatched = Object.keys(en).filter((key) => fields(en[key]!) !== fields(zh[key]!))
+  const byKey = new Map(Object.entries(zh))
+  const mismatched = Object.entries(en).filter(([key, text]) => fields(text) !== fields(byKey.get(key) ?? ''))
   assert.deepEqual(
     mismatched,
     [],
-    mismatched.map((k) => `${k}: en={${fields(en[k]!)}} zh={${fields(zh[k]!)}}`).join('\n'),
+    mismatched.map(([k, text]) => `${k}: en={${fields(text)}} zh={${fields(byKey.get(k) ?? '')}}`).join('\n'),
   )
 })
 
@@ -154,4 +155,21 @@ test('the lease copy stays distinct from the busy-run copy', () => {
   const lease = localizeError({ code: 'session_lease_busy' }, 'en')
   const busy = localizeError({ code: 'session_busy' }, 'en')
   assert.notEqual(lease, busy)
+})
+
+test('findKey narrows only what the catalog carries', () => {
+  // The one door for keys assembled at runtime: a miss must be `undefined`,
+  // never a cast that silently hands translate() a key it cannot resolve.
+  assert.equal(findKey('sidebar.search'), 'sidebar.search')
+  assert.equal(findKey('automations.template.standup.title'), 'automations.template.standup.title')
+  assert.equal(findKey('automations.template.nope.title'), undefined)
+  assert.equal(findKey(''), undefined)
+})
+
+test('dataLabel shows the data name when the catalog misses', () => {
+  const t: T = (key) => `copy:${key}`
+  assert.equal(dataLabel(t, 'settings.limitGroup.tools', 'tools'), 'copy:settings.limitGroup.tools')
+  // A server-added group this build does not know yet reads as its own name,
+  // not as a dotted catalog path.
+  assert.equal(dataLabel(t, 'settings.limitGroup.future', 'future'), 'future')
 })

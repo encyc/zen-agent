@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '../../state/appStore'
 import { useLocale, useT } from '../../i18n/locale'
+import { dataLabel } from '../../i18n/messages'
 import type { ErrorFrame, LimitKnob, LimitsResult } from '../../rpc/types'
 import { frameErrorNotice } from '../../rpc/frames'
 import { copyText } from '../clipboard'
@@ -80,6 +81,7 @@ export function LimitSettings() {
       alive = false
     }
     // `locale` stands in for `t`, which is recreated per render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- apply only calls the setters below; listing it would refetch on every render
   }, [fetchLimits, locale])
 
   const knobByKey = useMemo(() => new Map(knobs.map((knob) => [knob.key, knob])), [knobs])
@@ -150,8 +152,9 @@ export function LimitSettings() {
     return [...bySection.entries()]
   }, [knobs])
 
-  const sectionTitle = (section: string) => t(`settings.limitGroup.${section}`)
-  const sectionCaption = (section: string) => t(`settings.limitGroupCaption.${section}`)
+  const sectionTitle = (section: string) => dataLabel(t, `settings.limitGroup.${section}`, section)
+  const sectionCaption = (section: string) =>
+    dataLabel(t, `settings.limitGroupCaption.${section}`, '')
 
   const copyPath = async () => {
     if (await copyText(path)) {

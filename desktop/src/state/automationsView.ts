@@ -12,6 +12,7 @@
 
 import type { AutomationTaskView } from '../rpc/types.ts'
 import type { TaskStatus } from './automationsStore.ts'
+import type { MessageKey } from '../i18n/messages.ts'
 
 export type Filter = 'all' | 'running' | 'done' | 'failed'
 
@@ -161,7 +162,7 @@ export function tzLabel(offsetMinutes: number): string {
 
 /** The catalog key for a derived status. One map shared by the row tag, the
  * profile chip and the detail header, so the same state never gets two words. */
-export function statusKey(status: TaskStatus): string {
+export function statusKey(status: TaskStatus): MessageKey {
   switch (status) {
     case 'running':
       return 'automations.running'

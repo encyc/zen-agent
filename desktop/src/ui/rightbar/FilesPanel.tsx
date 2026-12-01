@@ -11,7 +11,7 @@ import { useMarkdown } from '../chat/markdown'
 import chatCss from '../chat/AssistantNodeView.module.css'
 import type { FsListResult, FsReadResult, WorkspaceEntry, WorkspaceFile } from '../../rpc/types'
 import { frameErrorNotice, type ReplyLike } from '../../rpc/frames'
-import { toWorkspacePath } from './workspacePath'
+import { toWorkspacePath } from '../../shared/workspacePath.ts'
 import { FileTypeBadge } from './FileTypeBadge.tsx'
 import {
   ensureLang,
@@ -120,6 +120,7 @@ export function FilesPanel() {
     return true
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- openFile closes over the selection setters; a useCallback here would need every setter listed and still re-run
   const openFile = async (path: string, revealFolders = false) => {
     const seq = (generation.current += 1)
     setSelected(path)
@@ -364,6 +365,7 @@ function TextFile({
             lang,
             theme,
           ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- version is the invalidation key: it bumps when a lazy grammar finishes loading
     [capped, lines, file.text, lang, theme, version],
   )
 

@@ -13,7 +13,7 @@ import { useAppStore } from './appStore.ts'
 import { useChatStore } from './chatStore.ts'
 import { useWorkPanelStore } from './stores.ts'
 import type { GitChangesPayload, GitChangesResult, GitCommit, GitDiffPayload, GitDiffResult, GitLogResult, GitShowPayload, GitShowResult } from '../rpc/types.ts'
-import { mergeCommits } from '../ui/rightbar/lanes.ts'
+import { mergeCommits } from '../shared/lanes.ts'
 
 const REQUEST_TIMEOUT_MS = 8000
 const REFRESH_DEBOUNCE_MS = 500

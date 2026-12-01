@@ -2,6 +2,7 @@
  * left column. Extracted from SettingsPage to keep that page's line budget. */
 
 import type { ReactNode } from 'react'
+import type { MessageKey } from '../../i18n/messages'
 import {
   ActivityIcon,
   BotIcon,
@@ -28,11 +29,13 @@ export type NavGroup = 'preferences' | 'resources' | 'system'
 
 export interface NavItem {
   id: Tab
-  labelKey: string
-  hintKey: string
+  /** Catalog keys, not free strings: the rail, its headings and the search
+   * index are all `t()` call sites, so a renamed key has to fail here. */
+  labelKey: MessageKey
+  hintKey: MessageKey
   icon: ReactNode
   group: NavGroup
-  keywords: string[]
+  keywords: MessageKey[]
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -131,7 +134,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
 ]
 
-export const NAV_GROUPS: { id: NavGroup; labelKey: string }[] = [
+export const NAV_GROUPS: { id: NavGroup; labelKey: MessageKey }[] = [
   { id: 'preferences', labelKey: 'settings.groupPreferences' },
   { id: 'resources', labelKey: 'settings.groupResources' },
   { id: 'system', labelKey: 'settings.groupSystem' },

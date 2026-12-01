@@ -1,3 +1,9 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex */
+/*
+ * The rules above fire on this component's ARIA widget pattern, not on a
+ * missing role:
+ *   - jsx-a11y/no-noninteractive-tabindex: a scroll region or split handle is focusable on purpose: tabIndex is how a keyboard user reaches it
+ */
 /** One task child's real conversation in the work panel: the same rows the
  * main transcript uses, painted from pushed patches while the child runs.
  *

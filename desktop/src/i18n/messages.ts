@@ -6,11 +6,13 @@ import { settingsEn, settingsZh } from './messages-settings.ts'
 import { panesEn, panesZh } from './messages-panes.ts'
 import { traceEn, traceZh } from './messages-trace.ts'
 
-type Dict = Record<string, string>
-
 export type Locale = 'zh' | 'en'
 
-export const zh: Dict = {
+/** No `Record<string, string>` annotation on purpose: the literal keys are the
+ * type, so `keyof typeof zh` is the catalog and a typo'd key is a compile
+ * error rather than a raw key string on screen. The five sub-dictionaries are
+ * unannotated for the same reason. */
+export const zh = {
   ...panesZh,
   ...traceZh,
   ...settingsZh,
@@ -385,7 +387,15 @@ export const zh: Dict = {
   'compaction.divider': '上下文已压缩',
 }
 
-export const en: Dict = {
+/** Every message key in the chrome, as a union of literals. */
+export type MessageKey = keyof typeof zh
+
+/** The translate function as components and pure helpers bind it. Lives here
+ * rather than in ./locale so a module with no store dependency can still name
+ * the contract (`import type` — erased, no cycle). */
+export type T = (key: MessageKey, params?: Record<string, string | number>) => string
+
+export const en: Record<MessageKey, string> = {
   ...panesEn,
   ...traceEn,
   ...settingsEn,
@@ -762,14 +772,35 @@ export const en: Dict = {
   'compaction.divider': 'Context compacted',
 }
 
-const dicts: Record<Locale, Dict> = { zh, en }
+/** Narrow a key assembled at runtime to the catalog union. The domain is
+ * sometimes data rather than a type (a template id, a slice id from the wire),
+ * so the compile-time check cannot reach it; this is the one checked door in,
+ * and it answers `undefined` for a key the catalog does not carry — the caller
+ * falls back to the data's own copy instead of painting a raw key. */
+export function findKey(key: string): MessageKey | undefined {
+  return Object.hasOwn(zh, key) ? (key as MessageKey) : undefined
+}
+
+/** Catalog copy for a key assembled from server data, else the data's own
+ * name. Server enums (a limit group, a context slice) are open sets by design:
+ * showing `max_turns` is a visible gap, showing `settings.limit.max_turns`
+ * reads as a bug. */
+export function dataLabel(t: T, key: string, fallback: string): string {
+  const found = findKey(key)
+  return found === undefined ? fallback : t(found)
+}
+
+const dicts: Record<Locale, Record<MessageKey, string>> = { zh, en }
 
 export function translate(
   locale: Locale,
-  key: string,
+  key: MessageKey,
   params?: Record<string, string | number>,
 ): string {
-  const text = dicts[locale][key] ?? dicts.en[key] ?? key
+  // Both dictionaries are complete by type, so this lookup cannot miss. The
+  // fallback stays for a key that arrives through a wrong-but-compiling cast:
+  // showing the key is a bug report, throwing mid-render is an outage.
+  const text = dicts[locale][key] ?? key
   if (params === undefined) return text
   return text.replace(/\{(\w+)\}/g, (_, name: string) =>
     name in params ? String(params[name]) : `{${name}}`,

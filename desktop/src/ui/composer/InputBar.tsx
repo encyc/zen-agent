@@ -16,6 +16,7 @@ import { fuzzyMatchPath, selectBestMatches } from '../../state/fuzzy'
 import type { FuzzyMatch } from '../../state/fuzzy'
 import type { FsIndexResult } from '../../rpc/types'
 import { useT } from '../../i18n/locale'
+import type { Mode } from '../../rpc/types'
 import { AutomationRunBar } from '../automations/AutomationRunBar'
 import { runBarState } from '../../state/automationRunBar'
 import { ApprovalPanel } from '../approval/ApprovalPanel'
@@ -422,7 +423,7 @@ function markedPath(entry: IndexedPath, ranges: Array<[number, number]>): React.
   return parts
 }
 
-function ModeChip({ mode, onOpen }: { mode: string; onOpen(): void }) {
+function ModeChip({ mode, onOpen }: { mode: Mode; onOpen(): void }) {
   const t = useT()
   return (
     <button

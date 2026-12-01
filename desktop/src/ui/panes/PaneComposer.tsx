@@ -21,7 +21,7 @@ export function PaneComposer({ pane }: { pane: SessionPane }) {
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Escape') {
       event.stopPropagation()
-      if (pane.busy) cancel(pane.path)
+      if (pane.busy) void cancel(pane.path)
       return
     }
     if (!isSubmitKey(event, enterToSend)) return
@@ -58,7 +58,7 @@ export function PaneComposer({ pane }: { pane: SessionPane }) {
           className={css.action}
           data-pane-stop
           aria-label={t('panes.stop')}
-          onClick={() => cancel(pane.path)}
+          onClick={() => void cancel(pane.path)}
         >
           <StopIcon size={12} />
         </button>

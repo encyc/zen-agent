@@ -31,5 +31,5 @@ export function AppMark(props: React.ComponentProps<'img'>) {
       </svg>
     )
   }
-  return <img {...props} src={appIcon} onError={() => setFailed(true)} />
+  return <img alt="" {...props} src={appIcon} onError={() => setFailed(true)} />
 }

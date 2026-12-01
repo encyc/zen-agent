@@ -6,6 +6,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import type { ServerFrame } from './types.ts'
 import { PROTOCOL_VERSION } from './types.ts'
 import { startFailureOf, type RuntimeProbe } from '../state/startFailure.ts'
+import { forgetLastProjectCwd } from '../state/lastCwd.ts'
 
 export interface StartOptions {
   bin?: string
@@ -144,11 +145,9 @@ export class RpcClient {
       })
       if (report.cwdDropped === true) {
         // The shell dropped a stale cwd: forget it, or the next boot fails
-        // the same way. Late-bound: client.ts must not import appStore at
-        // module load (the boot cycle).
-        void import('../state/appStore.ts').then((module) =>
-          module.forgetLastProjectCwd(),
-        )
+        // the same way. The cwd helpers live outside the store now, so this
+        // needs no late-bound import to stay clear of the boot cycle.
+        forgetLastProjectCwd()
       }
       return { pid: report.pid, cwdDropped: report.cwdDropped === true }
     } catch (error) {

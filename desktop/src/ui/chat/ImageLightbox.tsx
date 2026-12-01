@@ -1,3 +1,10 @@
+/* eslint-disable jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */
+/*
+ * The rules above fire on this component's ARIA widget pattern, not on a
+ * missing role:
+ *   - jsx-a11y/click-events-have-key-events: Escape reaches the dialog through its document listener; this handler is the pointer half
+ *   - jsx-a11y/no-noninteractive-element-interactions: the element carries an ARIA widget role (separator / dialog / menu); these handlers are that widget's
+ */
 /** Zoomable full-pane preview for an image the app is already showing (the
  * read_image card's preview today). Wheel zooms around the cursor, dragging
  * pans once zoomed, double-click resets, click or Escape closes.

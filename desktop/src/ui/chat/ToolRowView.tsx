@@ -9,7 +9,7 @@ import { useAppStore } from '../../state/appStore'
 import { useWorkPanelStore } from '../../state/stores'
 import { useT } from '../../i18n/locale'
 import type { FsReadResult, WorkspaceFile } from '../../rpc/types'
-import { toWorkspacePath } from '../rightbar/workspacePath'
+import { toWorkspacePath } from '../../shared/workspacePath.ts'
 import { readImageTarget } from './readImagePreview'
 import { ImageLightbox } from './ImageLightbox'
 import {
@@ -206,7 +206,7 @@ export function ToolRowView({ node }: { node: ToolNode }) {
         }
       })
       .catch(() => setImageState('error'))
-  }, [open, imagePath])
+  }, [open, imagePath, hasInline])
 
   return (
     <div

@@ -5,8 +5,8 @@
  * too), then accept a seeded file, a seeded directory key, or a path named by
  * any seeded listing. */
 
-import { toWorkspacePath } from '../ui/rightbar/workspacePath.ts'
-import type { BridgeState } from './bridge.ts'
+import { toWorkspacePath } from '../shared/workspacePath.ts'
+import type { BridgeState } from './bridgeTypes.ts'
 
 export function mockFsExists(state: BridgeState, path: string): boolean {
   const rel = toWorkspacePath(path, state.activeRoot ?? '')

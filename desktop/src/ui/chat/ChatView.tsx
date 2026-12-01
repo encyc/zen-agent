@@ -188,7 +188,10 @@ export function ChatView(props: ChatViewProps) {
   // The loaded rows are all mounted and the session has more history on the
   // server: fetch the next older page and mount it in one commit, anchored
   // like a window growth so the reader's place does not jump.
-  const fetchOlder = props.onLoadOlder ?? (() => useAppStore.getState().loadOlderTranscript())
+  const fetchOlder = useMemo(
+    () => props.onLoadOlder ?? (() => useAppStore.getState().loadOlderTranscript()),
+    [props.onLoadOlder],
+  )
   // The top handler and the earlier-row click can both ask for a page before
   // the first request resolves; one page per cursor, not two.
   const loadingOlder = useRef(false)
@@ -263,6 +266,7 @@ export function ChatView(props: ChatViewProps) {
       markProgrammatic()
       scroller.scrollTop = scroller.scrollHeight
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on the mounted boundary; the helpers it reads are recreated per render
   }, [transcriptWindow.mounted])
 
   // New content keeps the view pinned while following. The unseen count that
@@ -342,7 +346,7 @@ export function ChatView(props: ChatViewProps) {
     return () => observer.disconnect()
     // The seat is a different DOM node in the empty and the non-empty branch:
     // a branch flip swaps the ref without re-running the effect otherwise.
-  }, [markProgrammatic, isEmpty, props.askCard])
+  }, [markProgrammatic, isEmpty, props.askCard, snapRef])
 
   const revealEarlier = () => {
     const scroller = scrollerRef.current

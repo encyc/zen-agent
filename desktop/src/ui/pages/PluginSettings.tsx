@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import clsx from 'clsx'
 import { useLocale, useT } from '../../i18n/locale'
 import type { Locale } from '../../i18n/locale'
+import type { MessageKey } from '../../i18n/messages'
 import { frameErrorNotice } from '../../rpc/frames'
 import type {
   PluginCatalogRow,
@@ -25,7 +26,7 @@ import { usePluginStore } from '../../state/stores'
 import { RefreshIcon } from '../icons'
 import css from './PluginSettings.module.css'
 
-const STATUS_KEYS: Record<PluginRow['status'] | PluginServerRow['state'], string> = {
+const STATUS_KEYS: Record<PluginRow['status'] | PluginServerRow['state'], MessageKey> = {
   disabled: 'settings.pluginsStatusDisabled',
   needs_credentials: 'settings.pluginsStatusNeedsCredentials',
   failed: 'settings.pluginsStatusFailed',
@@ -173,7 +174,7 @@ function CredentialDrawer(props: {
   }
 
   return (
-    <form className={css.drawer} onSubmit={save} data-plugin-drawer={props.row.id}>
+    <form className={css.drawer} onSubmit={(event) => void save(event)} data-plugin-drawer={props.row.id}>
       <div className={css.drawerHead}>
         <h3 className={css.drawerTitle}>
           {t('settings.pluginsConfigureTitle', { name: props.row.name })}

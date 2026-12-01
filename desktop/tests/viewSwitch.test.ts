@@ -54,13 +54,6 @@ function scripted(options: ScriptedOptions = {}): Bridge & { log: WireLog; held:
   // Lazy name → full path resolution for the fake's own state changes.
   const all = () => [...held, ...files.keys()]
   const current = () => [...held][0] ?? ''
-  const setCurrent = (path: string) => {
-    held.delete(path)
-    held.forEach((entry) => held.delete(entry))
-    held.add(path)
-    // Re-add the rest in stable order: the first held stays "first" only for
-    // a fresh set; keep previous non-current holders behind the new current.
-  }
   const bridge: Bridge = {
     async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
       const payload = (args?.payload ?? {}) as Record<string, unknown>
@@ -199,7 +192,7 @@ function scripted(options: ScriptedOptions = {}): Bridge & { log: WireLog; held:
       }
       return ok() as T
     },
-    async listen<T>(): Promise<() => void> {
+    async listen<_T>(): Promise<() => void> {
       return () => {}
     },
     async relaunch(): Promise<void> {},

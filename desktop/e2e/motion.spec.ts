@@ -6,19 +6,23 @@ import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
 import { boot, emitEvent, initialState, paletteKey } from './harness.ts'
 
+/** Globals the dev bridge records palette presence into, read by the triage
+ * probes below — typed so the spec needs no `any` cast. */
+type DiagWindow = Window & { __pal?: unknown[]; __presence?: unknown[] }
+
 test('the command palette survives its close and stops taking clicks while leaving', async ({ page }) => {
   await boot(page, initialState())
   await page.keyboard.press(paletteKey)
   const palette = page.locator('[data-palette]')
   await expect(palette).toHaveAttribute('data-state', 'open')
 
-  await page.evaluate(() => ((window as any).__pal = []))
+  await page.evaluate(() => ((window as DiagWindow).__pal = []))
   await page.keyboard.press('Escape')
   try {
     await expect(palette).toHaveAttribute('data-state', 'closed', { timeout: 1500 })
   } catch (error) {
-    console.log('RENDERS', JSON.stringify(await page.evaluate(() => (window as any).__pal)))
-    console.log('PRESENCE', JSON.stringify(await page.evaluate(() => (window as any).__presence)))
+    console.log('RENDERS', JSON.stringify(await page.evaluate(() => (window as DiagWindow).__pal)))
+    console.log('PRESENCE', JSON.stringify(await page.evaluate(() => (window as DiagWindow).__presence)))
     console.log('VIS', await page.evaluate(() => `${document.visibilityState} hidden=${String(document.hidden)}`))
     console.log('ACTIVE', await page.evaluate(() => `${document.activeElement?.tagName}/${document.activeElement?.className}`))
     throw error

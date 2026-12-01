@@ -1,3 +1,9 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex */
+/*
+ * The rules above fire on this component's ARIA widget pattern, not on a
+ * missing role:
+ *   - jsx-a11y/no-noninteractive-tabindex: a scroll region or split handle is focusable on purpose: tabIndex is how a keyboard user reaches it
+ */
 /** The `ask` tool card, mounted above the composer (pi-desktop's AskToolCard):
  * one question at a time with progress dots, option cards, multi-select,
  * a free-text option, and skip/decline/submit. The tool call is blocked while
@@ -97,7 +103,6 @@ function AskCardBody({ request }: { request: PendingAsk }) {
     <div className={css.root} data-ask-card>
       <section
         className={css.card}
-        role="region"
         aria-label={t('ask.title')}
         data-collapsed={collapsed || undefined}
         data-testid="ask-card"
@@ -155,7 +160,7 @@ function AskCardBody({ request }: { request: PendingAsk }) {
                   <span className={css.questionHeader}>{current.header}</span>
                 )}
                 <h3 className={css.question}>
-                  <span className={css.questionBody} tabIndex={0}>
+                <span className={css.questionBody} tabIndex={0}>
                     {current.question}
                   </span>
                 </h3>

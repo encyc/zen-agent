@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { MoreIcon } from '../icons'
 import css from './ActionMenu.module.css'
+import { useDismiss } from '../useDismiss'
 
 export interface MenuItem {
   key: string
@@ -53,20 +54,7 @@ export function ActionMenu(props: {
   useEffect(() => {
     if (!open) return
     menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus()
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (menuRef.current?.contains(target)) return
-      if (triggerRef.current?.contains(target)) return
-      close()
-    }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        event.stopImmediatePropagation()
-        close(true)
-        return
-      }
       if (event.key === 'Tab') {
         close()
         return
@@ -83,18 +71,27 @@ export function ActionMenu(props: {
       const next = (from + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
       items[next]?.focus()
     }
-    document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown, true)
     const onResize = () => place()
     window.addEventListener('resize', onResize)
     window.addEventListener('scroll', onResize, true)
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', onResize, true)
     }
   }, [open])
+
+  // Escape closes and hands focus back to the trigger: the menu owns the
+  // keyboard while it is open, so the key must not travel further.
+  useDismiss({
+    inside: [menuRef, triggerRef],
+    active: open,
+    onDismiss: () => close(),
+    onEscape: () => close(true),
+    captureEscape: true,
+    preventDefaultEscape: true,
+  })
 
   return (
     <>
