@@ -7,6 +7,7 @@ from zenagent.app.views import (
     ToolCallView,
     job_views,
     messages_to_views,
+    settle_tool_status,
     sort_jobs,
     usage_total,
 )
@@ -823,3 +824,12 @@ def test_message_view_exposes_first_token_at():
 
     assistant = next(v for v in builder.views if v.kind == "assistant")
     assert assistant.first_token_at == 1_764_300_000_200
+
+
+def test_settle_tool_status_maps_every_outcome():
+    assert settle_tool_status(True, None) == "error"
+    assert settle_tool_status(False, {"timed_out": True}) == "timed_out"
+    assert settle_tool_status(False, {"aborted": True}) == "interrupted"
+    assert settle_tool_status(False, {"exit_code": -15}) == "interrupted"
+    assert settle_tool_status(False, {"exit_code": 0}) == "ok"
+    assert settle_tool_status(False, None) == "ok"
