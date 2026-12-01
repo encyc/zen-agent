@@ -3,14 +3,16 @@
 > **维护型文档**：回答「哪个前端有哪些能力」。与 [feature-map.md](feature-map.md) 互补——那篇回答
 > 「功能在哪实现、怎么测」，本篇回答「tui / gui / repl / headless 各自有什么」。
 >
-> - 最近盘点：2026-11-17（GUI v0.13.11，协议 v3；同日 TUI 对齐 Phase A–E 合入：
->   `/secrets` `/plugins` `/limits` `/runs` `/worktrees` 与 goal 详情面板）
+> - 最近盘点：2026-12-01（GUI v0.16.5，协议 v4）。这一轮补了两件事：subagent 实时推送、
+>   automations 面板；并修掉「TUI 自己重建 chat/services/commands」与「automation 无头轮次
+>   拿不到 ChatController」两处装配分叉（见文末缺口清单）。
 > - 图例：`●` 完整 · `◐` 部分（文本降级 / 仅启动期 / 子集）· `—` 无
 > - 维护规则见文末。
 
 ## 架构拓扑
 
-四端不是四个平级 UI，而是两种接入方式：
+四端不是四个平级 UI，而是两种接入方式。**四端都从 `app/bootstrap.prepare()` 拿同一个前端栈**
+（runtime + chat + services + commands）；`views=False` 只是不给交互件，不是换一套装配：
 
 ```
 headless ──┐                                 one-shot，非交互 PermissionGate
@@ -56,8 +58,10 @@ GUI(Tauri) ── zen rpc sidecar(JSONL) ──► RpcHost(多项目) ──► 
 | fs 文件浏览 | — | ● | — | — | |
 | git worktree 总览 | ● | ● | ◐ | — | TUI `/worktrees` 只读屏 + REPL 文本 |
 | 内置 terminal | — | ● | — | — | TUI/REPL 本身就是终端，by design 不做 |
-| subagent 查看 | ● | ● | ◐ | — | REPL 仅 `/jobs` 列表 |
-| runs 历史账本 | ● | **—** | ◐ | — | TUI `/runs`（四端第一个视图）；GUI 待接同一 op |
+| subagent 查看 | ● | ● | ◐ | — | 两端都是推送：TUI 经 `runtime.subagent_observer` 回调，GUI 经 `subagent_event` 帧；REPL 仅 `/jobs` 列表 |
+| subagent 实时转录 | ● | ● | — | — | 行 patch 由 `app/subagent_tracker.py` 产出，两端只是换了个传输 |
+| automations（任务/调度/运行历史） | ◐ | ● | ◐ | ◐ | GUI 有完整面板 + `RunHistory`；TUI/REPL 只有文本命令；headless 由 `automation_run` 跑轮次 |
+| runs 历史账本 | ● | **—** | ◐ | — | TUI `/runs`（四端第一个视图）；GUI 只接了 automations 的运行历史，未接同一 op |
 | 多项目驻留 | — | ● | — | — | TUI/REPL 单进程单 cwd |
 
 ## RPC op 骨架（GUI 能力的来源）
@@ -93,6 +97,19 @@ slot 级 kind（`RpcServer`）：`hello` `prompt` `cancel` `status` `shutdown` `
 2. **`app/rewind.py` checkpoint 无 wire 面**——纯模型侧工具。
 3. **`app/slash_args.py` 的 argument_values 未暴露**——GUI/REPL 命令参数补全只能硬编码。
 
+### 已修 · 两处装配分叉（2026-12-01，v0.16.5 之后）
+
+1. **TUI 自建前端栈**。`cli/main.py` 的 TUI 分支曾传 `views=False`，于是 `ZenAgentApp.__init__`
+   自己再造一遍 `ChatController` / `ModelManager` / `SessionManager` / `CommandRegistry`。
+   后果：往 `prepare()` 里加的任何服务，REPL/RPC 有、TUI 静默没有，且没有测试会报。
+   现在 TUI 用 `views=True` 并把 `prepared.chat/services/commands` 交给 app（`app/chat.py::set_on_change`
+   负责把重绘回调指回 app），`tests/test_frontend_stack.py` 钉住。
+2. **automation 无头轮次没有 ChatController**。`app/automation_run.py::_prepare_headless` 曾传
+   `views=False`，而 `run_headless` 要 `chat.submit(...)`——CLI 的 `zen run <task>`（没有 live runner
+   时）第一步就 `AttributeError`。既有测试全部替换了 `_prepare_headless` 这个 seam，所以从没跑到
+   真实路径。现在传 `views=True`，并加了一条**只替换 `bootstrap.prepare`** 的回归测试
+   （`tests/test_automation_headless.py::test_a_headless_round_starts_on_the_bootstrapped_chat_controller`）。
+
 ### 已知坑 · 桌面壳曾用 `--no-mcp` 起子进程
 
 `desktop/src/state/prefs.ts::spawnArgs()` 在第一版壳里带上了 `--no-mcp`，而 GUI 的 MCP 页与
@@ -107,6 +124,15 @@ Plugins 页**都通过这个子进程的 runtime 生效**（`ops_skills.py::_mcp
 2. GUI 未接的现成 op：`session.retry`、`usage`、`tools`。
 3. REPL：follow_up、队列管理、session picker 只列不切、todo 只读、mcp 向导无渲染、settings 只读
    （`/secrets` `/plugins` `/limits` `/runs` `/worktrees` 已有文本形式）。
+
+### P1.5 · 结构性缺口（不是端没接，是能力被绑在某一层）
+
+1. **goal 续跑只有交互端有**。`ChatController.maybe_continue_goal` 是唯一的续跑驱动，
+   headless（`-p`、automation）没有 ChatController 的历史那条路，于是「目标驱动多轮」只存在于
+   TUI/REPL/RPC。headless 想要 goal，得先把续跑从 `ChatController` 里拆出来。
+2. **multi-slot 生命周期住在 `cli/rpc/host.py`**。`RpcHost` 的 spawn/adopt/evict/lease 是
+   「一个进程托管多个会话」的通用能力，与 JSONL 传输无关；它现在在 wire 层，别的宿主
+   （如 bot 这类常驻服务）想复用只能抄一遍。
 
 ### P2 · by design 不补
 

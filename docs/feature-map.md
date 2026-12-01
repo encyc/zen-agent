@@ -101,11 +101,15 @@ REPL 的 screen 类命令（picker/浮层）由 `render_command_result` 渲染�
 
 ## 6.5 前端能力对照
 
-四个入口都由 `Runtime.bootstrap` 装配，共享 `Runtime`/`CommandRegistry`/`ModelManager`/
-`SessionManager`（`zenagent/app`），差异只在“怎么呈现”。headless `-p` 也走 `Runtime` 与
-`RuntimeOptions`，只保留自己的输出契约（`-p` 文本 / `--json` / 自动压缩 / 退出码）；它没有
-`ChatController` 与 UI，所以审批往返、ask、steering、排队、斜杠命令按设计缺席。TUI / REPL /
-RPC 在前三者之上再共享 `ChatController`。
+四个入口都由 `prepare()` 装配，并且**共享同一个前端栈**：`Runtime` + `ChatController` +
+`AppServices`（`ModelManager`/`SessionManager`）+ `CommandRegistry`（`zenagent/app`），差异只在
+“怎么呈现”。TUI 过去传 `views=False` 自建了这一套，是唯一一处装配分叉，已改为接收
+`prepared.chat/services/commands`（`tests/test_frontend_stack.py`）。
+
+headless 分两种：`-p` 走 `views=False`，只保留自己的输出契约（`-p` 文本 / `--json` /
+自动压缩 / 退出码），没有 `ChatController` 与 UI，所以审批往返、ask、steering、排队、斜杠命令
+按设计缺席；automation 轮次则**需要** `ChatController`（`chat.submit` + `wait_for_idle`），
+所以它必须 `views=True`——传 `views=False` 的轮次第一步就崩。
 
 | 能力 | TUI | REPL | headless `-p` | RPC |
 |---|---|---|---|---|
