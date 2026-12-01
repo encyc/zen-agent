@@ -81,7 +81,7 @@ test('only the dialog service speaks to the plugin command', () => {
   // The dev/e2e bridge answers the command instead of shipping it, so it has
   // to name it too; it is not renderer code. Skip that one file, not the whole
   // directory — future renderer code under src/dev/ must stay covered.
-  const devBridge = join(here, '..', 'src', 'dev', 'bridge.ts')
+  const devBridge = join(here, '..', 'src', 'dev', 'bridgeInternals.ts')
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)

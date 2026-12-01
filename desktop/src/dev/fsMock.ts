@@ -6,7 +6,7 @@
  * any seeded listing. */
 
 import { toWorkspacePath } from '../shared/workspacePath.ts'
-import type { BridgeState } from './bridge.ts'
+import type { BridgeState } from './bridgeTypes.ts'
 
 export function mockFsExists(state: BridgeState, path: string): boolean {
   const rel = toWorkspacePath(path, state.activeRoot ?? '')

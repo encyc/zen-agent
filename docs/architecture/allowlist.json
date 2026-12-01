@@ -7,9 +7,7 @@
     "zenagent/cli/tui/app.py": 822,
     "zenagent/app/runtime.py": 850
   },
-  "ts": {
-    "desktop/src/dev/bridge.ts": 1040
-  },
+  "ts": {},
   "_notes": {
     "_readme": "Entries beyond the 800-line default cap, each recorded at real size +10. Catalog files (message dictionaries) are measured in entries against an 800-entry cap instead, so they no longer appear here — see scripts/check_architecture.py. The entries below must be paid back by 2026-12-31 (audit §6.4 follow-up plan: runtime assembly slice, commands split, desktop store/spec splits).",
     "python": {
@@ -20,8 +18,6 @@
       "zenagent/cli/tui/app.py": "payback 2026-12-31 (surface launchers; split pickers/panels next)",
       "zenagent/app/runtime.py": "payback 2026-12-31 (850: boot no longer gates on MCP connections plus the background skill-hint cache; the audit §6.4 runtime-assembly slice is the payback)"
     },
-    "ts": {
-      "desktop/src/dev/bridge.ts": "payback 2026-12-31 (mirrors follow-up/continuation/interrupt frames, now git review mocks)"
-    }
+    "ts": {}
   }
 }
