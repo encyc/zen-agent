@@ -6,6 +6,7 @@ import { useT } from '../i18n/locale'
 import { FolderIcon, XIcon } from './icons'
 import { AppMark } from './AppMark'
 import css from './HomeHero.module.css'
+import { useDismiss } from './useDismiss'
 
 const TIPS_KEY = 'zen.home.tips'
 
@@ -42,24 +43,15 @@ export function HomeHero(props: HomeHeroProps) {
   useEffect(() => {
     if (!menuOpen) return
     menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
-    const onPointerDown = (event: PointerEvent) => {
-      if (anchorRef.current?.contains(event.target as Node)) return
-      setMenuOpen(false)
-    }
-    // Capture phase: App's Escape cancels the run and must not see this one.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      setMenuOpen(false)
-      event.stopPropagation()
-      event.stopImmediatePropagation()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown, true)
-    }
   }, [menuOpen])
+
+  // Capture phase: App's Escape cancels the run and must not see this one.
+  useDismiss({
+    inside: [anchorRef],
+    active: menuOpen,
+    onDismiss: () => setMenuOpen(false),
+    captureEscape: true,
+  })
 
   const dismissTips = () => {
     setTips(false)

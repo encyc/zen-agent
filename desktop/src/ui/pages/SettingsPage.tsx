@@ -37,6 +37,7 @@ import {
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '../icons'
 import { NAV_GROUPS, NAV_ITEMS, type Tab } from './settingsNav'
 import type { MessageKey } from '../../i18n/messages'
+import { useDismiss } from '../useDismiss'
 import { ZenWordmark } from '../ZenWordmark'
 import css from './SettingsPage.module.css'
 
@@ -165,22 +166,7 @@ function Picker<T extends string>(props: {
   const root = useRef<HTMLDivElement | null>(null)
   const selected = props.options.find((option) => option.value === props.value) ?? props.options[0]
 
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (root.current?.contains(event.target as Node)) return
-      setOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
+  useDismiss({ inside: [root], active: open, onDismiss: () => setOpen(false) })
 
   return (
     <div className={css.picker} ref={root}>

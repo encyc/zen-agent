@@ -1,11 +1,12 @@
 /** Floating composer menus: model catalog, mode picker, thinking level —
  * bottom-anchored like dsh's composer menus, with grouped models. */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../state/appStore'
 import { useCatalogStore, useSettingsStore, type ThemeMode } from '../../state/stores'
 import { useT } from '../../i18n/locale'
 import type { MessageKey } from '../../i18n/messages'
+import { useDismiss } from '../useDismiss'
 import type { Mode } from '../../rpc/types'
 import { CheckIcon, MonitorIcon, MoonIcon, SearchIcon, SunIcon } from '../icons'
 import css from './Menus.module.css'
@@ -27,20 +28,7 @@ function MenuShell({
   data?: Record<string, string>
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      if (ref.current !== null && !ref.current.contains(event.target as Node)) onClose()
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [onClose])
+  useDismiss({ inside: [ref], active: true, onDismiss: onClose })
   return (
     <div className={css.menu} ref={ref} role="menu" {...(data as unknown as React.HTMLAttributes<HTMLDivElement>)}>
       {onQuery !== undefined && (
