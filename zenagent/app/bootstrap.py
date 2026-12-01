@@ -68,7 +68,6 @@ from zenagent.extensions import load_extensions
 from zenagent.i18n import t
 from zenagent.llm_hints import HintCache
 from zenagent.providers.catalog import load_catalog
-from zenagent.providers.registry import stream_fn_for
 from zenagent.skills import default_skill_roots, discover_skills
 from zenagent.templates import default_template_roots, discover_templates
 from zenagent.tools import base_tools
@@ -294,10 +293,9 @@ async def assemble(
         runtime.goal.configure(
             limits=GoalLimits.from_limits(runtime.limits),
             verifier=ModelVerifier(
-                # ``agent.stream_fn`` is None when the caller injected no stream
-                # and the Agent defaults per-model; resolve it the same way the
-                # Agent would so the verifier always has a concrete caller.
-                stream_fn=agent.stream_fn or stream_fn_for(agent.model),
+                # Verbatim: the verifier resolves a None against the current
+                # model on every call, so a /model switch moves it too.
+                stream_fn=agent.stream_fn,
                 model=lambda: runtime.agent.model,
                 api_key=lambda: runtime.agent.api_key,
                 max_tokens=runtime.limits.goal_verifier_max_tokens,

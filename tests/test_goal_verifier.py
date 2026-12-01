@@ -99,3 +99,43 @@ async def test_model_verifier_rejects_non_json(runtime_factory):
     )
     with pytest.raises(GoalVerifierError):
         await verifier.verify(_goal(), _ctx())
+
+
+async def test_model_verifier_resolves_stream_per_call_when_unpinned(
+    runtime_factory, monkeypatch
+):
+    """A None stream_fn follows the *current* model, not the bootstrap one.
+
+    The verifier re-reads the model on every verify (a /model switch mutates
+    it); pinning one adapter at assembly would post the wrong wire format.
+    """
+    from zenagent.events import AssistantEvent
+    from zenagent.types import AssistantMessage, TextContent
+
+    runtime = await runtime_factory()
+    resolved_for = []
+
+    async def fake_stream(model, messages, tools, options):
+        resolved_for.append(model)
+        partial = AssistantMessage(
+            content=[TextContent(text='{"verdict":"met","reason":"ok"}')],
+            provider="p",
+            model="m",
+            usage=Usage(input=1, output=1),
+            stop_reason="stop",
+            timestamp=0,
+        )
+        yield AssistantEvent(type="done", partial=partial, reason="stop")
+
+    monkeypatch.setattr(
+        "zenagent.app.goal_verifier.stream_fn_for", lambda model: fake_stream
+    )
+    verifier = ModelVerifier(
+        stream_fn=None,
+        model=lambda: runtime.agent.model,
+        api_key="test-key",
+        max_tokens=64,
+    )
+    verdict = await verifier.verify(_goal(), _ctx())
+    assert verdict.verdict == "met"
+    assert resolved_for == [runtime.agent.model]
