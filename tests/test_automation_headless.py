@@ -145,3 +145,36 @@ async def test_a_headless_run_moves_the_anchor_so_the_scheduler_waits(
     # The anchor now sits at the run's start: no slot is due until the next
     # interval passes — the desktop scheduler must not re-fire this round.
     assert due_tasks(TaskStore().load(), RunLog().load(), now) == []
+
+
+async def test_a_headless_round_starts_on_the_bootstrapped_chat_controller(
+    tmp_path, monkeypatch, app_env
+):
+    """``run_headless`` drives a ``ChatController``; the seam must ask for one.
+
+    Every other test here replaces ``_prepare_headless`` wholesale, so the one
+    thing a headless round cannot do without — a chat controller to submit
+    through — was never exercised. This test patches one level lower
+    (``bootstrap.prepare``) and lets the production seam pick its own kwargs:
+    a ``views=False`` there returns ``chat=None`` and the round has nothing to
+    drive.
+    """
+    project = tmp_path / "proj"
+    project.mkdir()
+    task = _task(project)
+    TaskStore().add(task)
+    from zenagent.app import bootstrap
+
+    real = bootstrap.prepare
+    seen: dict = {}
+
+    async def prepare(options, **kwargs):
+        seen.update(kwargs)
+        kwargs.setdefault("stream_fn", sequenced_stream(["无头结论"]))
+        return await real(options, **kwargs)
+
+    monkeypatch.setattr(bootstrap, "prepare", prepare)
+    row = await run_headless(task)
+    assert row.status == "done"
+    assert row.summary == "无头结论"
+    assert seen.get("views", True) is not False
