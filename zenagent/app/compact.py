@@ -252,7 +252,7 @@ async def compact(
     system_prompt, user_prompt = compose_compact(
         transcript, previous_summary=previous
     )
-    request = [
+    request: list[Message] = [
         SystemMessage(content=system_prompt, timestamp=now),
         UserMessage(content=user_prompt, timestamp=now),
     ]
