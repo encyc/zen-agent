@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Artifact contents gate for ``release-check.sh`` (wheel + sdist).
 
 Lives in a file rather than a shell heredoc so the test suite can run it

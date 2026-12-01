@@ -59,6 +59,7 @@ def _run_check(tmp_path, wheel_bytes: bytes, version: str = "9.9.9"):
         [sys.executable, str(CHECK), str(wheel), str(sdist), version],
         capture_output=True,
         text=True,
+        check=False,
     )
 
 
@@ -76,13 +77,14 @@ def test_other_empty_files_are_still_flagged(tmp_path):
 
 
 def test_built_wheel_passes_the_gate(tmp_path):
-    if subprocess.run(["which", "uv"], capture_output=True).returncode != 0:
+    if subprocess.run(["which", "uv"], capture_output=True, check=False).returncode != 0:
         pytest.skip("uv is not on PATH")
     build = subprocess.run(
         ["uv", "build", "--out-dir", str(tmp_path)],
         cwd=ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert build.returncode == 0, build.stderr
     wheels = sorted(tmp_path.glob("*.whl"))
@@ -94,5 +96,6 @@ def test_built_wheel_passes_the_gate(tmp_path):
         cwd=ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
