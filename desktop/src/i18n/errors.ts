@@ -2,9 +2,9 @@
  * the person's language; `message` (server-locale) stays the fallback for
  * codes this build does not know. */
 
-import { translate, type Locale } from './messages.ts'
+import { translate, type Locale, type MessageKey } from './messages.ts'
 
-const CODE_KEYS: Record<string, string> = {
+const CODE_KEYS: Record<string, MessageKey> = {
   'prompt_failed': 'rpc.error.promptFailed',
   'fs_error': 'rpc.error.fsFailed',
   'session_failed': 'rpc.error.sessionFailed',

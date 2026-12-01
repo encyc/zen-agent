@@ -16,7 +16,7 @@ import { bindSession, type SwitchHooks } from './viewSwitch.ts'
 import { useAppStore } from './appStore.ts'
 import { useComposerStore, useNoticeStore, useSessionStore, useSettingsStore } from './stores.ts'
 import { TRANSCRIPT_PAGE_SIZE, olderPageCursor } from './transcriptWindow.ts'
-import { translate } from '../i18n/messages.ts'
+import { translate, type MessageKey } from '../i18n/messages.ts'
 import type { AgentEventFrame, TranscriptResult, Usage } from '../rpc/types.ts'
 
 /** Strip cap: the focused session plus up to two side panes — the host keeps
@@ -75,7 +75,7 @@ function titleFor(path: string): string {
   return session?.title || session?.name || path.split('/').pop() || path
 }
 
-function notice(key: string): void {
+function notice(key: MessageKey): void {
   useNoticeStore.getState().show({
     kind: 'error',
     text: translate(useSettingsStore.getState().locale, key),

@@ -13,11 +13,12 @@ import { scheduleText, tzLabel } from '../../state/automationsView.ts'
 import { useAppStore } from '../../state/appStore.ts'
 import { useSettingsStore } from '../../state/stores'
 import { useT } from '../../i18n/locale'
+import type { MessageKey } from '../../i18n/messages'
 import css from './ScheduleField.module.css'
 
 const KINDS: ControlKind[] = ['interval', 'daily', 'weekly', 'monthly', 'once', 'cron']
 
-const KIND_KEYS: Record<ControlKind, string> = {
+const KIND_KEYS: Record<ControlKind, MessageKey> = {
   interval: 'automations.kind.interval',
   daily: 'automations.kind.daily',
   weekly: 'automations.kind.weekly',

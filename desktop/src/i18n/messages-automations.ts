@@ -2,7 +2,7 @@
  * budget. Keys are prefixed `automations.`; the two locales mirror each
  * other exactly (scripts/check_i18n.py is the gate). */
 
-export const automationsZh: Record<string, string> = {
+export const automationsZh = {
   'automations.title': '自动化',
   'automations.subtitle': '到点自动跑一轮 agent：每轮一个新会话，结论写在会话里。',
   'automations.all': '全部',
@@ -146,7 +146,7 @@ export const automationsZh: Record<string, string> = {
   'automations.template.uncommitted.hint': '收工前提醒还没提交的改动',
 }
 
-export const automationsEn: Record<string, string> = {
+export const automationsEn = {
   'automations.title': 'Automations',
   'automations.subtitle':
     'Run an agent round on a schedule: a fresh session each time, the report lands in it.',

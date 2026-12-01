@@ -2,7 +2,7 @@
  * core dictionary under the architecture line budget. Keys are prefixed
  * `settings.`; the two locales mirror each other exactly. */
 
-export const settingsZh: Record<string, string> = {
+export const settingsZh = {
   'settings.themePalette': '主题配色',
   'settings.themePaletteHint': '整体配色方案，与深浅模式叠加生效。',
   'settings.title': '设置',
@@ -216,7 +216,7 @@ export const settingsZh: Record<string, string> = {
   'settings.reset': '恢复默认宽度',
 }
 
-export const settingsEn: Record<string, string> = {
+export const settingsEn = {
   'settings.themePalette': 'Color palette',
   'settings.themePaletteHint': 'The app-wide palette, applied with your light or dark choice.',
   'settings.title': 'Settings',

@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../state/appStore'
 import { useCatalogStore, useSettingsStore, type ThemeMode } from '../../state/stores'
 import { useT } from '../../i18n/locale'
+import type { MessageKey } from '../../i18n/messages'
+import type { Mode } from '../../rpc/types'
 import { CheckIcon, MonitorIcon, MoonIcon, SearchIcon, SunIcon } from '../icons'
 import css from './Menus.module.css'
 
@@ -153,7 +155,7 @@ export function ModelMenu({
   )
 }
 
-const MODES: { id: 'plan' | 'ask' | 'auto'; key: string }[] = [
+const MODES: { id: Mode; key: MessageKey }[] = [
   { id: 'plan', key: 'mode.plan' },
   { id: 'ask', key: 'mode.ask' },
   { id: 'auto', key: 'mode.auto' },

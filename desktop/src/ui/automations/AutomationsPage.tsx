@@ -23,6 +23,7 @@ import { useSettingsStore } from '../../state/stores'
 import { useAppStore } from '../../state/appStore.ts'
 import { showConversation } from '../../state/viewNav.ts'
 import { useT } from '../../i18n/locale'
+import { findKey, type MessageKey, type T } from '../../i18n/messages'
 import { ArrowLeftIcon, PlusIcon, RefreshIcon, SearchIcon, WarningIcon } from '../icons'
 import { TaskRow } from './TaskRow'
 import { ScheduleRail } from './ScheduleRail'
@@ -32,26 +33,35 @@ import { AUTOMATION_TEMPLATES } from './templates'
 import { useStuckHead } from './useStuckHead'
 import css from './AutomationsPage.module.css'
 
-const FILTERS: Array<{ key: Filter; label: string }> = [
+const FILTERS: Array<{ key: Filter; label: MessageKey }> = [
   { key: 'all', label: 'automations.all' },
   { key: 'running', label: 'automations.filterRunning' },
   { key: 'done', label: 'automations.filterDone' },
   { key: 'failed', label: 'automations.filterFailed' },
 ]
 
-const GROUPS: Array<{ key: TaskGroup; label: string }> = [
-  { key: 'live', label: 'automations.groupLive' },
-  { key: 'attention', label: 'automations.groupAttention' },
-  { key: 'upcoming', label: 'automations.groupUpcoming' },
-  { key: 'paused', label: 'automations.groupPaused' },
-  { key: 'finished', label: 'automations.groupFinished' },
-]
+/** One key per group, so the header cannot fall back to an empty string the
+ * way a `.find()?.label ?? ''` can: the record is exhaustive by type. */
+const GROUP_LABELS: Record<TaskGroup, MessageKey> = {
+  live: 'automations.groupLive',
+  attention: 'automations.groupAttention',
+  upcoming: 'automations.groupUpcoming',
+  paused: 'automations.groupPaused',
+  finished: 'automations.groupFinished',
+}
 
-const templateTitle = (id: string): string =>
-  `automations.template.${id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}.title`
+/** A template names its copy by convention (`automations.template.<id>.<part>`
+ * with the id camel-cased). The ids are data, so the key is assembled at
+ * runtime and then checked against the catalog; a template the catalog has not
+ * caught up with shows its own authored title instead of a raw key. */
+const templateKey = (id: string, part: 'title' | 'hint'): MessageKey | undefined =>
+  findKey(
+    `automations.template.${id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}.${part}`,
+  )
 
-const templateHint = (id: string): string =>
-  `automations.template.${id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}.hint`
+/** Catalog copy when the catalog has the key, else the data's own text. */
+const renderCopy = (key: MessageKey | undefined, t: T, fallback: string): string =>
+  key === undefined ? fallback : t(key)
 
 const RAIL_SPAN = 86_400
 
@@ -252,8 +262,12 @@ export function AutomationsPage() {
                   data-automation-template={template.id}
                   onClick={() => openNew(template.id)}
                 >
-                  <span className={css.templateTitle}>{t(templateTitle(template.id))}</span>
-                  <span className={css.templateHint}>{t(templateHint(template.id))}</span>
+                  <span className={css.templateTitle}>
+                    {renderCopy(templateKey(template.id, 'title'), t, template.title[locale])}
+                  </span>
+                  <span className={css.templateHint}>
+                    {renderCopy(templateKey(template.id, 'hint'), t, '')}
+                  </span>
                 </button>
               ))}
             </div>
@@ -330,12 +344,12 @@ export function AutomationsPage() {
                     key={group.group}
                     className={css.group}
                     data-task-group={group.group}
-                    aria-label={t(GROUPS.find((entry) => entry.key === group.group)?.label ?? '')}
+                    aria-label={t(GROUP_LABELS[group.group])}
                   >
                     {filter === 'all' && (
                       <header className={css.groupHead}>
                         <span className={css.groupLabel}>
-                          {t(GROUPS.find((entry) => entry.key === group.group)?.label ?? '')}
+                          {t(GROUP_LABELS[group.group])}
                         </span>
                         <span className={css.groupCount}>{group.tasks.length}</span>
                         <span className={css.groupRule} aria-hidden />
@@ -373,7 +387,7 @@ export function AutomationsPage() {
                     data-automation-template={template.id}
                     onClick={() => openNew(template.id)}
                   >
-                    {t(templateTitle(template.id))}
+                    {renderCopy(templateKey(template.id, 'title'), t, template.title[locale])}
                   </button>
                 ))}
               </div>

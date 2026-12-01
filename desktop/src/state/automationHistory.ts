@@ -2,6 +2,7 @@
  * ones newest first, with locale-resolved words (node --test pins them). */
 
 import type { AutomationRunView } from '../rpc/types.ts'
+import type { MessageKey } from '../i18n/messages.ts'
 
 export interface HistoryRow {
   runId: string
@@ -18,13 +19,13 @@ export interface HistoryRow {
   durationMs: number | null
 }
 
-const TRIGGER_KEYS: Record<string, string> = {
+const TRIGGER_KEYS: Record<string, MessageKey> = {
   schedule: 'automations.trigger.schedule',
   catchup: 'automations.trigger.catchup',
   manual: 'automations.trigger.manual',
 }
 
-const STATUS_KEYS: Record<string, string> = {
+const STATUS_KEYS: Record<string, MessageKey> = {
   done: 'automations.status.done',
   failed: 'automations.failed',
   stopped: 'automations.status.stopped',
@@ -91,7 +92,7 @@ const enWords: Record<string, string> = {
 
 /** The catalog key for a round's ending (the profile's last-result block and
  * its vitals use the same words as the history table). */
-export function runStatusKey(status: string): string {
+export function runStatusKey(status: string): MessageKey {
   return STATUS_KEYS[status] ?? 'automations.failed'
 }
 

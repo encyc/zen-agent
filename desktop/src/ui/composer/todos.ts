@@ -3,6 +3,7 @@
  * and keeps the phase name on every task for the expanded list. */
 
 import type { TodoPhase } from '../../rpc/types'
+import type { T } from '../../i18n/messages.ts'
 
 export type TodoStatus = 'pending' | 'in_progress' | 'completed' | 'abandoned' | 'blocked'
 
@@ -61,7 +62,7 @@ export function flattenTodos(phases: readonly TodoPhase[] | undefined): TodoTask
 
 export function todoProgress(
   tasks: readonly TodoTask[],
-  t: (key: string, params?: Record<string, string | number>) => string,
+  t: T,
 ): TodoProgress {
   const completed = tasks.filter((task) => task.status === 'completed').length
   const abandoned = tasks.filter((task) => task.status === 'abandoned').length

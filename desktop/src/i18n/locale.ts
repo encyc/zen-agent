@@ -2,13 +2,13 @@
  * locale and hands components a translate function. The dictionaries and the
  * pure translate() live in ./messages (node --test loads them directly). */
 
-import { translate, type Locale } from './messages.ts'
+import { translate, type Locale, type T } from './messages.ts'
 import { useSettingsStore } from '../state/stores'
 
 export { translate }
-export type { Locale } from './messages.ts'
+export type { Locale, MessageKey, T } from './messages.ts'
 
-export function useT(): (key: string, params?: Record<string, string | number>) => string {
+export function useT(): T {
   const locale = useSettingsStore((state) => state.locale)
   return (key, params) => translate(locale, key, params)
 }

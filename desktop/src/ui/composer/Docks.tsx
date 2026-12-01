@@ -15,6 +15,7 @@ import { canPromotePending, queuedNewestFirst } from '../../state/pending'
 import { useSettingsStore, useStatusStore } from '../../state/stores'
 import type { PendingMessage } from '../../rpc/types'
 import { useT } from '../../i18n/locale'
+import { dataLabel } from '../../i18n/messages'
 import { formatCompactTokens } from '../format'
 import { usePresence, PRESENCE_LEAVE_MS } from '../presence'
 import { CheckIcon, ChevronDownIcon, XIcon } from '../icons'
@@ -395,7 +396,7 @@ export function ContextMeter() {
           <div className={css.contextCardRows}>
             {report.slices.map((slice) => (
               <div className={css.contextCardRow} key={slice.id} data-slice={slice.id}>
-                <span className={css.contextCardLabel}>{t(`context.slice.${slice.id}`)}</span>
+                <span className={css.contextCardLabel}>{dataLabel(t, `context.slice.${slice.id}`, slice.id)}</span>
                 <span className={css.contextCardValue}>
                   ≈{formatCompactTokens(slice.tokens)} · {slice.pct.toFixed(1)}%
                 </span>

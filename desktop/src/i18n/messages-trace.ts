@@ -2,7 +2,7 @@
  * dictionary under the architecture entry budget. Keys are prefixed
  * `trace.` or `view.tab.`; the two locales mirror each other exactly. */
 
-export const traceZh: Record<string, string> = {
+export const traceZh = {
   'view.tab.aria': '会话视图',
   'view.tab.chat': '对话',
   'view.tab.trace': '轨迹',
@@ -52,7 +52,7 @@ export const traceZh: Record<string, string> = {
   'trace.inspector.noInput': '没有记录内容',
 }
 
-export const traceEn: Record<string, string> = {
+export const traceEn = {
   'view.tab.aria': 'Conversation view',
   'view.tab.chat': 'Chat',
   'view.tab.trace': 'Trace',

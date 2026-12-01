@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import { useT } from '../../i18n/locale'
+import { dataLabel } from '../../i18n/messages'
 import type { LimitKnob } from '../../rpc/types'
 import css from './LimitSettings.module.css'
 
@@ -42,6 +43,9 @@ export function KnobRow({
 }) {
   const t = useT()
   const [draft, setDraft] = useState(String(knob.value ?? ''))
+  /** The config path without its `limits.` prefix: the catalog names each knob
+   * by that tail, and the tail is also the readable fallback. */
+  const knobName = knob.key.replace(/^limits\./, '')
 
   useEffect(() => {
     setDraft(knob.value === null ? '' : String(knob.value))
@@ -74,7 +78,7 @@ export function KnobRow({
           ) : null}
         </div>
         <div className={css.detail}>
-          {t(`settings.limit.${knob.key.replace(/^limits\./, '')}`)}
+          {dataLabel(t, `settings.limit.${knobName}`, knobName)}
           {knob.explicit ? null : (
             <span className={css.defaultNote}>
               {' · '}

@@ -14,6 +14,7 @@ import {
 } from './state/stores'
 import { useViewModeStore } from './state/viewMode'
 import { useT } from './i18n/locale'
+import type { T } from './i18n/messages.ts'
 import { AppFrame } from './ui/AppFrame'
 import { Sidebar } from './ui/Sidebar'
 import { SessionView } from './ui/trace/SessionView'
@@ -73,7 +74,7 @@ function projectLabel(path: string): string {
 function stripText(
   switching: { path: string; kind?: 'session' },
   sessions: { path: string; title?: string; name?: string }[],
-  t: (key: string, params?: Record<string, string | number>) => string,
+  t: T,
 ): string {
   if (switching.kind !== 'session') {
     return t('connection.switching', { path: projectLabel(switching.path) })
