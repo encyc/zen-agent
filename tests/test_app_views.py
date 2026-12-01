@@ -833,3 +833,10 @@ def test_settle_tool_status_maps_every_outcome():
     assert settle_tool_status(False, {"exit_code": -15}) == "interrupted"
     assert settle_tool_status(False, {"exit_code": 0}) == "ok"
     assert settle_tool_status(False, None) == "ok"
+
+
+def test_public_view_names_are_exported():
+    from zenagent.app import views
+
+    for name in ("JobLike", "ToolCallStatus", "TranscriptView"):
+        assert name in views.__all__, name

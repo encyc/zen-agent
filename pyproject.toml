@@ -89,10 +89,10 @@ ignore_missing_imports = true
 # fix the module and delete its override instead.
 
 [[tool.mypy.overrides]]
-# Ratchet baseline (audit P1-10): these 67 modules carry 691 existing
-# type errors, frozen here so the gate fails only on NEW errors in modules
-# NOT listed below. Do NOT add modules to this list — fix the module and
-# delete its entry instead.
+# Ratchet baseline (audit P1-10): the modules below carry existing type
+# errors, frozen here so the gate fails only on NEW errors in modules NOT
+# listed below. Do NOT add modules to this list — fix the module and delete
+# its entry instead.
 module = [
     "zenagent.agent.subagents",
     "zenagent.app.agent_profile",

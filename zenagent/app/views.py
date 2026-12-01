@@ -29,6 +29,7 @@ from zenagent.types import (
 
 __all__ = [
     "GoalView",
+    "JobLike",
     "JobLogView",
     "JobStatusView",
     "JobView",
@@ -37,9 +38,11 @@ __all__ = [
     "PendingMessage",
     "RunStatus",
     "SubagentView",
+    "ToolCallStatus",
     "ToolCallView",
     "TranscriptBuilder",
     "TranscriptNotice",
+    "TranscriptView",
     "args_preview",
     "job_views",
     "last_request_usage",
@@ -493,7 +496,7 @@ def messages_to_views(
     return views
 
 
-class _JobLike(Protocol):
+class JobLike(Protocol):
     """The slice of ``zenagent.tools.jobs.Job`` the sidebar renders."""
 
     id: str
@@ -504,7 +507,7 @@ class _JobLike(Protocol):
     exit_code: int | None
 
 
-def job_views(jobs: Iterable[_JobLike]) -> list[JobView]:
+def job_views(jobs: Iterable[JobLike]) -> list[JobView]:
     """Map ``JobManager`` entries to UI-neutral views (duck-typed)."""
     return [
         JobView(

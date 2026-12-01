@@ -3,6 +3,9 @@
 This module is the vocabulary of the whole project. Every layer speaks these
 types; the JSON shapes produced by ``to_json`` are the on-disk session format
 (one message per JSONL line), so serialization is lossless by contract.
+``message_from_json`` is deliberately stricter than the writer: malformed
+input raises ValueError, and a content block illegal for the message's role
+is dropped rather than leaked past the type.
 """
 
 from __future__ import annotations
@@ -331,7 +334,12 @@ def message_from_json(d: dict) -> Message:
                 f"got {type(content).__name__}"
             )
         if isinstance(content, list):
-            content = _blocks_from_json(content, "user message content")
+            blocks = _blocks_from_json(content, "user message content")
+            content = [
+                block
+                for block in blocks
+                if isinstance(block, (TextContent, ImageContent))
+            ]
         return UserMessage(
             content=content,
             timestamp=_require(d, "timestamp", "user message"),

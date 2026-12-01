@@ -59,3 +59,23 @@ def test_tool_result_message_drops_thinking_block():
     assert "TextContent" in kinds
     assert "ImageContent" in kinds
     assert "ThinkingContent" not in kinds
+
+
+def test_user_message_drops_role_illegal_blocks():
+    from zenagent.types import UserMessage
+
+    msg = message_from_json(
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "look"},
+                {"type": "image", "mime_type": "image/png", "data": "AAAA"},
+                {"type": "thinking", "thinking": "x"},
+                {"type": "toolCall", "id": "c1", "name": "t", "arguments": {}},
+            ],
+            "timestamp": 0,
+        }
+    )
+    assert isinstance(msg, UserMessage)
+    langs = sorted(_kinds(msg))
+    assert langs == ["ImageContent", "TextContent"]
