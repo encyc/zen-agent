@@ -105,7 +105,7 @@ in an evening, embed in an afternoon, and change without permission.
 | **55 commands** | one slash-command surface shared by the TUI and the REPL, with Tab completion | [commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
 | **Extend it** | skills, templates, extensions, MCP servers, custom providers — all file-driven | [extensions](https://github.com/encyc/zen-agent/blob/main/docs/guide/extensions.md) · [MCP](https://github.com/encyc/zen-agent/blob/main/docs/guide/mcp.md) |
 | **Automations** | a per-project daemon runs one round on a schedule; definitions are plain files the CLI and desktop share | [automations](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) |
-| **Embed it** | `Agent` + `subscribe` in Python; `zen rpc` for every other language | [RPC & SDK](https://github.com/encyc/zen-agent/blob/main/docs/guide/rpc-sdk.md) |
+| **Embed it** | `Agent` + `subscribe` in Python (typed — ships `py.typed`); `zen rpc` for every other language | [RPC & SDK](https://github.com/encyc/zen-agent/blob/main/docs/guide/rpc-sdk.md) |
 | **Desktop app** | a Tauri shell over the same `zen rpc`: sessions and projects, split panes, files, Git review, terminal, memory, automations, approvals, self-update | [desktop](https://github.com/encyc/zen-agent/blob/main/desktop/README.md) |
 
 ### Desktop
@@ -152,7 +152,7 @@ Where to read next:
 | [Automations](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) | Scheduled rounds and the per-project daemon |
 | [Contracts](https://github.com/encyc/zen-agent/blob/main/docs/reference/contracts.md) | The invariants the kernel is built on |
 | [Development](https://github.com/encyc/zen-agent/blob/main/docs/development.md) | Gates, packaging check, releasing |
-| [Docs index](https://github.com/encyc/zen-agent/blob/main/docs/README.md) | Everything else, in reading order |
+| [Docs](https://encyc.github.io/zen-agent/) | Browsable product docs with search; [index](https://github.com/encyc/zen-agent/blob/main/docs/README.md) for everything else |
 
 **Not done: OS-level sandboxing.** The workspace fence and write snapshots protect
 against agent mistakes, not against a malicious repository or prompt injection.

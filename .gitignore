@@ -33,3 +33,10 @@ docs/internals/zen.html
 .zcode/
 # frozen zen sidecar (built by scripts/build-sidecar.py)
 desktop/src-tauri/binaries/
+
+docs/posts/
+
+# VitePress docs site
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

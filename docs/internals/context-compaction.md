@@ -85,7 +85,7 @@ async def transform(self, messages):
 `prompts/blocks/compact_update.md` 把新增内容合并进已有摘要，保持三节结构：
 **任务目标** / **已做出的决定** / **未竟事项**（已完成的未竟事项移进"已做出的决定"）。
 
-检测靠"首条消息是否以 `compact_result` 块里 `{{summary}}` 之前的文案开头"，
+检测靠"首条消息是否以 `compact_result` 块里 <span v-pre>`{{summary}}`</span> 之前的文案开头"，
 所以文案改了检测也不会漂。
 
 ### 触发与失败

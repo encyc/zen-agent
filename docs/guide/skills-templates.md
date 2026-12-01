@@ -101,7 +101,7 @@ description: Review a file carefully
 Review {{args}} and list concrete problems.
 ```
 
-- `{{args}}` 替换成参数；`{{args:staging}}` 无参数时用默认值。
+- <span v-pre>`{{args}}`</span> 替换成参数；<span v-pre>`{{args:staging}}`</span> 无参数时用默认值。
 - 没有占位符时，参数作为新段落追加。
 - 模板名来自文件名（可被 frontmatter 的 `name` 覆盖）。
 - 项目级覆盖用户级。

@@ -85,4 +85,4 @@ gh workflow run publish.yml      # 可选：在 CI 上 dry run 一次
 - 门禁脚本：`scripts/check.sh`、`scripts/release-check.sh`、`scripts/eval.sh`、`scripts/capture_sse.py`
 - CI / 发布：`.github/workflows/ci.yml`、`.github/workflows/publish.yml`
 - 评测用例：`evals/cases/`（`scripts/eval.py` 负责跑）
-- 对应测试：`tests/`（布局与写法见[测试策略](../testing.md)）
+- 对应测试：`tests/`（布局与写法见[测试策略](testing.md)）

@@ -35,8 +35,8 @@
 
 ## 2026-11-07 架构清理（本轮优化了什么）
 
-完整依据见 [`reviews/2026-11-07-architecture-review.md`](reviews/2026-11-07-architecture-review.md) 与
-[`superpowers/plans/2026-11-07-architecture-cleanup.md`](superpowers/plans/2026-11-07-architecture-cleanup.md)。
+完整依据见 [`reviews/2026-11-07-architecture-review.md`](https://github.com/encyc/zen-agent/blob/main/docs/reviews/2026-11-07-architecture-review.md) 与
+[`superpowers/plans/2026-11-07-architecture-cleanup.md`](https://github.com/encyc/zen-agent/blob/main/docs/superpowers/plans/2026-11-07-architecture-cleanup.md)。
 分层与进程模型**一字未动**，优化集中在四条线：
 
 **契约归位（改错位，不改行为）**
@@ -182,9 +182,9 @@ agent_end 事件
 
 | 文件 | 粒度 | 用途 |
 |---|---|---|
-| [`architecture-simplify.html`](architecture-simplify.html) | 模块级（~30 节点） | 快速理解与对外介绍；单列版式，窄窗口可用 |
-| [`architecture-full.html`](architecture-full.html) | 逐文件级（57 节点 / 51 边） | 架构设计与需求评审的工作底图；悬停任意节点可见该节点合并的文件清单与关键行为 |
-| [`architecture-full-v2.html`](architecture-full-v2.html) | 同 full（60 节点 / 50 边，原生渲染） | 演示/评审用渲染版（Archify 生成：聚焦视图 + 源码行级证据，经 validate/deliver/check/browser-check 门禁）；v1 仍是逐文件 tooltip 索引 |
+| `architecture-simplify.html`（本地生成，不入库） | 模块级（~30 节点） | 快速理解与对外介绍；单列版式，窄窗口可用 |
+| [`architecture-full.html`](https://encyc.github.io/zen-agent/architecture-full.html) | 逐文件级（57 节点 / 51 边） | 架构设计与需求评审的工作底图；悬停任意节点可见该节点合并的文件清单与关键行为 |
+| `architecture-full-v2.html`（本地生成，不入库） | 同 full（60 节点 / 50 边，原生渲染） | 演示/评审用渲染版（Archify 生成：聚焦视图 + 源码行级证据，经 validate/deliver/check/browser-check 门禁）；v1 仍是逐文件 tooltip 索引 |
 
 三图均为独立 HTML（无构建、无外部依赖、跟随系统亮暗主题），悬停/聚焦节点显示细节。v2 与 v1 语义一致，少数连线（结果回填回边、persist→session、mcp→tools、工具描述块等）转为卡片与子标签说明；`retry` 并入 providers/registry 节点。
 

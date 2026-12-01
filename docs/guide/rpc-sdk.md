@@ -123,6 +123,7 @@ zen 与 swarm 两个工作区模式，coding 是唯一形态，交互直接走 `
 ```python
 from zenagent.agent import Agent
 from zenagent.tools import ALL_TOOLS
+from zenagent.types import AssistantMessage, TextContent
 
 agent = Agent(
     model=model,                      # zenagent.providers.catalog.Model
@@ -133,7 +134,9 @@ agent = Agent(
 
 agent.subscribe(lambda event: print(event.type))   # 可选：观察事件
 await agent.prompt("explain this repo")
-print(agent.messages[-1].content[0].text)
+last = agent.messages[-1]
+if isinstance(last, AssistantMessage):
+    print("".join(b.text for b in last.content if isinstance(b, TextContent)))
 ```
 
 常用 API：
@@ -155,6 +158,45 @@ print(agent.messages[-1].content[0].text)
 完全离线的最小例子：`examples/custom_tool.py`；其他示例：`examples/headless.py`、
 `examples/embed.py`、`examples/mcp.py`、`examples/rpc_client.py`。每个示例演示什么、
 需要不要 key，见 `examples/README.md`。
+
+### 类型支持与版本策略（py.typed）
+
+从 0.16.7 起，发布的包内含 PEP 561 的 `py.typed` 标记，下游不需要任何配置：
+编辑器补全、mypy、pyright 直接读取包里的内联注解。
+
+- **注解就是契约**：仓库不发布 `.pyi` 存根，改注解等于改契约。
+- **公开面**：`zenagent/__init__.py` 的 `__all__`，加上本文出现的 `Agent`、
+  `Runtime` / `RuntimeOptions`、`ChatController`，以及 `zenagent.app.views` 的视图类型
+  （`TranscriptView`、`MessageView`、`ToolCallView`、`JobView` 等）。
+- **是检查，不是兼容承诺**：不提供向后兼容垫片，破坏性更新可能随 minor 版本发布，
+  升级前读 CHANGELOG。
+- **覆盖范围**：`zenagent.types` 与 `zenagent.app` 的视图/会话/运行时/命令入口已移出
+  mypy 基线、由 CI 强制检查；仍有约 60 个内部模块在基线内（如 `zenagent.config`、
+  多数 provider 适配器、部分工具），它们的注解可能不完整，遇到错误请上报。
+- **用法**：`pip install zenagent-py` 后直接 `mypy --strict your_app.py`，无需手写 stubs。
+
+收益最大的是联合类型——转录、消息、工具状态都是联合，`isinstance` 收窄后才有成员：
+
+```python
+import sys
+
+from zenagent.app.chat import ChatController
+from zenagent.app.runtime import Runtime, RuntimeOptions
+from zenagent.app.views import MessageView, ToolCallView
+
+
+async def main() -> None:
+    runtime = await Runtime.bootstrap(RuntimeOptions())
+    chat = ChatController(runtime)
+    await chat.submit("explain this repo")
+    await chat.wait_for_idle()
+    for view in chat.transcript:            # list[TranscriptView]
+        if isinstance(view, MessageView) and view.kind == "assistant":
+            print(view.text)
+        elif isinstance(view, ToolCallView) and view.status == "error":
+            print(f"{view.name}: {view.result_text}", file=sys.stderr)
+    await runtime.close()
+```
 
 ## 源码对照
 
