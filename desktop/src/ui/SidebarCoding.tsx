@@ -381,6 +381,7 @@ export function SidebarCoding() {
             ref={menuRef}
             className={css.menu}
             role="menu"
+            tabIndex={-1}
             style={{ left: menu.left, top: menu.top }}
             onKeyDown={(event) => {
               if (event.key === 'Tab') {

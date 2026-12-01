@@ -138,7 +138,10 @@ export function AutomationsPage() {
     () => filterTasks(tasks, filter, query, requested),
     [tasks, filter, query, requested],
   )
-  const groups = useMemo(() => groupTasks(visible, statusOf), [visible, requested])
+  const groups = useMemo(() => {
+    const statusOf = (task: (typeof tasks)[number]) => taskStatus(task, requested[task.id])
+    return groupTasks(visible, statusOf)
+  }, [visible, requested])
   const railEntries = useMemo(() => scheduleRail(tasks, now, RAIL_SPAN), [tasks, now])
   const next = useMemo(() => nextDueTask(tasks, now), [tasks, now])
   const tz = tzLabel(-new Date().getTimezoneOffset())

@@ -1,3 +1,9 @@
+/* eslint-disable jsx-a11y/no-static-element-interactions */
+/*
+ * The rules above fire on this component's ARIA widget pattern, not on a
+ * missing role:
+ *   - jsx-a11y/no-static-element-interactions: the event is delegated here; the interactive targets inside own their roles
+ */
 /** Assistant turn: reasoning row (dsh ReasoningRow shape — collapsed summary
  * with shimmer while streaming) + markdown body with copy affordances. */
 

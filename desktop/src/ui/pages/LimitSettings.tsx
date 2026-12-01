@@ -80,6 +80,7 @@ export function LimitSettings() {
       alive = false
     }
     // `locale` stands in for `t`, which is recreated per render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- apply only calls the setters below; listing it would refetch on every render
   }, [fetchLimits, locale])
 
   const knobByKey = useMemo(() => new Map(knobs.map((knob) => [knob.key, knob])), [knobs])

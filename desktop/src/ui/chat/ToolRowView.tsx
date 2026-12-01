@@ -206,7 +206,7 @@ export function ToolRowView({ node }: { node: ToolNode }) {
         }
       })
       .catch(() => setImageState('error'))
-  }, [open, imagePath])
+  }, [open, imagePath, hasInline])
 
   return (
     <div

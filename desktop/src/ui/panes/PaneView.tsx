@@ -116,7 +116,7 @@ export function PaneView({ pane }: { pane: SessionPane }) {
               className={css.action}
               data-pane-stop
               aria-label={t('panes.stop')}
-              onClick={stop}
+              onClick={() => void stop()}
             >
               <StopIcon size={12} />
             </button>

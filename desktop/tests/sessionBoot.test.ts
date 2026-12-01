@@ -78,7 +78,7 @@ function scripted(options: { alive?: boolean } = {}): Scripted {
       }
       return ok() as T
     },
-    async listen<T>(event: string): Promise<() => void> {
+    async listen<_T>(event: string): Promise<() => void> {
       listens.push(event)
       return () => {}
     },

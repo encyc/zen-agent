@@ -1,3 +1,10 @@
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-static-element-interactions */
+/*
+ * The rules above fire on this component's ARIA widget pattern, not on a
+ * missing role:
+ *   - jsx-a11y/no-noninteractive-tabindex: a scroll region or split handle is focusable on purpose: tabIndex is how a keyboard user reaches it
+ *   - jsx-a11y/no-static-element-interactions: the event is delegated here; the interactive targets inside own their roles
+ */
 /** Composer docks: todo panel, pending lanes (queue/steer), context meter —
  * the dsh composer.dock entries, driven by the status snapshot. */
 

@@ -147,7 +147,7 @@ function ProviderRow({ row, scope }: { row: SecretProviderRow; scope: Scope }) {
         </button>
       </div>
       {editing ? (
-        <form className={css.editor} onSubmit={save}>
+        <form className={css.editor} onSubmit={(event) => void save(event)}>
           <input
             className={css.input}
             type="password"

@@ -1,3 +1,11 @@
+/* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-static-element-interactions */
+/*
+ * The rules above fire on this component's ARIA widget pattern, not on a
+ * missing role:
+ *   - jsx-a11y/no-noninteractive-element-interactions: the element carries an ARIA widget role (separator / dialog / menu); these handlers are that widget's
+ *   - jsx-a11y/no-noninteractive-tabindex: a scroll region or split handle is focusable on purpose: tabIndex is how a keyboard user reaches it
+ *   - jsx-a11y/no-static-element-interactions: the event is delegated here; the interactive targets inside own their roles
+ */
 /** Work panel — pi's docked right rail: a 46px tab strip with review, files,
  * and per-subagent tabs, a terminal tab whose shell outlives tab
  * switches, a launcher for the tool tabs, a close control, a fullscreen

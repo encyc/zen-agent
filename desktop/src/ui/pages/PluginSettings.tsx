@@ -173,7 +173,7 @@ function CredentialDrawer(props: {
   }
 
   return (
-    <form className={css.drawer} onSubmit={save} data-plugin-drawer={props.row.id}>
+    <form className={css.drawer} onSubmit={(event) => void save(event)} data-plugin-drawer={props.row.id}>
       <div className={css.drawerHead}>
         <h3 className={css.drawerTitle}>
           {t('settings.pluginsConfigureTitle', { name: props.row.name })}

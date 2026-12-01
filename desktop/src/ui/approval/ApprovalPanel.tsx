@@ -34,6 +34,7 @@ export function ApprovalPanel() {
     if (approval === undefined) return
     answered.current = false
     setBusy(false)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- resets only when a NEW request id arrives, so the id is the key rather than the object
   }, [approval?.requestId])
 
   useEffect(() => {
@@ -52,8 +53,8 @@ export function ApprovalPanel() {
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [approval?.requestId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- answer is rebuilt every render so it can read the live busy/shown
+  }, [approval])
 
   if (!presence.mounted || shown === undefined) return null
 

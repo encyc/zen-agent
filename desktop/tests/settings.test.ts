@@ -7,22 +7,6 @@ import {
   useSettingsStore,
 } from '../src/state/stores.ts'
 
-async function withStorage(body: (store: Map<string, string>) => Promise<void> | void): Promise<void> {
-  const store = new Map<string, string>()
-  const fake = {
-    getItem: (key: string) => (store.has(key) ? store.get(key)! : null),
-    setItem: (key: string, value: string) => void store.set(key, value),
-    removeItem: (key: string) => void store.delete(key),
-  }
-  const saved = (globalThis as { localStorage?: unknown }).localStorage
-  ;(globalThis as { localStorage?: unknown }).localStorage = fake
-  try {
-    await body(store)
-  } finally {
-    ;(globalThis as { localStorage?: unknown }).localStorage = saved
-  }
-}
-
 test('settings clamp the font scale', () => {
   assert.equal(clampFontScale(0.5), 0.9)
   assert.equal(clampFontScale(1.05), 1.05)

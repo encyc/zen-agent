@@ -53,7 +53,7 @@ test('install() relaunches through the RPC bridge seam', async () => {
       calls.push(`invoke:${command}`)
       return {} as T
     },
-    async listen<T>(): Promise<() => void> {
+    async listen<_T>(): Promise<() => void> {
       return () => {}
     },
     async relaunch(): Promise<void> {
@@ -90,7 +90,7 @@ test('install() re-checks when the pending handle was lost to a reload', async (
     async invoke<T>(): Promise<T> {
       return {} as T
     },
-    async listen<T>(): Promise<() => void> {
+    async listen<_T>(): Promise<() => void> {
       return () => {}
     },
     async relaunch(): Promise<void> {},
@@ -130,7 +130,7 @@ function recordCommands(answer: { updatesDisabled: boolean; selfUpdatable: boole
       commands.push(command)
       return answer as T
     },
-    async listen<T>(): Promise<() => void> {
+    async listen<_T>(): Promise<() => void> {
       return () => {}
     },
     async relaunch(): Promise<void> {},

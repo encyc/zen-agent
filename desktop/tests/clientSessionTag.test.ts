@@ -22,7 +22,7 @@ function record(): Recorder {
         invokes.push({ command, args })
         return { type: 'result', id: 'x', ok: true } as T
       },
-      async listen<T>(): Promise<() => void> {
+      async listen<_T>(): Promise<() => void> {
         return () => {}
       },
       async relaunch(): Promise<void> {},

@@ -331,7 +331,7 @@ function AddServer({ onDone }: { onDone(): void }) {
   }
 
   return (
-    <form className={css.form} onSubmit={save} data-mcp-form>
+    <form className={css.form} onSubmit={(event) => void save(event)} data-mcp-form>
       <div className={css.field}>
         <label className={css.label} htmlFor="mcp-name">
           {t('settings.mcpName')}

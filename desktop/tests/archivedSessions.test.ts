@@ -78,7 +78,7 @@ function scripted(): Recorded {
       }
       return ok() as T
     },
-    async listen<T>(): Promise<() => void> {
+    async listen<_T>(): Promise<() => void> {
       return () => {}
     },
     async relaunch(): Promise<void> {},
@@ -165,7 +165,7 @@ test('refreshArchivedSessions fills the archived store from the only listing', a
 
 test('relocating a project re-roots the archived listing too', async () => {
   const payloads: Record<string, unknown>[] = []
-  let archived: string[] = [OTHER]
+  const archived: string[] = [OTHER]
   let projectRoot = '/work/p'
   const row = (path: string) => ({
     ...ARCHIVED_ROW,
@@ -194,7 +194,7 @@ test('relocating a project re-roots the archived listing too', async () => {
       }
       return ok() as T
     },
-    async listen<T>(): Promise<() => void> {
+    async listen<_T>(): Promise<() => void> {
       return () => {}
     },
     async relaunch(): Promise<void> {},
