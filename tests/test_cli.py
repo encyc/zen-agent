@@ -926,8 +926,6 @@ def test_tui_forwards_thinking_trace_metrics_and_auto_compact(monkeypatch, tmp_p
 
 
 def test_tui_launch_attaches_image_flags(monkeypatch, tmp_path):
-    from zenagent.app.runtime import Runtime
-
     _tui_stdout(monkeypatch)
     monkeypatch.setattr(cli_main, "_missing_extra", lambda *modules: None)
     captured: dict = {}
@@ -959,11 +957,25 @@ def test_tui_launch_attaches_image_flags(monkeypatch, tmp_path):
     async def fake_bootstrap(cls, options, **kwargs):
         return FakeRuntime()
 
+    chat = object()
+
+    async def fake_prepare(options, **kwargs):
+        from zenagent.app.bootstrap import PreparedFrontend
+
+        class FakeBroker:
+            def set_confirm(self, confirm):
+                return None
+
+        return PreparedFrontend(
+            runtime=FakeRuntime(), broker=FakeBroker(), chat=chat
+        )
+
     class FakeApp:
         exit_summary = None
 
-        def __init__(self, runtime, *, theme=None, language=None, images=None):
-            captured["images"] = images
+        def __init__(self, runtime, **kwargs):
+            captured["images"] = kwargs.get("images")
+            captured["chat"] = kwargs.get("chat")
 
         def request_tool_approval(self, *args, **kwargs):
             return "deny"
@@ -971,15 +983,16 @@ def test_tui_launch_attaches_image_flags(monkeypatch, tmp_path):
         async def run_async(self):
             return None
 
-    monkeypatch.setattr(Runtime, "bootstrap", classmethod(fake_bootstrap))
+    monkeypatch.setattr(cli_main, "prepare", fake_prepare)
     monkeypatch.setattr("zenagent.cli.tui.run.ZenAgentApp", FakeApp)
 
     assert cli_main.main(["--image", str(_png(tmp_path))]) == 0
     assert len(captured["images"]) == 1
+    # The app receives the bootstrapped chat, not a second controller of its own.
+    assert captured["chat"] is chat
 
 
 def test_tui_image_on_a_non_vision_model_fails(monkeypatch, tmp_path, capsys):
-    from zenagent.app.runtime import Runtime
     from zenagent.providers.catalog import Model
     from zenagent.providers.compat import CompatFlags
     from zenagent.types import Cost
@@ -1007,10 +1020,16 @@ def test_tui_image_on_a_non_vision_model_fails(monkeypatch, tmp_path, capsys):
         async def close(self):
             return None
 
-    async def fake_bootstrap(cls, options, **kwargs):
-        return FakeRuntime()
+    async def fake_prepare(options, **kwargs):
+        from zenagent.app.bootstrap import PreparedFrontend
 
-    monkeypatch.setattr(Runtime, "bootstrap", classmethod(fake_bootstrap))
+        class FakeBroker:
+            def set_confirm(self, confirm):
+                return None
+
+        return PreparedFrontend(runtime=FakeRuntime(), broker=FakeBroker())
+
+    monkeypatch.setattr(cli_main, "prepare", fake_prepare)
 
     assert cli_main.main(["--image", str(_png(tmp_path))]) == 1
     assert "does not accept images" in capsys.readouterr().err

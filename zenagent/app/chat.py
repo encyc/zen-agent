@@ -71,7 +71,7 @@ class ChatController:
         self.runtime = runtime
         runtime.error_notice_listeners.append(self.set_last_error)
         runtime.goal_resume = self.maybe_continue_goal
-        self._on_change = on_change
+        self.on_change = on_change
         self._builder = TranscriptBuilder()
         #: Subagent transcripts, sidebar rows and spend (see SubagentTracker).
         self._subagents = SubagentTracker(self._notify)
@@ -877,7 +877,7 @@ class ChatController:
             self._notify()
 
     def _notify(self) -> None:
-        self._on_change()
+        self.on_change()
 
 
 
