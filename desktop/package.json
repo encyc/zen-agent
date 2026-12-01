@@ -9,7 +9,7 @@
     "dev:browser": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "node --test tests/*.test.ts",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "e2e": "playwright test",
     "lint:tokens": "node ../scripts/check-style-tokens.mjs",
     "lint:motion": "node ../scripts/check-style-motion.mjs",
