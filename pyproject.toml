@@ -96,18 +96,12 @@ ignore_missing_imports = true
 module = [
     "zenagent.agent.subagents",
     "zenagent.app.agent_profile",
-    "zenagent.app.bootstrap",
     "zenagent.app.btw",
-    "zenagent.app.chat",
-    "zenagent.app.commands",
-    "zenagent.app.compact",
     "zenagent.app.journal",
     "zenagent.app.probes",
     "zenagent.app.retry",
-    "zenagent.app.runtime",
     "zenagent.app.skills_recompose",
     "zenagent.app.subagent_tracker",
-    "zenagent.app.views",
     "zenagent.cli.completion",
     "zenagent.cli.interaction",
     "zenagent.cli.main",
@@ -160,6 +154,5 @@ module = [
     "zenagent.tools.memory",
     "zenagent.tools.todo",
     "zenagent.tools.web.registry",
-    "zenagent.types",
 ]
 ignore_errors = true
