@@ -339,10 +339,14 @@ def message_from_json(d: dict) -> Message:
             goal=d.get("goal") is True,
         )
     if role == "assistant":
+        blocks = _blocks_from_json(
+            _require(d, "content", "assistant message"), "assistant message content"
+        )
+        assistant_content = [
+            b for b in blocks if isinstance(b, (TextContent, ThinkingContent, ToolCall))
+        ]
         return AssistantMessage(
-            content=_blocks_from_json(
-                _require(d, "content", "assistant message"), "assistant message content"
-            ),
+            content=assistant_content,
             provider=_require(d, "provider", "assistant message"),
             model=_require(d, "model", "assistant message"),
             usage=_usage_from_json(_require(d, "usage", "assistant message")),
@@ -354,13 +358,15 @@ def message_from_json(d: dict) -> Message:
             first_token_at=d.get("first_token_at"),
         )
     if role == "toolResult":
+        blocks = _blocks_from_json(
+            _require(d, "content", "toolResult message"),
+            "toolResult message content",
+        )
+        result_content = [b for b in blocks if isinstance(b, (TextContent, ImageContent))]
         return ToolResultMessage(
             tool_call_id=_require(d, "tool_call_id", "toolResult message"),
             tool_name=_require(d, "tool_name", "toolResult message"),
-            content=_blocks_from_json(
-                _require(d, "content", "toolResult message"),
-                "toolResult message content",
-            ),
+            content=result_content,
             is_error=_require(d, "is_error", "toolResult message"),
             timestamp=_require(d, "timestamp", "toolResult message"),
         )
