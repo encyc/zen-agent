@@ -94,11 +94,14 @@ def _record_real_runtime(monkeypatch, captured: dict) -> None:
 async def _run_headless(**overrides):
     """A trivial offline one-shot run of the default assembly."""
 
+    # Memory is off by default (project opt-in), yet these tests assert the
+    # memory block's content and ordering, so the default assembly asks for it.
     kwargs = {
         "model_id": "deepseek/deepseek-flash",
         "stream_fn": fake_stream(),
         "mcp": False,
         "skills": False,
+        "memory": True,
     }
     kwargs.update(overrides)
     return await cli_main.run_headless("hi", **kwargs)
@@ -129,7 +132,7 @@ async def test_default_assembly_matches_the_runtime_prompt(
     # The prompt carries the index only; full text stays behind the tool.
     assert "always run make check before pushing" not in prompt
 
-    runtime = await runtime_factory()
+    runtime = await runtime_factory(memory=True)
     expected = runtime.agent.system_prompt
     assert "## Project memory" in expected
     assert ROSTER.sub(ROSTER_PLACEHOLDER, prompt) == ROSTER.sub(
@@ -187,7 +190,7 @@ def register(api):
     assert prompt.index("## Project memory") < prompt.index("EXT-ONE: parity fragment")
 
     runtime = await runtime_factory(
-        skills=True, extension_paths=[str(extension)]
+        skills=True, extension_paths=[str(extension)], memory=True
     )
     expected = runtime.agent.system_prompt
     assert ROSTER.sub(ROSTER_PLACEHOLDER, prompt) == ROSTER.sub(

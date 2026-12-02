@@ -152,6 +152,7 @@ async def run_headless(
     extension_paths: list[str] | None = None,
     read_only: bool = False,
     mode: str | None = None,
+    memory: bool | None = None,
 ) -> int:
     """Run one prompt to completion; returns the process exit code.
 
@@ -197,6 +198,7 @@ async def run_headless(
         metrics=Path(metrics) if metrics else None,
         auto_compact=auto_compact,
         tools=tools,
+        memory=memory,
     )
     try:
         prepared = await prepare(

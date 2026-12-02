@@ -26,7 +26,13 @@ from typing import TYPE_CHECKING
 from zenagent import project
 from zenagent.agent import Agent
 from zenagent.agent.subagents import SubagentLimits
-from zenagent.app import plugin_wiring, records, skills_recompose, subagent_runs
+from zenagent.app import (
+    memory_switch,
+    plugin_wiring,
+    records,
+    skills_recompose,
+    subagent_runs,
+)
 from zenagent.app.chat import ChatController
 from zenagent.app.commands import AppServices, CommandRegistry, build_default_commands
 from zenagent.app.embedding import attach_session
@@ -110,6 +116,14 @@ async def assemble(
     runtime.root = project.find_project_root(runtime.cwd)
     runtime.profile = options.profile
     runtime.user_config = load_user_config(cwd=runtime.root)
+    # Resolve the memory switch before any tool/prompt assembly: recompose()
+    # and build_prompt() both read the resolved pair, and a first turn built
+    # from a stale default would disagree with the tools offered.
+    runtime.memory_enabled, runtime.memory_source = memory_switch.resolve(
+        flag=options.memory,
+        config_value=runtime.user_config.memory_enabled,
+        root=runtime.root,
+    )
     runtime.catalog = apply_user_config(
         load_catalog(), runtime.user_config, runtime.warnings
     )

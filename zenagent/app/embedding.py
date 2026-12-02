@@ -36,7 +36,7 @@ def build_prompt(runtime: Runtime, tools: list) -> RenderedPrompt:
     )
     memory_index = (
         format_memory_index(runtime.memory_store)
-        if runtime.memory_store is not None
+        if runtime.memory_store is not None and runtime.memory_enabled
         else ""
     )
     return compose_system(
