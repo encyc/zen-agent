@@ -69,6 +69,8 @@ export const REQUEST_KINDS = [
   'limits',
   'mcp',
   'memory',
+  'memory_set',
+  'memory_state',
   'mode',
   'model',
   'models',

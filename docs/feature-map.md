@@ -115,7 +115,7 @@ headless 分两种：`-p` 走 `views=False`，只保留自己的输出契约（`
 |---|---|---|---|---|
 | 工具（含 checkpoint/rewind/lsp/github/todo/task/skill/memory） | ✅ | ✅ | ✅ | ✅ |
 | MCP / skills / extensions（工具 + prompt + hooks） | ✅ | ✅ | ✅ | ✅ |
-| 项目记忆（`memory`/`memory_write` + `## Project memory` 提示块） | ✅ 面板 | ✅ 文本 | ✅（无 UI） | ✅ |
+| 项目记忆（`memory`/`memory_write` + `## Project memory` 提示块；默认关，需项目 `[memory] enabled` / `--memory` / 设置开关开启） | ✅ 面板 | ✅ 文本 | ✅（无 UI） | ✅ |
 | 图片输入 | ✅ `--image` / `/image` / 粘贴 | ✅ `--image` / `/image` | ✅ `--image` | ✅ `prompt.images` |
 | 模板（`.zenagent/commands` 的 `/name args`） | ✅ | ✅ | ❌ 不加载 | ⚠️ 加载但不展开 |
 | 扩展命令（`register_command`） | ✅ | ✅ | ❌ | ❌ `command` 只派发内置命令 |
