@@ -29,6 +29,7 @@ from zenagent.agent.subagents import SubagentLimits
 from zenagent.app import plugin_wiring, records, skills_recompose, subagent_runs
 from zenagent.app.chat import ChatController
 from zenagent.app.commands import AppServices, CommandRegistry, build_default_commands
+from zenagent.app.embedding import attach_session
 from zenagent.app.goal import GoalLimits
 from zenagent.app.goal_verifier import CheckVerifier, ModelVerifier
 from zenagent.app.journal import attach_journal, journal_for, load_backup_policy
@@ -171,7 +172,11 @@ async def assemble(
     # Open the session before discovery/recompose: the todo tool is
     # per-session state bound to the sidecar next to the JSONL, and the
     # session setter also builds the artifact spill sink next to it.
-    runtime.session = runtime._open_session(options.resume)
+    runtime.session = (
+        attach_session(runtime, options.session_path, options.resume)
+        if options.session_path is not None
+        else runtime._open_session(options.resume)
+    )
     try:
         runtime.journal = journal_for(
             runtime.session.path, load_backup_policy(runtime.user_config)

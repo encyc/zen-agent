@@ -7,9 +7,13 @@ honors it.
 
 from __future__ import annotations
 
+import contextlib
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from zenagent.agent.memory_store import format_memory_index
+from zenagent.agent.session import Session
+from zenagent.app import records
 from zenagent.context_files import discover_context_files, load_context_files
 from zenagent.prompts import PromptContext, RenderedPrompt, compose_system
 
@@ -52,6 +56,32 @@ def build_prompt(runtime: Runtime, tools: list) -> RenderedPrompt:
             include_mode=False,
         )
     )
+
+
+def attach_session(
+    runtime: Runtime, path: Path | str, resume: Path | str | None = None
+) -> Session:
+    """Bind the host's session file: resume it when it exists, else start there.
+
+    ``resume`` is the CLI's knob; giving both is a caller bug, not a precedence
+    puzzle. The host's path is never rewired: a missing file becomes a lazy
+    session (nothing is written until the first message), and the path is not
+    added to ``Runtime._created_sessions`` — so ``close()`` can never unlink a
+    file the platform is already accounting for. The project-scope warning is
+    skipped too: it speaks about zen's own sessions directory, not a path the
+    host pinned.
+    """
+    if resume is not None:
+        raise ValueError("session_path and resume are mutually exclusive")
+    target = Path(path).expanduser()
+    if target.is_file():
+        session = records.open_session(target, cwd=runtime.root)
+    else:
+        session = records.open_session(target, lazy=True, cwd=runtime.root)
+        with contextlib.suppress(OSError):
+            target.parent.mkdir(parents=True, exist_ok=True)
+    runtime._touch_project()
+    return session
 
 
 def _host_prompt(runtime: Runtime, override: str) -> RenderedPrompt:

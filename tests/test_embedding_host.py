@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from conftest import text_stream
+from zenagent.app.chat import ChatController
 
 
 async def test_system_prompt_replaces_the_base_prompt(runtime_factory):
@@ -40,3 +45,57 @@ async def test_extension_prompt_is_dropped_with_one_warning(runtime_factory):
 
     matching = [w for w in runtime.warnings if "extension prompt" in w]
     assert len(matching) == 1
+
+
+async def test_session_path_is_honored_and_lazy(runtime_factory, tmp_path):
+    target = tmp_path / "not-yet" / "conv-1.jsonl"
+
+    runtime = await runtime_factory(session_path=target, stream_fn=text_stream())
+
+    assert runtime.session.path == target
+    assert target.parent.is_dir(), "the host's directory is created for it"
+    assert not target.exists(), "a lazy session writes nothing until a message"
+    assert not any("resume" in w for w in runtime.warnings)
+
+
+async def test_session_path_resumes_an_existing_transcript(runtime_factory, tmp_path):
+    target = tmp_path / "platform" / "conv-1.jsonl"
+    first = await runtime_factory(session_path=target, stream_fn=text_stream("hello"))
+    chat = ChatController(first)
+    await chat.submit("hi")
+    await chat.wait_for_idle()
+    written = len(first.session.messages)
+    await first.close()
+
+    second = await runtime_factory(session_path=target, stream_fn=text_stream())
+
+    assert written > 0
+    assert len(second.session.messages) >= written
+    assert not any("resume" in w for w in second.warnings)
+    assert not any("unscoped" in w for w in second.warnings)
+
+
+async def test_session_path_rejects_resume(runtime_factory, tmp_path):
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        await runtime_factory(
+            session_path=tmp_path / "a.jsonl", resume=tmp_path / "b.jsonl"
+        )
+
+
+async def test_close_never_removes_a_host_pinned_file(runtime_factory, tmp_path):
+    target = tmp_path / "precreated.jsonl"
+    target.write_text("")  # the platform opened the file before the host booted
+
+    runtime = await runtime_factory(session_path=target, stream_fn=text_stream())
+
+    assert runtime.unused_session is False
+    await runtime.close()
+    assert target.exists()
+
+
+async def test_session_path_is_not_rewritten(runtime_factory, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    runtime = await runtime_factory(session_path="rel.jsonl", stream_fn=text_stream())
+
+    assert runtime.session.path == Path("rel.jsonl")
