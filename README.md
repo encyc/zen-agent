@@ -9,10 +9,9 @@ English · [简体中文](https://github.com/encyc/zen-agent/blob/main/README.zh
 A coding agent you can read, embed and change: one pure-Python kernel, one
 runtime dependency (`httpx`), five surfaces — TUI, REPL, headless, RPC and ACP
 (for editors such as Zed) — plus a desktop app that is just another client of
-the same runtime. It reads and edits
-files, runs commands, searches the web, hands a self-contained job to a child
-agent and keeps a task list — from the desktop app, a terminal, a headless
-one-shot, or your own program.
+the same runtime. It reads and edits files, runs commands, searches the web,
+hands a self-contained job to a child agent and keeps a task list — from the
+desktop app, a terminal, a headless one-shot, or your own program.
 
 Repo <https://github.com/encyc/zen-agent> · PyPI `zenagent-py` (imports as `zenagent`)
 
