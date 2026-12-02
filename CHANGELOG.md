@@ -19,6 +19,21 @@ matches the release tag; older history is in the repository tags and commits.
   `examples/unattended_bot.py` runs a `ChatController` end to end on the three
   knobs.
 
+### Fixed
+
+- **Every project in the desktop rail can now be deleted, and deleting one
+  means it.** The sidebar's project header gained a menu (new session / delete
+  project), and Settings → Projects lists Delete on every row rather than only
+  rows with a manual registration. Delete closes the project's resident
+  runtimes, moves its transcripts — archived ones included — into the
+  project's `sessions/.trash/`, and drops it from the list; files inside the
+  project folder are never touched, and a project with a live run refuses with
+  "still running" instead of killing it. Deleting the open project switches to
+  the next one first, and a switch that fails aborts the delete rather than
+  leaving a shell pointed at a closed slot. This is what kept a leftover test
+  project visible: a resident slot still held its unsaved session while both
+  surfaces hid their remove button.
+
 ## v0.16.9 — 2026-12-02
 
 ### Added
