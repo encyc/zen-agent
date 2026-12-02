@@ -3,6 +3,45 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.17.1 — 2026-12-02
+
+### Added
+
+- **The editor can pick a model, a thinking level, and a mode.** `zen acp` now
+  sends `configOptions` on `session/new` and implements
+  `session/set_config_option`: a `model` selector listing every catalog model
+  whose key is configured (as `provider/model-id`, because a bare id is
+  ambiguous and refused), a `thought_level` selector offering
+  off/low/medium/high/max that appears only for a model that can actually
+  think, and the plan/ask/auto `mode` selector alongside the legacy `set_mode`
+  path. Each change re-sends the full option set and broadcasts
+  `config_option_update`, so a model switch that resets thinking cannot leave
+  the client believing the old value is still current.
+
+  This is the whole reason a selector was missing: the ACP v1 schema dropped
+  `session/new`'s `models: {availableModels, currentModelId}` field, and Zed's
+  agent-server layer has no reference to it left — it builds pickers from
+  `configOptions` alone, and only from `select`-kind options in the
+  `model`/`thought_level`/`mode` categories. An agent that returns only the
+  legacy shape (Gemini CLI 0.72 does) therefore shows no model picker at all.
+
+### Fixed
+
+- **A failed turn no longer claims the model refused on content-policy
+  grounds.** ACP has no error stop reason, and `refusal` is what clients
+  render as "the model believes the prompt violates its content policy" — so
+  a 402, a timeout and a 5xx all arrived to the user as that message. The turn
+  now ends and the reason ships as ordinary message text, using the actionable
+  line `ChatController` already produces ("out of balance: top up, then send
+  again") with the raw provider error after `｜` as evidence.
+
+  The reason is read after the run settles, not inside the `agent_end`
+  listener: the chat controller writes `last_error` in its own `finally`,
+  which runs after that event is emitted, so an earlier read always saw the
+  empty pre-run value — and an exception raised inside the listener left the
+  turn never settling, hanging the prompt forever. The event now sets its
+  latch unconditionally.
+
 ## v0.17.0 — 2026-12-02
 
 ### Added
