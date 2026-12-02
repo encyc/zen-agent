@@ -1,9 +1,12 @@
-"""The subagent runtime: child construction, dispatch, and the manager.
+"""The subagent runtime: child construction, dispatch, and the recorder.
 
-Homes everything the ``task`` tool delegates to: the child ``Agent``
-construction (capability ceiling, context guard), the synchronous dispatch
-runner (watchdog, transcript recorder, envelope accounting), the background
-:class:`TaskManager` registry that ``wait`` reads, and the child-tool policy.
+Homes what the ``task`` tool delegates to: the child ``Agent`` construction
+(capability ceiling, context guard), the synchronous dispatch runner (watchdog,
+transcript recorder, envelope accounting), and the child-tool policy. The
+background registry that ``wait`` reads — ``task_N`` runs, their live progress,
+their envelope, and ``kill`` — lives in
+:mod:`zenagent.agent.task_registry` and is re-exported here, so callers keep
+importing from one place.
 
 Lives under ``agent/`` because it is runtime machinery that happens to be
 reached through a tool — the 2026-11-07 review called the tool module "a
@@ -17,21 +20,29 @@ import asyncio
 import contextlib
 import contextvars
 import time
-from collections import deque
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
-from itertools import count
 
 from zenagent.agent.agent import Agent
 from zenagent.agent.artifacts import ArtifactSink
 from zenagent.agent.loop import AgentTool, ToolResultAgent
 from zenagent.agent.subagents import SubagentStore
+from zenagent.agent.task_registry import (
+    KILL_GRACE_S,
+    TASK_RUN_RETENTION,
+    TaskManager,
+    TaskRun,
+    UnknownTaskError,
+    close_task_manager,
+    envelope_text,
+    get_task_manager,
+)
 from zenagent.config import ContextGuard
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn
 from zenagent.types import AssistantMessage, TextContent, ToolCall
 
 __all__ = [
+    "KILL_GRACE_S",
     "TASK_RUN_RETENTION",
     "ObserverSource",
     "SubagentObserver",
@@ -193,214 +204,6 @@ def _status_for(child: Agent) -> str:
     return "ok"
 
 
-def _envelope(
-    name: str,
-    status: str,
-    duration_ms: int,
-    cost: float,
-    tokens: int,
-    output: str,
-    error: str,
-    *,
-    reason: str = "",
-    turns: int = 0,
-) -> str:
-    body = (output or error or "(no output)").replace(
-        "</task-result>", "&lt;/task-result&gt;"
-    )
-    if reason:
-        # The parent model only sees this envelope: say *why* the run stopped,
-        # or it invents an explanation (e.g. "the child blew its context").
-        body += (
-            f"\n\n(partial output: the child stopped at its {reason} budget "
-            f"after {turns} turns; narrow the task and delegate again to continue.)"
-        )
-    attrs = f'name="{name}" status="{status}"'
-    if reason:
-        attrs += f' reason="{reason}" turns="{turns}"'
-    return (
-        f"<task-result {attrs} "
-        f'duration_ms="{duration_ms}" cost="${cost:.6f}" tokens="{tokens}">\n'
-        f"{body}\n</task-result>"
-    )
-
-
-class UnknownTaskError(KeyError):
-    """A wait named a task id the manager does not know."""
-
-    def __init__(self, task_id: str, known: list[str]) -> None:
-        super().__init__(task_id)
-        self.task_id = task_id
-        #: Ids still known to the manager, in start order.
-        self.known = known
-
-    def __str__(self) -> str:
-        return f"unknown task id {self.task_id!r}"
-
-
-#: Completed runs retained per manager; older ones are pruned on completion.
-TASK_RUN_RETENTION = 32
-
-
-@dataclass
-class TaskRun:
-    """One background child known to the TaskManager.
-
-    ``status`` is ``"running"`` until the monitor records the outcome; the
-    envelope contract is the same tuple the sync path builds
-    (``_run_child`` returns ``(envelope_text, details)``).
-    """
-
-    task_id: str
-    call_id: str
-    name: str
-    model_id: str
-    started_at: float
-    status: str = "running"
-    envelope: str = ""
-    details: dict = field(default_factory=dict)
-    #: Spend keys (subagent_cost/subagent_tokens) are forwarded to the hooks
-    #: on the FIRST collection only; a re-wait re-reads the envelope text but
-    #: must not double-count the run into the HUD.
-    spend_reported: bool = False
-    _done: asyncio.Event = field(default_factory=asyncio.Event)
-    _task: asyncio.Task | None = None
-
-
-class TaskManager:
-    """Registry of background child runs (mirrors ``jobs.JobManager``'s shape).
-
-    Deliberately a parallel implementation, not a subclass: collection is
-    retention-based — a completed envelope stays waitable until retention
-    prunes it — where jobs are cleanup-on-wait, and there is no process
-    group to kill. Runs belong to the loop that spawned them; a new loop
-    abandons the old manager's runs (cancel best-effort, then drop).
-    """
-
-    def __init__(self) -> None:
-        self._loop: asyncio.AbstractEventLoop | None = None
-        self._runs: dict[str, TaskRun] = {}
-        self._retired: deque[str] = deque()
-        self._counter = count(1)
-
-    # -- lifecycle ---------------------------------------------------------
-
-    def start(self, call_id, name, model_id, coro_factory) -> TaskRun:
-        """Register one run and spawn ``coro_factory()`` as a background task."""
-        self._loop = asyncio.get_running_loop()
-        task_id = f"task_{next(self._counter)}"
-        run = TaskRun(
-            task_id=task_id,
-            call_id=call_id,
-            name=name,
-            model_id=model_id,
-            started_at=time.time(),
-        )
-        self._runs[task_id] = run
-        run._task = asyncio.create_task(self._monitor(run, coro_factory()))
-        return run
-
-    async def wait(self, task_id: str, timeout_s: float = 120.0) -> TaskRun:
-        """Block until ``task_id`` finishes (or the timeout), idempotently.
-
-        A timeout returns the still-running run without killing it. Raises
-        :class:`UnknownTaskError` for an id the manager does not know.
-        """
-        self._loop = asyncio.get_running_loop()
-        run = self._runs.get(task_id)
-        if run is None:
-            raise UnknownTaskError(task_id, self.ids())
-        if run.status == "running":
-            with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(
-                    run._done.wait(), timeout=max(float(timeout_s), 0.0)
-                )
-        return run
-
-    async def close(self) -> None:
-        """Cancel every in-flight run and drop the registry (shutdown/tests)."""
-        runs = list(self._runs.values())
-        self._runs.clear()
-        for run in runs:
-            if run._task is not None and not run._task.done():
-                run._task.cancel()
-        for run in runs:
-            if run._task is not None:
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await run._task
-
-    def _abandon(self) -> None:
-        """The loop is going away: cancel in-flight tasks, report the truth."""
-        for run in self._runs.values():
-            if run._task is not None and not run._task.done():
-                run._task.cancel()
-            if run.status == "running":
-                run.status = "aborted"
-                run._done.set()
-        self._runs.clear()
-
-    # -- introspection -----------------------------------------------------
-
-    def running_call_ids(self) -> set[str]:
-        """Call ids of runs still in flight (carry_task_dir skips these)."""
-        return {
-            run.call_id for run in self._runs.values() if run.status == "running"
-        }
-
-    def ids(self) -> list[str]:
-        return list(self._runs)
-
-    # -- internals ---------------------------------------------------------
-
-    async def _monitor(self, run: TaskRun, coro) -> None:
-        try:
-            envelope, details = await coro
-        except asyncio.CancelledError:
-            run.status = "aborted"
-        except Exception as exc:  # noqa: BLE001 - a child crash must not kill the manager
-            run.status = "error"
-            run.envelope = f"{type(exc).__name__}: {exc}"
-            run.details = {"status": "error"}
-        else:
-            run.status = "ok"
-            run.envelope = envelope
-            run.details = details
-        run._done.set()
-        self._retire(run.task_id)
-
-    def _retire(self, task_id: str) -> None:
-        self._retired.append(task_id)
-        while len(self._retired) > TASK_RUN_RETENTION:
-            victim = self._retired.popleft()
-            self._runs.pop(victim, None)
-
-
-#: The interactive frontend shares this module-level manager with ``wait``;
-#: like :func:`zenagent.tools.jobs.get_job_manager`, a changed event loop
-#: abandons the previous manager instead of leaking its tasks.
-_task_manager: TaskManager | None = None
-
-
-def get_task_manager() -> TaskManager:
-    """Process-wide task manager bound to the current event loop."""
-    global _task_manager
-    loop = asyncio.get_running_loop()
-    if _task_manager is None or _task_manager._loop is not loop:
-        if _task_manager is not None:
-            _task_manager._abandon()
-        _task_manager = TaskManager()
-        _task_manager._loop = loop
-    return _task_manager
-
-
-async def close_task_manager() -> None:
-    """Close and forget the current manager (shutdown, test teardown)."""
-    global _task_manager
-    if _task_manager is not None:
-        await _task_manager.close()
-        _task_manager = None
-
-
 class _TaskRecorder:
     """Per-call side effects: persistence, card progress, live observer events."""
 
@@ -443,6 +246,9 @@ class _TaskRecorder:
         self._delegation_depth = delegation_depth
         self._turn = 0
         self._last_progress = 0.0
+        self._started_monotonic = time.monotonic()
+        self._last_tool = ""
+        self._finished = False
 
     def start(self) -> None:
         self._store.begin(
@@ -464,6 +270,9 @@ class _TaskRecorder:
             self._turn += 1
             self._store.append(self._call_id, self._messages())
         elif kind == "tool_execution_start":
+            self._last_tool = _progress_text(
+                max(1, self._turn), str(event.tool_name or "tool"), event.args or {}
+            )
             self._push_progress(event)
             self._store.append(self._call_id, self._messages())
         elif kind == "tool_execution_end":
@@ -471,7 +280,30 @@ class _TaskRecorder:
         if kind in self._FORWARDED:
             _emit(self._get_observer, self._call_id, "event", {"event": event})
 
+    def snapshot(self) -> dict:
+        """What the parent can see of a child that has not finished yet.
+
+        Read by ``wait`` on every poll: cheap (one pass over the child's own
+        messages) and never persisted — it exists so a supervisor can decide
+        between waiting, narrowing, and killing instead of guessing.
+        """
+        messages = self._messages()
+        cost, tokens = _child_usage(messages)
+        elapsed_ms = int((time.monotonic() - self._started_monotonic) * 1000)
+        return {
+            "turns": self._turn,
+            "duration_ms": elapsed_ms,
+            "last_tool": self._last_tool,
+            "last_text": _final_text(messages)[:400],
+            "cost": cost,
+            "tokens": tokens,
+            "transcript": self._store.path_for(self._call_id) or "",
+        }
+
     def finish(self, *, status, duration_ms, cost, tokens) -> None:
+        if self._finished:
+            return
+        self._finished = True
         self._store.append(self._call_id, self._messages())
         self._store.finish(
             self._call_id,
@@ -492,6 +324,29 @@ class _TaskRecorder:
                 "tokens": tokens,
             },
         )
+
+    def finish_cancelled(self) -> dict:
+        """Terminal record for a run stopped by cancellation, plus its stats.
+
+        Called from ``TaskManager``'s cancellation handler, so it must stay
+        synchronous and must not touch the event loop.
+        """
+        messages = self._messages()
+        cost, tokens = _child_usage(messages)
+        turns = sum(1 for message in messages if isinstance(message, AssistantMessage))
+        duration_ms = int((time.monotonic() - self._started_monotonic) * 1000)
+        self.finish(
+            status="aborted",
+            duration_ms=duration_ms,
+            cost=cost,
+            tokens=tokens,
+        )
+        return {
+            "duration_ms": duration_ms,
+            "cost": cost,
+            "tokens": tokens,
+            "turns": turns,
+        }
 
     def _push_progress(self, event) -> None:
         if self._on_update is None:
@@ -518,11 +373,14 @@ async def run_child(
     timeout_s: int,
     on_update,
     get_observer: ObserverSource | None = None,
+    run: TaskRun | None = None,
 ) -> tuple[str, dict]:
     """Shared dispatch body: watchdog, recorder, prompt, envelope.
 
     Returns ``(envelope_text, details)`` — the same tuple the TaskManager
-    stores for background runs.
+    stores for background runs. ``run`` is that registry entry when the child
+    was dispatched in the background; it is how the manager reaches this
+    child's stop hook (:meth:`TaskManager.kill`) and its live progress.
     """
     # Wall-clock watchdog: the loop-level tool timeout would cancel this
     # coroutine and drop the transcript's final status, so the budget is
@@ -557,6 +415,12 @@ async def run_child(
     )
     recorder.start()
     child.subscribe(recorder.on_event)
+    if run is not None:
+        # Registered after start() so the first snapshot already has a
+        # transcript path; a sync child has no run and needs none of this.
+        run._stop = child.abort
+        run._abort_sink = recorder.finish_cancelled
+        run._snapshot = recorder.snapshot
 
     depth_token = _delegation_depth.set(depth)
     failure = ""
@@ -586,10 +450,14 @@ async def run_child(
     reason = ""
     if status == "truncated":
         reason = "timeout" if timed_out else termination
+    elif run is not None and run.stop_requested and status == "aborted":
+        # A kill is the parent's call, not the user's ESC: name it, so the
+        # envelope does not read like an interrupted run.
+        reason = "killed"
     turns = sum(
         1 for message in child.messages if isinstance(message, AssistantMessage)
     )
-    text = _envelope(
+    text = envelope_text(
         name,
         status,
         duration_ms,

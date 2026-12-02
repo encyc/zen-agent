@@ -309,3 +309,92 @@ async def test_wait_repeat_collection_does_not_reforward_spend():
     assert "subagent_tokens" not in second.details
     # The envelope text itself stays identical (idempotent re-read).
     assert first.content[0].text == second.content[0].text
+
+
+# ---------------------------------------------------------------------------
+# progress and kill for background task children
+# ---------------------------------------------------------------------------
+
+
+async def test_wait_running_task_reports_progress():
+    """A still-running child must say *what* it is doing, not just that it is."""
+    from test_task import SlowStream
+
+    task_id = await dispatch_async(SlowStream(delay=2.0))
+
+    result = await WAIT.execute("w1", {"job_id": task_id, "timeout_s": 1}, None)
+
+    text = result.content[0].text
+    assert not result.is_error
+    assert "still running" in text
+    assert "call wait again" in text
+    assert "action='kill'" in text
+    assert result.details["status"] == "running"
+    assert result.details["duration_ms"] >= 900
+    assert "turns" in result.details
+
+
+class AbortableStream:
+    """A child that never answers on its own but honours abort, like a real one."""
+
+    async def __call__(self, model, messages, tools, options):
+        from zenagent.events import AssistantEvent
+        from zenagent.types import AssistantMessage, Usage
+
+        partial = AssistantMessage(
+            content=[],
+            provider="p",
+            model="m",
+            usage=Usage(),
+            stop_reason="pending",
+            timestamp=0,
+        )
+        yield AssistantEvent(type="start", partial=partial)
+        await options.abort.wait()
+        partial.stop_reason = "aborted"
+        yield AssistantEvent(type="error", partial=partial, reason="aborted")
+
+
+async def test_kill_stops_a_running_task_and_returns_its_envelope():
+    task_id = await dispatch_async(AbortableStream())
+
+    result = await WAIT.execute("k1", {"job_id": task_id, "action": "kill"}, None)
+
+    text = result.content[0].text
+    assert not result.is_error
+    assert result.details["status"] == "aborted"
+    assert "<task-result" in text
+    assert 'status="aborted"' in text
+    assert 'reason="killed"' in text
+
+
+async def test_kill_is_idempotent_after_the_run_ended():
+    from test_task import SlowStream
+
+    task_id = await dispatch_async(SlowStream(delay=0.01))
+    await WAIT.execute("w1", {"job_id": task_id}, None)
+
+    result = await WAIT.execute("k1", {"job_id": task_id, "action": "kill"}, None)
+
+    assert not result.is_error
+    assert result.details["status"] == "ok"
+
+
+async def test_kill_unknown_task_lists_the_known_ids():
+    from test_task import SlowStream
+
+    known = await dispatch_async(SlowStream(delay=0.01))
+    await WAIT.execute("w1", {"job_id": known}, None)
+
+    result = await WAIT.execute("k1", {"job_id": "task_nope", "action": "kill"}, None)
+
+    assert result.is_error
+    assert "unknown task id" in result.content[0].text
+    assert known in result.details.get("known_task_ids", [])
+
+
+async def test_kill_requires_a_task_id():
+    result = await WAIT.execute("k1", {"job_id": "bg_1", "action": "kill"}, None)
+
+    assert result.is_error
+    assert "task_N" in result.content[0].text

@@ -682,7 +682,9 @@ def test_bad_safety_and_backup_values_are_rejected(tmp_path, snippet, message):
 
 def test_task_section_defaults(tmp_path):
     config = load_user_config(write_config(tmp_path, ""))
-    assert config.task_timeout_s == 900
+    # No wall-clock fuse by default: the parent observes and kills, a clock
+    # would cut a child that is still making progress.
+    assert config.task_timeout_s == 0
     assert not hasattr(config, "task_max_turns")
     assert not hasattr(config, "task_max_cost")
     assert config.task_keep_transcripts == 64

@@ -77,7 +77,8 @@ async def test_get_lists_every_knob_with_defaults(runtime_factory, config_file):
     assert hint["unit"] == "characters per routing hint"
     # The already-shipped subagent budgets are part of the same page.
     assert knobs["task.timeout_s"]["section"] == "subagents"
-    assert knobs["task.timeout_s"]["value"] == 900
+    # Off by default: the parent observes and kills, the clock is optional.
+    assert knobs["task.timeout_s"]["value"] == 0
     assert knobs["task.timeout_s"]["nullable"] is False
 
 

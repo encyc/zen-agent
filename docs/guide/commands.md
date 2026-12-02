@@ -90,7 +90,7 @@ TUI 与 REPL **共用同一个** `CommandRegistry`（`zenagent/app/commands.py`�
 | `/runs` | 查看项目 run 账本（每次 agent 运行一条记录：状态、时长、花费；enter 看单条详情） |
 | `/worktrees` | 查看 git worktree 全景（只读；切换需用 `--cwd` 重启） |
 | `/goal` | 设置/查看/控制会话目标：`/goal <objective>`、`/goal --check "<cmd>" --budget N <objective>`、`/goal pause|resume|clear` |
-| `/jobs` | 列出后台作业，或 `/jobs kill <id>` 终止一个 |
+| `/jobs` | 列出还在跑的后台作业与后台子代理，或 `/jobs kill <id>` 终止一个（`bg_N` 是 bash 作业，`task_N` 是子代理；子代理先温和中止、5 秒后硬取消） |
 | `/hotkeys` | 显示当前键位 |
 | `/trace` | 显示 trace 文件路径（启动时带 `--trace` 才有） |
 | `/search` | 联网搜索，或打开搜索设置 |

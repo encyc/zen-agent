@@ -232,6 +232,62 @@ async def test_jobs_lists_nothing_by_default(services):
     assert result.message in ("no background jobs", "没有后台作业")
 
 
+def _running_task(name="Worker"):
+    """A background child that never ends on its own, stopped by a gate."""
+    import asyncio
+
+    from zenagent.agent.task_registry import get_task_manager
+
+    gate = asyncio.Event()
+    observed: dict = {"gate": gate}
+
+    def factory(run):
+        run._stop = gate.set
+
+        async def body():
+            await gate.wait()
+            return "<task-result status='aborted'>", {"status": "aborted"}
+
+        return body()
+
+    observed["run"] = get_task_manager().start("call-jobs", name, "m", factory)
+    return observed
+
+
+async def test_jobs_lists_a_running_subagent_task(services):
+    from zenagent.agent.task_registry import close_task_manager, get_task_manager
+
+    running = _running_task("BuilderCheck")
+    registry = build_default_commands(services)
+
+    result = await registry.dispatch("jobs", "")
+
+    assert running["run"].task_id in (result.message or "")
+    assert "BuilderCheck" in (result.message or "")
+    await get_task_manager().kill(running["run"].task_id)
+    await close_task_manager()
+
+
+async def test_jobs_kill_stops_a_background_task(services):
+    from zenagent.agent.task_registry import close_task_manager
+
+    running = _running_task()
+    task_id = running["run"].task_id
+    registry = build_default_commands(services)
+
+    result = await registry.dispatch("jobs", f"kill {task_id}")
+
+    assert result.message in (f"killed {task_id}", f"已终止 {task_id}")
+    assert running["run"].status == "aborted"
+    await close_task_manager()
+
+
+async def test_jobs_kill_unknown_task_names_the_id(services):
+    registry = build_default_commands(services)
+    result = await registry.dispatch("jobs", "kill task_404")
+    assert "unknown task id" in (result.message or "")
+
+
 async def test_fresh_returns_the_display_reset_screen(services):
     registry = build_default_commands(services)
     result = await registry.dispatch("fresh", "")

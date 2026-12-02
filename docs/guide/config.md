@@ -137,7 +137,7 @@ deny = ["git_push"]                           # 追加到全局 deny；不能移
 
 ```toml
 [task]
-timeout_s = 900                   # 子代理的墙钟看门狗（秒），0 = 关闭
+timeout_s = 0                     # 可选的墙钟看门狗（秒），0 = 默认关闭
 keep_transcripts = 64             # 每个会话保留的 sidecar 转录条数
 max_transcript_bytes = 33554432   # 保留转录的总字节数（32 MiB）
 max_transcript_file_bytes = 8388608  # 单条转录超过 8 MiB 就截断并标记
@@ -145,9 +145,10 @@ max_transcript_file_bytes = 8388608  # 单条转录超过 8 MiB 就截断并标�
 
 - **仅全局层**：和 `[safety]` / `[backup]` 同规则，项目层出现 `[task]` 启动即报错——被检出的仓库
   不能给自己调大预算。
-- **子代理没有轮次或花费上限。** 它跑到自己停下、被看门狗掐掉，或被原地打转的守卫打断为止。
-- `timeout_s` 是墙钟看门狗：到点后子代理被温和中止（wind down），信封报
-  `status="truncated" reason="timeout"`。默认 900 秒是防挂死的宽松值，不是工作上限；`0` 关闭。
+- **子代理没有轮次、花费或时长上限。** 它跑到自己停下、父 agent 用 `wait action="kill"` 停掉它，
+  或被原地打转的守卫打断为止。时钟分不清「慢」和「卡住」，所以默认不看时钟。
+- `timeout_s` 是**可选**的墙钟看门狗，默认 `0`（关闭）。设成正数后，到点子代理被温和中止
+  （wind down），信封报 `status="truncated" reason="timeout"`。留着它是给无人值守场景当保险丝。
 - `max_turns` / `max_cost` 已在 0.15 移除：写在文件里不会报错，只忽略并警告一次。
 - 各键都会在加载时校验：负数、布尔值、类型不符都会报错并指出 `task.<key>`；`timeout_s` 接受 0
   （关闭），其余必须是正数。

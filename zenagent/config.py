@@ -90,10 +90,11 @@ _TASK_KEYS = frozenset(
 )
 #: ``[task]`` keys this release retired: accepted, ignored, warned about once.
 _TASK_RETIRED = frozenset({"max_turns", "max_cost"})
-#: Default subagent wall-clock budget, in seconds: a loose fuse against the
-#: runaway no-output runs observed in session audits, not a working ceiling.
-#: 0 disables the watchdog.
-DEFAULT_TASK_TIMEOUT_S = 900
+#: Default subagent wall-clock budget, in seconds. Off by default: a run ends
+#: when the model stops, the provider fails, or the parent kills it — a clock
+#: cannot tell "slow" from "stuck", and the timeout it enforces used to discard
+#: work that was still progressing. Set it to a positive number for a fuse.
+DEFAULT_TASK_TIMEOUT_S = 0
 #: Default subagent transcripts retained per session.
 DEFAULT_TASK_KEEP_TRANSCRIPTS = 64
 #: Default total bytes of retained subagent transcripts per session.

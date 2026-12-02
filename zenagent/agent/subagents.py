@@ -372,6 +372,15 @@ class SubagentStore:
 
     # -- internals ----------------------------------------------------------
 
+    def path_for(self, call_id: str) -> str:
+        """Path of one call's transcript (empty when the store is memory-only).
+
+        The parent-facing progress line names it so a supervisor can ``read``
+        a running child instead of only seeing its last line.
+        """
+        path = self._path(call_id)
+        return str(path) if path is not None else ""
+
     def _path(self, call_id: str) -> Path | None:
         if self._directory is None:
             return None

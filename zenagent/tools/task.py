@@ -31,13 +31,13 @@ from zenagent.agent.loop import AgentTool, ToolResultAgent
 from zenagent.agent.subagents import SubagentLimits, SubagentStore
 from zenagent.agent.subagents_runtime import (
     ObserverSource,
-    _envelope,
     _live,
     child_allowed,
     construct_child,
     get_task_manager,
     run_child,
 )
+from zenagent.agent.task_registry import envelope_text
 from zenagent.config import DEFAULT_TASK_TIMEOUT_S
 from zenagent.prompts import render, tool_description
 from zenagent.prompts.registry import read_block
@@ -199,7 +199,7 @@ def build_task_tool(
             if abort is not None and abort.aborted:
                 return ToolResultAgent(
                     content=[TextContent(
-                        text=_envelope(name, "aborted", 0, 0.0, 0, "", "aborted before start")
+                        text=envelope_text(name, "aborted", 0, 0.0, 0, "", "aborted before start")
                     )],
                     details={
                         "name": name,
@@ -228,7 +228,7 @@ def build_task_tool(
                 tool_call_id,
                 name,
                 live_model.id,
-                lambda: _dispatch_child(
+                lambda run: _dispatch_child(
                     child=child,
                     prompt_body=prompt_body,
                     name=name,
@@ -238,11 +238,13 @@ def build_task_tool(
                     timeout_s=timeout_s,
                     on_update=on_update,
                     get_observer=get_observer,
+                    run=run,
                 ),
             )
             text = (
                 f"task {run.task_id} dispatched ({name}); call wait with "
-                f'job_id="{run.task_id}" to collect the envelope.'
+                f'job_id="{run.task_id}" to collect the envelope, or '
+                f'action="kill" to stop it.'
             )
             return ToolResultAgent(
                 content=[TextContent(text=text)],
@@ -271,7 +273,7 @@ def build_task_tool(
             if abort.aborted:
                 return ToolResultAgent(
                     content=[TextContent(
-                        text=_envelope(name, "aborted", 0, 0.0, 0, "", "aborted before start")
+                        text=envelope_text(name, "aborted", 0, 0.0, 0, "", "aborted before start")
                     )],
                     details={
                         "name": name,

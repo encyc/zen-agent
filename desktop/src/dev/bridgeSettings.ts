@@ -140,7 +140,7 @@ const handleLimits: BridgeHandler = (ctx, payload) => {
     ['limits.agent', 'loop_guard_threshold', 5, 'int', 'immediate', 2, 100, []],
     ['limits.agent', 'max_result_bytes', 40000, 'int', 'session', 4096, 1048576, []],
     ['limits.tools', 'shell_max_output_bytes', 30000, 'int', 'immediate', 1024, 1048576, []],
-    ['task', 'timeout_s', 900, 'int', 'session', 0, 86400, []],
+    ['task', 'timeout_s', 0, 'int', 'session', 0, 86400, []],
     ['task', 'keep_transcripts', 64, 'int', 'session', 1, 10000, []],
     ['task', 'max_transcript_bytes', 33554432, 'int', 'session', 1048576, 2147483648, []],
     ['task', 'max_transcript_file_bytes', 8388608, 'int', 'session', 1048576, 2147483648, []],

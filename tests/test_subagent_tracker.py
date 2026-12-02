@@ -80,7 +80,7 @@ def test_tracker_shows_running_for_inflight_background_task(tmp_path):
         manager = get_task_manager()
         gate = asyncio.Event()
 
-        def factory():
+        def factory(_run):
             async def run():
                 await gate.wait()
                 return "e", {}

@@ -10,6 +10,7 @@ from pathlib import Path
 from zenagent.agent.session import session_title
 from zenagent.app import clipboard
 from zenagent.app.appearance import THEME_CHOICES
+from zenagent.app.background_commands import run_jobs_command
 from zenagent.app.chat import ChatController
 from zenagent.app.desktop_commands import desktop_command, desktop_mcp_line
 from zenagent.app.goal_commands import run_goal_command
@@ -648,28 +649,8 @@ async def _import(services: AppServices, argument: str) -> CommandResult:
 
 @_command("jobs")
 async def _jobs(services: AppServices, argument: str) -> CommandResult:
-    """List background jobs, or kill one with ``/jobs kill <id>``."""
-    from zenagent.tools.jobs import UnknownJobError, get_job_manager
-
-    raw = argument.strip()
-    manager = get_job_manager()
-    if raw.startswith("kill"):
-        job_id = raw[len("kill") :].strip()
-        if not job_id:
-            return CommandResult(message=t("cmdmsg.jobs_usage"))
-        try:
-            job = await manager.kill(job_id)
-        except UnknownJobError as exc:
-            return CommandResult(message=str(exc))
-        return CommandResult(message=t("cmdmsg.job_killed", id=job.id))
-    jobs = manager.list()
-    if not jobs:
-        return CommandResult(message=t("cmdmsg.no_jobs"))
-    rows = [
-        t("cmdmsg.jobs_row", id=job.id, status=job.status, command=job.command[:70])
-        for job in jobs
-    ]
-    return CommandResult(message="\n".join(rows))
+    """List background work, or kill one with ``/jobs kill <id>``."""
+    return CommandResult(message=await run_jobs_command(argument))
 
 
 @_command("copy")
