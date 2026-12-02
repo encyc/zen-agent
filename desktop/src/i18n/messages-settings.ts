@@ -118,7 +118,10 @@ export const settingsZh = {
   'settings.projectRelocateCancel': '取消',
   'settings.projectRelocateActive': '当前项目：请先切换到其他项目再更改目录',
   'settings.projectRelocateFailed': '迁移失败：{message}',
-  'settings.projectRemoveArmed': '确认移除',
+  'settings.projectDeleteAction': '删除',
+  'settings.projectDeleteConfirm':
+    '删除 {name}？把 {count} 个会话移到回收站；{path} 里的文件不受影响。',
+  'settings.projectDeleteFailed': '删除失败',
   'settings.projectAdd': '添加项目',
   'settings.projectsEmpty': '还没有登记项目',
   'settings.limits': '参数与预算',
@@ -341,7 +344,10 @@ export const settingsEn = {
   'settings.projectRelocateActive':
     'Open project: switch to another project before changing its directory',
   'settings.projectRelocateFailed': 'Move failed: {message}',
-  'settings.projectRemoveArmed': 'Confirm remove',
+  'settings.projectDeleteAction': 'Delete',
+  'settings.projectDeleteConfirm':
+    'Delete {name}? {count} sessions move to the trash; files in {path} are untouched.',
+  'settings.projectDeleteFailed': 'Delete failed',
   'settings.projectAdd': 'Add project',
   'settings.projectsEmpty': 'No projects registered yet',
   'settings.limits': 'Limits & budgets',

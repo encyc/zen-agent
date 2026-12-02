@@ -370,11 +370,41 @@ test('project settings lists folders, opens one and forgets another', async ({ p
   await page.getByRole('button', { name: '设置' }).click()
   await page.getByRole('button', { name: '项目' }).click()
   const first = page.locator('[data-project="/work/p"]')
-  await first.getByRole('button', { name: '移除' }).click()
-  await first.getByRole('button', { name: '确认移除' }).click()
-  // Forgetting the registration keeps the row while its sessions exist.
-  await expect(first).toContainText('来自会话')
-  await expect(first.getByRole('button', { name: '移除' })).toHaveCount(0)
+  await first.getByRole('button', { name: '删除项目' }).click()
+  const confirm = first.locator('[data-project-delete-confirm]')
+  await expect(confirm).toContainText('把 2 个会话移到回收站')
+  await confirm.getByRole('button', { name: '删除', exact: true }).click()
+  await expect(first).toHaveCount(0)
+  assert.deepEqual(
+    await page.evaluate(() => window.__ZEN_E2E__.projectOps?.at(-1)),
+    { op: 'delete', root: '/work/p' },
+  )
+})
+test('deleting the open project switches before deleting', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('zen.last.cwd', '/work/p')
+    localStorage.setItem(
+      'zen.projects',
+      JSON.stringify([
+        { path: '/work/p', name: 'p', at: 1 },
+        { path: '/work/q', name: 'q', at: 1 },
+      ]),
+    )
+  })
+  await boot(page, initialState({ running: false }))
+  await page.getByRole('button', { name: '设置' }).click()
+  await page.getByRole('button', { name: '项目' }).click()
+  const row = page.locator('[data-project="/work/p"]')
+  await row.getByRole('button', { name: '删除项目' }).click()
+  await row
+    .locator('[data-project-delete-confirm]')
+    .getByRole('button', { name: '删除', exact: true })
+    .click()
+  const ops = await page.evaluate(() => window.__ZEN_E2E__.projectOps ?? [])
+  assert.deepEqual(ops.slice(-2), [
+    { op: 'switch', root: '/work/q' },
+    { op: 'delete', root: '/work/p' },
+  ])
 })
 test('project settings moves a renamed folder to its new path', async ({ page }) => {
   await page.addInitScript(() => {
@@ -432,13 +462,14 @@ test('project settings lists projects seen in sessions', async ({ page }) => {
   await expect(derived).toContainText('来自会话')
   await expect(derived).toContainText('1 个会话')
   await expect(derived.getByRole('button', { name: '打开' })).toBeEnabled()
-  // Only manual registrations can be forgotten.
-  await expect(derived.getByRole('button', { name: '移除' })).toHaveCount(0)
+  // A project seen only in sessions is deletable too.
+  await derived.getByRole('button', { name: '删除项目' }).click()
+  await expect(derived.locator('[data-project-delete-confirm]')).toBeVisible()
 
   const registered = page.locator('[data-project="/work/q"]')
   await expect(registered).toContainText('1 个会话')
   await expect(registered).not.toContainText('来自会话')
-  await expect(registered.getByRole('button', { name: '移除' })).toBeVisible()
+  await expect(registered.getByRole('button', { name: '删除项目' })).toBeVisible()
 })
 test('project settings keeps every registered folder past eight', async ({ page }) => {
   await page.addInitScript(() => {

@@ -36,9 +36,9 @@ interface ProjectRowProps {
 function ProjectRow({ path, root, name, registered, stat, active, archived }: ProjectRowProps) {
   const t = useT()
   const locale = useSettingsStore((state) => state.locale)
-  const removeProject = useProjectStore((state) => state.removeProject)
   const updateProject = useProjectStore((state) => state.updateProject)
   const openProject = useAppStore((state) => state.openProject)
+  const deleteProject = useAppStore((state) => state.deleteProject)
   const relocateProject = useAppStore((state) => state.relocateProject)
   const newSession = useAppStore((state) => state.newSession)
   const archiveSession = useAppStore((state) => state.archiveSession)
@@ -67,6 +67,19 @@ function ProjectRow({ path, root, name, registered, stat, active, archived }: Pr
       await openProject(path)
       await newSession()
       setView('chat')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove() {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const ok = await deleteProject(path, root)
+      if (!ok) setError(t('settings.projectDeleteFailed'))
+      else setArmed(false)
     } finally {
       setBusy(false)
     }
@@ -146,17 +159,16 @@ function ProjectRow({ path, root, name, registered, stat, active, archived }: Pr
           <FolderIcon size={11} />
           <span>{t('settings.projectRelocate')}</span>
         </button>
-        {registered ? (
-          <button
-            type="button"
-            className={clsx(css.action, armed && css.actionDanger)}
-            disabled={busy}
-            onClick={() => (armed ? removeProject(path) : setArmed(true))}
-          >
-            <XIcon size={11} />
-            <span>{armed ? t('settings.projectRemoveArmed') : t('settings.remove')}</span>
-          </button>
-        ) : null}
+        <button
+          type="button"
+          className={clsx(css.action, css.actionDanger)}
+          data-project-delete
+          disabled={busy}
+          onClick={() => setArmed(true)}
+        >
+          <XIcon size={11} />
+          <span>{t('project.delete')}</span>
+        </button>
       </div>
       {archived.length > 0 ? (
         <div className={css.archives}>
@@ -202,6 +214,33 @@ function ProjectRow({ path, root, name, registered, stat, active, archived }: Pr
         </div>
       ) : null}
       {active ? <div className={css.hint}>{t('settings.projectRelocateActive')}</div> : null}
+      {armed ? (
+        <div className={css.confirm} data-project-delete-confirm>
+          <span className={css.confirmText}>
+            {t('settings.projectDeleteConfirm', {
+              name,
+              count: stat.sessions + archived.length,
+              path,
+            })}
+          </span>
+          <button
+            type="button"
+            className={css.action}
+            disabled={busy}
+            onClick={() => setArmed(false)}
+          >
+            {t('settings.projectRelocateCancel')}
+          </button>
+          <button
+            type="button"
+            className={clsx(css.action, css.confirmAction)}
+            disabled={busy}
+            onClick={() => void remove()}
+          >
+            {t('settings.projectDeleteAction')}
+          </button>
+        </div>
+      ) : null}
       {target !== null ? (
         <div className={css.confirm} data-project-confirm>
           <span className={css.confirmText}>
