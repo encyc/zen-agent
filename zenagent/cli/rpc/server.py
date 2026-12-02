@@ -545,6 +545,9 @@ class RpcServer(
         if kind == "memory":
             self._memory_request(request, request_id)
             return True
+        if kind in ("memory_state", "memory_set"):
+            self._memory_switch(request, request_id, kind)
+            return True
         if kind == "git_worktrees":
             return self._git_worktrees(request_id)
         if kind == "git_changes":

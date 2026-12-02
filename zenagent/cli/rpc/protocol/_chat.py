@@ -293,6 +293,12 @@ class MemoryDeleteRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"entry_id": Field(STRING, required=True)}
 
 
+class MemorySetRequest(WireRequest):
+    """``memory_set``: flip this project's local override on or off."""
+
+    FIELDS: ClassVar[dict[str, Field]] = {"enabled": Field(BOOL, required=True)}
+
+
 # --- op registry ------------------------------------------------------------
 
 OPS: dict[str, OpSpec] = {
@@ -329,6 +335,16 @@ OPS: dict[str, OpSpec] = {
 "create": OpSpec("memory", MemoryCreateRequest, {"entry": Field(ref("MemoryEntry"))}),
 "update": OpSpec("memory", MemoryUpdateRequest, {"entry": Field(ref("MemoryEntry"))}),
 "delete": OpSpec("memory", MemoryDeleteRequest, {"deleted": Field(BOOL)}),
+    }),
+    "memory_state": OpSpec("memory_state", NoFields, {
+"enabled": Field(BOOL),
+"source": Field(STRING),
+"entries": Field(INT),
+    }),
+    "memory_set": OpSpec("memory_set", MemorySetRequest, {
+"enabled": Field(BOOL),
+"source": Field(STRING),
+"entries": Field(INT),
     }),
     "models": OpSpec("models", NoFields, {"models": Field(list_of(ref("ModelEntry")))}),
     "status": OpSpec("status", NoFields, {
