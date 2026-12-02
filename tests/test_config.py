@@ -793,3 +793,65 @@ def test_retired_zen_and_swarm_tables_are_ignored_with_one_warning(tmp_path, cap
     # The project layer used to reject these tables as global-only; retired
     # tables are ignored there too instead of failing the load.
     config_module._load_config_file(path, project_layer=True)
+
+
+# --- [memory] -----------------------------------------------------------------
+
+
+def _write_config(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_memory_section_parses_in_the_global_layer(tmp_path):
+    path = _write_config(tmp_path / "config.toml", "[memory]\nenabled = true\n")
+    assert load_user_config(path).memory_enabled is True
+
+
+def test_memory_section_is_absent_by_default(tmp_path):
+    path = _write_config(tmp_path / "config.toml", "")
+    assert load_user_config(path).memory_enabled is None
+
+
+def test_memory_section_must_be_boolean(tmp_path):
+    path = _write_config(tmp_path / "config.toml", '[memory]\nenabled = "yes"\n')
+    with pytest.raises(ValueError, match=r"memory\.enabled must be a boolean"):
+        load_user_config(path)
+
+
+def test_memory_section_rejects_unknown_keys(tmp_path):
+    path = _write_config(tmp_path / "config.toml", "[memory]\nlimit = 3\n")
+    with pytest.raises(ValueError, match="memory"):
+        load_user_config(path)
+
+
+def test_project_layer_may_enable_memory(tmp_path, monkeypatch):
+    """Unlike [safety]: a repository decides for itself whether it keeps memory."""
+    home = tmp_path / "home"
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    _write_config(home / ".zenagent" / "config.toml", "[memory]\nenabled = false\n")
+    _write_config(repo / ".zenagent" / "config.toml", "[memory]\nenabled = true\n")
+    monkeypatch.setenv("HOME", str(home))
+    assert load_user_config(cwd=repo).memory_enabled is True
+
+
+def test_project_layer_may_also_close_memory(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    _write_config(home / ".zenagent" / "config.toml", "[memory]\nenabled = true\n")
+    _write_config(repo / ".zenagent" / "config.toml", "[memory]\nenabled = false\n")
+    monkeypatch.setenv("HOME", str(home))
+    assert load_user_config(cwd=repo).memory_enabled is False
+
+
+def test_unset_project_layer_leaves_the_global_value(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    _write_config(home / ".zenagent" / "config.toml", "[memory]\nenabled = true\n")
+    _write_config(repo / ".zenagent" / "config.toml", 'default_model = "m"\n')
+    monkeypatch.setenv("HOME", str(home))
+    assert load_user_config(cwd=repo).memory_enabled is True
