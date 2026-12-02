@@ -67,12 +67,22 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   padding-left: var(--ds-space-78);
 }
 
+/* The strip is also the clip box for a crowded rail. At its natural height it
+ * is exactly one chip tall, so the selected chip's drop shadow had nowhere to
+ * fall: it was shaved off at the top and bottom edges and piled up inside the
+ * rounded corners as a dark arc. Stretch the strip to the header's height and
+ * let 4px of padding — given straight back by the matching negative margin —
+ * carry the shadow, so the chip reads as a whole pill instead of a cropped
+ * rectangle. */
 .tabs {
   display: flex;
   flex: 1;
   min-width: 0;
+  align-self: stretch;
   align-items: center;
   gap: var(--ds-space-2);
+  margin: calc(var(--ds-space-4) * -1);
+  padding: var(--ds-space-4);
   overflow: hidden;
 }
 
@@ -96,15 +106,28 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
     color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
+/* A crowded strip takes its slack out of the label, never the glyph: an SVG
+ * left to shrink collapses into a two-pixel smear inside the tab. */
+.tab > svg {
+  flex: none;
+}
+
 .tab:hover {
   background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
 }
 
+/* The wrapper owns the plate, so selecting a tab must not paint a second one
+ * here: the chip carried two stacked shadows, which drew a soft seam between
+ * the label and the X and doubled the darkness that got clipped at the strip's
+ * edges. Hover answers on the same plate too — a tint under the words alone
+ * would split the chip in half. */
 .tab[aria-selected='true'] {
-  background: var(--ds-surface-raised);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--ds-shadow-thumb);
+}
+
+.tab[aria-selected='true']:hover {
+  background: transparent;
 }
 
 .tab:focus-visible {
