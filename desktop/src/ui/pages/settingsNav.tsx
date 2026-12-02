@@ -20,6 +20,7 @@ export type Tab =
   | 'models'
   | 'conversation'
   | 'skills'
+  | 'memory'
   | 'limits'
   | 'mcp'
   | 'plugins'
@@ -95,6 +96,14 @@ export const NAV_ITEMS: NavItem[] = [
       'settings.limitGroup.subagents',
       'settings.limitGroup.tools',
     ],
+  },
+  {
+    id: 'memory',
+    labelKey: 'settings.memory',
+    hintKey: 'settings.memoryHint',
+    icon: <SparkIcon size={14} />,
+    group: 'resources',
+    keywords: ['settings.memoryOn', 'settings.memoryOff', 'settings.memorySource.project'],
   },
   {
     id: 'mcp',

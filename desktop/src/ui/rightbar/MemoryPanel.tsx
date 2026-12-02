@@ -31,6 +31,7 @@ import {
   SparkIcon,
   TrashIcon,
 } from '../icons'
+import { describeMemoryState, type MemoryState } from '../../state/memorySwitch'
 import css from './MemoryPanel.module.css'
 
 const REQUEST_TIMEOUT_MS = 8000
@@ -79,6 +80,9 @@ export function MemoryPanel() {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // The switch's resolved state: off with notes on disk must be explained,
+  // not rendered as an empty library.
+  const [switchState, setSwitchState] = useState<MemoryState | null>(null)
   // Notes mounted in the list: the first batch on open, +1 per "more".
   const [revealPages, setRevealPages] = useState(1)
   const generation = useRef(0)
@@ -92,6 +96,9 @@ export function MemoryPanel() {
     copied: t('chat.copied'),
   })
 
+  const switchView =
+    switchState === null ? null : describeMemoryState(switchState)
+
   const load = useCallback(async () => {
     const seq = (generation.current += 1)
     setLoading(true)
@@ -100,6 +107,24 @@ export function MemoryPanel() {
       const frame = await sendMemory<MemoryListResult>({ op: 'list' })
       if (seq !== generation.current) return
       setEntries(sortMemoryEntries(frame.entries ?? []))
+      try {
+        const state = await useAppStore
+          .getState()
+          .client()
+          .send<{ type: 'result'; ok: boolean; enabled?: boolean; source?: string; entries?: number }>(
+            { type: 'memory_state' },
+          )
+        if (seq !== generation.current) return
+        if (state.type === 'result' && state.ok === true) {
+          setSwitchState({
+            enabled: state.enabled === true,
+            source: String(state.source ?? 'default'),
+            entries: Number(state.entries ?? 0),
+          })
+        }
+      } catch {
+        // The notice is advisory: a missing state frame must not fail the list.
+      }
     } catch {
       if (seq === generation.current) setError(true)
     } finally {
@@ -400,6 +425,11 @@ export function MemoryPanel() {
           <span>{t('panel.memory.add')}</span>
         </button>
       </div>
+      {switchView?.notice != null && (
+        <p className={css.note} data-memory-off-notice>
+          {t(switchView.notice, { count: switchView.entries, source: t(switchView.sourceKey) })}
+        </p>
+      )}
       <div className={css.count}>{t('panel.memory.count', { count: entries.length })}</div>
       <div className={css.list}>
         {loading && entries.length === 0 ? (
