@@ -32,6 +32,31 @@ const handlers: Record<string, BridgeHandler> = {
   automations: (ctx, payload) => handleAutomations(ctx.state, payload),
 }
 
+/** The Rust notification plugin injects a `window.Notification` that records
+ * into the plugin; the scripted bridge provides the same shape so a spec can
+ * read what the shell would have announced. */
+function installNotificationShim(state: BridgeState): void {
+  class FakeNotification {
+    static permission: NotificationPermission = 'granted'
+
+    static requestPermission = async (): Promise<NotificationPermission> => 'granted'
+
+    onclick: (() => void) | null = null
+
+    onclose: (() => void) | null = null
+
+    constructor(title: string, options?: { body?: string }) {
+      state.notifications = [
+        ...(state.notifications ?? []),
+        { title, body: options?.body ?? '', at: Date.now() },
+      ]
+    }
+
+    close(): void {}
+  }
+  ;(window as unknown as { Notification: unknown }).Notification = FakeNotification
+}
+
 export function installBridge(state: BridgeState) {
   const callbacks = new Map<number, (payload: unknown) => void>()
   const listeners = new Map<string, ((payload: unknown) => void)[]>()
@@ -52,6 +77,7 @@ export function installBridge(state: BridgeState) {
     return handler(ctx, payload)
   }
 
+  installNotificationShim(state)
   window.__TAURI_INTERNALS__ = createInternals({ ctx, callbacks, listeners, counters, respond })
   // The scripted page is a webview as far as the shell is concerned, so the
   // boot reveal (`isTauri()` → `plugin:window|show`) actually runs.

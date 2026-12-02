@@ -269,15 +269,6 @@ html[data-platform='darwin'] .brand {
   font-weight: 500;
 }
 
-.projectActiveDot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--ds-radius-full);
-  background: var(--dsw-alias-state-success-primary);
-  box-shadow: 0 0 0 3px var(--ds-tint-success);
-}
-
 .projectActions {
   display: flex;
   align-items: center;
@@ -415,10 +406,27 @@ html[data-platform='darwin'] .brand {
   color: var(--dsw-alias-label-caption);
 }
 
-.sessionCue {
-  display: inline-grid;
-  place-items: center;
+/* A live run, on every affected row. The halo is the same success tint the
+  project header used to carry, now scoped to the session that is actually
+  running. */
+.sessionRunning {
   flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ds-radius-full);
+  background: var(--dsw-alias-state-success-primary);
+  box-shadow: 0 0 0 3px var(--ds-tint-success);
+  animation: sessionRunningPulse var(--ds-motion-loop) var(--ds-ease-out) infinite;
+}
+
+@keyframes sessionRunningPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
 }
 
 .sessionPending {

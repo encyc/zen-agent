@@ -14,6 +14,7 @@ import { bindSession, resumeInto, sendForView } from './viewSwitch.ts'
 import { handleResultFrame } from './frameRouter.ts'
 import { frameBelongsTo, frameSessionBelongsTo } from '../rpc/frames.ts'
 import { useChatStore } from './chatStore.ts'
+import { noteRunAborted, noteRunSettled, noteRunSubmitted } from './sessionActivity.ts'
 import {
   useApprovalStore,
   useAskStore,
@@ -75,6 +76,12 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
     const payload: Record<string, unknown> = { type: 'prompt', text: sendText }
     if (path !== null) payload.session = path
     if (images.length > 0) payload.images = images.map((image) => image.path)
+    // The dot follows the submit, not the first status poll; a refusal below
+    // takes it back without announcing a finish. The reply — not the streamed
+    // agent_end — is what keeps it lit through queued follow-ups and
+    // auto-compaction and then settles the row.
+    const target = path ?? useSessionStore.getState().currentPath
+    noteRunSubmitted(target)
     try {
       let frame = await get().client().send(payload)
       // The on-screen session's slot can be gone (LRU eviction, another
@@ -90,6 +97,10 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
         }
         frame = await get().client().send(payload)
       }
+      if (frame.type === 'error') noteRunAborted(target)
+      if (frame.type === 'result' && 'termination' in frame && 'usage' in frame) {
+        noteRunSettled(target, (frame.termination as string | null) ?? null, { reply: true })
+      }
       // The person may have switched sessions while this turn ran: its result
       // (and usage row) belongs to the session it was sent to, not the pane
       // that is on screen now.
@@ -104,6 +115,7 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
       }
     } catch {
       // transport-level failure: the exit listener already flagged it
+      noteRunAborted(target)
     }
   },
 

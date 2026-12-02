@@ -18,6 +18,7 @@ import {
   type SwitchHooks,
 } from './viewSwitch.ts'
 import { useComposerStore, useSessionStore } from './stores.ts'
+import { noteRunAborted } from './sessionActivity.ts'
 
 type SessionOpsSlice = Pick<
   AppState,
@@ -99,8 +100,12 @@ export const sessionOpsSlice: StateCreator<AppState, [], [], SessionOpsSlice> = 
       // Deleting the viewed session hands the view to the slot's current
       // session; deleting another row must not move it. No bind: the delete
       // names its own target (the host guard keeps a busy run's session out).
-      () =>
-        refreshAfterSessionChange(get, { adopt: useSessionStore.getState().currentPath === path }),
+      () => {
+        noteRunAborted(path)
+        return refreshAfterSessionChange(get, {
+          adopt: useSessionStore.getState().currentPath === path,
+        })
+      },
       { bind: false },
     )
   },
@@ -110,6 +115,7 @@ export const sessionOpsSlice: StateCreator<AppState, [], [], SessionOpsSlice> = 
       appHooks(get, _set),
       { type: 'session', op: 'archive', path, archived },
       async () => {
+        noteRunAborted(path)
         // Archiving the on-screen session would leave it as the sidebar's
         // current-session placeholder: start a fresh conversation instead,
         // the same surface behavior deleting it has. Its own refresh already

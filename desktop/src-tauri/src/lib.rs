@@ -32,6 +32,10 @@ pub fn run() {
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // A run can finish while the window is hidden in the tray, so the
+        // shell owns the OS notification surface; the frontend calls it when a
+        // run settles and the app is in the background.
+        .plugin(tauri_plugin_notification::init())
         .manage(rpc::RpcState::default())
         // Closing the main window goes to the background: the zen runtime (and
         // any background task it is running) stays alive, and the tray (or the

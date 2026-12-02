@@ -9,6 +9,7 @@
     "core:window:allow-show",
     "core:webview:allow-create-webview-window",
     "dialog:allow-open",
+    "notification:default",
     "updater:allow-check",
     "updater:allow-download-and-install"
   ]

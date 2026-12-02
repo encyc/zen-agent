@@ -42,7 +42,7 @@ import {
 } from './icons'
 import { formatAge } from './format'
 import { pickProjectFolder, pickSessionFileToOpen } from './sessions/fileDialog'
-import { RunningMark } from './RunningMark'
+import { useActivityStore } from '../state/sessionActivity.ts'
 import css from './Sidebar.module.css'
 import { useDismiss } from './useDismiss'
 
@@ -82,7 +82,6 @@ export function SidebarCoding() {
   const archiveSession = useAppStore((state) => state.archiveSession)
   const forkSession = useAppStore((state) => state.forkSession)
   const openSession = useAppStore((state) => state.openSession)
-  const busy = useAppStore((state) => state.busy)
   const pending = useStatusStore((state) => currentPending(state.status).length)
   const [menu, setMenu] = useState<RowMenu | null>(null)
   const [armed, setArmed] = useState<string | null>(null)
@@ -102,7 +101,6 @@ export function SidebarCoding() {
     }
   }, [sessions, projectEntries])
   const current = sessions.find((session) => session.path === currentPath) ?? null
-  const currentProject = current?.project ?? null
   const registeredProjects = useMemo(
     () => new Set(projectEntries.map((entry) => entry.path)),
     [projectEntries],
@@ -195,7 +193,6 @@ export function SidebarCoding() {
       current={session.path === currentPath}
       pinned={session.pinned === true}
       blocked={isBlockedSession(session, currentPath)}
-      busy={busy}
       pending={session.path === currentPath ? pending : 0}
       editing={editing === session.path}
       menuOpen={menu?.path === session.path}
@@ -229,7 +226,6 @@ export function SidebarCoding() {
     const pages = projectPages[group.project] ?? 1
     const rows = group.sessions.slice(0, projectRowCount(group.sessions.length, pages))
     const hidden = group.sessions.length - rows.length
-    const active = group.project === currentProject
     return (
       <section
         key={group.project}
@@ -254,9 +250,6 @@ export function SidebarCoding() {
             />
             <FolderIcon size={13} />
             <span className={css.projectName}>{group.project}</span>
-            {active && (
-              <span className={css.projectActiveDot} title={t('sidebar.projectActive')} />
-            )}
           </button>
           {group.path !== null && (
             <span className={css.projectActions}>
@@ -587,7 +580,6 @@ function SessionRow(props: {
   current: boolean
   pinned: boolean
   blocked: boolean
-  busy: boolean
   pending: number
   editing: boolean
   menuOpen: boolean
@@ -602,6 +594,11 @@ function SessionRow(props: {
   const lineage = props.derivedFrom
     ? t('session.forkedFrom', { name: props.derivedFrom })
     : null
+  // A run in any slot lights the row: the current one, a side pane, a
+  // background slot whose pane was already closed, or a detached window's
+  // session. The activity store is the source of truth, so the dot clears on
+  // the run's own end (or its prompt reply) rather than on the next poll.
+  const running = useActivityStore((state) => state.running[props.path] !== undefined)
   const sub = [
     `${props.messages} ${t('session.messages')}`,
     props.showProject ? props.project ?? '' : '',
@@ -645,10 +642,14 @@ function SessionRow(props: {
         )}
         <span className={css.sessionSub}>{sub}</span>
       </div>
-      {props.current && props.busy && (
-        <span className={css.sessionCue} title={t('session.running')}>
-          <RunningMark size={8} />
-        </span>
+      {running && (
+        <span
+          className={css.sessionRunning}
+          data-session-running
+          title={t('session.running')}
+          aria-label={t('session.running')}
+          role="img"
+        />
       )}
       {props.current && props.pending > 0 && (
         <span className={css.sessionPending}>{t('session.pending', { count: props.pending })}</span>

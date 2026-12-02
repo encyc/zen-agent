@@ -22,6 +22,7 @@ import type {
 import { useChatStore } from './chatStore.ts'
 import { applySubagentFrame } from './subagentLive.ts'
 import { wireAutomationEvents } from './automationNav.ts'
+import { noteAgentEvent, noteRunSettled } from './sessionActivity.ts'
 import {
   useApprovalStore,
   useAskStore,
@@ -139,6 +140,13 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
     typeof tagged.session === 'string' && tagged.session !== '' ? tagged.session : null
   if (frame.type === 'event') {
     const event = frame.event
+    // Activity is host-wide: a run in a background slot, another project or a
+    // detached window marks its sidebar row here, before the routing filters
+    // below decide what may paint. A v2 server's frames carry no project tag,
+    // so the on-screen session is the only session they can name.
+    const activitySession =
+      session ?? (project === null ? useSessionStore.getState().currentPath : null)
+    noteAgentEvent(activitySession, event)
     // Prompts are answered by prefix-routed ids; a background slot's question
     // must stay in the queue even while another project or session is on
     // screen.
@@ -216,6 +224,16 @@ export function routeReply(frame: Record<string, unknown>, handling: FrameHandli
   const tagged = frame as { session?: unknown }
   const session =
     typeof tagged.session === 'string' && tagged.session !== '' ? tagged.session : null
+  // A prompt reply closes a run (the prompt request answers only when the
+  // whole lane is idle). `agent_end` usually got here first; the store's
+  // running→idle transition keeps the notice to exactly one.
+  if (frame.type === 'result' && 'termination' in frame && 'usage' in frame) {
+    noteRunSettled(
+      session ?? useSessionStore.getState().currentPath,
+      typeof frame.termination === 'string' ? frame.termination : null,
+      { reply: true },
+    )
+  }
   if (sink !== null && sink.hasPane(session)) {
     handlePaneFrame(frame as ServerFrame, session)
     return
@@ -280,6 +298,11 @@ export function handleResultFrame(frame: Record<string, unknown>, handling: Fram
       (frame.detail as string | undefined) ?? null,
     )
     useChatStore.getState().finalize()
+    noteRunSettled(
+      key !== '' ? key : useSessionStore.getState().currentPath,
+      (frame.termination as string | null) ?? null,
+      { reply: true },
+    )
     void handling.get().refreshStatus()
     void handling.get().refreshSessions()
     return

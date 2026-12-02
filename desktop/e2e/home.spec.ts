@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
-import { boot, initialState, presetState } from './harness.ts'
+import { boot, emitFrame, initialState, presetState } from './harness.ts'
 
 test('a returning user lands on the home hero and auto-connects', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('zen.last.cwd', '/work'))
@@ -165,7 +165,10 @@ test('a running turn rotates the app mark', async ({ page }) => {
   })
   assert.notEqual(spin.name, 'none')
   assert.equal(spin.iterations, 'infinite')
-  await expect(page.locator('[data-shell-sidebar] [data-running-logo]')).toBeVisible()
+  // The sidebar marks the running session itself, not the project.
+  await expect(
+    page.locator('[data-session-path="/sessions/a.jsonl"] [data-session-running]'),
+  ).toBeVisible()
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   assert.equal(
@@ -185,6 +188,58 @@ test('an idle session shows no running mark', async ({ page }) => {
     }),
   )
   await expect(page.locator('[data-running-logo]')).toHaveCount(0)
+  await expect(page.locator('[data-session-running]')).toHaveCount(0)
+})
+test('a running session keeps an obvious dot, and the project header has none', async ({ page }) => {
+  await boot(page, initialState({ running: false }))
+  const row = page.locator('[data-session-path="/sessions/b.jsonl"]')
+  await expect(row.locator('[data-session-running]')).toHaveCount(0)
+
+  // A start streamed from a background slot lights that row, wherever the
+  // person is looking, and no project-level dot takes its place.
+  await emitFrame(page, {
+    type: 'event',
+    event: { type: 'agent_start' },
+    project: '/Users/e2e',
+    session: '/sessions/b.jsonl',
+  })
+  await expect(row.locator('[data-session-running]')).toBeVisible()
+  // The old project-header dot (titled "当前项目") left with the per-session
+  // indicator: an open project is not a running session.
+  await expect(page.getByTitle('当前项目')).toHaveCount(0)
+
+  await emitFrame(page, {
+    type: 'event',
+    event: { type: 'agent_end', termination: 'stop' },
+    project: '/Users/e2e',
+    session: '/sessions/b.jsonl',
+  })
+  await expect(row.locator('[data-session-running]')).toHaveCount(0)
+})
+test('a finished run raises one system notification while the app is hidden', async ({ page }) => {
+  // The webview's focus is the notifier's "is the person looking" signal.
+  await page.addInitScript(() => {
+    document.hasFocus = () => false
+  })
+  await boot(page, initialState({ running: false }))
+  await emitFrame(page, {
+    type: 'event',
+    event: { type: 'agent_start' },
+    project: '/Users/e2e',
+    session: '/sessions/b.jsonl',
+  })
+  await emitFrame(page, {
+    type: 'event',
+    event: { type: 'agent_end', termination: 'stop' },
+    project: '/Users/e2e',
+    session: '/sessions/b.jsonl',
+  })
+  await expect
+    .poll(() => page.evaluate(() => window.__ZEN_E2E__.notifications?.length ?? 0))
+    .toBe(1)
+  const note = await page.evaluate(() => window.__ZEN_E2E__.notifications?.[0])
+  assert.equal(note?.title, '运行结束')
+  assert.match(note?.body ?? '', /另一个会话/)
 })
 test('a running tool turn rotates the mark in the process header', async ({ page }) => {
   await boot(

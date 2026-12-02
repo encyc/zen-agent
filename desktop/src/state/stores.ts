@@ -570,6 +570,8 @@ interface SettingsState {
   chatWidth: number
   fontScale: number
   sessionTime: boolean
+  /** Announce a finished run through the OS when the window is in the background. */
+  runNotifications: boolean
   updateChecks: boolean
   showThinking: boolean
   autoCollapseThinking: boolean
@@ -583,6 +585,7 @@ interface SettingsState {
   setChatWidth(width: number): void
   setFontScale(scale: number): void
   setSessionTime(enabled: boolean): void
+  setRunNotifications(enabled: boolean): void
   setUpdateChecks(enabled: boolean): void
   setShowThinking(enabled: boolean): void
   setAutoCollapseThinking(enabled: boolean): void
@@ -623,6 +626,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   chatWidth: load('zen.chat.width', CHAT_WIDTH_DEFAULT),
   fontScale: clampFontScale(load('zen.fontScale', FONT_SCALE_DEFAULT)),
   sessionTime: load('zen.sidebar.sessionTime', true),
+  runNotifications: load('zen.notify.runEnd', true),
   updateChecks: load('zen.update.checks', true),
   showThinking: load('zen.chat.showThinking', true),
   autoCollapseThinking: load('zen.chat.autoCollapseThinking', true),
@@ -659,6 +663,10 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setSessionTime: (sessionTime) => {
     persist('zen.sidebar.sessionTime', sessionTime)
     set({ sessionTime })
+  },
+  setRunNotifications: (runNotifications) => {
+    persist('zen.notify.runEnd', runNotifications)
+    set({ runNotifications })
   },
   setUpdateChecks: (updateChecks) => {
     persist('zen.update.checks', updateChecks)

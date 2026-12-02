@@ -129,23 +129,25 @@ test('the width handles resize the band and the minimap marks each turn', async 
   assert.ok(after < before)
   await expect(handle).toHaveAttribute('aria-valuenow', String(Math.round(after)))
 })
-test('the current row menu runs undo and compact through the session op', async ({ page }) => {
+test('undo and compact are composer commands, not row-menu entries', async ({ page }) => {
   await boot(page, initialState({ running: false }))
+  // They rewrite the conversation on screen, so the row menu leaves them out…
   await page.locator('[data-session-path="/sessions/a.jsonl"] [data-action="menu"]').click()
-  await page.getByRole('menuitem', { name: '撤销上一轮' }).click()
+  await expect(page.getByRole('menuitem', { name: '撤销上一轮' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: '压缩上下文' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  // …and the composer command still reaches the session op.
+  const input = page.locator('[data-composer-plate] textarea')
+  await input.fill('/compact')
+  // The first Enter accepts the slash menu's completion; the second sends.
+  await input.press('Enter')
+  await input.press('Enter')
   await expect
     .poll(() =>
       page.evaluate(() =>
-        window.__ZEN_E2E__.calls.some((call) => call.type === 'session' && call.op === 'undo'),
-      ),
-    )
-    .toBe(true)
-  await page.locator('[data-session-path="/sessions/a.jsonl"] [data-action="menu"]').click()
-  await page.getByRole('menuitem', { name: '压缩上下文' }).click()
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.__ZEN_E2E__.calls.some((call) => call.type === 'session' && call.op === 'compact'),
+        window.__ZEN_E2E__.calls.some(
+          (call) => call.type === 'command' && call.name === 'compact',
+        ),
       ),
     )
     .toBe(true)

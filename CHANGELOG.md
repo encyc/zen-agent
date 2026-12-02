@@ -18,6 +18,24 @@ matches the release tag; older history is in the repository tags and commits.
   path (a slot-free sidecar write for the latter two), so the desktop is not
   limited to acting on the conversation it holds.
 
+- **The desktop sidebar marks every running session, and the OS announces a
+  finished one.** Each session row with a live run now carries a green dot —
+  the on-screen conversation, a side pane, a background slot whose pane was
+  closed, or a run started in a detached window — so the one visible cue is no
+  longer the project header's dot, which is gone (an open project was never a
+  running session). Every signal the shell already has feeds the mark: the
+  agent stream's `agent_start`/`agent_end`, the current session's and each
+  live pane's status poll, and the optimistic submit. A prompt this window
+  sent stays lit until its reply, which lands only when the whole lane is
+  idle — queued follow-ups, goal continuations and auto-compaction included —
+  so a burst never looks finished halfway through. When that moment arrives
+  while the window is hidden, a system notification names the session and its
+  ending; a cancelled or refused prompt never notifies. Notifications are on
+  by default and can be switched off in Settings → Conversation; the
+  macOS/Windows permission is requested on the first run start (or when the
+  toggle is turned on), never from the background.
+
+
 ## v0.16.8 — 2026-12-02
 
 ### Added

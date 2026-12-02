@@ -80,6 +80,7 @@ notes say "no update signature" must be downloaded manually.
 | `body[data-ds-dark-theme]` tokens | same attribute + same token names in `tokens.css` |
 | ApprovalPanel composer takeover | same pattern, decision = `allow`/`always`/`deny` |
 | Composer input machine (steer/follow-up/queue) | Enter steers while running, Ctrl/Cmd+Enter continues the same turn, Esc interrupts |
+| OS notification surface | `tauri-plugin-notification` registered in `src-tauri/src/lib.rs` with the `notification:default` capability; the run-finished notice is scheduled only while the window is in the background |
 
 ## RPC surface used
 

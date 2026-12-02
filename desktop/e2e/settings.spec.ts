@@ -489,6 +489,18 @@ test('thinking settings unfold and hide settled reasoning', async ({ page }) => 
   await page.getByRole('button', { name: '返回' }).click()
   await expect(page.getByTestId('thinking-row')).toHaveCount(0)
 })
+test('the run-finished notification toggle persists', async ({ page }) => {
+  await boot(page, initialState({ running: false }))
+  await page.getByRole('button', { name: '设置' }).click()
+  await page.getByRole('button', { name: '对话' }).click()
+  const toggle = page.getByRole('switch', { name: '运行结束通知' })
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('zen.notify.runEnd')))
+    .toBe('false')
+})
 test('the context ring can lead with the used share', async ({ page }) => {
   await boot(page, initialState())
   const meter = page.getByTestId('context-meter')

@@ -62,12 +62,14 @@
   color: var(--dsw-alias-state-business-primary);
 }
 
+/* The same success green as the sidebar row: one meaning ("this session is
+   running") across every surface that shows a session. */
 .running {
   width: 7px;
   height: 7px;
   flex: none;
   border-radius: var(--ds-radius-full);
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-state-success-primary);
   animation: panePulse var(--ds-motion-loop) var(--ds-ease-out) infinite;
 }
 

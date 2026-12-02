@@ -27,6 +27,7 @@ import {
 import { useAppStore } from '../../state/appStore'
 import { useT } from '../../i18n/locale'
 import { compareVersions } from '../../state/update'
+import { ensureRunNotificationPermission } from '../../state/runNotifier'
 import { useUpdateStore } from '../../state/updateStore'
 import {
   CHAT_WIDTH_DEFAULT,
@@ -362,6 +363,7 @@ export function SettingsPage() {
   const fontScale = useSettingsStore((state) => state.fontScale)
   const chatWidth = useSettingsStore((state) => state.chatWidth)
   const sessionTime = useSettingsStore((state) => state.sessionTime)
+  const runNotifications = useSettingsStore((state) => state.runNotifications)
   const updateChecks = useSettingsStore((state) => state.updateChecks)
   const showThinking = useSettingsStore((state) => state.showThinking)
   const autoCollapseThinking = useSettingsStore((state) => state.autoCollapseThinking)
@@ -373,6 +375,7 @@ export function SettingsPage() {
   const setFontScale = useSettingsStore((state) => state.setFontScale)
   const setChatWidth = useSettingsStore((state) => state.setChatWidth)
   const setSessionTime = useSettingsStore((state) => state.setSessionTime)
+  const setRunNotifications = useSettingsStore((state) => state.setRunNotifications)
   const setUpdateChecks = useSettingsStore((state) => state.setUpdateChecks)
   const setShowThinking = useSettingsStore((state) => state.setShowThinking)
   const setAutoCollapseThinking = useSettingsStore((state) => state.setAutoCollapseThinking)
@@ -400,6 +403,13 @@ export function SettingsPage() {
       cancelled = true
     }
   }, [])
+
+  /** Enabling notifications is the person's moment to grant the OS permission;
+   * a notice fired from the background never raises a prompt itself. */
+  function changeRunNotifications(enabled: boolean) {
+    setRunNotifications(enabled)
+    if (enabled) void ensureRunNotificationPermission()
+  }
 
   function changeGoalPause(value: boolean) {
     setGoalPauseOnLeave(value)
@@ -636,6 +646,16 @@ export function SettingsPage() {
                     checked={sessionTime}
                     label={t('settings.sessionTime')}
                     onChange={setSessionTime}
+                  />
+                </Row>
+                <Row
+                  title={t('settings.runNotifications')}
+                  detail={t('settings.runNotificationsHint')}
+                >
+                  <Switch
+                    checked={runNotifications}
+                    label={t('settings.runNotifications')}
+                    onChange={changeRunNotifications}
                   />
                 </Row>
                 <Row title={t('settings.showThinking')} detail={t('settings.showThinkingHint')}>

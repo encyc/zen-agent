@@ -102,6 +102,8 @@ export interface BridgeState extends PluginMockState, AutomationMockState, Trans
   heldSession?: string
   /** The runtime mode the fake status answers with (default zen). */
   statusMode?: string
+  /** System notifications the fake webview was asked to show. */
+  notifications?: { title: string; body: string; at: number }[]
   /** The last run failure the fake status reports (drives the inline row). */
   lastError?: string
   /** Milliseconds `rpc_start` stays in flight, so a spec can watch a project

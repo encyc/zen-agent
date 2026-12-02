@@ -21,6 +21,7 @@ import {
 } from './frameRouter.ts'
 import { reportRefreshFailure } from './refresh.ts'
 import { applyStatus } from './statusSnapshot.ts'
+import { clearActivity, noteStatusSnapshot } from './sessionActivity.ts'
 import { useChatStore } from './chatStore.ts'
 import {
   useApprovalStore,
@@ -155,6 +156,7 @@ export const connectionSlice: StateCreator<AppState, [], [], ConnectionSlice> = 
         }
         useChatStore.getState().finalize()
         getPaneSink()?.sessionEnded()
+        clearActivity()
         set({ connection: 'exited', exitCode: code, busy: false, switching: null })
       })
     }
@@ -186,6 +188,7 @@ export const connectionSlice: StateCreator<AppState, [], [], ConnectionSlice> = 
       runtime.pollTimer = null
     }
     await get().client().stop()
+    clearActivity()
     set({ connection: 'exited', busy: false })
   },
 
@@ -204,6 +207,13 @@ export const connectionSlice: StateCreator<AppState, [], [], ConnectionSlice> = 
           // A stale answer from before a session switch must not land.
           if (!applyStatus(status)) return
           set({ busy: Boolean(status.running) })
+          // The snapshot names the slot's own session; a v2 server's answer
+          // carries none, and the on-screen session is then the only one it
+          // can describe.
+          noteStatusSnapshot(
+            status.session ?? useSessionStore.getState().currentPath,
+            Boolean(status.running),
+          )
           recordUsageBaseline(status.session ?? '', status.usage)
         }
       })

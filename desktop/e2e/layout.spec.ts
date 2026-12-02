@@ -368,12 +368,26 @@ test('a cancelled open dialog sends no import', async ({ page }) => {
     false,
   )
 })
-test('fork is only offered on the current session row', async ({ page }) => {
+test('fork is offered on every session row and keeps the view', async ({ page }) => {
   await boot(page, initialState())
   await page.locator('[data-session-path="/sessions/a.jsonl"] [data-action="menu"]').click()
   await expect(page.getByRole('menuitem', { name: '从此分叉' })).toHaveCount(1)
+  // A row that is not on screen forks beside its source, naming its own path.
   await page.locator('[data-session-path="/sessions/b.jsonl"] [data-action="menu"]').click()
-  await expect(page.getByRole('menuitem', { name: '从此分叉' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: '从此分叉' }).click()
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__ZEN_E2E__.calls
+          .filter((call) => call.type === 'session' && call.op === 'fork')
+          .at(-1),
+      ),
+    )
+    .toMatchObject({ path: '/sessions/b.jsonl' })
+  await expect(page.locator('[data-session-path="/sessions/a.jsonl"]')).toHaveAttribute(
+    'data-current',
+    'true',
+  )
 })
 test('escaping a row menu neither cancels the run nor traps the keyboard', async ({ page }) => {
   await boot(page, initialState())

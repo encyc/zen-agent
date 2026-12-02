@@ -15,6 +15,12 @@ import { routeReply, setPaneSink } from './frameRouter.ts'
 import { bindSession, type SwitchHooks } from './viewSwitch.ts'
 import { useAppStore } from './appStore.ts'
 import { useComposerStore, useNoticeStore, useSessionStore, useSettingsStore } from './stores.ts'
+import {
+  clearActivity,
+  noteRunAborted,
+  noteRunSubmitted,
+  noteStatusSnapshot,
+} from './sessionActivity.ts'
 import { TRANSCRIPT_PAGE_SIZE, olderPageCursor } from './transcriptWindow.ts'
 import { translate, type MessageKey } from '../i18n/messages.ts'
 import type { AgentEventFrame, TranscriptResult, Usage } from '../rpc/types.ts'
@@ -248,6 +254,7 @@ export const usePanesStore = create<PanesState>((set, get) => {
       }
       patchPane(path, { draft: '' })
       setBusy(path, true)
+      noteRunSubmitted(path)
       try {
         const frame = await useAppStore
           .getState()
@@ -256,10 +263,14 @@ export const usePanesStore = create<PanesState>((set, get) => {
         routeReply(frame, appHandling())
         // An untagged refusal (an older runtime, the scripted host) shows the
         // banner; the pane still releases its optimistic busy flag.
-        if (frame.type === 'error') setBusy(path, false)
+        if (frame.type === 'error') {
+          setBusy(path, false)
+          noteRunAborted(path)
+        }
       } catch {
         // transport-level failure: the exit listener already flagged it
         setBusy(path, false)
+        noteRunAborted(path)
       }
     },
 
@@ -278,6 +289,8 @@ export const usePanesStore = create<PanesState>((set, get) => {
       }
       withChat(path, (chat) => chat.getState().finalize())
       setBusy(path, false)
+      // The person asked for this stop: no finish notice for it.
+      noteRunAborted(path)
     },
 
     async loadOlder(path) {
@@ -379,6 +392,7 @@ export async function pollPanes(): Promise<void> {
                 : entry,
             ),
           }))
+          noteStatusSnapshot(pane.path, frame.running === true)
           return
         }
       } catch {
@@ -389,6 +403,7 @@ export async function pollPanes(): Promise<void> {
           entry.path === pane.path ? { ...entry, live: false, busy: false } : entry,
         ),
       }))
+      noteRunAborted(pane.path)
     }),
   )
 }
@@ -436,13 +451,17 @@ setPaneSink({
     const pane = usePanesStore.getState().panes.find((entry) => entry.path === session)
     if (pane === undefined) return
     pane.chat.getState().pushFailure(text)
+    noteRunAborted(session)
     usePanesStore.setState((state) => ({
       panes: state.panes.map((entry) =>
         entry.path === session ? { ...entry, busy: false } : entry,
       ),
     }))
   },
-  sessionEnded: () => usePanesStore.getState().finalizeAll(),
+  sessionEnded: () => {
+    usePanesStore.getState().finalizeAll()
+    clearActivity()
+  },
 })
 
 /** Test seam: clear the strip and its timer between test files. */

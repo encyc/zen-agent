@@ -189,6 +189,8 @@ export const settingsZh = {
   'settings.languageHint': '菜单、设置和应用的其余部分。',
   'settings.sessionTime': '显示会话时间',
   'settings.sessionTimeHint': '在会话列表的第二行显示最近更新时间。',
+  'settings.runNotifications': '运行结束通知',
+  'settings.runNotificationsHint': '应用在后台时，用系统通知提醒会话运行结束。',
   'settings.showThinking': '显示思考',
   'settings.showThinkingHint':
     '显示模型的推理内容。关闭后仍显示实时思考指示器，并隐藏已完成的推理行和摘要。',
@@ -413,6 +415,9 @@ export const settingsEn = {
   'settings.languageHint': 'Menus, settings, and the rest of the app.',
   'settings.sessionTime': 'Show session time',
   'settings.sessionTimeHint': 'Show the last update time on the second row.',
+  'settings.runNotifications': 'Notify when a run finishes',
+  'settings.runNotificationsHint':
+    'Show a system notification when a run finishes while the app is in the background.',
   'settings.showThinking': 'Show thinking',
   'settings.showThinkingHint':
     "Show the model's reasoning. Turning this off keeps the live thinking indicator visible and hides completed reasoning rows and summaries.",

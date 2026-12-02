@@ -23,6 +23,14 @@ test('settings carry pi defaults and the shell view', () => {
   useSettingsStore.getState().setView('chat')
 })
 
+test('run notifications default on and can be turned off', () => {
+  const settings = useSettingsStore.getState()
+  assert.equal(settings.runNotifications, true)
+  settings.setRunNotifications(false)
+  assert.equal(useSettingsStore.getState().runNotifications, false)
+  useSettingsStore.getState().setRunNotifications(true)
+})
+
 test('conversation presentation settings carry pi defaults', () => {
   const settings = useSettingsStore.getState()
   assert.equal(settings.showThinking, true)
