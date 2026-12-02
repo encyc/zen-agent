@@ -63,6 +63,11 @@ export interface AppState {
   removeMcpServer(name: string, layer: McpLayer): Promise<Record<string, unknown>>
   testMcpServer(name: string): Promise<Record<string, unknown>>
   relocateProject(from: string, to: string): Promise<Record<string, unknown>>
+  /** Delete a project: leave it when it is on screen, close its runtimes and
+   * move its transcripts to the trash on the host, then forget the rail
+   * entries under it. `path` is the rail entry, `root` the canonical project
+   * root its sessions live under. Resolves false when nothing was deleted. */
+  deleteProject(path: string, root: string): Promise<boolean>
   /** Switch the runtime to another project: a `target` path resumes it on
    * spawn, `null` starts fresh, the default lands on the newest real
    * conversation. `opts.replayPrefs: false` skips the settings replay (an

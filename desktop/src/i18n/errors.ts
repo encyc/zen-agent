@@ -18,6 +18,7 @@ const CODE_KEYS: Record<string, MessageKey> = {
   'mode_failed': 'rpc.error.modeFailed',
   'project_failed': 'rpc.error.projectFailed',
   'project_busy': 'rpc.error.projectBusy',
+  'project_running': 'rpc.error.projectRunning',
   'project_invalid': 'rpc.error.projectInvalid',
   'command_failed': 'rpc.error.commandFailed',
   'image_read_failed': 'rpc.error.imageReadFailed',

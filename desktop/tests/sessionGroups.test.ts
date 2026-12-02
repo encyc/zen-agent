@@ -109,12 +109,12 @@ test('registered projects with no sessions join the rail and follow the query', 
   assert.deepEqual(
     mergeProjects(groups, entries, ''),
     [
-      { project: 'beta', path: null, sessions: groups[0].sessions },
-      { project: 'alpha', path: '/w/alpha', sessions: [] },
+      { project: 'beta', path: null, root: '', sessions: groups[0].sessions },
+      { project: 'alpha', path: '/w/alpha', root: '/w/alpha', sessions: [] },
     ],
   )
   assert.deepEqual(mergeProjects(groups, entries, 'AL'), [
-    { project: 'alpha', path: '/w/alpha', sessions: [] },
+    { project: 'alpha', path: '/w/alpha', root: '/w/alpha', sessions: [] },
   ])
 })
 
@@ -126,14 +126,14 @@ test('a registered project attaches its path to the matching session group', () 
       [{ path: '/w/alpha', name: 'alpha', at: 1 }],
       '',
     ),
-    [{ project: 'alpha', path: '/w/alpha', sessions }],
+    [{ project: 'alpha', path: '/w/alpha', root: '/w/alpha', sessions }],
   )
 })
 
 test('a session-only project group keeps its root from the session entries', () => {
   const sessions = [make('/s/b.jsonl', 1, { project: 'beta', project_path: '/w/beta' })]
   assert.deepEqual(mergeProjects(sessionSections(sessions, '').projects, [], ''), [
-    { project: 'beta', path: '/w/beta', sessions },
+    { project: 'beta', path: '/w/beta', root: '/w/beta', sessions },
   ])
 })
 
@@ -145,8 +145,19 @@ test('a registered project path wins over the session-recorded root', () => {
       [{ path: '/w/beta', name: 'beta', at: 1 }],
       '',
     ),
-    [{ project: 'beta', path: '/w/beta', sessions }],
+    [{ project: 'beta', path: '/w/beta', root: '/w/old', sessions }],
   )
+})
+
+test('a registered parent path keeps the session-derived root for deletion', () => {
+  const sessions = [make('/s/b.jsonl', 1, { project: 'beta', project_path: '/w/repo' })]
+  const [group] = mergeProjects(
+    sessionSections(sessions, '').projects,
+    [{ path: '/w/repo/pkg', name: 'beta', at: 1 }],
+    '',
+  )
+  assert.equal(group?.path, '/w/repo/pkg')
+  assert.equal(group?.root, '/w/repo')
 })
 
 test('project names come from the last path segment', () => {

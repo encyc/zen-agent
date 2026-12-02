@@ -24,6 +24,9 @@ export interface ProjectEntry {
 export interface SidebarProjectGroup extends SessionGroup {
   /** Registered project folder, or null for a session-only group. */
   path: string | null
+  /** Canonical project root the sessions live under (what a delete names);
+   * empty for a group whose sessions never recorded one. */
+  root: string
 }
 
 export function projectName(path: string): string {
@@ -47,23 +50,25 @@ export function mergeProjects(
         group.project.toLowerCase().includes(needle) ||
         group.sessions.some((session) => matches(session, needle)),
     )
-    .map((group) => ({
-      ...group,
-      path:
+    .map((group) => {
+      const root =
         group.sessions.find((session) => (session.project_path ?? '') !== '')?.project_path ??
-        null,
-    }))
+        ''
+      return { ...group, root, path: root === '' ? null : root }
+    })
   const byName = new Map(merged.map((group) => [group.project, group]))
   for (const entry of entries) {
     const existing = byName.get(entry.name)
     if (existing !== undefined) {
       existing.path = entry.path
+      if (existing.root === '') existing.root = entry.path
       continue
     }
     if (needle !== '' && !entry.name.toLowerCase().includes(needle)) continue
     const group: SidebarProjectGroup = {
       project: entry.name,
       path: entry.path,
+      root: entry.path,
       sessions: [],
     }
     byName.set(entry.name, group)

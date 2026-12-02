@@ -12,6 +12,7 @@ import { catalogSlice } from './catalogSlice.ts'
 import { transcriptSlice } from './transcriptSlice.ts'
 import { turnSlice } from './turnSlice.ts'
 import { sessionOpsSlice } from './sessionOpsSlice.ts'
+import { projectOpsSlice } from './projectOpsSlice.ts'
 
 export type { ConnectionState, ExportFormat, McpLayer, McpServerInput } from './appTypes.ts'
 export { resetClientForTests as _resetClientForTests } from './runtime.ts'
@@ -22,4 +23,5 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...transcriptSlice(...a),
   ...turnSlice(...a),
   ...sessionOpsSlice(...a),
+  ...projectOpsSlice(...a),
 }))
