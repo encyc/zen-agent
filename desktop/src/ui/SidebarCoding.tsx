@@ -29,6 +29,7 @@ import { showConversation } from '../state/viewNav'
 import { useT } from '../i18n/locale'
 import type { SessionSummary } from '../rpc/types'
 import { Tooltip } from './primitives'
+import { ProjectMenu } from './ProjectMenu'
 import {
   ChatIcon,
   ChevronDownIcon,
@@ -51,7 +52,7 @@ interface RowMenu {
   top: number
 }
 
-interface ProjectMenu {
+interface ProjectMenuAnchor {
   path: string
   root: string
   left: number
@@ -91,15 +92,13 @@ export function SidebarCoding() {
   const pending = useStatusStore((state) => currentPending(state.status).length)
   const [menu, setMenu] = useState<RowMenu | null>(null)
   const [armed, setArmed] = useState<string | null>(null)
-  const [projectMenu, setProjectMenu] = useState<ProjectMenu | null>(null)
-  const [armedProject, setArmedProject] = useState<string | null>(null)
+  const [projectMenu, setProjectMenu] = useState<ProjectMenuAnchor | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   // Pages revealed per project: one on open, +1 per "more" click. Keyed by
   // project so an expand survives a session-list refresh.
   const [projectPages, setProjectPages] = useState<Record<string, number>>({})
   const [closedSections, setClosedSections] = useState<string[]>(readClosedSections)
   const menuRef = useRef<HTMLDivElement | null>(null)
-  const projectMenuRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
 
   const { pinned, projects } = useMemo(() => {
@@ -134,7 +133,6 @@ export function SidebarCoding() {
 
   const closeProjectMenu = () => {
     setProjectMenu(null)
-    setArmedProject(null)
   }
 
   const openProjectMenu = (
@@ -151,7 +149,6 @@ export function SidebarCoding() {
     // would sit on top of it.
     closeMenu()
     const rect = event.currentTarget.getBoundingClientRect()
-    setArmedProject(null)
     setProjectMenu({
       path,
       root,
@@ -197,11 +194,6 @@ export function SidebarCoding() {
     menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
   }, [menu])
 
-  useEffect(() => {
-    if (projectMenu === null) return
-    projectMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
-  }, [projectMenu])
-
   useDismiss({
     inside: [menuRef],
     active: menu !== null,
@@ -214,14 +206,6 @@ export function SidebarCoding() {
       target.closest('[data-session-path]')?.getAttribute('data-session-path') === menu?.path,
     // Capture phase: App's document listener would otherwise cancel the run
     // before this menu sees the Escape.
-    captureEscape: true,
-  })
-
-  useDismiss({
-    inside: [projectMenuRef],
-    active: projectMenu !== null,
-    onDismiss: closeProjectMenu,
-    onEscape: closeProjectMenu,
     captureEscape: true,
   })
 
@@ -523,66 +507,17 @@ export function SidebarCoding() {
           </div>,
           document.body,
         )}
-      {projectMenu !== null &&
-        createPortal(
-          <div
-            ref={projectMenuRef}
-            className={css.menu}
-            role="menu"
-            tabIndex={-1}
-            style={{ left: projectMenu.left, top: projectMenu.top }}
-            onKeyDown={(event) => {
-              if (event.key !== 'Tab') return
-              event.preventDefault()
-              closeProjectMenu()
-            }}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              className={css.menuItem}
-              onClick={() => {
-                const path = projectMenu.path
-                closeProjectMenu()
-                void newSessionIn(path)
-              }}
-            >
-              {t('sidebar.new')}
-            </button>
-            {/* Two steps, same as a session row: the first click says what
-                will be lost, the second does it. A project with a live run is
-                refused by the host, whose notice says why. */}
-            {armedProject === projectMenu.root ? (
-              <>
-                <div className={css.menuHint}>{t('project.deleteHint')}</div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={css.menuItemDanger}
-                  data-project-delete-confirm
-                  onClick={() => {
-                    const target = projectMenu
-                    closeProjectMenu()
-                    void deleteProject(target.path, target.root)
-                  }}
-                >
-                  {t('project.deleteArmed')}
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                role="menuitem"
-                className={css.menuItemDanger}
-                data-project-delete
-                onClick={() => setArmedProject(projectMenu.root)}
-              >
-                {t('project.delete')}
-              </button>
-            )}
-          </div>,
-          document.body,
-        )}
+      {projectMenu !== null && (
+        <ProjectMenu
+          path={projectMenu.path}
+          root={projectMenu.root}
+          left={projectMenu.left}
+          top={projectMenu.top}
+          onClose={closeProjectMenu}
+          onNewSession={() => void newSessionIn(projectMenu.path)}
+          onDelete={() => void deleteProject(projectMenu.path, projectMenu.root)}
+        />
+      )}
     </>
   )
 }
