@@ -3,6 +3,20 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+### Added
+
+- **An embedding host can bring its own prompt and its own session file.** Two
+  new `RuntimeOptions` fields: `system_prompt` replaces the coding-agent base
+  prompt outright (`AgentProfile.extra_prompt` still appends to it), and
+  `session_path` names the transcript file the host already tracks — resumed
+  when it exists, created lazily when it does not, and never removed by
+  `close()`. `coding_scaffolding=False` drops what an unattended host never
+  uses: the background job manager, LSP clients, the subagent tool, journal
+  backups and the auto-titler. `examples/unattended_bot.py` runs a
+  `ChatController` end to end on exactly those three knobs.
+
 ## v0.16.9 — 2026-12-02
 
 ### Added
