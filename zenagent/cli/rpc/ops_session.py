@@ -194,7 +194,7 @@ class HostSessionOps:
         )
         live = [
             other.runtime.session.path
-            for other in self._slots.values()
+            for other in self.slots.values()
             if other is not slot and (scope == "all" or other.root == slot.root)
         ]
         try:

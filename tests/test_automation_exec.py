@@ -75,7 +75,7 @@ async def test_settle_records_done_with_a_summary_and_restores_the_slot(tmp_path
     # Bound methods don't compare with `is`; equality is the same object+func.
     assert live.slot.broker._confirm == live.slot.server.confirm
     assert live.slot.runtime.session.path != Path(live.row.session)
-    assert live.slot.key in host._slots
+    assert live.slot.key in host.slots
 
 
 async def test_the_watchdog_aborts_and_records_timeout(tmp_path, monkeypatch, app_env):
@@ -151,7 +151,7 @@ async def test_a_missing_project_is_a_failed_run_without_a_slot(tmp_path, monkey
     with pytest.raises(RunSetupError) as excinfo:
         await begin(host, task, trigger="schedule", missed=0, anchor=0, now=time.time())
     assert "project directory" in excinfo.value.error
-    assert len(host._slots) == 1  # no slot was spawned
+    assert len(host.slots) == 1  # no slot was spawned
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="chmod")
@@ -176,14 +176,14 @@ async def test_an_unwritable_session_dir_frees_the_slot(tmp_path, monkeypatch, a
     host, _writes = await make_host(
         tmp_path, monkeypatch, prepare=real_prepare(sequenced_stream(["结论"]))
     )
-    before = set(host._slots)
+    before = set(host.slots)
     machine_dir.chmod(0o500)
     try:
         with pytest.raises(RunSetupError):
             await begin(host, task, trigger="schedule", missed=0, anchor=0, now=time.time())
     finally:
         machine_dir.chmod(0o755)
-    assert set(host._slots) == before  # nothing was spawned or left behind
+    assert set(host.slots) == before  # nothing was spawned or left behind
 
 
 async def test_a_warm_slot_is_reused_by_the_next_run(tmp_path, monkeypatch, app_env):
@@ -196,7 +196,7 @@ async def test_a_warm_slot_is_reused_by_the_next_run(tmp_path, monkeypatch, app_
     live = await begin(host, task, trigger="manual", missed=0, anchor=0, now=time.time())
     first_session = live.slot.runtime.session.path
     await settle(host, live, timeout_s=30, keep_warm_s=900, now=time.time)
-    assert live.slot.key in host._slots  # parked warm
+    assert live.slot.key in host.slots  # parked warm
     assert take_warm(host, project) is live.slot
 
     live2 = await begin(host, task, trigger="manual", missed=0, anchor=0, now=time.time())
@@ -302,4 +302,4 @@ async def test_a_read_only_run_cannot_write(tmp_path, monkeypatch, app_env):
     assert allowed is False
     await settle(host, live, timeout_s=30, keep_warm_s=0, now=time.time)
     # After the round, the slot is back to a fresh-slot default (writable).
-    assert live.slot.broker.gate.read_only is False or live.slot.key not in host._slots
+    assert live.slot.broker.gate.read_only is False or live.slot.key not in host.slots

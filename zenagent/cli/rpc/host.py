@@ -4,16 +4,17 @@ A request may name its project root. Without one, the active slot serves it,
 so a v2 client that never learns about slots keeps working exactly as before.
 A project may hold several slots while different sessions run in parallel:
 the registry is keyed per slot, and each project remembers which of its
-slots its requests should land on. The host owns routing, the project ops
-and slot lifetime; every other request is forwarded verbatim to the target
-slot's server.
+slots its requests should land on. ``SlotRegistry`` (``zenagent.app``) owns
+capacity, LRU order, active routing and teardown; this host parses requests,
+formats frames, builds slots and translates the registry's refusals into
+wire errors. Every other request is forwarded verbatim to the target slot's
+server.
 """
 
 from __future__ import annotations
 
 import json
 import time
-from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING
 from zenagent.app.approval_router import ApprovalRouter
 from zenagent.app.bootstrap import prepare
 from zenagent.app.session_lease import SessionLeaseBusy
+from zenagent.app.slot_registry import DEFAULT_MAX_SLOTS, SlotRegistry, SlotsBusy
 from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.codec import PROTOCOL_VERSION
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
@@ -40,9 +42,6 @@ from zenagent.project import find_project_root, project_key
 if TYPE_CHECKING:
     from zenagent.app.runtime import RuntimeOptions
 
-#: Idle projects beyond this are evicted LRU (audit: cap, never unbounded).
-MAX_RESIDENT_SLOTS = 4
-
 #: Kinds whose ``session`` tag *addresses* one live session. A tag naming no
 #: resident slot is refused for these — serving the active session instead
 #: would answer the wrong conversation. Other kinds (project-level ops) fall
@@ -54,7 +53,7 @@ SESSION_ADDRESSED_KINDS = frozenset(
 
 
 class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
-    """Reads requests, routes them to a project slot, and owns slot lifetime."""
+    """Reads requests, routes them to a project slot, and frames the answers."""
 
     def __init__(
         self,
@@ -65,7 +64,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         write_line,
         assume_yes: bool = False,
         stream_fn=None,
-        max_slots: int = MAX_RESIDENT_SLOTS,
+        max_slots: int = DEFAULT_MAX_SLOTS,
         approval_timeout_s: float = 120.0,
         warn: Callable[[str], None] | None = None,
     ) -> None:
@@ -74,28 +73,21 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         self._write_line = write_line
         self._assume_yes = assume_yes
         self._stream_fn = stream_fn
-        self._max_slots = max(1, int(max_slots))
         self._approval_timeout_s = approval_timeout_s
         self._warn = warn
-        self._slots: OrderedDict[str, RuntimeSlot] = OrderedDict()
-        #: The slot plain requests land on (the last activated one).
-        self._active: RuntimeSlot | None = None
-        #: Per project, the slot its own requests land on.
-        self._active_by_project: dict[str, RuntimeSlot] = {}
+        self.slots: SlotRegistry[RuntimeSlot] = SlotRegistry(
+            max_slots=max_slots, initial=initial
+        )
         self._closed = False
         #: Typed approval correlation for every resident slot.
         self._approvals = ApprovalRouter()
         self._terminal = TerminalSession(self._send)
-        if initial is not None:
-            self._slots[initial.key] = initial
-            self._active = initial
-            self._active_by_project[initial.project_key] = initial
 
     # -- introspection ------------------------------------------------------
 
     @property
     def active(self) -> RuntimeSlot | None:
-        return self._active
+        return self.slots.active
 
     @property
     def resident(self) -> list[dict]:
@@ -105,7 +97,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                 "root": slot.server.project,
                 "session": str(slot.runtime.session.path),
             }
-            for key, slot in self._slots.items()
+            for key, slot in self.slots.items()
         ]
 
     # -- loop ---------------------------------------------------------------
@@ -147,7 +139,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                     "id": request_id,
                     "ok": True,
                     "protocol_version": PROTOCOL_VERSION,
-                    "active": self._active.server.project if self._active else "",
+                    "active": self.slots.active.server.project if self.slots.active else "",
                     "projects": self.resident,
                 }
             )
@@ -295,28 +287,28 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         """
         id_key = self._id_key(request)
         if prefer_id and id_key is not None:
-            return self._slots.get(id_key)
+            return self.slots.get(id_key)
         session_tag = request.get("session")
         if isinstance(session_tag, str) and session_tag.strip():
             holder = self._session_holder(
                 session_tag.strip(), self._project_tag(request)
             )
             if holder is not None:
-                self._slots.move_to_end(holder.key)
+                self.slots.touch(holder.key)
                 return holder
         project = request.get("project")
         if isinstance(project, str) and project.strip():
             key = project_key(find_project_root(project))
-            slot = self._active_by_project.get(key)
-            if slot is not None and slot.key in self._slots:
-                self._slots.move_to_end(slot.key)
+            slot = self.slots.active_for(key)
+            if slot is not None and slot.key in self.slots:
+                self.slots.touch(slot.key)
                 return slot
             return None
         if id_key is not None:
-            slot = self._slots.get(id_key)
+            slot = self.slots.get(id_key)
             if slot is not None:
                 return slot
-        return self._active
+        return self.slots.active
 
     @staticmethod
     def _project_tag(request: dict) -> str | None:
@@ -391,16 +383,10 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
     def _session_holder(self, session: str, project: str | None) -> RuntimeSlot | None:
         """The resident slot holding ``session`` (project-matched when tagged)."""
         try:
-            target = str(Path(session).expanduser().resolve())
             required = project_key(find_project_root(project)) if project else None
-        except Exception:  # noqa: BLE001 - a bad path/tag is simply unroutable
+        except Exception:  # noqa: BLE001 - a bad tag is simply unroutable
             return None
-        for slot in self._slots.values():
-            if required is not None and slot.project_key != required:
-                continue
-            if self._session_path(slot) == target:
-                return slot
-        return None
+        return self.slots.session_holder(session, required)
 
     @staticmethod
     def _id_key(request: dict) -> str | None:
@@ -408,19 +394,6 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             value = request.get(field)
             if isinstance(value, str) and ":" in value:
                 return value.split(":", 1)[0]
-        return None
-
-    @staticmethod
-    def _session_path(slot: RuntimeSlot) -> str:
-        return str(Path(slot.runtime.session.path).expanduser().resolve())
-
-    def _holder(self, root: Path, session: str) -> RuntimeSlot | None:
-        """The resident slot already sitting on ``session`` in ``root``."""
-        for slot in self._slots.values():
-            if Path(slot.runtime.root).resolve() != root:
-                continue
-            if self._session_path(slot) == session:
-                return slot
         return None
 
     async def _open_project_slot(
@@ -439,18 +412,18 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             str(Path(resume).expanduser().resolve()) if resume is not None else None
         )
         if resume_path is not None:
-            holder = self._holder(target, resume_path)
+            holder = self.slots.holder(target, resume_path)
             if holder is not None:
-                self._activate(holder, background=background)
+                self.slots.activate(holder, background=background)
                 return holder
-        current = self._active_by_project.get(base)
-        if current is not None and current.key in self._slots:
-            same = resume_path is None or resume_path == self._session_path(current)
+        current = self.slots.active_for(base)
+        if current is not None and current.key in self.slots:
+            same = resume_path is None or resume_path == current.session_path
             if same or not current.busy:
-                self._activate(current, background=background)
+                self.slots.activate(current, background=background)
                 return current
         slot = await self._spawn(target, resume=resume_path, base=base)
-        self._activate(slot, background=background)
+        self.slots.activate(slot, background=background)
         return slot
 
     async def _session_resume(self, request: dict, request_id) -> None:
@@ -477,10 +450,10 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         root = Path(slot.runtime.root).resolve()
         resume_path = str(Path(target).expanduser().resolve())
         try:
-            holder = self._holder(root, resume_path)
+            holder = self.slots.holder(root, resume_path)
             if holder is not None:
                 if holder is not slot:
-                    self._activate(holder)
+                    self.slots.activate(holder)
                 self._send(
                     {
                         "type": "result",
@@ -494,7 +467,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                 slot = await self._spawn(
                     root, resume=resume_path, base=slot.project_key
                 )
-                self._activate(slot)
+                self.slots.activate(slot)
                 self._send(
                     {
                         "type": "result",
@@ -553,14 +526,14 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         try:
             root = Path(slot.runtime.root).resolve()
             sibling = await self._spawn(root, resume=None, base=slot.project_key)
-            self._activate(sibling)
+            self.slots.activate(sibling)
             if op == "new":
                 self._send(
                     {
                         "type": "result",
                         "id": request_id,
                         "ok": True,
-                        "path": self._session_path(sibling),
+                        "path": sibling.session_path,
                     }
                 )
                 return
@@ -586,10 +559,22 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             )
 
     async def _spawn(self, root: Path, *, resume, base: str) -> RuntimeSlot:
-        """Prepare and register one runtime slot for ``root``."""
-        if len(self._slots) >= self._max_slots:
-            await self._make_room()
-        key = self._free_key(base)
+        """Make room, then prepare and register one slot for ``root``.
+
+        Capacity/eviction/key allocation are the registry's; only the build
+        half (runtime preparation, slot adoption, approval wiring) is ours.
+        """
+
+        async def build(key: str) -> RuntimeSlot:
+            return await self._build_slot(key, root=root, resume=resume)
+
+        try:
+            return await self.slots.spawn(base=base, build=build)
+        except SlotsBusy as exc:
+            raise Refusal(str(exc), code="project_busy") from exc
+
+    async def _build_slot(self, key: str, *, root: Path, resume) -> RuntimeSlot:
+        """The transport half of a spawn: prepare the runtime, adopt its slot."""
         options = replace(self._options, root=root, resume=resume)
         try:
             prepared = await prepare(
@@ -608,56 +593,8 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             approval_timeout_s=self._approval_timeout_s,
             key=key,
         )
-        self._slots[key] = slot
         slot.server.approval_router = self._approvals
         return slot
-
-    def _free_key(self, base: str) -> str:
-        if base not in self._slots:
-            return base
-        number = 2
-        while f"{base}#{number}" in self._slots:
-            number += 1
-        return f"{base}#{number}"
-
-    def _activate(self, slot: RuntimeSlot, *, background: bool = False) -> None:
-        self._slots.move_to_end(slot.key)
-        self._active_by_project[slot.project_key] = slot
-        if not background:
-            self._active = slot
-
-    async def _make_room(self) -> None:
-        if len(self._slots) < self._max_slots:
-            return
-        for key, slot in list(self._slots.items()):
-            if slot.pinned:
-                continue
-            await self._drop(key)
-            return
-        raise Refusal(
-            f"all {self._max_slots} project slots are busy", code="project_busy"
-        )
-
-    async def _drop(self, key: str) -> None:
-        slot = self._slots.pop(key, None)
-        if slot is None:
-            return
-        if self._active is slot:
-            self._active = next(reversed(self._slots.values())) if self._slots else None
-        if self._active_by_project.get(slot.project_key) is slot:
-            sibling = next(
-                (
-                    other
-                    for other in reversed(self._slots.values())
-                    if other.project_key == slot.project_key
-                ),
-                None,
-            )
-            if sibling is not None:
-                self._active_by_project[slot.project_key] = sibling
-            else:
-                self._active_by_project.pop(slot.project_key, None)
-        await slot.close()
 
     # -- project ops --------------------------------------------------------
 
@@ -715,7 +652,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                 "root": slot.server.project,
                 "key": slot.key,
                 "session": str(slot.runtime.session.path),
-                "active": self._active.server.project if self._active else "",
+                "active": self.slots.active.server.project if self.slots.active else "",
                 "resident": self.resident,
             }
         )
@@ -725,11 +662,11 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         if not isinstance(root, str) or not root.strip():
             raise Refusal("close needs root")
         key = project_key(root)
-        targets = [slot for slot in self._slots.values() if slot.project_key == key]
+        targets = [slot for slot in self.slots.values() if slot.project_key == key]
         if any(slot.pinned for slot in targets):
             raise Refusal("project is busy", code="project_busy")
         for slot in targets:
-            await self._drop(slot.key)
+            await self.slots.drop(slot.key)
         self._send(
             {
                 "type": "result",
@@ -737,7 +674,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                 "ok": True,
                 "root": str(find_project_root(root).resolve()),
                 "closed": bool(targets),
-                "active": self._active.server.project if self._active else "",
+                "active": self.slots.active.server.project if self.slots.active else "",
                 "resident": self.resident,
             }
         )
@@ -750,13 +687,13 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         if not isinstance(new_root, str) or not new_root.strip():
             raise Refusal("relocate needs to")
         if any(
-            slot.project_key == project_key(old_root) for slot in self._slots.values()
+            slot.project_key == project_key(old_root) for slot in self.slots.values()
         ):
             raise Refusal(
                 "cannot relocate an open project; close it first",
                 code="project_busy",
             )
-        slot = self._active
+        slot = self.slots.active
         if slot is None:
             raise Refusal("no project to serve the relocate", code="no_project")
         await slot.server._project(request, request_id)
@@ -768,12 +705,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             return
         self._closed = True
         self._terminal.close()
-        slots = list(self._slots.values())
-        self._slots.clear()
-        self._active = None
-        self._active_by_project.clear()
-        for slot in slots:
-            await slot.close()
+        await self.slots.close_all()
         self._approvals.clear()
 
     def _send(self, payload: dict) -> None:

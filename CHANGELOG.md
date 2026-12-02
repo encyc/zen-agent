@@ -34,6 +34,16 @@ matches the release tag; older history is in the repository tags and commits.
   project visible: a resident slot still held its unsaved session while both
   surfaces hid their remove button.
 
+### Changed
+
+- **The resident-slot policy is reusable outside the RPC wire.** Capacity, LRU
+  eviction, the active slot per project and teardown moved from
+  `cli/rpc/host.py` to `zenagent/app/slot_registry.py`; the registry takes a
+  slot matching a small `Resident` protocol and a build callback, so the RPC
+  host keeps only `prepare`/`RuntimeSlot.adopt`/approval wiring. `RpcHost`
+  exposes the registry as `host.slots`; other hosts can supply their own slot
+  type instead of copying the host.
+
 ## v0.16.9 — 2026-12-02
 
 ### Added

@@ -130,9 +130,11 @@ Plugins 页**都通过这个子进程的 runtime 生效**（`ops_skills.py::_mcp
 1. **goal 续跑只有交互端有**。`ChatController.maybe_continue_goal` 是唯一的续跑驱动，
    headless（`-p`、automation）没有 ChatController 的历史那条路，于是「目标驱动多轮」只存在于
    TUI/REPL/RPC。headless 想要 goal，得先把续跑从 `ChatController` 里拆出来。
-2. **multi-slot 生命周期住在 `cli/rpc/host.py`**。`RpcHost` 的 spawn/adopt/evict/lease 是
-   「一个进程托管多个会话」的通用能力，与 JSONL 传输无关；它现在在 wire 层，别的宿主
-   （如 bot 这类常驻服务）想复用只能抄一遍。
+2. ~~**multi-slot 生命周期住在 `cli/rpc/host.py`**~~（2026-12-02 下沉）。容量、LRU 顺序、激活路由与
+   回收在 `zenagent/app/slot_registry.py::SlotRegistry`；槽位只需满足 `Resident` 协议（key、project
+   key、session path、busy/pinned、async `close`），`spawn` 收一个构建回调，所以 `RpcHost` 保留了
+   `prepare` / `RuntimeSlot.adopt` / 审批接线这半边。别的宿主（bot、daemon）可以自带槽位类型复用
+   注册表。仍绑在 RPC 层的是 `RuntimeSlot` 本身（它持有 `RpcServer`），换宿主需要自己的槽位类型。
 
 ### P2 · by design 不补
 

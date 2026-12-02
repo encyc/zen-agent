@@ -66,7 +66,7 @@ async def close_automation_test_hosts():
     yield
     while _CREATED_HOSTS:
         host = _CREATED_HOSTS.pop()
-        for slot in list(host._slots.values()):
+        for slot in list(host.slots.values()):
             await slot.close()
 
 

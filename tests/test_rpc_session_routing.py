@@ -199,7 +199,7 @@ async def _spawn_sibling(host, host_env) -> RuntimeSlot:
         },
     )
     assert frame["ok"] is True
-    return host._slots[f"{project_key(host_env.alpha)}#2"]
+    return host.slots[f"{project_key(host_env.alpha)}#2"]
 
 
 async def _switch_back(host, host_env) -> None:
@@ -344,7 +344,7 @@ async def test_new_session_on_a_busy_tagged_holder_spawns_a_sibling(host_env):
     # The busy run is untouched; the sibling is the project's active slot.
     assert busy.chat.busy is True
     assert busy_hits == []
-    sibling = host._active_by_project[project_key(host_env.alpha)]
+    sibling = host.slots.active_for(project_key(host_env.alpha))
     assert sibling is not busy
     assert str(sibling.runtime.session.path) == new_path
 
@@ -364,7 +364,7 @@ async def test_untagged_new_session_on_busy_keeps_the_kernel_refusal(host_env):
     # moves an untagged client's active slot.
     assert frame["type"] == "error"
     assert frame["code"] == "session_lease_busy"
-    assert len(host._slots) == 1, "untagged requests must not spawn siblings"
+    assert len(host.slots) == 1, "untagged requests must not spawn siblings"
 
 
 async def test_import_on_a_busy_tagged_holder_loads_in_a_sibling(host_env):
@@ -390,7 +390,7 @@ async def test_import_on_a_busy_tagged_holder_loads_in_a_sibling(host_env):
     # The import landed in the idle sibling, not the busy holder: the sibling
     # is the project's active slot and holds the imported session, while the
     # busy run keeps running untouched.
-    sibling = host._active_by_project[project_key(host_env.alpha)]
+    sibling = host.slots.active_for(project_key(host_env.alpha))
     assert sibling is not busy
     assert sibling.runtime.session.path == incoming.resolve()
     assert busy.chat.busy is True
@@ -416,10 +416,10 @@ async def test_idle_tagged_new_session_still_switches_in_place(host_env):
     assert frame["ok"] is True
     assert frame["path"].endswith("stub-new1.jsonl")
     assert str(slot.runtime.session.path) == frame["path"]
-    assert len(host._slots) == 1
+    assert len(host.slots) == 1
     assert frame["ok"] is True
     assert frame["path"].endswith("stub-new1.jsonl")
-    assert len(host._slots) == 1
+    assert len(host.slots) == 1
 
 
 def test_trace_payload_collects_runs_retries_and_branches():

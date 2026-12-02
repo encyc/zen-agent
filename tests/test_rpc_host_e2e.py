@@ -105,8 +105,8 @@ async def test_two_projects_share_one_host_without_leaking(host):
         project.project_key(beta),
     }
 
-    alpha_slot = instance._slots[project.project_key(alpha)]
-    beta_slot = instance._slots[project.project_key(beta)]
+    alpha_slot = instance.slots[project.project_key(alpha)]
+    beta_slot = instance.slots[project.project_key(beta)]
     assert alpha_slot.runtime.root == alpha.resolve()
     assert beta_slot.runtime.root == beta.resolve()
     assert alpha_slot.runtime.session.path.parent == project.project_sessions_dir(
@@ -179,9 +179,9 @@ async def test_lru_caps_residents(host):
     await call(
         instance, writes, {"type": "project", "op": "open", "root": str(gamma), "id": "g"}
     )
-    assert project.project_key(alpha) not in instance._slots
-    assert project.project_key(beta) in instance._slots
-    assert project.project_key(gamma) in instance._slots
+    assert project.project_key(alpha) not in instance.slots
+    assert project.project_key(beta) in instance.slots
+    assert project.project_key(gamma) in instance.slots
 
 
 async def test_transcript_of_an_unserved_session_reads_its_file(host):
@@ -221,7 +221,7 @@ async def test_transcript_of_an_unserved_session_reads_its_file(host):
     assert older["transcript"][0]["kind"] == "user"
     assert older["transcript"][0]["text"] == "beside you"
 
-    resident = instance._slots[project.project_key(alpha)].runtime.session.path
+    resident = instance.slots[project.project_key(alpha)].runtime.session.path
     live = await call(
         instance, writes, {"type": "transcript", "id": "tr3", "session": str(resident)}
     )

@@ -28,7 +28,7 @@ def _host_with_busy(busy: bool):
         "a": SimpleNamespace(busy=busy),
         "b": SimpleNamespace(busy=False),
     }
-    return SimpleNamespace(_slots=slots)
+    return SimpleNamespace(slots=slots)
 
 
 def test_poll_holds_while_any_slot_is_busy_and_releases_after():

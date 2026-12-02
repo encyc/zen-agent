@@ -2,19 +2,21 @@
 
 The host's resident slots serve the user's conversations; an automation round
 needs one of its own so it can never evict or take over what the person is
-looking at. This module reaches into the host's private slot registry on
-purpose — ``host.py`` is at its line budget and gains nothing here — and
-every function takes the ``host`` explicitly.
+looking at. This module drives the host's public slot registry (``host.slots``);
+every function takes the ``host`` explicitly because spawning still goes
+through the RPC build half (``host._spawn``).
 
 Three facts shape it:
 
-* a private slot is spawned but never *activated* (no ``_activate``): the
-  user's current slot is untouched, and the automation's slot becomes
-  claimable the moment the user opens its session through the normal path;
+* a private slot is spawned but never *activated* (the registry's
+  ``activate`` is never called): the user's current slot is untouched, and
+  the automation's slot becomes claimable the moment the user opens its
+  session through the normal path;
 * a slot the user claimed is theirs — releasing it does nothing;
 * a warm slot is a just-finished automation slot parked on a blank lazy
   session for the project's next round, dropped when cold or when the host
-  needs the room (``_make_room`` already prefers it: it is not pinned).
+  needs the room (``SlotRegistry.make_room`` already prefers it: it is not
+  pinned).
 """
 
 from __future__ import annotations
@@ -70,15 +72,15 @@ async def spawn_private_slot(host, root: Path, session: Path) -> RuntimeSlot:
 def slot_is_claimed(host, slot: RuntimeSlot) -> bool:
     """Whether the user opened this slot's session (it is theirs now)."""
     return (
-        host._active is slot
-        or host._active_by_project.get(slot.project_key) is slot
+        host.slots.active is slot
+        or host.slots.active_for(slot.project_key) is slot
     )
 
 
 def take_warm_slot(host, root: Path) -> RuntimeSlot | None:
     """A parked, idle, unclaimed slot of this project, if one is warm."""
     key = project_key(Path(root).resolve())
-    for slot in host._slots.values():
+    for slot in host.slots.values():
         if slot.project_key != key or slot.busy or slot_is_claimed(host, slot):
             continue
         if slot.key in _warm_until:
@@ -102,7 +104,7 @@ async def release_private_slot(
         _warm_until[slot.key] = time.monotonic() + keep_warm_s
         return
     _warm_until.pop(slot.key, None)
-    await host._drop(slot.key)
+    await host.slots.drop(slot.key)
 
 
 async def evict_cold_warm_slots(host, now: float | None = None) -> int:
@@ -112,10 +114,10 @@ async def evict_cold_warm_slots(host, now: float | None = None) -> int:
     for key, deadline in list(_warm_until.items()):
         if deadline > moment:
             continue
-        slot = host._slots.get(key)
+        slot = host.slots.get(key)
         _warm_until.pop(key, None)
         if slot is None or slot.busy or slot_is_claimed(host, slot):
             continue
-        await host._drop(key)
+        await host.slots.drop(key)
         closed += 1
     return closed

@@ -1,4 +1,4 @@
-"""Project-level host ops: closing a project and deleting its local history."""
+"""The ``project delete`` op: close its slots and trash its local history."""
 
 from __future__ import annotations
 
@@ -31,11 +31,11 @@ class ProjectOps:
             raise Refusal("delete needs root")
         canonical = find_project_root(raw).resolve()
         key = project_key(canonical)
-        targets = [slot for slot in host._slots.values() if slot.project_key == key]
+        targets = [slot for slot in host.slots.values() if slot.project_key == key]
         if any(slot.pinned for slot in targets):
             raise Refusal("project is running", code="project_running")
         for slot in targets:
-            await host._drop(slot.key)
+            await host.slots.drop(slot.key)
         sessions = trash_project_sessions(canonical)
         host._send(
             {
@@ -45,7 +45,7 @@ class ProjectOps:
                 "root": str(canonical),
                 "sessions": sessions,
                 "closed": bool(targets),
-                "active": host._active.server.project if host._active else "",
+                "active": host.slots.active.server.project if host.slots.active else "",
                 "resident": host.resident,
             }
         )

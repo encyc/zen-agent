@@ -34,7 +34,7 @@ async def test_a_private_slot_never_becomes_active(tmp_path, monkeypatch):
     session = _session_file(project / "sessions")
     slot = await spawn_private_slot(host, project, session)
     assert host.active is active_before
-    assert host._active_by_project.get(slot.project_key) is not slot
+    assert host.slots.active_for(slot.project_key) is not slot
     assert slot.runtime.session.path == session.resolve()
 
 
@@ -43,10 +43,10 @@ async def test_a_private_slot_needs_a_free_slot(tmp_path, monkeypatch):
     project = tmp_path / "alpha"
     session = _session_file(project / "sessions")
     # Pin every slot (a run owns each), then fill the pool to capacity.
-    for slot in host._slots.values():
+    for slot in host.slots.values():
         slot.chat.busy = True
     spawned = []
-    while len(host._slots) < 2:
+    while len(host.slots) < 2:
         slot = await spawn_private_slot(host, project, session)
         slot.chat.busy = True
         spawned.append(slot)
@@ -192,7 +192,7 @@ def _slot_from(runtime, options):
 
 async def test_slot_is_claimed_only_after_activation(tmp_path, monkeypatch):
     host, _writes = await make_host(tmp_path, monkeypatch)
-    slot = next(iter(host._slots.values()))
+    slot = next(iter(host.slots.values()))
     # The initial slot IS the active one.
     assert slot_is_claimed(host, slot) is True
     # A private slot (never activated) is not.
@@ -209,13 +209,13 @@ async def test_release_keeps_a_warm_slot_then_evicts_it(tmp_path, monkeypatch):
     slot = await spawn_private_slot(host, project, session)
 
     await release_private_slot(host, slot, keep_warm_s=WARM_S)
-    assert slot.key in host._slots  # kept warm
+    assert slot.key in host.slots  # kept warm
     assert take_warm_slot(host, project) is slot
 
     # The warm slot goes cold past its deadline and is then evicted.
     evicted = await evict_cold_warm_slots(host, now=_monotonic_later(WARM_S + 1))
     assert evicted == 1
-    assert slot.key not in host._slots
+    assert slot.key not in host.slots
     assert take_warm_slot(host, project) is None
 
 
@@ -224,9 +224,9 @@ async def test_a_claimed_slot_is_never_released(tmp_path, monkeypatch):
     project = tmp_path / "alpha"
     session = _session_file(project / "sessions")
     slot = await spawn_private_slot(host, project, session)
-    host._activate(slot)  # the user opened this session
+    host.slots.activate(slot)  # the user opened this session
     await release_private_slot(host, slot, keep_warm_s=0)
-    assert slot.key in host._slots
+    assert slot.key in host.slots
 
 
 def _monotonic_later(delta_s):

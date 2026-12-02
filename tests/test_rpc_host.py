@@ -227,7 +227,7 @@ async def test_lru_eviction_drops_the_oldest_idle_slot(host_env):
         host_env.writes,
         {"type": "project", "op": "open", "root": str(host_env.gamma), "id": "g"},
     )
-    assert list(host._slots) == [
+    assert list(host.slots) == [
         project_key(host_env.beta),
         project_key(host_env.gamma),
     ]
@@ -242,7 +242,7 @@ async def test_eviction_refuses_when_every_slot_is_pinned(host_env):
         {"type": "project", "op": "open", "root": str(host_env.beta), "id": "b"},
     )
     host_env.slot.chat.busy = True
-    host._slots[project_key(host_env.beta)].chat.busy = True
+    host.slots[project_key(host_env.beta)].chat.busy = True
     frame = await call(
         host,
         host_env.writes,
@@ -250,7 +250,7 @@ async def test_eviction_refuses_when_every_slot_is_pinned(host_env):
     )
     assert frame["type"] == "error"
     assert frame["code"] == "project_busy"
-    assert len(host._slots) == 2
+    assert len(host.slots) == 2
 
 
 async def test_relocate_refuses_a_resident_project_and_delegates_otherwise(
@@ -280,7 +280,7 @@ async def test_relocate_refuses_a_resident_project_and_delegates_otherwise(
         host_env.writes,
         {"type": "project", "op": "close", "root": str(host_env.alpha), "id": "c"},
     )
-    beta_slot = host._slots[project_key(host_env.beta)]
+    beta_slot = host.slots[project_key(host_env.beta)]
     calls: list[dict] = []
 
     async def fake_project(request, request_id):
@@ -314,7 +314,7 @@ async def test_approval_routes_by_its_prefixed_id_even_when_project_names_beta(
         host_env.writes,
         {"type": "project", "op": "open", "root": str(host_env.beta), "id": "b"},
     )
-    alpha_slot = host._slots[project_key(host_env.alpha)]
+    alpha_slot = host.slots[project_key(host_env.alpha)]
     pending = asyncio.create_task(alpha_slot.server.confirm("bash", {}))
     await asyncio.sleep(0)
     request_id = host_env.writes[-1]["event"]["request_id"]
@@ -355,7 +355,7 @@ async def _spawn_sibling(host, host_env) -> RuntimeSlot:
         },
     )
     assert frame["ok"] is True
-    return host._slots[f"{project_key(host_env.alpha)}#2"]
+    return host.slots[f"{project_key(host_env.alpha)}#2"]
 
 
 async def test_resuming_the_held_session_leaves_its_run_alone(host_env, monkeypatch):
@@ -382,7 +382,7 @@ async def test_resuming_the_held_session_leaves_its_run_alone(host_env, monkeypa
     assert frame["path"] == str(slot.runtime.session.path)
     assert touched == []
     assert slot.chat.busy is True
-    assert list(host._slots) == [project_key(host_env.alpha)]
+    assert list(host.slots) == [project_key(host_env.alpha)]
 
 
 async def test_resume_into_a_busy_slot_spawns_a_sibling_and_keeps_the_run(
@@ -405,13 +405,13 @@ async def test_resume_into_a_busy_slot_spawns_a_sibling_and_keeps_the_run(
     key = project_key(host_env.alpha)
     assert frame["ok"] is True
     assert frame["path"] == str(_other_session(host_env).resolve())
-    assert list(host._slots) == [key, f"{key}#2"]
-    sibling = host._slots[f"{key}#2"]
+    assert list(host.slots) == [key, f"{key}#2"]
+    sibling = host.slots[f"{key}#2"]
     assert sibling.runtime.session.path == _other_session(host_env).resolve()
     assert original.runtime.closed is False
     assert original.chat.busy is True
     assert host.active is sibling
-    assert host._active_by_project[key] is sibling
+    assert host.slots.active_for(key) is sibling
 
 
 async def test_resume_of_a_held_session_activates_its_slot_without_switching(
@@ -441,8 +441,8 @@ async def test_resume_of_a_held_session_activates_its_slot_without_switching(
     assert frame["ok"] is True
     assert touched == []
     assert host.active is original
-    assert host._active_by_project[project_key(host_env.alpha)] is original
-    assert len(host._slots) == 2
+    assert host.slots.active_for(project_key(host_env.alpha)) is original
+    assert len(host.slots) == 2
 
 
 async def test_switching_back_to_a_running_session_activates_it_untouched(host_env):
@@ -463,7 +463,7 @@ async def test_switching_back_to_a_running_session_activates_it_untouched(host_e
     assert frame["key"] == project_key(host_env.alpha)
     assert host.active is original
     assert original.runtime.closed is False
-    assert len(host._slots) == 2
+    assert len(host.slots) == 2
 
 
 async def test_resume_on_an_idle_slot_delegates_to_its_server(host_env, monkeypatch):
@@ -485,7 +485,7 @@ async def test_resume_on_an_idle_slot_delegates_to_its_server(host_env, monkeypa
     )
     assert frame["delegated"] is True
     assert seen[0]["path"] == "/tmp/elsewhere.jsonl"
-    assert list(host._slots) == [project_key(host_env.alpha)]
+    assert list(host.slots) == [project_key(host_env.alpha)]
 
 
 async def test_resume_without_a_resident_slot_is_refused(host_env):
@@ -574,9 +574,9 @@ async def test_closing_a_project_closes_every_one_of_its_slots(host_env):
         {"type": "project", "op": "close", "root": str(host_env.alpha), "id": "c"},
     )
     assert frame["closed"] is True
-    assert host._slots == {}
+    assert len(host.slots) == 0
     assert host.active is None
-    assert project_key(host_env.alpha) not in host._active_by_project
+    assert host.slots.active_for(project_key(host_env.alpha)) is None
     assert original.runtime.closed is True
     assert sibling.runtime.closed is True
 
@@ -871,7 +871,7 @@ async def test_project_delete_closes_the_slot_and_trashes_its_sessions(host_env)
     assert frame["ok"] is True
     assert frame["sessions"] == 1
     assert frame["root"] == str(host_env.beta.resolve())
-    assert project_key(host_env.beta) not in host._slots
+    assert project_key(host_env.beta) not in host.slots
     assert (sessions / ".trash" / "20260101-000000.jsonl").is_file()
 
 
@@ -882,7 +882,7 @@ async def test_project_delete_refuses_a_project_that_is_running(host_env):
         host_env.writes,
         {"type": "project", "op": "open", "root": str(host_env.beta), "id": "b"},
     )
-    host._slots[project_key(host_env.beta)].chat.busy = True
+    host.slots[project_key(host_env.beta)].chat.busy = True
 
     frame = await call(
         host,
@@ -891,7 +891,7 @@ async def test_project_delete_refuses_a_project_that_is_running(host_env):
     )
 
     assert frame["code"] == "project_running"
-    assert project_key(host_env.beta) in host._slots
+    assert project_key(host_env.beta) in host.slots
 
 
 async def test_project_delete_works_for_a_project_with_no_slot(host_env):

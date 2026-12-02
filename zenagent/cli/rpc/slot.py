@@ -161,6 +161,11 @@ class RuntimeSlot:
         return self.server.busy or bool(self.chat is not None and self.chat.busy)
 
     @property
+    def session_path(self) -> str:
+        """The resolved transcript path; the identity request routing matches."""
+        return str(Path(self.runtime.session.path).expanduser().resolve())
+
+    @property
     def pinned(self) -> bool:
         """True while the slot must not be evicted (a run owns it)."""
         return self.busy

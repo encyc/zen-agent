@@ -48,7 +48,7 @@ class PowerWatcher:
             if self._keep.held:
                 self._keep.release()
             return
-        any_busy = any(slot.busy for slot in self._host._slots.values())
+        any_busy = any(slot.busy for slot in self._host.slots.values())
         if any_busy and not self._keep.held:
             self._keep.hold()
         elif not any_busy and self._keep.held:
