@@ -153,11 +153,36 @@ if isinstance(last, AssistantMessage):
 | `agent.termination` | `None`/`stop`/`length`/`error`/`aborted`/`loop_detected`（`max_turns`/`max_cost` 为历史值，不再产生） |
 | `agent.termination_detail` | 终止有原因时的说明（`loop_detected` 时形如 `5x bash({...})`），否则 `None` |
 
+自己投影事件（wire 增量帧、自带渲染层）时用 `TranscriptBuilder`，它和
+`ChatController.transcript` 是同一套映射：
+
+```python
+from zenagent.app.views import TranscriptBuilder
+
+builder = TranscriptBuilder()
+unsubscribe = runtime.agent.subscribe(builder.apply)  # 返回 True 表示视图变了
+for view in builder.views:            # list[TranscriptView]
+    ...
+builder.finalize()                    # run 中途死掉时收尾最后一行
+```
+
 需要会话、MCP、skills、审批与命令时用 app 层：`Runtime.bootstrap(RuntimeOptions(...))`
 + `ChatController`，见 `examples/embed.py`；RPC 就是这套对象之上的 JSONL 协议。
 完全离线的最小例子：`examples/custom_tool.py`；其他示例：`examples/headless.py`、
-`examples/embed.py`、`examples/mcp.py`、`examples/rpc_client.py`。每个示例演示什么、
-需要不要 key，见 `examples/README.md`。
+`examples/embed.py`、`examples/mcp.py`、`examples/rpc_client.py`、
+`examples/unattended_bot.py`。每个示例演示什么、需要不要 key，见 `examples/README.md`。
+
+### 嵌入自己的宿主
+
+不是 coding agent 的宿主（聊天 bot、任务执行器）只需要三个开关：
+
+| 字段 | 行为 |
+|---|---|
+| `RuntimeOptions.system_prompt` | 整段替换基础系统提示（`AgentProfile.extra_prompt` 仍追加）；context files / skills / memory / extension 提示与 mode note 都不再拼上去 |
+| `RuntimeOptions.session_path` | 宿主钉住的会话文件：存在则续写，不存在则懒建（第一次写盘才出现）；路径原样使用（只展开开头的 `~`），与 `resume` 同时给会报错 |
+| `RuntimeOptions.coding_scaffolding` | `False` 跳过快照日记、子代理工具与自动标题；后台任务管理器与 LSP 客户端是引用计数单例，仍会获取（bash/lsp 工具会惰性用到它们，跳过获取反而没人释放） |
+
+`examples/unattended_bot.py` 是这三者的完整用法。
 
 ### 类型支持与版本策略（py.typed）
 
@@ -167,12 +192,15 @@ if isinstance(last, AssistantMessage):
 - **注解就是契约**：仓库不发布 `.pyi` 存根，改注解等于改契约。
 - **公开面**：`zenagent/__init__.py` 的 `__all__`，加上本文出现的 `Agent`、
   `Runtime` / `RuntimeOptions`、`ChatController`，以及 `zenagent.app.views` 的视图类型
-  （`TranscriptView`、`MessageView`、`ToolCallView`、`JobView` 等）。
+  （`TranscriptView`、`MessageView`、`ToolCallView`、`JobView` 等），还有把
+  `AgentEvent` 映射成视图的 `TranscriptBuilder`。
 - **是检查，不是兼容承诺**：不提供向后兼容垫片，破坏性更新可能随 minor 版本发布，
   升级前读 CHANGELOG。
 - **覆盖范围**：`zenagent.types` 与 `zenagent.app` 的视图/会话/运行时/命令入口已移出
   mypy 基线、由 CI 强制检查；仍有约 60 个内部模块在基线内（如 `zenagent.config`、
   多数 provider 适配器、部分工具），它们的注解可能不完整，遇到错误请上报。
+- 嵌入方**不要** `from zenagent.config import ...`：上下文守卫由 `Runtime` 建好，用
+  `runtime.guard`；`zenagent.config` 仍在 mypy 基线内，不作为契约面。
 - **用法**：`pip install zenagent-py` 后直接 `mypy --strict your_app.py`，无需手写 stubs。
 
 收益最大的是联合类型——转录、消息、工具状态都是联合，`isinstance` 收窄后才有成员：

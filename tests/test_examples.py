@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
-NAMES = ["headless", "custom_tool", "mcp", "rpc_client", "embed"]
+NAMES = ["headless", "custom_tool", "mcp", "rpc_client", "embed", "unattended_bot"]
 
 
 def load(name: str):
@@ -83,3 +83,8 @@ def test_rpc_client_surfaces_errors_instead_of_hanging():
     assert error["message"] == "boom"
     # A server that dies without answering must settle as "no result", not hang.
     assert module.collect([], module.PROMPT_ID) == (None, None)
+
+
+async def test_unattended_bot_example_runs_offline():
+    module = load("unattended_bot")
+    assert await module.main() == 0
