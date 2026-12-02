@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from zenagent import project
 from zenagent.agent import Agent
 from zenagent.agent.artifacts import build_artifact_sink
-from zenagent.agent.memory_store import MemoryStore, format_memory_index
+from zenagent.agent.memory_store import MemoryStore
 from zenagent.agent.registry import ToolRegistry
 from zenagent.agent.session import Session, latest_session, unique_session_path
 from zenagent.agent.subagents_runtime import SubagentObserver
@@ -30,6 +30,7 @@ from zenagent.app import (
 )
 from zenagent.app import session_lease as leases
 from zenagent.app.agent_profile import AgentProfile
+from zenagent.app.embedding import build_prompt
 from zenagent.app.goal import GoalController
 from zenagent.app.metrics import MetricsSession
 from zenagent.app.modes import (
@@ -52,10 +53,6 @@ from zenagent.config import (
     ContextGuard,
     UserConfig,
 )
-from zenagent.context_files import (
-    discover_context_files,
-    load_context_files,
-)
 from zenagent.i18n import t
 
 _log = logging.getLogger(__name__)
@@ -67,10 +64,8 @@ from zenagent.limits import Limits
 from zenagent.llm_hints import HintCache
 from zenagent.mcp.manager import McpManager
 from zenagent.prompts import (
-    PromptContext,
     RenderedBlock,
     RenderedPrompt,
-    compose_system,
 )
 from zenagent.providers.catalog import Model, ProviderConfig
 from zenagent.providers.limits import estimate_text_tokens
@@ -115,6 +110,10 @@ class RuntimeOptions:
     model_id: str | None = None
     thinking: str | None = None
     resume: Path | str | None = None
+    #: Host-supplied system prompt: replaces the base blocks entirely
+    #: (``AgentProfile.extra_prompt`` still appends). ``None`` keeps the
+    #: coding-agent prompt.
+    system_prompt: str | None = None
     #: Role-side assembly: identity and capability policy. Generic run knobs
     #: stay on this dataclass; the profile owns what used to be role flags.
     profile: AgentProfile = field(default_factory=AgentProfile)
@@ -322,6 +321,8 @@ class Runtime:
         return normalized
 
     def _prompt_with_mode(self) -> str:
+        if self._options is not None and self._options.system_prompt is not None:
+            return self._base_prompt
         note = mode_prompt_note(self._mode)
         report = self._base_prompt_report
         if report is not None:
@@ -445,35 +446,7 @@ class Runtime:
             )
 
     def _build_prompt(self, tools: list) -> str:
-        context_text = (
-            load_context_files(
-                discover_context_files(self.cwd),
-                max_bytes=self.limits.max_context_bytes,
-            )
-            if self.profile.context_files
-            else ""
-        )
-        memory_index = (
-            format_memory_index(self.memory_store)
-            if self.memory_store is not None
-            else ""
-        )
-        context = PromptContext(
-            cwd=self.cwd,
-            tool_names=tuple(tool.name for tool in tools),
-            context_text=context_text,
-            skill_entries=self._skill_entries,
-            memory_index=memory_index,
-            extension_fragments=tuple(
-                fragment
-                for fragment in (self._extension_prompt, self.profile.extra_prompt)
-                if fragment
-            ),
-            extension_sections=self._extension_sections,
-            include_context=self.profile.context_files,
-            include_mode=False,
-        )
-        rendered = compose_system(context)
+        rendered = build_prompt(self, tools)
         self._base_prompt_report = rendered
         self.prompt_report = rendered
         return rendered.text
