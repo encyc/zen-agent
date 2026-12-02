@@ -117,6 +117,10 @@ class RuntimeOptions:
     #: Host-pinned session file. Existing → resume; missing → a lazy new
     #: session at exactly this path. Mutually exclusive with ``resume``.
     session_path: Path | str | None = None
+    #: ``False`` skips the coding-agent scaffolding an unattended host never
+    #: uses: background jobs, LSP clients, the task tool, journal backups and
+    #: the auto-titler/skill-hint caches.
+    coding_scaffolding: bool = True
     #: Role-side assembly: identity and capability policy. Generic run knobs
     #: stay on this dataclass; the profile owns what used to be role flags.
     profile: AgentProfile = field(default_factory=AgentProfile)

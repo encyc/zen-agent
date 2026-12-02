@@ -99,3 +99,38 @@ async def test_session_path_is_not_rewritten(runtime_factory, tmp_path, monkeypa
     runtime = await runtime_factory(session_path="rel.jsonl", stream_fn=text_stream())
 
     assert runtime.session.path == Path("rel.jsonl")
+
+
+async def test_coding_scaffolding_off_skips_background_resources(runtime_factory):
+    runtime = await runtime_factory(
+        coding_scaffolding=False, stream_fn=text_stream()
+    )
+
+    assert runtime.task_tool is None
+    assert runtime.journal is None
+    assert runtime._jobs_acquired is False
+    assert runtime._lsp_acquired is False
+
+
+async def test_coding_scaffolding_off_closes_cleanly(runtime_factory):
+    runtime = await runtime_factory(
+        coding_scaffolding=False, stream_fn=text_stream()
+    )
+
+    await runtime.close()
+    await runtime.close()
+
+
+async def test_coding_scaffolding_off_skips_the_titler(runtime_factory):
+    runtime = await runtime_factory(coding_scaffolding=False)
+
+    assert runtime.auto_titler is None
+    assert runtime.hint_cache is None
+
+
+async def test_coding_scaffolding_defaults_on(runtime_factory):
+    runtime = await runtime_factory()
+
+    assert runtime.task_tool is not None
+    assert runtime.journal is not None
+    assert runtime.auto_titler is not None

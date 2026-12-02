@@ -177,24 +177,28 @@ async def assemble(
         if options.session_path is not None
         else runtime._open_session(options.resume)
     )
+    scaffold = options.coding_scaffolding
     try:
-        runtime.journal = journal_for(
-            runtime.session.path, load_backup_policy(runtime.user_config)
-        )
+        if scaffold:
+            runtime.journal = journal_for(
+                runtime.session.path, load_backup_policy(runtime.user_config)
+            )
         runtime.todo_tool = build_todo_tool(runtime.session.path)
-        # Refcount the process-wide background-job manager: closing one Runtime
-        # must not kill another live Runtime's jobs (last close wins). The todo
-        # tool is added by _recompose, which now owns the tool list.
-        from zenagent.tools.jobs import acquire_job_manager
+        if scaffold:
+            # Refcount the process-wide background-job manager: closing one
+            # Runtime must not kill another live Runtime's jobs (last close
+            # wins). The todo tool is added by _recompose, which now owns the
+            # tool list.
+            from zenagent.tools.jobs import acquire_job_manager
 
-        runtime._jobs_acquired = True
-        acquire_job_manager()
-        # Same refcount for the shared LSP clients: several resident slots of
-        # one host may sit on the same root and share one language server.
-        from zenagent.tools.lsp import acquire_clients
+            runtime._jobs_acquired = True
+            acquire_job_manager()
+            # Same refcount for the shared LSP clients: several resident slots
+            # of one host may sit on the same root and share one server.
+            from zenagent.tools.lsp import acquire_clients
 
-        runtime._lsp_acquired = True
-        acquire_clients()
+            runtime._lsp_acquired = True
+            acquire_clients()
         assembly = await plugin_wiring.boot_contributions(runtime, options)
 
         if runtime.profile.skills and options.tools is None:
@@ -243,34 +247,35 @@ async def assemble(
         # child gets its own gateway session id (never the parent's): a
         # subagent is its own session, and opencode-go refuses requests
         # without one.
-        runtime.task_tool = build_task_tool(
-            model=lambda: runtime.agent.model,
-            base_tools=base_tools(
-                runtime.ask_tool, cwd=runtime.cwd, session_root=runtime.root
-            ),
-            get_observer=lambda: runtime.subagent_observer,
-            run_sink=subagent_runs.SubagentRunSink(runtime),
-            api_key=lambda: runtime.agent.api_key,
-            stream_fn=stream_fn,
-            thinking=lambda: runtime.agent.thinking,
-            live_tools=lambda: runtime.tool_registry.active(),
-            mode=lambda: runtime.mode,
-            resolve_model=lambda raw: resolve_task_model(runtime.catalog, raw),
-            session_id_for=session_id_for,
-            # [task]: the child's watchdog and transcript retention caps.
-            timeout_s=runtime.user_config.task_timeout_s,
-            limits=SubagentLimits.from_user_config(runtime.user_config),
-            session_path=runtime.session.path,
-            artifact_sink=lambda tool_name, text: (
-                runtime.artifact_sink(tool_name, text)
-                if runtime.artifact_sink is not None
-                else None
-            ),
-            # The child is not a second user: its tool calls go through the
-            # same gate as the parent's, so deny/catastrophic-command policy
-            # holds inside subagents.
-            before_tool_call=gate.before_tool_call,
-        )
+        if scaffold:
+            runtime.task_tool = build_task_tool(
+                model=lambda: runtime.agent.model,
+                base_tools=base_tools(
+                    runtime.ask_tool, cwd=runtime.cwd, session_root=runtime.root
+                ),
+                get_observer=lambda: runtime.subagent_observer,
+                run_sink=subagent_runs.SubagentRunSink(runtime),
+                api_key=lambda: runtime.agent.api_key,
+                stream_fn=stream_fn,
+                thinking=lambda: runtime.agent.thinking,
+                live_tools=lambda: runtime.tool_registry.active(),
+                mode=lambda: runtime.mode,
+                resolve_model=lambda raw: resolve_task_model(runtime.catalog, raw),
+                session_id_for=session_id_for,
+                # [task]: the child's watchdog and transcript retention caps.
+                timeout_s=runtime.user_config.task_timeout_s,
+                limits=SubagentLimits.from_user_config(runtime.user_config),
+                session_path=runtime.session.path,
+                artifact_sink=lambda tool_name, text: (
+                    runtime.artifact_sink(tool_name, text)
+                    if runtime.artifact_sink is not None
+                    else None
+                ),
+                # The child is not a second user: its tool calls go through the
+                # same gate as the parent's, so deny/catastrophic-command policy
+                # holds inside subagents.
+                before_tool_call=gate.before_tool_call,
+            )
         runtime._recompose()
         prompt = runtime._prompt_with_mode()
 
@@ -340,10 +345,12 @@ async def assemble(
         meta_recorder = SessionMetaRecorder(lambda: runtime.session)
         agent.subscribe(meta_recorder)
         agent.on_retry = make_retry_recorder(lambda: runtime.session)
-        if stream_fn is None:
+        if stream_fn is None and scaffold:
             # Auto-naming rides the runtime's own provider. A caller-injected
             # stream_fn (tests, SDK embedding) owns its provider calls, so the
             # second call stays off there instead of surprising the caller.
+            # The skill-hint cache is the same kind of convenience: both name
+            # things for zen's own UI, which an unattended host does not show.
             titler = AutoTitler(runtime)
             runtime.auto_titler = titler
             agent.subscribe(titler)
