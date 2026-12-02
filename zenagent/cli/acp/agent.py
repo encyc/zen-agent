@@ -47,6 +47,8 @@ class AcpAgent:
             return await self._prompt(params)
         if method == "session/set_mode":
             return self._set_mode(params)
+        if method == "session/set_config_option":
+            return self._set_config_option(params)
         if method == "session/close":
             return await self._close_session(params)
         raise method_not_found(method)
@@ -70,7 +72,10 @@ class AcpAgent:
             "agentCapabilities": {
                 "loadSession": False,
                 "promptCapabilities": {"image": True},
-                "sessionCapabilities": {"close": {}},
+                # `options` is what tells the client that configOptions will be
+                # sent and can be changed; without it a client may not render
+                # the selectors even when the values arrive.
+                "sessionCapabilities": {"close": {}, "options": {}},
             },
             "agentInfo": {
                 "name": "zen",
@@ -91,13 +96,18 @@ class AcpAgent:
         if self._default_mode is not None:
             prepared.runtime.set_mode(self._default_mode)
         session_id = uuid.uuid4().hex
-        self.sessions[session_id] = AcpSession(session_id, cwd, prepared, self.connection)
+        session = AcpSession(session_id, cwd, prepared, self.connection)
+        self.sessions[session_id] = session
         return {
             "sessionId": session_id,
             "modes": {
                 "currentModeId": prepared.runtime.mode,
                 "availableModes": _MODES,
             },
+            # Clients build their model / thinking pickers only from
+            # configOptions — the old session/new `models` field is gone from
+            # the v1 schema — so omitting this leaves no selector at all.
+            "configOptions": session.config_options(),
         }
 
     async def _prompt(self, params: dict) -> dict:
@@ -117,6 +127,16 @@ class AcpAgent:
             raise RpcError(INVALID_PARAMS, "modeId must be a string")
         session.set_mode(mode_id)
         return {}
+
+    def _set_config_option(self, params: dict) -> dict:
+        session = self._get_session(params)
+        config_id = params.get("configId")
+        if not isinstance(config_id, str):
+            raise RpcError(INVALID_PARAMS, "configId must be a string")
+        value = params.get("value")
+        if not isinstance(value, str):
+            raise RpcError(INVALID_PARAMS, "value must be a string")
+        return {"configOptions": session.set_config_option(config_id, value)}
 
     async def _close_session(self, params: dict) -> dict:
         session = self.sessions.pop(str(params.get("sessionId", "")), None)

@@ -80,5 +80,9 @@ def test_stop_reasons():
     assert stop_reason("length") == "max_tokens"
     assert stop_reason("aborted") == "cancelled"
     assert stop_reason("loop_detected") == "refusal"
-    assert stop_reason("error") == "refusal"
+    # A failed run is not a content-policy refusal: ACP has no "error" stop
+    # reason, and claiming "refusal" makes clients print "violates content
+    # policy" for a 402 or a timeout. The turn ended, and the error is told
+    # to the reader as a message chunk.
+    assert stop_reason("error") == "end_turn"
     assert stop_reason(None) == "end_turn"

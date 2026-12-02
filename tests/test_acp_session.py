@@ -5,6 +5,7 @@ import asyncio
 import pytest
 from conftest import scripted_stream
 
+from zenagent.acp.jsonrpc import RpcError
 from zenagent.app.agent_profile import AgentProfile
 from zenagent.app.bootstrap import prepare
 from zenagent.app.runtime import RuntimeOptions
@@ -193,3 +194,100 @@ async def test_terminal_only_text_is_still_emitted(make_session):
         if update["sessionUpdate"] == "agent_message_chunk"
     ]
     assert "".join(chunks) == "whole answer"
+
+
+def failing_stream():
+    """A provider that rejects the request with a 402, like an empty balance."""
+
+    async def stream(model, messages, tools, options):
+        raise RuntimeError(
+            "Client error '402 Payment Required' for url "
+            "'https://api.deepseek.com/chat/completions': Insufficient Balance"
+        )
+        yield  # pragma: no cover - unreachable, keeps this an async generator
+
+    return stream
+
+
+async def test_failed_run_tells_the_reader_why(make_session):
+    """A provider failure must reach the client, not just stderr.
+
+    Before this, a 402 or a timeout arrived as ``stopReason: "refusal"`` with
+    no text at all, and the client printed "the model refused on content-policy
+    grounds" — leaving the actual reason (which ``ChatController`` had already
+    classified into an actionable line) on stderr where no client looks.
+    """
+    session = await make_session([])
+    session.prepared.runtime.agent.stream_fn = failing_stream()
+    result = await session.prompt("hi")
+
+    # ACP defines no error stop reason; the turn simply ends, and the reason
+    # travels as message text. "refusal" would misreport it as a policy stop.
+    assert result == {"stopReason": "end_turn"}
+    text = "".join(
+        update["content"]["text"]
+        for update in session.connection.updates
+        if update["sessionUpdate"] == "agent_message_chunk"
+    )
+    assert "insufficient balance" in text.lower()
+
+
+# -- config options: model / thinking / mode -------------------------------
+
+
+def _option(options: list[dict], config_id: str) -> dict:
+    for option in options:
+        if option["id"] == config_id:
+            return option
+    raise AssertionError(f"no config option {config_id!r} in {[o['id'] for o in options]}")
+
+
+async def test_config_options_are_select_shaped(make_session):
+    """Zed only puts Select options in its toolbar, keyed by category."""
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    options = session.config_options()
+    for option in options:
+        assert option["type"] == "select", option
+        assert option["currentValue"] in {row["value"] for row in option["options"]}
+    model = _option(options, "model")
+    assert model["category"] == "model"
+    # The value must be provider/model-id: zen refuses a bare id outright.
+    assert all("/" in row["value"] for row in model["options"])
+    # mode is offered as a config option too, not only as the legacy modes field.
+    assert _option(options, "mode")["category"] == "mode"
+
+
+async def test_thinking_option_follows_the_model(make_session):
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    reasoning = session.runtime.agent.model.reasoning
+    ids = [option["id"] for option in session.config_options()]
+    assert ("thinking" in ids) is reasoning
+
+
+async def test_set_config_option_thinking_updates_the_agent(make_session):
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    if not session.runtime.agent.model.reasoning:
+        pytest.skip("model cannot think")
+    session.set_config_option("thinking", "low")
+    assert session.runtime.agent.thinking == "low"
+    session.set_config_option("thinking", "off")
+    assert session.runtime.agent.thinking is None
+    assert any(
+        update["sessionUpdate"] == "config_option_update"
+        for update in session.connection.updates
+    )
+
+
+async def test_set_config_option_rejects_unknown_ids_and_bad_values(make_session):
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    with pytest.raises(RpcError):
+        session.set_config_option("nope", "x")
+    with pytest.raises(RpcError):
+        session.set_config_option("thinking", "telepathic")
+
+
+async def test_set_config_option_mode_switches_runtime(make_session):
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    options = session.set_config_option("mode", "plan")
+    assert session.runtime.mode == "plan"
+    assert _option(options, "mode")["currentValue"] == "plan"

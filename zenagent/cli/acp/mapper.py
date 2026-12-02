@@ -119,11 +119,71 @@ def plan_update(result: object) -> dict | None:
 
 
 def stop_reason(termination: str | None) -> str:
-    """ZenAgent termination → ACP StopReason (the five values ACP defines)."""
+    """ZenAgent termination → ACP StopReason (the five values ACP defines).
+
+    ``error`` is deliberately *not* ``refusal``. ACP has no error stop reason,
+    and clients render ``refusal`` as "the model refused on content-policy
+    grounds" — which is wrong and misleading for a 402, a timeout or a 5xx.
+    A failed turn ends the turn, and the session tells the reader what went
+    wrong as a message chunk instead.
+    """
     if termination == "length":
         return "max_tokens"
     if termination == "aborted":
         return "cancelled"
-    if termination in ("loop_detected", "error"):
+    if termination == "loop_detected":
         return "refusal"
     return "end_turn"
+
+
+#: ZenAgent modes, in the order the client should show them. ACP's own
+#: ``SessionModeId`` vocabulary is free-form, so these stay the runtime's names.
+MODES = ("plan", "ask", "auto")
+
+#: ZenAgent thinking levels as ACP option values. ``off`` comes first because
+#: it is the state a non-reasoning model is stuck in.
+THINKING_CHOICES = ("off", "low", "medium", "high", "max")
+
+
+def select_option(
+    config_id: str,
+    name: str,
+    category: str,
+    current: str,
+    choices: list[tuple[str, str]],
+    description: str | None = None,
+) -> dict:
+    """One ACP ``SessionConfigOption`` of kind ``select``.
+
+    Zed only puts ``Select`` options into its toolbar, and only for the
+    ``model``/``thought_level``/``mode`` categories (a ``speed`` toggle must be
+    boolean). Anything else is still sent, but the client shows it elsewhere.
+    """
+    option: dict = {
+        "id": config_id,
+        "name": name,
+        "category": category,
+        "type": "select",
+        "currentValue": current,
+        "options": [{"value": value, "name": label} for value, label in choices],
+    }
+    if description:
+        option["description"] = description
+    return option
+
+
+def model_choice_label(provider: str, model_id: str, entry) -> str:
+    """How a model row reads in the picker.
+
+    The value is always ``provider/model-id``: zen refuses a bare id (two
+    providers can ship the same name), so a label that hid the provider would
+    make an ambiguous choice look unambiguous.
+    """
+    marks = []
+    if getattr(entry, "reasoning", False):
+        marks.append("thinking")
+    if getattr(entry, "supports_vision", False):
+        marks.append("vision")
+    suffix = f" ({', '.join(marks)})" if marks else ""
+    return f"{provider}/{model_id}{suffix}"
+

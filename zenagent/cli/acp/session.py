@@ -14,8 +14,12 @@ from pathlib import Path
 from zenagent.acp.jsonrpc import INVALID_PARAMS, RpcError
 from zenagent.app.bootstrap import PreparedFrontend
 from zenagent.cli.acp.mapper import (
+    MODES,
+    THINKING_CHOICES,
     content_blocks,
+    model_choice_label,
     plan_update,
+    select_option,
     stop_reason,
     tool_kind,
     tool_locations,
@@ -23,6 +27,7 @@ from zenagent.cli.acp.mapper import (
 )
 from zenagent.cli.acp.permissions import ask_permission
 from zenagent.events import AgentEvent
+from zenagent.providers.catalog import model_ref
 from zenagent.types import AssistantMessage, ImageContent, TextContent
 
 
@@ -44,6 +49,10 @@ class AcpSession:
         if chat is None:
             raise RuntimeError("ACP sessions need the view stack (ChatController)")
         self.chat = chat
+        services = prepared.services
+        if services is None:
+            raise RuntimeError("ACP sessions need the service stack (ModelManager)")
+        self.services = services
         self._prompt_lock = asyncio.Lock()
         self._agent_end = asyncio.Event()
         self._termination: str | None = None
@@ -72,6 +81,11 @@ class AcpSession:
                 await self.chat.submit(text, images=images)
                 await self._agent_end.wait()
                 await self.chat.wait_for_idle()
+                # Read the failure *after* the turn settled: the chat
+                # controller writes last_error in its own finally, which runs
+                # after agent_end is emitted, so reading it inside the event
+                # listener would always see the empty pre-run value.
+                self._flush_run_failure(self._termination)
                 return {"stopReason": stop_reason(self._termination)}
             finally:
                 self._prompt_active = False
@@ -99,6 +113,89 @@ class AcpSession:
                 "currentModeId": self.runtime.mode,
             }
         )
+
+    # -- config options (model / thinking / mode) ---------------------------
+
+    def config_options(self) -> list[dict]:
+        """The full selector set, re-derived from live state.
+
+        Clients re-render from this every time it is sent, so it is built from
+        the runtime rather than cached: a model switch changes both the current
+        model row and whether thinking is available at all.
+        """
+        models = self.services.models
+        current_ref = models.current_ref()
+        model_choices = []
+        for entry in models.entries():
+            if not entry.available:
+                continue
+            ref = f"{entry.provider}/{entry.id}"
+            model_choices.append((ref, model_choice_label(entry.provider, entry.id, entry)))
+        options = [
+            select_option(
+                "model",
+                "Model",
+                "model",
+                current_ref,
+                model_choices,
+                description="Which catalog model answers. Names are provider/model-id.",
+            )
+        ]
+        # Thinking is only meaningful for a reasoning model; offering the
+        # selector for a model that cannot think would be a dead control.
+        if self.runtime.agent.model.reasoning:
+            options.append(
+                select_option(
+                    "thinking",
+                    "Thinking",
+                    "thought_level",
+                    self.runtime.agent.thinking or "off",
+                    [(level, level) for level in THINKING_CHOICES],
+                    description="Reasoning effort; off sends no thinking budget.",
+                )
+            )
+        options.append(
+            select_option(
+                "mode",
+                "Mode",
+                "mode",
+                self.runtime.mode,
+                [(mode, mode) for mode in MODES],
+                description="plan reads only, ask confirms writes, auto does not.",
+            )
+        )
+        return options
+
+    def set_config_option(self, config_id: str, value: str) -> list[dict]:
+        """Apply one selector change and return the refreshed option set."""
+        if config_id == "model":
+            switch = self.services.models.switch(value)
+            if not switch.ok:
+                raise RpcError(
+                    INVALID_PARAMS,
+                    switch.reason or f"cannot switch to model {value!r}",
+                )
+        elif config_id == "thinking":
+            if value not in THINKING_CHOICES:
+                raise RpcError(INVALID_PARAMS, f"unknown thinking level {value!r}")
+            if not self.runtime.agent.model.reasoning:
+                raise RpcError(
+                    INVALID_PARAMS,
+                    f"{model_ref(self.runtime.agent.model)} cannot think",
+                )
+            self.runtime.agent.thinking = None if value == "off" else value
+        elif config_id == "mode":
+            try:
+                self.runtime.set_mode(value)
+            except ValueError as exc:
+                raise RpcError(INVALID_PARAMS, str(exc)) from exc
+        else:
+            raise RpcError(INVALID_PARAMS, f"unknown config option {config_id!r}")
+        options = self.config_options()
+        self._emit(
+            {"sessionUpdate": "config_option_update", "configOptions": options}
+        )
+        return options
 
     async def close(self) -> None:
         if self._closed:
@@ -180,7 +277,31 @@ class AcpSession:
             self._on_tool_end(event)
         elif event.type == "agent_end":
             self._termination = event.termination
+            # Settle the turn even if anything later explodes: a listener that
+            # raises must not leave prompt() waiting on this event forever.
             self._agent_end.set()
+
+    def _flush_run_failure(self, termination: str | None) -> None:
+        """Tell the reader why a run failed, as ordinary message text.
+
+        ACP has no error stop reason, so a failed turn used to arrive as
+        ``stopReason: "refusal"`` with nothing else — the client then printed
+        "the model refused on content-policy grounds" for a 402, a timeout or
+        a 5xx, and the actual reason stayed on stderr where a client never
+        looks. The chat controller already classifies the failure into an
+        actionable headline; surface it here the same way the TUI and REPL do.
+        """
+        if termination != "error":
+            return
+        error = self.chat.status.last_error
+        if not error:
+            return
+        self._emit(
+            {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {"type": "text", "text": f"\n\n{error}\n"},
+            }
+        )
 
     def _on_message_update(self, event: AgentEvent) -> None:
         assistant = event.assistant_event

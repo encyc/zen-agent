@@ -46,6 +46,7 @@ agentInfo.version}`，`session/new` → `{sessionId, modes: plan/ask/auto}`
 | `tool_call` / `tool_call_update`（含绝对路径 locations） | ● |
 | `session/request_permission`（allow once / always / reject） | ● |
 | `session/set_mode`（plan / ask / auto） | ● |
+| `session/set_config_option` + `configOptions`（model / thinking / mode） | ● |
 | `session/close` | ● |
 | `session/load` / `list` / `resume` / `fork` | — |
 | 客户端 MCP servers（`session/new.mcpServers`） | — |
@@ -56,6 +57,32 @@ agentInfo.version}`，`session/new` → `{sessionId, modes: plan/ask/auto}`
 P0 的会话是**一次性**的：Zed 关闭线程后，ZenAgent 侧没有 `session/load` 可恢复；需要恢复
 历史请用 TUI/REPL 的 `/sessions` 或 `zen rpc`。客户端 MCP 配置也不会被读取——zen 仍按
 `~/.zenagent/mcp.json` 和项目配置连接；`--no-mcp` 可关闭。
+
+## 模型、思考档位与模式（configOptions）
+
+客户端的选择器**不是客户端自带的**，必须由 agent 在 `session/new` 里用 `configOptions`
+广告出来。旧的 `models: {availableModels, currentModelId}` 字段已经从 ACP v1 schema 移除，
+Zed 1.30 的 `agent_servers` 层对 `availableModels` 零引用，所以只返回旧字段的 agent
+（例如 Gemini CLI 0.72）在 Zed 里没有模型选择器。
+
+zen 发送三个选项，全部是 `type: "select"`（Zed 只把 Select 放进工具栏，且只认
+`model` / `thought_level` / `mode` 这三个 category）：
+
+| id | category | 取值 | 说明 |
+|---|---|---|---|
+| `model` | `model` | `provider/model-id`，来自 `catalog.yaml` 的可用模型 | 值必须是全名：zen 拒绝裸 id（两个 provider 可能同名）。只列 key 已配置的模型 |
+| `thinking` | `thought_level` | `off` / `low` / `medium` / `high` / `max` | 只在该模型 `reasoning: true` 时出现，避免出现按了没反应的选择器 |
+| `mode` | `mode` | `plan` / `ask` / `auto` | 与旧的 `session/set_mode` 等价，两条路都保留 |
+
+`session/set_config_option` 应用后回传**完整**的选项集合并广播 `config_option_update`；
+切换模型会让 thinking 档位重新计算（非推理模型被重置为 `off`），客户端因此始终看到一致状态。
+
+## 失败时发生了什么
+
+ACP 没有“出错”这个 stopReason。早前 zen 把 provider 失败映射成 `refusal`，客户端于是打印
+「模型认为你的提示词违反了内容政策」——对 402、超时、5xx 都是误导。现在失败的一轮以
+`end_turn` 结束，真实原因作为普通消息文本发给客户端（`ChatController` 已把它归纳成可操作
+的一句话，例如「账户余额不足：充值后再发一次」），原始报错跟在 `｜` 后面作为证据。
 
 ## 设计边界
 
