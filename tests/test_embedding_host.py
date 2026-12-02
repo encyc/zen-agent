@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from conftest import text_stream
+
 from zenagent.app.chat import ChatController
 
 
@@ -33,6 +33,15 @@ async def test_override_ignores_the_mode_note(runtime_factory):
     assert runtime.agent.system_prompt == "BOT"
 
     runtime.set_mode("auto")
+    assert runtime.agent.system_prompt == "BOT"
+
+
+async def test_override_ignores_the_plan_mode_a_read_only_boot_sets(runtime_factory):
+    runtime = await runtime_factory(
+        system_prompt="BOT", read_only=True, stream_fn=text_stream()
+    )
+
+    assert runtime.mode == "plan"
     assert runtime.agent.system_prompt == "BOT"
 
 
