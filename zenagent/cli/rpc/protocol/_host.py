@@ -80,6 +80,10 @@ class HostProjectField(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"project": Field(STRING_LAX)}
 
 
+class HostProjectRootRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"root": Field(STRING, required=True)}
+
+
 class HostProjectOpenRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
         "root": Field(STRING, required=True),
@@ -180,8 +184,17 @@ HOST_OPS: dict[str, OpSpec] = {
             "active": Field(STRING),
             "resident": Field(list_of(record(ANY))),
         }),
-        "close": OpSpec("project", HostProjectField, {
-            "project": Field(STRING),
+        "close": OpSpec("project", HostProjectRootRequest, {
+            "root": Field(STRING),
+            "closed": Field(BOOL),
+            "active": Field(STRING),
+            "resident": Field(list_of(record(ANY))),
+        }),
+        "delete": OpSpec("project", HostProjectRootRequest, {
+            "root": Field(STRING),
+            "sessions": Field(INT),
+            "closed": Field(BOOL),
+            "active": Field(STRING),
             "resident": Field(list_of(record(ANY))),
         }),
         "switch": OpSpec("project", HostProjectOpenRequest, {

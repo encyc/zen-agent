@@ -849,3 +849,69 @@ async def test_session_list_honors_the_archived_filter(host_env):
     assert only_names == {"20260101-010000.jsonl"}
     archived_row = only_frame["sessions"][0]
     assert archived_row["archived"] is True and archived_row["archived_at"] > 0
+
+
+async def test_project_delete_closes_the_slot_and_trashes_its_sessions(host_env):
+    host = host_env.build()
+    await call(
+        host,
+        host_env.writes,
+        {"type": "project", "op": "open", "root": str(host_env.beta), "id": "b"},
+    )
+    sessions = project.project_sessions_dir(root=host_env.beta)
+    sessions.mkdir(parents=True)
+    (sessions / "20260101-000000.jsonl").write_text("{}\n")
+
+    frame = await call(
+        host,
+        host_env.writes,
+        {"type": "project", "op": "delete", "root": str(host_env.beta), "id": "d"},
+    )
+
+    assert frame["ok"] is True
+    assert frame["sessions"] == 1
+    assert frame["root"] == str(host_env.beta.resolve())
+    assert project_key(host_env.beta) not in host._slots
+    assert (sessions / ".trash" / "20260101-000000.jsonl").is_file()
+
+
+async def test_project_delete_refuses_a_project_that_is_running(host_env):
+    host = host_env.build()
+    await call(
+        host,
+        host_env.writes,
+        {"type": "project", "op": "open", "root": str(host_env.beta), "id": "b"},
+    )
+    host._slots[project_key(host_env.beta)].chat.busy = True
+
+    frame = await call(
+        host,
+        host_env.writes,
+        {"type": "project", "op": "delete", "root": str(host_env.beta), "id": "d"},
+    )
+
+    assert frame["code"] == "project_running"
+    assert project_key(host_env.beta) in host._slots
+
+
+async def test_project_delete_works_for_a_project_with_no_slot(host_env):
+    host = host_env.build()
+    sessions = project.project_sessions_dir(root=host_env.gamma)
+    sessions.mkdir(parents=True)
+    (sessions / "20260101-000000.jsonl").write_text("{}\n")
+
+    frame = await call(
+        host,
+        host_env.writes,
+        {"type": "project", "op": "delete", "root": str(host_env.gamma), "id": "d"},
+    )
+
+    assert frame["ok"] is True
+    assert frame["sessions"] == 1
+    assert frame["closed"] is False
+
+
+async def test_project_delete_needs_a_root(host_env):
+    host = host_env.build()
+    frame = await call(host, host_env.writes, {"type": "project", "op": "delete", "id": "d"})
+    assert frame["code"] == "project_invalid"

@@ -26,6 +26,7 @@ from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.codec import PROTOCOL_VERSION
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 from zenagent.cli.rpc.ops_automations import AutomationsOps
+from zenagent.cli.rpc.ops_project import ProjectOps
 from zenagent.cli.rpc.ops_runs import RunsOps
 from zenagent.cli.rpc.ops_session import (
     HostSessionOps,
@@ -52,7 +53,7 @@ SESSION_ADDRESSED_KINDS = frozenset(
 )
 
 
-class RpcHost(HostSessionOps, RunsOps, AutomationsOps):
+class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
     """Reads requests, routes them to a project slot, and owns slot lifetime."""
 
     def __init__(
@@ -670,6 +671,9 @@ class RpcHost(HostSessionOps, RunsOps, AutomationsOps):
             if op == "close":
                 await self._project_close(request, request_id)
                 return
+            if op == "delete":
+                await self._project_delete(request, request_id)
+                return
             if op == "relocate":
                 await self._project_relocate(request, request_id)
                 return
@@ -731,6 +735,7 @@ class RpcHost(HostSessionOps, RunsOps, AutomationsOps):
                 "type": "result",
                 "id": request_id,
                 "ok": True,
+                "root": str(find_project_root(root).resolve()),
                 "closed": bool(targets),
                 "active": self._active.server.project if self._active else "",
                 "resident": self.resident,

@@ -1298,14 +1298,32 @@ export interface ProjectOpenResult {
 
 export interface ProjectCloseRequest {
   op: string
-  project?: string /** junk tolerated server-side (default applied). */
+  root: string
 }
 
 export interface ProjectCloseResult {
   type: 'result'
   id: string
   ok: true
-  project: string
+  root: string
+  closed: boolean
+  active: string
+  resident: Array<Record<string, unknown>>
+}
+
+export interface ProjectDeleteRequest {
+  op: string
+  root: string
+}
+
+export interface ProjectDeleteResult {
+  type: 'result'
+  id: string
+  ok: true
+  root: string
+  sessions: number
+  closed: boolean
+  active: string
   resident: Array<Record<string, unknown>>
 }
 
@@ -1346,6 +1364,7 @@ export interface ProjectRelocateResult {
 export type ProjectRequest =
   | ProjectOpenRequest
   | ProjectCloseRequest
+  | ProjectDeleteRequest
   | ProjectSwitchRequest
   | ProjectRelocateRequest
 
@@ -1746,14 +1765,32 @@ export interface HostProjectOpenResult {
 
 export interface HostProjectCloseRequest {
   op: string
-  project?: string /** junk tolerated server-side (default applied). */
+  root: string
 }
 
 export interface HostProjectCloseResult {
   type: 'result'
   id: string
   ok: true
-  project: string
+  root: string
+  closed: boolean
+  active: string
+  resident: Array<Record<string, unknown>>
+}
+
+export interface HostProjectDeleteRequest {
+  op: string
+  root: string
+}
+
+export interface HostProjectDeleteResult {
+  type: 'result'
+  id: string
+  ok: true
+  root: string
+  sessions: number
+  closed: boolean
+  active: string
   resident: Array<Record<string, unknown>>
 }
 
@@ -1794,6 +1831,7 @@ export interface HostProjectRelocateResult {
 export type HostProjectRequest =
   | HostProjectOpenRequest
   | HostProjectCloseRequest
+  | HostProjectDeleteRequest
   | HostProjectSwitchRequest
   | HostProjectRelocateRequest
 
