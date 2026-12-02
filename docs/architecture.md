@@ -57,7 +57,7 @@
   历史上它复制了 4 份且已漂移过一次（只有 RPC 转发了 `read_only`）；现在 broker 与 runtime
   读同一个 `RuntimeOptions`，参数化测试钉死每个模式都透传。
 - `task` 工具 854 行里藏着子代理运行时（进程监管/看门狗/子 Agent 构造）——搬到了
-  `agent/subagents_runtime.py`，`tools/task.py` 只剩 320 行的工具面。
+  `agent/subagents_runtime.py`，`tools/task.py` 只剩 350 行的工具面。
 - `set_ask_handler`/`set_subagent_observer` 是进程级全局变量（同进程双前端互踩）——改为
   每 Runtime 槽位（`runtime.ask_handler`），工具在调用时解析。
 
@@ -150,7 +150,8 @@ agent_end 事件
 | `zenagent/agent/protocol.py` | 工具协议（扩展面的唯一 import 目标） | `AgentTool`、`ToolContext`、`ToolResultAgent` |
 | `zenagent/agent/loop.py` | 无状态执行器 | `agent_loop`、`AgentConfig`、`AgentState`（协议类型从 `protocol` re-export） |
 | `zenagent/agent/agent.py` | 有状态包装 | `Agent`（subscribe/steer/abort/wait_for_idle） |
-| `zenagent/agent/subagents_runtime.py` | 子代理运行时 | `TaskManager`、`run_child`、`construct_child`、`child_allowed`（`task` 工具只是它的表面） |
+| `zenagent/agent/subagents_runtime.py` | 子代理运行时（构造与执行） | `run_child`、`construct_child`、`child_allowed`、转录记录器（`task` 工具只是它的表面） |
+| `zenagent/agent/task_registry.py` | 后台 run 的登记与停止 | `TaskRun`、`TaskManager`、`kill`、`get_task_manager`、`envelope_text` |
 | `zenagent/agent/validate.py` | 参数 schema 校验 | `validate_arguments` |
 | `zenagent/agent/session.py` | JSONL 会话持久化 | `Session`、`latest_session`、`truncate_last_turn` |
 | `zenagent/tools/` | 内置工具 | `base_tools(ask_tool)` = `read_file`/`write_file`/`edit_file`/`list_dir`/`bash`/`wait`/`ask`/`glob`/`grep`/`web_search`/`fetch`（ask 每 Runtime 一份，handler 挂在 `runtime.ask_handler`）；`Runtime` 另外注入 `todo`/`task`/`memory`/`checkpoint`/`lsp`/`github`/skills/MCP，以及按项目根构造的三个跨会话检索工具 `list_sessions`/`search_sessions`/`read_session`（`base_tools(session_root=runtime.root)`） |

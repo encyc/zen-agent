@@ -104,8 +104,13 @@ class ToolResultAgent:
   `memory*`/`checkpoint*`）交给 child；其他模式只给 read 档工具。child 的工具调用经过
   **父会话的 permission gate**（`Runtime` 把 `gate.before_tool_call` 传进 `build_task_tool`），
   所以 deny 模式与灾难命令策略在子代理里同样生效。
-- `async: true` 直接把 run 交给进程级 `TaskManager`（`task_N` id），用 `wait` 收集；
-  child 的 spend 单独记账，父 run 没有花费上限可超。
+- `async: true` 直接把 run 交给进程级 `TaskManager`（`task_N` id，登记在
+  `agent/task_registry.py`），用 `wait` 收集、用 `wait action="kill"` 停：先 `child.abort()`
+  让 child 收尾并写完整转录，5 秒宽限后硬取消，两条路径都留下终态记录（转录末行、账本行、
+  `<task-result status="aborted" reason="killed">`）。child 的 spend 单独记账，父 run 没有
+  花费上限可超。
+- 默认**没有**墙钟上限（`[task].timeout_s = 0`）；设正整数才是看门狗，超时信封
+  `status="truncated" reason="timeout"`，与 kill 共用同一条收尾路径。
 - 递归深度 1（child 看不到 `task`）；`execution_mode="sequential"`。
 - child 失败/abort 不产生 is_error：envelope 的 `status=error|aborted|truncated` 描述原因；
   `details` 带 `subagent_cost/subagent_tokens`，父的状态带与 telemetry 单独累计。
@@ -139,6 +144,10 @@ class ToolResultAgent:
   完成返回 `status/exit_code/duration` + 输出；`timeout_s`（默认 120，1–600）到点返回
   still-running 快照；未知 `job_id` 报错并列出已知 id；没有作业时返回 "nothing to wait for"。
   等待过程可被用户 abort（作业继续运行，之后仍可 wait）。
+- `job_id` 以 `task_` 开头时走另一条路：完成返回 child 的 `<task-result>` 信封；还在跑时返回
+  进展快照（轮次 · 已耗时 · token · 最后一个工具 · 最后一段文本 · 转录路径），
+  `action="kill"` 按 id 停掉它（见上面的子代理一节）。`wait` 的 kill 只接受 `task_N`；
+  `/jobs kill` 两种 id 都收（bash 仍走 `JobManager.kill`）。
 - 作业管理器是**进程内单例**（按事件循环绑定）：`Runtime` 在 bootstrap 时 acquire、
   `close()` 时 release，**最后一个 Runtime 关闭才真正清理**（多 Runtime/嵌入场景不会互相杀作业）。
   未 wait 的已完成作业最多保留 `MAX_RETAINED_JOBS = 32` 个，超出按完成时间回收。

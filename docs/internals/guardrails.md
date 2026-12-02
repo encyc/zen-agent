@@ -71,7 +71,7 @@ provider 失败、用户中止、工具要求结束、截断一直不收敛、�
 | `_MAX_LENGTH_FAILURES=2` | loop | 连续 2 次 length 截断的工具调用 → `termination="length"`，不伪装成 `stop` |
 | `--retries` | retry | 只对瞬时错误重试，不对确定性错误重试 |
 | bash 超时 | 工具 | 默认 120s，可传 `timeout_s`；超时杀进程组 |
-| 子代理超时 | `task` 工具 | `timeout_s` 是 child 的墙钟上限，超时按失败收口 |
+| 子代理停止 | `task_registry` / `task` 工具 | 默认**没有**墙钟上限（`[task].timeout_s = 0`）；设正整数才是看门狗，到点温和中止、信封 `status="truncated" reason="timeout"`；跑着的 child 用 `wait action="kill"` 停（先 abort 收尾，5 秒后硬取消） |
 | goal 检查超时 | `app/goal.py` | `check_timeout_s=300` 只约束 verifier 调用，不约束 agent 的轮数 |
 
 不设上限是有意的：一个任务的合理轮数事先不可知，砍掉一个还没做完的 run 比多跑几轮更糟。

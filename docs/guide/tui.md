@@ -59,6 +59,8 @@ dock 里 `TodoHud` 只有存在 todo 时显示一行（当前 phase / 当前任�
   可编辑版本是 `/todo` 打开的浮层（见「浮层」一节）。
 - **subagent**：列出运行中/已完成的子代理；点击一行把主区域换成该子代理的**只读转录**，
   顶部提示条显示 `◐ 子代理：<name> · 只读 · esc 返回`，再按 `esc` 回主转录。
+  这里只读：要停掉一个跑偏的后台子代理，用 `/jobs kill task_N`（或让 agent 自己
+  `wait action="kill"`）；面板不提供停止键。
 - **jobs**：后台 bash 作业列表；点击一行打开 job 日志浮层（命令 + 捕获的输出，运行中持续刷新），
   `esc` 关闭；作业已回收时只提示“job 已结束”。
 - **context**：上下文占用摘要；点击打开 **context breakdown** 浮层（每段 label / ≈tokens /
