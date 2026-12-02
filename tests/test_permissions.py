@@ -621,6 +621,34 @@ async def test_grep_in_the_workspace_stays_free():
     assert allowed is True
 
 
+async def test_installed_zenagent_inputs_are_readable_but_state_is_not(
+    tmp_path, monkeypatch
+):
+    """The read fence narrows ~/.zenagent to what is actually secret."""
+    home = tmp_path / "home"
+    skill = home / ".zenagent" / "skills" / "demo" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    (home / ".zenagent" / "settings.json").write_text("{}")
+    monkeypatch.setenv("HOME", str(home))
+    gate = PermissionGate(
+        interactive=False, mode="auto", policy=GuardPolicy(workspace=tmp_path)
+    )
+
+    assert await gate.check("read_file", {"path": str(skill)}) == (True, "")
+    assert await gate.check("list_dir", {"path": str(skill.parent)}) == (True, "")
+    assert await gate.check("grep", {"pattern": "x", "path": str(skill.parent)}) == (
+        True,
+        "",
+    )
+
+    allowed, reason = await gate.check(
+        "read_file", {"path": str(home / ".zenagent" / "settings.json")}
+    )
+    assert allowed is False and "protected" in reason
+    # The refusal must not quote a flag that cannot lift a credential read.
+    assert "--allow-protected" not in reason
+
+
 async def test_fetch_requires_approval():
     """P0-1: fetch can exfiltrate anything that was read; it must not be free."""
     from zenagent.tools.web.tools import FETCH

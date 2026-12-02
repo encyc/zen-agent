@@ -422,7 +422,7 @@ CATALOG: dict[str, str] = {
     "arg.mcp.retry": "reconnect failed servers",
     "arg.images.clear": "forget attached images",
     # shared: mode summary
-    "mode.describe": "modes: plan = read-only planning · ask = confirm writes/commands · auto = run everything without asking (only catastrophic commands still refuse)",
+    "mode.describe": "modes: plan = read-only planning · ask = confirm writes/commands · auto = run everything without asking (credential reads still confirm; catastrophic commands still refuse)",
     # shared: command descriptions
     "cmd.help.description": "list every command",
     "cmd.model.description": "browse and switch models (provider/model-id)",

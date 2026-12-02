@@ -199,7 +199,7 @@ shell_max_output_bytes = 30000 # bash 输出保留量，超出只留头尾并标
 [safety]
 allow_outside = ["~/scratch", "/tmp/work"]  # 允许写 workspace 之外的这些路径
 allow_destructive = false                   # 放行破坏性 shell 命令
-allow_protected = false                     # 放行受保护凭据路径
+allow_protected = false                     # 放行受保护路径的写（读凭据不降级，仍需交互确认）
 
 [backup]
 enabled = true

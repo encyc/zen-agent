@@ -5,10 +5,13 @@ This module is the harness-side *risk model* — it answers what is worth
 flagging, and leaves what to do about it (confirm, refuse, honour an explicit
 flag) to :mod:`zenagent.app.permissions`.
 
-Two questions, both best-effort:
+Three questions, all best-effort:
 
 * :func:`classify_write_path` — does a file write land inside the workspace,
   outside it, or on a credential path a model must never rewrite?
+* :func:`classify_read_path` — the same fence for reads, minus the machine
+  home's authored inputs: reading what is installed is a normal task, reading
+  credentials is not.
 * :func:`destructive_command_reason` — does a shell command look like the kind
   that loses work even when the machine survives (history rewrites, recursive
   deletes, raw overwrites)?
@@ -60,6 +63,13 @@ _PROTECTED_HOME_DIRS = (
     ".kube",
     ".config/gcloud",
 )
+
+#: ``~/.zenagent`` subtrees that are *authored inputs*, not machine state: what
+#: skills, slash-commands, agent roles and themes are installed. The model reads
+#: them to know its own capabilities, and they hold no credentials. Reads are
+#: free there; every other entry under the machine home stays fenced, and writes
+#: stay protected across the whole directory (``classify_write_path``).
+_READABLE_ZENAGENT_SUBDIRS = frozenset({"skills", "commands", "agents", "themes"})
 
 #: Individual credential files under ``$HOME``.
 _PROTECTED_HOME_FILES = (
@@ -236,6 +246,29 @@ def _is_protected(path: Path) -> bool:
     return _is_under(path, _protected_roots())
 
 
+def _is_protected_read(path: Path) -> bool:
+    """Whether *reading* ``path`` needs approval.
+
+    The write fence with one carve-out: the machine home's authored inputs
+    (:data:`_READABLE_ZENAGENT_SUBDIRS`) are readable, because finding out what
+    is installed is a normal task and those files hold no secrets. Everything
+    else under ``~/.zenagent`` — ``settings.json``, ``keys/``, project
+    transcripts, backups, logs — keeps confirming, in every mode.
+
+    ``path`` is already resolved, so a link out of an allowed subtree and a
+    ``skills/../settings.json`` spelling are judged by where they really land.
+    The home directory itself stays protected: a listing (or a ``grep`` rooted
+    there) reaches the secret names under it.
+    """
+    if not _is_protected(path):
+        return False
+    root = _resolved(Path.home() / ".zenagent")
+    if not path.is_relative_to(root):
+        return True
+    parts = path.relative_to(root).parts
+    return not (parts and parts[0] in _READABLE_ZENAGENT_SUBDIRS)
+
+
 def workspace_root(cwd: Path | str | None = None) -> Path:
     """Resolved project root for ``cwd`` (nearest ``.git``, else ``cwd``)."""
     return project.find_project_root(cwd).resolve()
@@ -269,13 +302,16 @@ def classify_read_path(raw: str | Path, policy: GuardPolicy) -> tuple[PathScope,
     """Classify a read target as ``inside``/``outside``/``protected``.
 
     Reads are free everywhere except the machine's credential locations: the
-    one read scope that gates is ``protected`` (an agent task never needs
-    ``~/.zenagent`` or ``~/.ssh`` content, and anything read can be fetched
-    out). Resolution matches writes: ``~`` expanded, symlinks followed, so a
-    link into a credential directory is judged by where it lands.
+    one read scope that gates is ``protected`` (an agent task never needs the
+    contents of ``~/.ssh``, and anything read can be fetched out). The read
+    fence is narrower than the write fence inside ``~/.zenagent`` — see
+    :func:`_is_protected_read`: installed skills, commands, agent roles and
+    themes are readable, while settings, keys and project state confirm.
+    Resolution matches writes: ``~`` expanded, symlinks followed, so a link
+    into a credential directory is judged by where it lands.
     """
     target = _resolved(raw)
-    if _is_protected(target):
+    if _is_protected_read(target):
         return "protected", target
     allowed = (
         _resolved(policy.workspace),

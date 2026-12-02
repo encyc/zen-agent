@@ -8,6 +8,7 @@ import pytest
 
 from zenagent.app.safety import (
     GuardPolicy,
+    classify_read_path,
     classify_write_path,
     default_allow_outside,
     destructive_command_reason,
@@ -91,6 +92,59 @@ def test_in_project_zenagent_is_not_protected(tmp_path, monkeypatch):
         classify_write_path(home / ".zenagent" / "config.toml", GuardPolicy(workspace=home))[0]
         == "protected"
     )
+
+
+def test_read_fence_keeps_credentials_and_opens_installed_inputs(tmp_path, monkeypatch):
+    """Reading what is installed is a normal task; reading secrets is not."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    zen_home = home / ".zenagent"
+    (zen_home / "skills" / "demo").mkdir(parents=True)
+    (zen_home / "agents" / "review").mkdir(parents=True)
+    policy = GuardPolicy(workspace=workspace)
+
+    # Authored inputs: the model reads them to learn its own capabilities.
+    # "outside" is the ungated read scope — only ``protected`` confirms.
+    for readable in (
+        "skills/demo/SKILL.md",
+        "commands/review.md",
+        "agents/review/manifest.json",
+        "themes/dark.json",
+    ):
+        assert (
+            classify_read_path(zen_home / readable, policy)[0] == "outside"
+        ), readable
+
+    # Everything secret-bearing keeps confirming, in the same directory.
+    for secret in (
+        "settings.json",
+        "config.toml",
+        "mcp.json",
+        "keys/openai",
+        "projects/demo-1a2b3c4d/sessions/s.jsonl",
+        "logs/crash.log",
+    ):
+        assert classify_read_path(zen_home / secret, policy)[0] == "protected", secret
+    # The directory itself stays fenced: a listing or a grep reaches the names.
+    assert classify_read_path(zen_home, policy)[0] == "protected"
+    # A sibling that merely starts like an allowed dir is not that dir.
+    assert classify_read_path(zen_home / "skills.md", policy)[0] == "protected"
+
+    # Writes are unchanged: even an authored subtree stays protected.
+    assert classify_write_path(zen_home / "skills" / "x.md", policy)[0] == "protected"
+
+    # A link out of an allowed subtree and a ``..`` climb are judged by target.
+    (zen_home / "skills" / "escape").symlink_to(zen_home / "settings.json")
+    assert classify_read_path(zen_home / "skills" / "escape", policy)[0] == "protected"
+    assert (
+        classify_read_path(zen_home / "skills" / ".." / "settings.json", policy)[0]
+        == "protected"
+    )
+
+    # Other credential locations are untouched.
+    assert classify_read_path("~/.ssh/id_ed25519", policy)[0] == "protected"
 
 
 def test_default_allow_outside_is_temp():

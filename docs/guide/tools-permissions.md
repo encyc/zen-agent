@@ -64,7 +64,7 @@ async def execute(tool_call_id, args, abort, on_update=None) -> ToolResultAgent
 |---|---|---|
 | `plan` | 拒绝 | 只读调研；system prompt 要求先调研并给出计划 |
 | `ask` | 需确认 | REPL 终端 `[y/n/a]`；TUI 审批框（y/a/n，120s 超时=拒绝）；headless 默认拒绝 |
-| `auto` | 全部放行 | **任何操作都不再确认**（含 destructive / protected / outside，headless 同样放行）；灾难命令仍拒绝（`--allow-dangerous` 可再放行）；`[tools] deny` 永远优先；system prompt 会告诉模型直接执行、不要请示 |
+| `auto` | 全部放行 | 写/执行与三类风险档（destructive / protected / outside）都不再确认，headless 同样放行；**唯一例外是读凭据路径**（见「路径围栏」）；灾难命令仍拒绝（`--allow-dangerous` 可再放行）；`[tools] deny` 永远优先；system prompt 会告诉模型直接执行、不要请示 |
 
 优先级：危险命令、`[tools] deny`、plan、`--read-only` 属于**策略层**，优先于 auto 和会话内
 "always allow"。`PermissionBroker` 先跑 `PermissionGate.policy_refusal`，只有 ask 才弹确认。
@@ -88,11 +88,17 @@ workspace 判定；workspace = 项目根（最近 `.git`，否则 cwd，与 proj
 | `destructive` | bash 命中破坏性命令（见下节） | 弹确认，带 `⚠ destructive command`（auto 不弹） | 拒绝，提示 `--allow-destructive`（auto 放行） |
 
 - `/tmp` 与系统临时目录默认放行，避免临时文件也弹窗。
-- **ask / `--yes` 之外，confirm 级风险只有 auto 会放行**：`--yes` 只是等价于 `--mode auto` 的
-  兼容写法；想留在 ask 又少弹某类确认，用单项放行（见下一条）。
+- **读也走这道围栏，但范围更窄**：`~/.zenagent` 里只有密钥与状态要确认——`settings.json`、
+  `config.toml`、`keys/`、`mcp.json`、`projects/`（会话与备份）、`sessions/`、`automations/`、
+  `logs/`，以及 `~/.zenagent` 目录本身（列目录/`grep` 会碰到密钥名）；`skills/`、`commands/`、
+  `agents/`、`themes/` 可以直接读，模型需要知道本机装了什么。**写**仍然整棵 `~/.zenagent`
+  受保护。读围栏在 **auto 下也不降级**：读是静默的，读到的内容能经 `fetch` 外传。
+- **ask / `--yes` 之外，confirm 级风险只有 auto 会放行**（读凭据除外：auto 下仍确认）；
+  `--yes` 只是等价于 `--mode auto` 的兼容写法；想留在 ask 又少弹某类确认，用单项放行
+  （见下一条）。
 - `[tools] allow` 与工具级 always 不能绕过风险判定；能放行的只有：目标的会话级 always、
-  `--allow-outside PATH` / `--allow-destructive` / `--allow-protected`、
-  `[safety]` 全局配置里的对应项、以及 auto 模式本身。
+  `--allow-outside PATH` / `--allow-destructive` / `--allow-protected`（只对写生效）、
+  `[safety]` 全局配置里的对应项、以及 auto 模式本身（读凭据除外）。
 - 项目内 `.env` 等日常文件不受保护（改 `.env` 是正常开发）；受保护清单在 `zenagent/app/safety.py`，
   按调用时的 `HOME` 解析（便于测试与容器）。
 - 配置放行项**只允许写在全局层**：项目层出现 `[safety]` 会启动即报错，避免仓库给自己开权限。

@@ -10,9 +10,12 @@ REPL and TUI all resolve and display the same three words.
   modal). Non-interactive runs deny, as before. The three confirmable risk
   tiers (destructive command, protected path, outside workspace) confirm here
   too, and catastrophic shell commands / explicit deny patterns still win.
-- ``auto``: no confirmations at all. The risk tiers run instead of asking,
-  headless runs included. Only policy stays: catastrophic shell commands still
-  refuse (``--allow-dangerous`` lifts that too) and explicit deny patterns win.
+- ``auto``: no confirmations, with one exception: a credential read still
+  confirms, because the read is silent and its result can be fetched out. The
+  other risk tiers (destructive command, protected write, outside workspace)
+  run instead of asking, headless runs included. Only policy stays:
+  catastrophic shell commands still refuse (``--allow-dangerous`` lifts that
+  too) and explicit deny patterns win.
 
 Only ``plan`` / ``ask`` / ``auto`` are modes; the retired ``zen`` spelling is
 unknown.

@@ -49,6 +49,10 @@ allow:  zen 模式 > 只读工具 > 目标授权 > --yes > 交互确认 > 拒绝
 | `protected` | 目标是 `~/.zenagent/**` 或凭据/私钥清单里的路径 | 交互确认；headless 需 `--allow-protected` |
 | `destructive` | bash 命中 `destructive_command_reason`（git 破坏性命令、`sudo`、`curl|sh`、项目外 `rm -rf` 等） | 交互确认；headless 需 `--allow-destructive` |
 
+`protected` 的**读**围栏比写窄：`~/.zenagent` 只挡密钥与状态（`settings.json`、`keys/`、
+`projects/` 会话、`logs/` 等），`skills/`、`commands/`、`agents/`、`themes/` 可以直接读；这条读档在
+auto 下也不降级，且 `--allow-protected` 只放行写（`classify_read_path` 不看这个开关）。
+
 关键不变量：
 
 - **只有 zen（或 `--yes`，它映射 zen）自动放行 confirm 档**；ask 模式下模式表达的是

@@ -421,7 +421,7 @@ CATALOG: dict[str, str] = {
     "arg.mcp.retry": "重连失败的 server",
     "arg.images.clear": "清空已附加图片",
     # 共享：模式摘要
-    "mode.describe": "模式：plan = 只读规划 · ask = 写操作/命令需确认 · auto = 全部放行，不再确认（仅灾难命令仍拒绝）",
+    "mode.describe": "模式：plan = 只读规划 · ask = 写操作/命令需确认 · auto = 全部放行（读凭据仍确认，灾难命令仍拒绝）",
     # 共享：命令描述
     "cmd.help.description": "列出全部命令",
     "cmd.model.description": "浏览并切换模型（provider/模型名）",

@@ -4,15 +4,17 @@ The kernel has no permission concept on purpose (pi's philosophy): confirmation
 is the harness's job. This gate classifies tools and asks the user only for the
 classes that can change the machine.
 
-Reading tools pass straight through; write/execute tools require either auto
-mode or ``--yes``, a previous "always allow" answer for that tool in this
-session, or an interactive confirmation. In a non-interactive run without
-``--yes`` they are denied with an explanatory reason, which the model sees as
-an is_error result.
+Reading tools pass straight through, except at credential locations (see
+``safety.classify_read_path``); write/execute tools require either auto mode or
+``--yes``, a previous "always allow" answer for that tool in this session, or an
+interactive confirmation. In a non-interactive run without ``--yes`` they are
+denied with an explanatory reason, which the model sees as an is_error result.
 
 ``auto`` is the top rung: even the confirmable risk tiers (destructive command,
-protected path, outside workspace) run instead of asking. Policy — catastrophic
-commands, explicit deny patterns, plan mode — still refuses.
+protected path, outside workspace) run instead of asking. One tier never
+downgrades — a credential read — because the read is silent and its result can
+be fetched out. Policy — catastrophic commands, explicit deny patterns, plan
+mode — still refuses.
 """
 
 from __future__ import annotations
@@ -77,7 +79,9 @@ _MAX_ARGS_PREVIEW = 120
 _PATH_WRITE_TOOLS = frozenset({"write_file", "edit_file"})
 
 #: Read tools whose ``path`` argument is checked against credential locations:
-#: anything read can be fetched out, so credential reads confirm in every mode.
+#: anything read can be fetched out, so a credential read confirms in every
+#: mode. Inside ``~/.zenagent`` the fence only keeps the secret-bearing parts
+#: (settings, keys, project state); installed skills/commands/roles are readable.
 #: glob/grep read too (their ``path`` is the search root) — a grep over
 #: ~/.ssh reads every credential in it just like read_file would.
 _PATH_READ_TOOLS = frozenset({"read_file", "read_image", "list_dir", "glob", "grep"})
@@ -89,11 +93,23 @@ _RISK_HINTS = {
     "destructive": "pass --allow-destructive to allow it",
 }
 
+#: A credential read has no headless escape hatch: ``--allow-protected`` lifts
+#: writes only (``classify_read_path`` never consults it). Quoting the flag here
+#: would send the model after a switch that cannot change the verdict.
+_READ_PROTECTED_HINT = "credential reads need interactive approval"
+
 #: Paths whose recursive forced deletion is never a normal coding action.
 _CATASTROPHIC_TARGETS = frozenset({"/", "/*", "~", "~/", "$home", "*", "/.*", "/*/"})
 
 #: Commands that take the machine down regardless of arguments.
 _DISRUPTIVE_COMMANDS = frozenset({"shutdown", "reboot", "halt", "poweroff"})
+
+
+def _hint_for(verdict: Verdict, tool_name: str) -> str:
+    """The escape hatch to quote for a confirm verdict (``""`` when none)."""
+    if verdict.risk == "protected" and tool_name in _PATH_READ_TOOLS:
+        return _READ_PROTECTED_HINT
+    return _RISK_HINTS.get(verdict.risk or "", "")
 
 
 def matches_any(patterns: list[str], name: str) -> str | None:
@@ -437,7 +453,10 @@ class PermissionGate:
                     return Verdict("refuse", f"cannot resolve {raw!r}: {exc}")
                 # Not gated by confirm_risks: even auto mode surfaces a
                 # credential read, because the read itself is silent and
-                # whatever it yields can be fetched out.
+                # whatever it yields can be fetched out. The fence is narrower
+                # than the write one: installed skills/commands/agent roles are
+                # readable (safety._is_protected_read), settings and project
+                # state are not.
                 if scope == "protected":
                     return Verdict(
                         "confirm",
@@ -469,7 +488,7 @@ class PermissionGate:
         if verdict.kind == "refuse":
             return False, verdict.reason
         if verdict.kind == "confirm":
-            hint = _RISK_HINTS.get(verdict.risk or "", "")
+            hint = _hint_for(verdict, tool_name)
             return False, f"{verdict.reason}; {hint}" if hint else verdict.reason
         if matches_any(self.allow, tool_name) is not None:
             return True, ""
@@ -617,9 +636,9 @@ class PermissionBroker:
         if verdict.kind == "refuse":
             return {"block": True, "reason": verdict.reason}
         if verdict.kind == "confirm":
-            # Only ask mode reaches here: auto already downgraded these tiers to
-            # allow inside assess(), and the refuse tiers returned above. Risky
-            # actions still confirm; ordinary ones were already allowed.
+            # Ask mode reaches here for every confirmable tier; auto reaches it
+            # only for a credential read, which assess() never downgrades (a read
+            # is silent and whatever it yields can be fetched out).
             risk_target = verdict.target or target
             if risk_target is not None and risk_target in self._risk_targets:
                 return None

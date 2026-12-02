@@ -90,8 +90,10 @@ REPL 里命令参数也能补全（`Tab`）：`/mode ` → `plan` / `ask` / `aut
   与声明 `readOnlyHint` 的 MCP 工具可联网调研。system prompt 要求模型先调研并给出计划。
 - **ask**：写/执行需要确认。REPL 在终端问 `[y/n/a]`；TUI 弹审批框（Allow / Allow for
   session / Deny，120 秒无响应视为 Deny）；headless 无交互，默认拒绝，需显式放行。
-- **auto**：全部放行、不弹任何确认——破坏性命令（`git reset --hard`、`sudo …`）、凭证路径、
-  workspace 外写入都直接执行，headless 同样放行；system prompt 会告诉模型直接执行、不要请示。
+- **auto**：写/执行与三类风险档（破坏性命令、凭证写路径、workspace 外写入）都直接执行，
+  headless 同样放行；唯一例外是**读凭据路径**——`~/.zenagent` 的密钥/状态、`~/.ssh` 等
+  仍要一次审批（读是静默的，内容能被外传）；`~/.zenagent/{skills,commands,agents,themes}`
+  这类已安装输入可以直接读。system prompt 会告诉模型直接执行、不要请示。
   仅灾难命令仍拒绝（`--allow-dangerous` 可再放行），`[tools] deny` 永远优先。
   风险分级详见[工具与权限](tools-permissions.md)。
 
