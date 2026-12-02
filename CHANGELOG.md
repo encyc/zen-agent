@@ -3,6 +3,41 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.17.0 — 2026-12-02
+
+### Added
+
+- **A fifth surface: editors can drive ZenAgent over the Agent Client Protocol.**
+  `zen acp` speaks ACP v1 as JSON-RPC over stdio, so a client such as Zed spawns
+  the agent, prompts it, watches streamed text and thinking, sees tool calls as
+  cards with absolute paths, answers permission requests, and cancels a turn.
+  It assembles its runtime through the same `app/bootstrap.prepare()` every other
+  surface uses — one `PreparedFrontend` per ACP session, created lazily on
+  `session/new`, so several sessions can live in one process. Prompts are
+  serialized per session; a cancel aborts the active turn and settles a queued
+  one as `cancelled`. `session/set_mode` switches plan/ask/auto.
+
+  Scope is deliberately the editor contract only: no `session/load`, `list`,
+  `resume` or `fork`, no client-provided MCP servers, no `fs/*` or `terminal/*`
+  routing, no `elicitation/create`. Those stay on `zen rpc`, which keeps the
+  host-level features ACP does not model. Tools keep acting locally inside the
+  agent process. stdout carries protocol frames and nothing else — logging,
+  bootstrap warnings and tracebacks all go to stderr.
+
+### Changed
+
+- **The permission broker exposes the tool call its confirm callback is asking
+  about.** `PermissionBroker.current_tool_call` is set for the duration of the
+  callback, because `session/request_permission` must name the same `toolCallId`
+  the client already saw in `tool_call`; the callback signature predates that
+  need. Deny-all, allow-for-session and the confirm lock behave as before.
+
+- **ZenAgent now describes itself as five surfaces**, not four: TUI, REPL,
+  headless, `zen rpc`, and `zen acp`. The README landing page, the frontend
+  matrix and the docs index were updated together, and the ACP adapter is held
+  to a layering test — `zenagent/acp/` is a stdlib-only edge that may not import
+  the app, cli or agent layers.
+
 ## v0.16.10 — 2026-12-02
 
 ### Added
