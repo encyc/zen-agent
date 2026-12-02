@@ -64,6 +64,7 @@ async def _run(args) -> int:
         retries=args.retries,
         trace=args.trace,
         metrics=args.metrics,
+        memory=args.memory,
     )
     try:
         prepared = await prepare(options, assume_yes=args.yes)

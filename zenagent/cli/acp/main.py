@@ -47,6 +47,7 @@ def _options(args: argparse.Namespace) -> RuntimeOptions:
         retries=args.retries,
         trace=args.trace,
         metrics=args.metrics,
+        memory=args.memory,
     )
 
 

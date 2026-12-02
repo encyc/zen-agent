@@ -351,3 +351,27 @@ async def test_hidden_and_inactive_extension_tools_are_filtered(
     assert "inactive_tool" not in prompt
     # The extension prompt fragment is still wired at its place in the chain.
     assert "EXTENSION PROMPT" in prompt
+
+
+async def test_default_assembly_has_no_memory(
+    monkeypatch, tmp_path, app_env, isolated_home
+):
+    """Off is the shipped default: no tools, no block, no directory."""
+    monkeypatch.chdir(tmp_path)
+    captured: dict = {}
+    _record_real_runtime(monkeypatch, captured)
+    assert await _run_headless(memory=None) == 0
+    assert "memory" not in captured["tools"]
+    assert "memory_write" not in captured["tools"]
+    assert "## Project memory" not in captured["agent"].system_prompt
+    assert not (tmp_path / ".zenagent" / "memory").exists()
+
+
+async def test_cli_flag_turns_memory_on_for_one_run(
+    monkeypatch, tmp_path, app_env, isolated_home
+):
+    monkeypatch.chdir(tmp_path)
+    captured: dict = {}
+    _record_real_runtime(monkeypatch, captured)
+    assert await _run_headless(memory=True) == 0
+    assert {"memory", "memory_write"} <= set(captured["tools"])
