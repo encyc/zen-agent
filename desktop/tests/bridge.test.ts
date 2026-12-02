@@ -70,5 +70,6 @@ test('limits get carries the registry tables with their choices', async () => {
   assert.equal(byKey.get('limits.skills.max_index_bytes')?.default, 16384)
   assert.equal(byKey.get('limits.skills.description_chars')?.default, 90)
   assert.equal(byKey.get('task.timeout_s')?.table, 'task')
-  assert.equal(byKey.get('task.timeout_s')?.value, 900)
+  // Off by default since 0.16.8: kill replaced the wall-clock fuse.
+  assert.equal(byKey.get('task.timeout_s')?.value, 0)
 })
