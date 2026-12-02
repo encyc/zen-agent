@@ -179,7 +179,7 @@ builder.finalize()                    # run 中途死掉时收尾最后一行
 | 字段 | 行为 |
 |---|---|
 | `RuntimeOptions.system_prompt` | 整段替换基础系统提示（`AgentProfile.extra_prompt` 仍追加）；context files / skills / memory / extension 提示与 mode note 都不再拼上去 |
-| `RuntimeOptions.session_path` | 宿主钉住的会话文件：存在则续写，不存在则懒建（第一次写盘才出现）；与 `resume` 同时给会报错 |
+| `RuntimeOptions.session_path` | 宿主钉住的会话文件：存在则续写，不存在则懒建（第一次写盘才出现）；路径原样使用（只展开开头的 `~`），与 `resume` 同时给会报错 |
 | `RuntimeOptions.coding_scaffolding` | `False` 跳过快照日记、子代理工具与自动标题；后台任务管理器与 LSP 客户端是引用计数单例，仍会获取（bash/lsp 工具会惰性用到它们，跳过获取反而没人释放） |
 
 `examples/unattended_bot.py` 是这三者的完整用法。

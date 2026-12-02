@@ -110,19 +110,6 @@ class RuntimeOptions:
     model_id: str | None = None
     thinking: str | None = None
     resume: Path | str | None = None
-    #: Host-supplied system prompt: replaces the base blocks entirely
-    #: (``AgentProfile.extra_prompt`` still appends). ``None`` keeps the
-    #: coding-agent prompt.
-    system_prompt: str | None = None
-    #: Host-pinned session file. Existing → resume; missing → a lazy new
-    #: session at exactly this path. Mutually exclusive with ``resume``.
-    session_path: Path | str | None = None
-    #: ``False`` skips the coding-agent scaffolding an unattended host never
-    #: uses: journal backups, the task tool and the auto-titler/skill-hint
-    #: caches. The refcounted job manager and LSP clients stay acquired — the
-    #: bash/lsp tools create them lazily, so skipping the acquire would leave
-    #: them unreleased.
-    coding_scaffolding: bool = True
     #: Role-side assembly: identity and capability policy. Generic run knobs
     #: stay on this dataclass; the profile owns what used to be role flags.
     profile: AgentProfile = field(default_factory=AgentProfile)
@@ -148,6 +135,20 @@ class RuntimeOptions:
     tools: list | None = None
     #: Retry cadence for late MCP servers.
     mcp_retry_interval_s: float = 10.0
+    #: Host-supplied system prompt: replaces the base blocks entirely
+    #: (``AgentProfile.extra_prompt`` still appends). ``None`` keeps the
+    #: coding-agent prompt.
+    system_prompt: str | None = None
+    #: Host-pinned session file. Existing → resume; missing → a lazy new
+    #: session at this path (a leading ``~`` expands). Mutually exclusive
+    #: with ``resume``.
+    session_path: Path | str | None = None
+    #: ``False`` skips the coding-agent scaffolding an unattended host never
+    #: uses: journal backups, the task tool and the auto-titler/skill-hint
+    #: caches. The refcounted job manager and LSP clients stay acquired — the
+    #: bash/lsp tools create them lazily, so skipping the acquire would leave
+    #: them unreleased.
+    coding_scaffolding: bool = True
 
 
 class Runtime:

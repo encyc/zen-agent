@@ -10,8 +10,8 @@ A bot is a ``Runtime`` with three knobs a coding agent never sets:
   tool, journal backups or auto-titler.
 
 ``ChatController`` drives the run. The ``AgentEvent`` stream is projected into
-wire frames the way a chat sidecar would send them upstream, and the last frame
-closes the run.
+the frames a chat sidecar would send upstream — deltas while the model talks,
+one frame per tool call.
 
     uv run python examples/unattended_bot.py
 """
@@ -125,8 +125,8 @@ def project(event) -> dict | None:
 
 
 async def main() -> int:
-    # The platform owns the transcript path; everything else stays in a temp dir
-    # so the demo leaves nothing behind.
+    # The platform owns the transcript path; the rest of the demo lives under a
+    # throwaway directory so it never touches the caller's project.
     workdir = Path(tempfile.mkdtemp(prefix="zenbot-"))
     session_path = workdir / "conv-42.jsonl"
 

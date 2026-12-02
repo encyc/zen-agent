@@ -74,7 +74,11 @@ async def test_session_path_is_honored_and_lazy(runtime_factory, tmp_path):
     assert runtime.session.path == target
     assert target.parent.is_dir(), "the host's directory is created for it"
     assert not target.exists(), "a lazy session writes nothing until a message"
+    assert runtime.unused_session is False, "the host's file is never close()'s to delete"
     assert not any("resume" in w for w in runtime.warnings)
+
+    await runtime.close()
+    assert not target.exists(), "an unused host session is not materialized"
 
 
 async def test_session_path_resumes_an_existing_transcript(runtime_factory, tmp_path):
