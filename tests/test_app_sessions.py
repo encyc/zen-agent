@@ -30,6 +30,34 @@ async def test_fork_copies_messages_and_switches(session_runtime):
     assert len(runtime.agent.messages) == 2  # user + assistant copied over
 
 
+async def test_fork_of_another_saved_session_lands_beside_it_and_keeps_the_slot(
+    session_runtime,
+):
+    runtime = session_runtime
+    manager = SessionManager(runtime)
+    await runtime.agent.prompt("hello")
+    current = manager.current()
+    original = current.read_text(encoding="utf-8")
+    # A neighbour nobody holds: the sidebar lists it, the slot does not.
+    neighbour = current.with_name("20260101-000000.jsonl")
+    neighbour.write_text(original, encoding="utf-8")
+
+    forked = await manager.fork(neighbour)
+
+    assert manager.current() == current  # the open conversation never moves
+    assert forked.parent == neighbour.parent and forked.is_file()
+    entries = {entry.path: entry for entry in manager.entries()}
+    assert entries[forked].derived_from == neighbour.stem
+    assert neighbour.read_text(encoding="utf-8") == original
+
+
+async def test_fork_of_a_missing_session_is_a_value_error(session_runtime):
+    manager = SessionManager(session_runtime)
+
+    with pytest.raises(ValueError):
+        await manager.fork(manager.current().with_name("absent.jsonl"))
+
+
 async def test_delete_moves_to_trash_instead_of_unlink(session_runtime):
     runtime = session_runtime
     manager = SessionManager(runtime)

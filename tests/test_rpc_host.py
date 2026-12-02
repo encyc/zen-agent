@@ -737,6 +737,79 @@ async def test_archive_of_a_missing_file_is_a_session_invalid_refusal(host_env):
     assert frame["code"] == "session_invalid"
 
 
+async def test_rename_and_pin_ops_address_the_row_not_the_slot(host_env):
+    """A row the desktop only lists renames/pins on the sidecar; the slot keeps
+    the conversation it holds, so acting on a row never navigates."""
+    from zenagent.agent.session import read_session_pins, read_session_titles
+    from zenagent.app.sessions import SessionManager
+
+    host = host_env.build()
+    host_env.slot.server.sessions = SessionManager(host_env.slot.runtime)
+    before = host_env.slot.runtime.session.path
+    directory = project.project_sessions_dir(root=host_env.alpha)
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / "20260102-000000.jsonl"
+    target.write_text(
+        json.dumps({"role": "user", "content": "old", "timestamp": 1}) + "\n",
+        encoding="utf-8",
+    )
+
+    renamed = await call(
+        host,
+        host_env.writes,
+        {
+            "type": "session",
+            "op": "rename",
+            "path": str(target),
+            "title": "Renamed",
+            "id": "r",
+        },
+    )
+
+    assert renamed["ok"] is True
+    assert renamed["path"] == str(target) and renamed["title"] == "Renamed"
+    assert read_session_titles(directory) == {target.name: "Renamed"}
+
+    pinned = await call(
+        host,
+        host_env.writes,
+        {"type": "session", "op": "pin", "path": str(target), "pinned": True, "id": "p"},
+    )
+
+    assert pinned["ok"] is True and pinned["pinned"] is True
+    assert read_session_pins(directory) == {target.name}
+    assert host_env.slot.runtime.session.path == before
+
+
+async def test_fork_op_with_a_path_forks_beside_it_and_stays_on_the_slot(host_env):
+    """Forking another row writes the new session where that row lives; the
+    open conversation is not switched away from."""
+    from zenagent.app.sessions import SessionManager
+
+    host = host_env.build()
+    host_env.slot.server.sessions = SessionManager(host_env.slot.runtime)
+    before = host_env.slot.runtime.session.path
+    directory = project.project_sessions_dir(root=host_env.alpha)
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / "20260103-000000.jsonl"
+    target.write_text(
+        json.dumps({"role": "user", "content": "hello", "timestamp": 1}) + "\n",
+        encoding="utf-8",
+    )
+
+    frame = await call(
+        host,
+        host_env.writes,
+        {"type": "session", "op": "fork", "path": str(target), "id": "f"},
+    )
+
+    assert frame["ok"] is True and frame["opened"] is False
+    forked = Path(frame["path"])
+    assert forked.parent == directory and forked.is_file()
+    assert forked.read_text(encoding="utf-8").count('"user"') == 1
+    assert host_env.slot.runtime.session.path == before
+
+
 async def test_session_list_honors_the_archived_filter(host_env):
     from zenagent.agent.session import set_session_archived
     from zenagent.app.sessions import SessionManager

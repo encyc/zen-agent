@@ -212,7 +212,7 @@ test('a project discovered from sessions can start its own session', async ({ pa
     )
     .toBe(true)
 })
-test('the current row menu pins and renames; other rows omit both actions', async ({ page }) => {
+test('the current row menu pins and renames through the open conversation', async ({ page }) => {
   await boot(page, initialState())
   await page.locator('[data-session-path="/sessions/a.jsonl"] [data-action="menu"]').click()
   await page.getByRole('menuitem', { name: '置顶' }).click()
@@ -240,10 +240,52 @@ test('the current row menu pins and renames; other rows omit both actions', asyn
       ),
     )
     .toBe(true)
+})
+test('a row nobody is looking at offers the same actions and acts on its own path', async ({
+  page,
+}) => {
+  await boot(page, initialState())
+  await page.locator('[data-session-path="/sessions/b.jsonl"] [data-action="menu"]').click()
+  // Same menu as the open row — minus the two conversation-rewriting entries,
+  // which never belonged in a row menu.
+  await expect(page.getByRole('menuitem', { name: '置顶' })).toHaveCount(1)
+  await expect(page.getByRole('menuitem', { name: '重命名' })).toHaveCount(1)
+  await expect(page.getByRole('menuitem', { name: '撤销上一轮' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: '压缩上下文' })).toHaveCount(0)
+
+  await page.getByRole('menuitem', { name: '置顶' }).click()
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__ZEN_E2E__.calls.some(
+          (call) =>
+            call.type === 'session' &&
+            call.op === 'pin' &&
+            call.path === '/sessions/b.jsonl' &&
+            call.pinned === true,
+        ),
+      ),
+    )
+    .toBe(true)
 
   await page.locator('[data-session-path="/sessions/b.jsonl"] [data-action="menu"]').click()
-  await expect(page.getByRole('menuitem', { name: '置顶' })).toHaveCount(0)
-  await expect(page.getByRole('menuitem', { name: '重命名' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: '重命名' }).click()
+  const input = page.locator('[data-session-path="/sessions/b.jsonl"] input')
+  await input.fill('行内标题')
+  await input.press('Enter')
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__ZEN_E2E__.calls.some(
+          (call) =>
+            call.type === 'session' &&
+            call.op === 'rename' &&
+            call.path === '/sessions/b.jsonl' &&
+            call.title === '行内标题',
+        ),
+      ),
+    )
+    .toBe(true)
 })
 test('delete needs two clicks on the same row', async ({ page }) => {
   await boot(page, initialState())

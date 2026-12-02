@@ -50,7 +50,13 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
     setEditing(false)
     if (!commit) return
     const next = inputRef.current?.value.trim() ?? ''
-    if (next !== '' && next !== title) void renameSession(next)
+    // The bar only ever renames the session it shows; nothing on screen, no
+    // rename. The listed row wins, the view's path is the fallback while the
+    // list is still catching up.
+    const path = current?.path ?? currentPath
+    if (next !== '' && next !== title && path !== null) {
+      void renameSession(path, next)
+    }
   }
 
   const onTitleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {

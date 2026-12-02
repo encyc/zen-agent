@@ -25,7 +25,6 @@ from zenagent.agent.session import (
     set_session_pin,
     set_session_title,
     truncate_last_turn,
-    unique_session_path,
 )
 from zenagent.agent.subagents import carry_task_dir, trash_task_dir
 from zenagent.app import records
@@ -33,7 +32,12 @@ from zenagent.app.runtime import Runtime
 from zenagent.export import export_session
 from zenagent.i18n import t
 
-__all__ = ["SessionEntry", "SessionManager", "adopt_legacy_session"]
+__all__ = [
+    "SessionEntry",
+    "SessionManager",
+    "adopt_legacy_session",
+    "fork_saved_session",
+]
 
 
 def _inflight_task_ids() -> set[str]:
@@ -99,6 +103,60 @@ def adopt_legacy_session(path: Path, *, cwd: Path | None = None) -> Path:
     if title and destination.name not in read_session_titles(target_dir):
         set_session_title(destination, title)
     return destination
+
+
+def _fork_path(directory: Path) -> Path:
+    """A fresh ``<date>-<time>-fork.jsonl`` path in ``directory``.
+
+    A fork lands beside the session it copies, whatever project that is, so
+    the kernel's project-scoped naming cannot place it. The name shape is the
+    kernel's, and the collision rules are the kernel's too: the file must not
+    exist, and a lazy session that already reserved the name in this second
+    keeps it (so neither side writes into the other's transcript).
+    """
+    stem = session_module.session_path("fork").stem
+    candidate = Path(directory) / f"{stem}.jsonl"
+    counter = 0
+    while candidate.exists() or candidate in session_module._RESERVED_PATHS:
+        counter += 1
+        candidate = Path(directory) / f"{stem}-{counter}.jsonl"
+    session_module._RESERVED_PATHS.add(candidate)
+    return candidate
+
+
+def fork_saved_session(path: Path, *, root: Path | str | None = None) -> Path:
+    """Copy a saved transcript into a new fork beside it.
+
+    The source file is never modified and no runtime is involved, so a row the
+    desktop only lists can be forked where it lives. The fork lands in the
+    source's own transcript directory; ``root`` (the slot-owning caller passes
+    its runtime root) is recorded in the fork's header so the listing still
+    knows which project it belongs to, and is derived from the directory's
+    ``meta.json`` when the caller has no slot to ask.
+    """
+    source = Path(path).expanduser()
+    directory = source.parent
+    if _same_directory(directory, project.legacy_sessions_dir()):
+        raise ValueError(t("session.fork_no_project", target=source))
+    project_root = (
+        root if root is not None else project.project_root_for_sessions_dir(directory)
+    )
+    source_session = Session(source)
+    messages = source_session.load()
+    target = Session(
+        _fork_path(directory),
+        derived_from=source.stem,
+        cwd=project_root or None,
+    )
+    for message in messages:
+        target._append_sync(message)
+    for record in source_session.carry_records(
+        messages, keep=records.keep_for_rewrite(keep_goal=False)
+    ):
+        target.append_meta(record)
+    # Historical subagent transcripts follow the history they describe.
+    carry_task_dir(source, target.path, skip=_inflight_task_ids())
+    return target.path
 
 
 @dataclass
@@ -385,27 +443,25 @@ class SessionManager:
         await self.runtime.switch_session(None)
         return self.current()
 
-    async def fork(self) -> Path:
-        """Copy the current transcript into a new session and switch to it."""
+    async def fork(self, path: Path | None = None) -> Path:
+        """Copy a transcript into a new session.
+
+        Without ``path`` — or for the session this slot already holds — the
+        fork becomes the slot's conversation, so the caller lands in it. Any
+        other saved session is forked in its own project and the slot keeps
+        the conversation it holds, exactly as rename/pin leave the view where
+        it is: a row action never navigates.
+        """
         self._touch_project_meta()
-        source = self.current()
-        source_session = Session(source)
-        messages = source_session.load()
-        target = Session(
-            unique_session_path("fork", root=self.runtime.root),
-            derived_from=source.stem,
-            cwd=self.runtime.root,
-        )
-        for message in messages:
-            target._append_sync(message)
-        for record in source_session.carry_records(
-            messages, keep=records.keep_for_rewrite(keep_goal=False)
-        ):
-            target.append_meta(record)
-        # Historical subagent transcripts follow the history they describe.
-        carry_task_dir(source, target.path, skip=_inflight_task_ids())
-        await self.runtime.switch_session(target.path)
-        return target.path
+        current = self.current()
+        source = current if path is None else Path(path).expanduser()
+        if source == current:
+            target = fork_saved_session(source, root=self.runtime.root)
+            await self.runtime.switch_session(target)
+            return target
+        if not source.is_file():
+            raise ValueError(t("session.not_found", target=source))
+        return fork_saved_session(source)
 
     def adopt(self, path: Path) -> Path:
         """Move a legacy session into this project; see :func:`adopt_legacy_session`."""

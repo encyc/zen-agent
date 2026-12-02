@@ -512,10 +512,48 @@ class SessionOps:
                 self.chat.reload_transcript(drop_pending=True)
             return {"path": str(path)}
         if op == "fork":
-            path = await self.sessions.fork()
-            if self.chat is not None:
+            # A path names a row the client only lists: the fork is written in
+            # that row's own project and the slot keeps its conversation.
+            # Without one, the open conversation is forked and the slot moves
+            # into the fork.
+            target = request.get("path")
+            wanted = (
+                Path(target).expanduser()
+                if isinstance(target, str) and target.strip()
+                else None
+            )
+            opens_fork = wanted is None or wanted == self.runtime.session.path
+            try:
+                path = await self.sessions.fork(wanted)
+            except ValueError as exc:
+                raise Refusal(str(exc), code="session_invalid") from exc
+            if self.chat is not None and opens_fork:
                 self.chat.reload_transcript(drop_pending=True)
-            return {"path": str(path)}
+            return {"path": str(path), "opened": opens_fork}
+        if op == "rename":
+            target = request.get("path")
+            if not isinstance(target, str) or not target.strip():
+                raise Refusal("rename needs path")
+            title = request.get("title")
+            if not isinstance(title, str):
+                raise Refusal("rename needs title")
+            try:
+                stored = self.sessions.rename(Path(target).expanduser(), title)
+            except ValueError as exc:
+                raise Refusal(str(exc), code="session_invalid") from exc
+            return {"path": str(Path(target).expanduser()), "title": stored}
+        if op == "pin":
+            target = request.get("path")
+            if not isinstance(target, str) or not target.strip():
+                raise Refusal("pin needs path")
+            pinned = request.get("pinned")
+            if not isinstance(pinned, bool):
+                raise Refusal("pin needs pinned: true or false")
+            try:
+                state = self.sessions.set_pin(Path(target).expanduser(), pinned)
+            except ValueError as exc:
+                raise Refusal(str(exc), code="session_invalid") from exc
+            return {"path": str(Path(target).expanduser()), "pinned": state}
         if op == "resume":
             target = request.get("path")
             if not isinstance(target, str) or not target.strip():

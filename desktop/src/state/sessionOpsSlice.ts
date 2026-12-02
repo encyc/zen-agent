@@ -36,8 +36,6 @@ type SessionOpsSlice = Pick<
   | 'clearContinuations'
   | 'clearPending'
   | 'clearTodos'
-  | 'compactNow'
-  | 'undoLast'
 >
 
 export const sessionOpsSlice: StateCreator<AppState, [], [], SessionOpsSlice> = (
@@ -59,7 +57,19 @@ export const sessionOpsSlice: StateCreator<AppState, [], [], SessionOpsSlice> = 
     )
   },
 
-  async forkSession() {
+  async forkSession(path) {
+    // A row that is not on screen forks where it lives: the new session joins
+    // its project's list and the view stays put, the way every other row
+    // action behaves. Only the open conversation's fork becomes the slot's.
+    if (path !== undefined && path !== useSessionStore.getState().currentPath) {
+      await runSessionOp(
+        appHooks(get, _set),
+        { type: 'session', op: 'fork', path },
+        () => get().refreshSessions(),
+        { bind: false },
+      )
+      return
+    }
     await runSessionOp(appHooks(get, _set), { type: 'session', op: 'fork' }, async (frame) => {
       adoptSessionPath(frame)
       await refreshAfterSessionChange(get, { adopt: true })
@@ -120,14 +130,36 @@ export const sessionOpsSlice: StateCreator<AppState, [], [], SessionOpsSlice> = 
     )
   },
 
-  async renameSession(title) {
-    await runSessionCommand(appHooks(get, _set), 'rename', title)
-    await get().refreshSessions()
+  async renameSession(path, title) {
+    // The open conversation renames through its own command (an unsaved one
+    // materializes on that intent); any other row renames on the sidecar and
+    // never binds the slot to a session nobody is looking at.
+    if (path === useSessionStore.getState().currentPath) {
+      await runSessionCommand(appHooks(get, _set), 'rename', title)
+      await get().refreshSessions()
+      return
+    }
+    await runSessionOp(
+      appHooks(get, _set),
+      { type: 'session', op: 'rename', path, title },
+      () => get().refreshSessions(),
+      { bind: false },
+    )
   },
 
-  async togglePin(pinned) {
-    await runSessionCommand(appHooks(get, _set), 'pin', pinned ? 'off' : 'on')
-    await get().refreshSessions()
+  async togglePin(path, pinned) {
+    // ``pinned`` is the row's state now; both branches send the opposite.
+    if (path === useSessionStore.getState().currentPath) {
+      await runSessionCommand(appHooks(get, _set), 'pin', pinned ? 'off' : 'on')
+      await get().refreshSessions()
+      return
+    }
+    await runSessionOp(
+      appHooks(get, _set),
+      { type: 'session', op: 'pin', path, pinned: !pinned },
+      () => get().refreshSessions(),
+      { bind: false },
+    )
   },
 
   async importSession(path) {
@@ -203,18 +235,6 @@ export const sessionOpsSlice: StateCreator<AppState, [], [], SessionOpsSlice> = 
     await statusOp(appHooks(get, _set), { type: 'session', op: 'clear_todos' })
   },
 
-  async compactNow() {
-    await runSessionOp(appHooks(get, _set), { type: 'session', op: 'compact' }, async () => {
-      await get().refreshTranscript()
-      await get().refreshStatus()
-    })
-  },
-
-  async undoLast() {
-    await runSessionOp(appHooks(get, _set), { type: 'session', op: 'undo' }, () =>
-      refreshAfterSessionChange(get, { adopt: true }),
-    )
-  },
 })
 
 /** Run a session op whose only follow-up is a status refresh. */

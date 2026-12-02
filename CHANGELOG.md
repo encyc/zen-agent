@@ -3,6 +3,21 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+### Fixed
+
+- **The desktop session row menu is one menu again.** Rename, pin, fork,
+  archive and delete all name the row's own path, so a session you are not
+  looking at offers exactly what the open one does; the two entries that
+  rewrote the conversation on screen (undo last turn, compact context) left
+  the menu, and `/undo` / `/compact` in the composer remain the way to reach
+  them. Forking another row writes the fork beside its source and keeps the
+  view where it was, the way pin and rename already behaved: a row action
+  never navigates. Under it, `session fork`, `rename` and `pin` now carry a
+  path (a slot-free sidecar write for the latter two), so the desktop is not
+  limited to acting on the conversation it holds.
+
 ## v0.16.8 — 2026-12-02
 
 ### Added

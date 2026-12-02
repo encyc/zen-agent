@@ -492,26 +492,55 @@ test('a bind that finishes after the person moved on does not pull the view back
 test('a session op on an unheld view binds first', async () => {
   const host = scripted({ held: [A], files: { [B]: [] } })
   reset(host, B)
-  await useAppStore.getState().compactNow()
+  await useAppStore.getState().clearPending()
   assert.deepEqual(
     kinds(host).filter((kind) => !['status', 'models', 'commands'].includes(kind)).slice(0, 2),
-    ['session:resume', 'session:compact'],
+    ['session:resume', 'session:clear_pending'],
   )
-  assert.equal(host.log.requests.find((request) => request.op === 'compact')?.session, B)
+  assert.equal(host.log.requests.find((request) => request.op === 'clear_pending')?.session, B)
 })
 
 test('rename and pin bind first, and only once', async () => {
   const host = scripted({ held: [A], files: { [B]: [] } })
   reset(host, B)
-  await useAppStore.getState().renameSession('新名字')
+  await useAppStore.getState().renameSession(B, '新名字')
   assert.deepEqual(
     kinds(host).filter((kind) => !['status', 'models', 'commands'].includes(kind)).slice(0, 2),
     ['session:resume', 'command:rename'],
   )
-  await useAppStore.getState().togglePin(true)
+  await useAppStore.getState().togglePin(B, true)
   // Held since the rename: the pin goes straight out, with no second bind.
   assert.ok(kinds(host).includes('command:pin'))
   assert.equal(kinds(host).filter((kind) => kind === 'session:resume').length, 1)
+})
+
+test('rename and pin on a row that is not on screen never bind', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  await useAppStore.getState().renameSession(B, '新名字')
+  await useAppStore.getState().togglePin(B, false)
+  const addressed = host.log.requests
+    .filter((request) => request.type === 'session' && request.op !== 'list')
+    .map((request) => [request.op, request.path, request.title ?? request.pinned])
+  assert.deepEqual(addressed, [
+    ['rename', B, '新名字'],
+    ['pin', B, true],
+  ])
+  assert.equal(kinds(host).includes('session:resume'), false)
+  assert.equal(useSessionStore.getState().currentPath, A)
+})
+
+test('forking another row forks in place and keeps the view', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  await useAppStore.getState().forkSession(B)
+  const fork = host.log.requests.find(
+    (request) => request.type === 'session' && request.op === 'fork',
+  )
+  assert.equal(fork?.path, B)
+  assert.equal(kinds(host).includes('session:resume'), false)
+  assert.ok(kinds(host).includes('session:list'), 'the new row needs a refresh')
+  assert.equal(useSessionStore.getState().currentPath, A)
 })
 
 test('cancel never binds', async () => {

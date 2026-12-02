@@ -83,12 +83,12 @@ export interface AppState {
   setMode(mode: Mode): Promise<void>
   setThinking(level: string): Promise<void>
   newSession(): Promise<void>
-  forkSession(): Promise<void>
+  forkSession(path?: string): Promise<void>
   openSession(path: string): Promise<void>
   deleteSession(path: string): Promise<void>
   archiveSession(path: string, archived: boolean): Promise<void>
-  renameSession(title: string): Promise<void>
-  togglePin(pinned: boolean): Promise<void>
+  renameSession(path: string, title: string): Promise<void>
+  togglePin(path: string, pinned: boolean): Promise<void>
   importSession(path: string): Promise<boolean>
   exportSession(format: ExportFormat): Promise<string | null>
   promotePending(id: number): Promise<void>
@@ -97,8 +97,6 @@ export interface AppState {
   clearPending(): Promise<void>
   clearContinuations(): Promise<void>
   clearTodos(): Promise<void>
-  compactNow(): Promise<void>
-  undoLast(): Promise<void>
 }
 
 /** The switch helpers' view of this store; the store keeps the state,

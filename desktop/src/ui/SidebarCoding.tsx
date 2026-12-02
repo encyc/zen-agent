@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '../state/appStore'
 import { PANE_CAP, usePanesStore } from '../state/sessionPanes'
-import { canForkSession, isBlockedSession } from '../state/sessionSelectors'
+import { isBlockedSession } from '../state/sessionSelectors'
 import {
   currentPending,
   useNoticeStore,
@@ -82,8 +82,6 @@ export function SidebarCoding() {
   const archiveSession = useAppStore((state) => state.archiveSession)
   const forkSession = useAppStore((state) => state.forkSession)
   const openSession = useAppStore((state) => state.openSession)
-  const undoLast = useAppStore((state) => state.undoLast)
-  const compactNow = useAppStore((state) => state.compactNow)
   const busy = useAppStore((state) => state.busy)
   const pending = useStatusStore((state) => currentPending(state.status).length)
   const [menu, setMenu] = useState<RowMenu | null>(null)
@@ -150,7 +148,7 @@ export function SidebarCoding() {
     setEditing(null)
     const previous = sessions.find((session) => session.path === path)
     const next = title.trim()
-    if (next !== '' && next !== (previous?.title || previous?.name || '')) void renameSession(next)
+    if (next !== '' && next !== (previous?.title || previous?.name || '')) void renameSession(path, next)
   }
 
   const deleteRow = (path: string) => {
@@ -392,70 +390,47 @@ export function SidebarCoding() {
               items[next]?.focus()
             }}
           >
-            {menuSession.path === currentPath && (
-              <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={css.menuItem}
-                  onClick={() => {
-                    setEditing(menuSession.path)
-                    setMenu(null)
-                  }}
-                >
-                  {t('session.rename')}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={css.menuItem}
-                  onClick={() => {
-                    setMenu(null)
-                    void togglePin(menuSession.pinned === true)
-                  }}
-                >
-                  {menuSession.pinned ? t('session.unpin') : t('session.pin')}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={css.menuItem}
-                  disabled={busy}
-                  onClick={() => {
-                    setMenu(null)
-                    void undoLast()
-                  }}
-                >
-                  {t('session.undo')}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={css.menuItem}
-                  disabled={busy}
-                  onClick={() => {
-                    setMenu(null)
-                    void compactNow()
-                  }}
-                >
-                  {t('session.compact')}
-                </button>
-                {canForkSession(currentPath, menuSession.path) && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={css.menuItem}
-                    onClick={() => {
-                      setMenu(null)
-                      showConversation()
-                      void forkSession()
-                    }}
-                  >
-                    {t('session.fork')}
-                  </button>
-                )}
-              </>
-            )}
+            {/* One menu for every row: rename, pin, fork, archive, delete all
+                address the row's own path, so a session you are not looking
+                at offers exactly what the open one does. Undo/compact stay out
+                — they rewrite the conversation on screen and belong to the
+                composer, not to a row menu. */}
+            <button
+              type="button"
+              role="menuitem"
+              className={css.menuItem}
+              onClick={() => {
+                setEditing(menuSession.path)
+                setMenu(null)
+              }}
+            >
+              {t('session.rename')}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={css.menuItem}
+              onClick={() => {
+                setMenu(null)
+                void togglePin(menuSession.path, menuSession.pinned === true)
+              }}
+            >
+              {menuSession.pinned ? t('session.unpin') : t('session.pin')}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={css.menuItem}
+              onClick={() => {
+                setMenu(null)
+                // Forking the open session lands in the fork; forking another
+                // row only adds it to that project's list.
+                if (menuSession.path === currentPath) showConversation()
+                void forkSession(menuSession.path)
+              }}
+            >
+              {t('session.fork')}
+            </button>
             {/* Reversible: one click, no arm. No transcript yet — nothing to put away. */}
             {(menuSession.messages > 0 || menuSession.path === currentPath) && (
               <button
