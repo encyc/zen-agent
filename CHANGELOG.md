@@ -3,51 +3,48 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased
+## v0.16.8 — 2026-12-02
 
 ### Added
 
-- **`wait` stops a background child by id.** `wait action="kill" job_id="task_2"`
-  ends that run — cooperative first (`child.abort()`, so the child finishes its
-  turn, writes its transcript end line and reports `aborted` honestly), then a
-  hard cancel after a five-second grace. `TaskManager.kill` is the new core and
-  `kill` on an already-finished run is a no-op, not an error. Before this, a
-  background child had no stop switch at all: only `close()` (every run) or the
-  wall-clock watchdog could end one, which is why the timeout had to stay.
-- **`wait` reports a running child's progress** instead of only
-  `still running after Ns`: elapsed time, turns, tokens, the last tool it called,
-  the last text it produced, and its transcript path. The snapshot comes from
-  the recorder that already collected this data for the tool card, so the
-  parent can decide between waiting, narrowing, and killing without another
-  round trip.
-- **`/jobs kill task_N` stops a background subagent from the TUI/REPL.** The
-  command now covers both background families — bash jobs (`bg_N`) and
-  subagent tasks (`task_N`) — and `/jobs` lists running tasks alongside jobs.
-  The handler moved to `zenagent/app/background_commands.py` (the
-  `commands.py` allowlist note already called for splitting the job
-  subcommands out), which also paid that file down from 920 to 901 lines.
-- **A killed or cancelled child leaves a terminal record.** The cancellation
-  handler writes the transcript end line, the ledger row and an
+- **A background subagent can be stopped by id — by the agent and by you.**
+  The model reaches it with `wait action="kill" job_id="task_2"`, the TUI/REPL
+  with `/jobs kill task_2`; both land in the new `TaskManager.kill`:
+  cooperative first (`child.abort()`, so the child finishes its turn and
+  writes its transcript end line), then a hard cancel after five seconds of
+  grace. Killing a finished run is a no-op, not an error. Before this a
+  background child had no stop switch at all — only `close()` (every run) or
+  the wall-clock watchdog could end one, which is why the timeout had to stay.
+- **`wait` on a running child reports what it is doing** instead of only
+  `still running after Ns`: elapsed time, turns, tokens, the last tool it
+  called, the last text it produced, and its transcript path — read from the
+  recorder that already collected them for the tool card. Enough to decide
+  between waiting, narrowing the task, and killing it without another round
+  trip. `/jobs` likewise lists running tasks beside bash jobs.
+- **A cancelled child leaves a terminal record.** The cancellation handler
+  writes the transcript end line, the ledger row and an
   `<task-result status="aborted" reason="killed">` envelope, which the
   coroutine's own tail can no longer do once it is cancelled. A background
   run's `status` now mirrors the child's outcome (`aborted`, `truncated`, …)
-  instead of always reading `ok` when the coroutine returned normally.
+  instead of always reading `ok` when the coroutine returned.
 
 ### Changed
 
-- **The background-run registry moved to `zenagent/agent/task_registry.py`.**
-  `TaskRun`, `TaskManager`, `kill`, the process-wide manager and the envelope
-  format now live there; `subagents_runtime` re-exports them, so every caller
-  keeps its import. The runtime module had crossed the 800-line architecture
-  cap with the new lifecycle code, and the registry is the seam that was
-  already there (it is the thing `wait` talks to).
-- **`[task].timeout_s` defaults to 0 — no wall-clock ceiling.** A clock cannot
-  tell a slow child from a stuck one, and the fuses it enforced discarded runs
-  that were still making progress (a 900s audit left 30 turns and 7.3M tokens
-  of work with nothing to show). A run now ends when the model stops, the
-  provider fails, a tool asks to terminate, or the parent kills it. The knob
-  stays for unattended setups that want a fuse; the `truncated` /
-  `reason="timeout"` outcome is unchanged when it is set.
+- **`[task].timeout_s` defaults to 0 — a subagent run has no wall-clock
+  ceiling.** A clock cannot tell a slow child from a stuck one, and the fuse
+  it enforced discarded work that was still progressing: a 900-second audit
+  left 30 turns and 7.3M tokens with one line to show for it. A run now ends
+  when the model stops, the provider fails, a tool asks to terminate, or the
+  parent kills it. The knob stays for unattended setups (the desktop
+  parameters page shows the new default), and `truncated` /
+  `reason="timeout"` is unchanged when it is set.
+- **The background-run registry lives in `zenagent/agent/task_registry.py`.**
+  `TaskRun`, `TaskManager`, the process-wide manager, `kill` and the envelope
+  format were the registry half of a module that had crossed the 800-line
+  architecture cap; `subagents_runtime` re-exports them, so every caller keeps
+  its import. The `/jobs` handler moved the same way, to
+  `zenagent/app/background_commands.py`, which paid `commands.py` down from
+  920 to 901 lines.
 
 ## v0.16.7 — 2026-12-01
 
