@@ -92,7 +92,7 @@ def _host_prompt(runtime: Runtime, override: str) -> RenderedPrompt:
     own persona. A loaded extension's prompt text has no such contract, so it
     is dropped with one warning instead of silently reshaping the persona.
     """
-    if runtime._extension_prompt.strip():
+    if runtime._extension_prompt.strip() or runtime._extension_sections:
         runtime._note(
             "extension prompt text ignored: system_prompt replaces the base prompt"
         )

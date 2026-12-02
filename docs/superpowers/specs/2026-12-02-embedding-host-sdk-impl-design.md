@@ -112,10 +112,15 @@
 | 位置 | 现状 | `False` 时 |
 |---|---|---|
 | `bootstrap.py:176` `journal_for(...)` | `BackupPolicy.enabled=True`，每条消息都做写盘快照 | `runtime.journal = None`（`attach_journal` / `/restore` 自然关闭） |
-| `bootstrap.py:186` `acquire_job_manager()` | 进程级引用计数 | 不获取，`_jobs_acquired` 保持 `False` |
-| `bootstrap.py:192` `acquire_clients()` | 进程级 LSP 缓存 | 不获取，`_lsp_acquired` 保持 `False` |
 | `bootstrap.py:241` `build_task_tool(...)` | 子代理工具 | `runtime.task_tool` 保持 `None` |
-| `bootstrap.py:342` `AutoTitler` | 每个新会话多一次模型调用 | 不挂 |
+| `bootstrap.py:342` `AutoTitler` + `HintCache` | 每个新会话多一次模型调用 | 不挂 |
+
+**实现修正（2026-12-02，评审发现）**：`acquire_job_manager()` / `acquire_clients()`
+**不在开关内**，无条件获取。原稿把它们列进来，是以"纯开销"为前提；实测两者只是
+计数器（`acquire_clients` 就是 `_refs += 1`，`JobManager` 是个空字典对象）。而默认工具集
+里仍注册 `bash` / `lsp`，它们**惰性**获取同一个单例——跳过 acquire 就没人 release，
+`close()` 不回收，同进程里另一个 runtime 的 close 还会把引用计数清零、误杀它。开关
+真正省下的是每条消息一次写盘快照（journal）与每个新会话一次模型调用（titler）。
 
 `close()` 已有 `if self._jobs_acquired:` / `if self._lsp_acquired:` 保护，不用改。
 **auto-titler 折叠进这个开关是本次的扩展**：下游清单没列它，但它和上面四项同类——为

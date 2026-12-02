@@ -118,8 +118,10 @@ class RuntimeOptions:
     #: session at exactly this path. Mutually exclusive with ``resume``.
     session_path: Path | str | None = None
     #: ``False`` skips the coding-agent scaffolding an unattended host never
-    #: uses: background jobs, LSP clients, the task tool, journal backups and
-    #: the auto-titler/skill-hint caches.
+    #: uses: journal backups, the task tool and the auto-titler/skill-hint
+    #: caches. The refcounted job manager and LSP clients stay acquired — the
+    #: bash/lsp tools create them lazily, so skipping the acquire would leave
+    #: them unreleased.
     coding_scaffolding: bool = True
     #: Role-side assembly: identity and capability policy. Generic run knobs
     #: stay on this dataclass; the profile owns what used to be role flags.

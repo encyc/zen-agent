@@ -56,6 +56,16 @@ async def test_extension_prompt_is_dropped_with_one_warning(runtime_factory):
     assert len(matching) == 1
 
 
+async def test_extension_section_is_dropped_with_a_warning(runtime_factory):
+    runtime = await runtime_factory(system_prompt="BOT", stream_fn=text_stream())
+    runtime._extension_sections = (("extra", "SECTION ONLY TEXT"),)
+
+    assert "SECTION ONLY TEXT" not in runtime._build_prompt([])
+
+    matching = [w for w in runtime.warnings if "extension prompt" in w]
+    assert len(matching) == 1
+
+
 async def test_session_path_is_honored_and_lazy(runtime_factory, tmp_path):
     target = tmp_path / "not-yet" / "conv-1.jsonl"
 
@@ -117,8 +127,28 @@ async def test_coding_scaffolding_off_skips_background_resources(runtime_factory
 
     assert runtime.task_tool is None
     assert runtime.journal is None
-    assert runtime._jobs_acquired is False
-    assert runtime._lsp_acquired is False
+
+
+async def test_coding_scaffolding_keeps_the_shared_refcounts_balanced(runtime_factory):
+    """The switch must not skip the refcounted singletons.
+
+    bash/lsp are still registered when a host keeps the default tool set, and
+    both acquire the process-wide manager/client cache lazily. Skipping the
+    acquire would leave that lazily created manager with no one to release it,
+    and a sibling runtime's close could tear it down under this one.
+    """
+    from zenagent.tools import jobs as jobs_mod
+    from zenagent.tools import lsp as lsp_mod
+
+    jobs_before, lsp_before = jobs_mod._refs, lsp_mod._refs
+    runtime = await runtime_factory(coding_scaffolding=False, stream_fn=text_stream())
+
+    assert jobs_mod._refs == jobs_before + 1
+    assert lsp_mod._refs == lsp_before + 1
+
+    await runtime.close()
+    assert jobs_mod._refs == jobs_before
+    assert lsp_mod._refs == lsp_before
 
 
 async def test_coding_scaffolding_off_closes_cleanly(runtime_factory):

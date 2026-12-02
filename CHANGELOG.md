@@ -7,15 +7,17 @@ matches the release tag; older history is in the repository tags and commits.
 
 ### Added
 
-- **An embedding host can bring its own prompt and its own session file.** Two
-  new `RuntimeOptions` fields: `system_prompt` replaces the coding-agent base
-  prompt outright (`AgentProfile.extra_prompt` still appends to it), and
-  `session_path` names the transcript file the host already tracks — resumed
-  when it exists, created lazily when it does not, and never removed by
-  `close()`. `coding_scaffolding=False` drops what an unattended host never
-  uses: the background job manager, LSP clients, the subagent tool, journal
-  backups and the auto-titler. `examples/unattended_bot.py` runs a
-  `ChatController` end to end on exactly those three knobs.
+- **An embedding host can bring its own prompt, its own session file, and ask
+  for less scaffolding.** Three new `RuntimeOptions` fields: `system_prompt`
+  replaces the coding-agent base prompt outright (`AgentProfile.extra_prompt`
+  still appends to it); `session_path` names the transcript file the host
+  already tracks — resumed when it exists, created lazily when it does not, and
+  never removed by `close()`; `coding_scaffolding=False` drops journal backups,
+  the subagent tool and the auto-titler/skill-hint caches. The refcounted job
+  manager and LSP clients stay acquired on purpose: the bash/lsp tools create
+  them lazily, so skipping the acquire would leave them unreleased.
+  `examples/unattended_bot.py` runs a `ChatController` end to end on the three
+  knobs.
 
 ## v0.16.9 — 2026-12-02
 

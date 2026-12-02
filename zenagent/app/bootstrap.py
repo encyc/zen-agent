@@ -184,21 +184,23 @@ async def assemble(
                 runtime.session.path, load_backup_policy(runtime.user_config)
             )
         runtime.todo_tool = build_todo_tool(runtime.session.path)
-        if scaffold:
-            # Refcount the process-wide background-job manager: closing one
-            # Runtime must not kill another live Runtime's jobs (last close
-            # wins). The todo tool is added by _recompose, which now owns the
-            # tool list.
-            from zenagent.tools.jobs import acquire_job_manager
+        # Refcount the process-wide background-job manager: closing one Runtime
+        # must not kill another live Runtime's jobs (last close wins). The todo
+        # tool is added by _recompose, which now owns the tool list. Both of
+        # these are counters around singletons, and the bash/lsp tools acquire
+        # them lazily when a host keeps the default tool set — so neither is
+        # part of ``coding_scaffolding``: skipping the acquire would leave a
+        # lazily created manager with no one to release it.
+        from zenagent.tools.jobs import acquire_job_manager
 
-            runtime._jobs_acquired = True
-            acquire_job_manager()
-            # Same refcount for the shared LSP clients: several resident slots
-            # of one host may sit on the same root and share one server.
-            from zenagent.tools.lsp import acquire_clients
+        runtime._jobs_acquired = True
+        acquire_job_manager()
+        # Same refcount for the shared LSP clients: several resident slots of
+        # one host may sit on the same root and share one language server.
+        from zenagent.tools.lsp import acquire_clients
 
-            runtime._lsp_acquired = True
-            acquire_clients()
+        runtime._lsp_acquired = True
+        acquire_clients()
         assembly = await plugin_wiring.boot_contributions(runtime, options)
 
         if runtime.profile.skills and options.tools is None:
