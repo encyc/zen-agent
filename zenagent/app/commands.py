@@ -557,6 +557,16 @@ async def _memory(services: AppServices, argument: str) -> CommandResult:
     argument = argument.strip()
     parts = argument.split()
     if not parts:
+        # The panel opens either way (people manage notes by hand); when the
+        # model cannot touch memory the header says so and how to turn it on.
+        if not services.runtime.memory_enabled:
+            return CommandResult(
+                screen="memory-manager",
+                message=t(
+                    "cmdmsg.memory_disabled",
+                    count=len(store.list_entries()) if store else 0,
+                ),
+            )
         return CommandResult(screen="memory-manager")
     head, rest = parts[0], parts[1:]
     if head == "add":

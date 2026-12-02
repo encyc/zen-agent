@@ -572,3 +572,27 @@ async def test_dirs_lists_the_runtime_cwd(runtime_factory, tmp_path):
     result = await build_default_commands(services).dispatch("dirs", "")
 
     assert str(tmp_path.resolve()) in result.message
+
+
+async def test_memory_command_explains_the_off_state(services):
+    """A closed project must say so; the panel still opens to read the notes."""
+    from zenagent.agent.memory_store import MemoryStore
+
+    runtime = services.runtime
+    MemoryStore(runtime.root).write_entry(title="旧", body="正文", source="test")
+    runtime.memory_enabled = False
+
+    registry = build_default_commands(services)
+    result = await registry.dispatch("memory", "")
+    assert result.screen == "memory-manager"
+    count = len(MemoryStore(runtime.root).list_entries())
+    assert f"{count} entries" in result.message  # still on disk, still readable
+    assert "config.toml" in result.message or "--memory" in result.message
+
+
+async def test_memory_command_is_quiet_when_enabled(services):
+    services.runtime.memory_enabled = True
+    registry = build_default_commands(services)
+    result = await registry.dispatch("memory", "")
+    assert result.screen == "memory-manager"
+    assert not result.message
