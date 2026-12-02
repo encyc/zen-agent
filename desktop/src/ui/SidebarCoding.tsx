@@ -38,7 +38,6 @@ import {
   MoreIcon,
   PinIcon,
   PlusIcon,
-  XIcon,
 } from './icons'
 import { formatAge } from './format'
 import { pickProjectFolder, pickSessionFileToOpen } from './sessions/fileDialog'
@@ -48,6 +47,13 @@ import { useDismiss } from './useDismiss'
 
 interface RowMenu {
   path: string
+  left: number
+  top: number
+}
+
+interface ProjectMenu {
+  path: string
+  root: string
   left: number
   top: number
 }
@@ -73,8 +79,8 @@ export function SidebarCoding() {
   const toggleProject = useSessionStore((state) => state.toggleProject)
   const projectEntries = useProjectStore((state) => state.projects)
   const addProject = useProjectStore((state) => state.addProject)
-  const removeProject = useProjectStore((state) => state.removeProject)
   const openProject = useAppStore((state) => state.openProject)
+  const deleteProject = useAppStore((state) => state.deleteProject)
   const newSession = useAppStore((state) => state.newSession)
   const renameSession = useAppStore((state) => state.renameSession)
   const togglePin = useAppStore((state) => state.togglePin)
@@ -85,12 +91,15 @@ export function SidebarCoding() {
   const pending = useStatusStore((state) => currentPending(state.status).length)
   const [menu, setMenu] = useState<RowMenu | null>(null)
   const [armed, setArmed] = useState<string | null>(null)
+  const [projectMenu, setProjectMenu] = useState<ProjectMenu | null>(null)
+  const [armedProject, setArmedProject] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   // Pages revealed per project: one on open, +1 per "more" click. Keyed by
   // project so an expand survives a session-list refresh.
   const [projectPages, setProjectPages] = useState<Record<string, number>>({})
   const [closedSections, setClosedSections] = useState<string[]>(readClosedSections)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const projectMenuRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
 
   const { pinned, projects } = useMemo(() => {
@@ -101,10 +110,6 @@ export function SidebarCoding() {
     }
   }, [sessions, projectEntries])
   const current = sessions.find((session) => session.path === currentPath) ?? null
-  const registeredProjects = useMemo(
-    () => new Set(projectEntries.map((entry) => entry.path)),
-    [projectEntries],
-  )
   const menuSession = menu === null ? null : sessions.find((session) => session.path === menu.path) ?? null
   const empty = pinned.length === 0 && projects.length === 0
 
@@ -125,6 +130,34 @@ export function SidebarCoding() {
     setMenu(null)
     setArmed(null)
     if (restoreFocus) triggerRef.current?.focus()
+  }
+
+  const closeProjectMenu = () => {
+    setProjectMenu(null)
+    setArmedProject(null)
+  }
+
+  const openProjectMenu = (
+    event: MouseEvent<HTMLButtonElement>,
+    path: string,
+    root: string,
+  ) => {
+    event.stopPropagation()
+    if (projectMenu?.root === root) {
+      closeProjectMenu()
+      return
+    }
+    // One floating surface at a time: a row menu left open behind this one
+    // would sit on top of it.
+    closeMenu()
+    const rect = event.currentTarget.getBoundingClientRect()
+    setArmedProject(null)
+    setProjectMenu({
+      path,
+      root,
+      left: Math.max(8, rect.left - 176 - 4),
+      top: rect.bottom + 4,
+    })
   }
 
   const toggleSection = (name: string) => {
@@ -164,6 +197,11 @@ export function SidebarCoding() {
     menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
   }, [menu])
 
+  useEffect(() => {
+    if (projectMenu === null) return
+    projectMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+  }, [projectMenu])
+
   useDismiss({
     inside: [menuRef],
     active: menu !== null,
@@ -176,6 +214,14 @@ export function SidebarCoding() {
       target.closest('[data-session-path]')?.getAttribute('data-session-path') === menu?.path,
     // Capture phase: App's document listener would otherwise cancel the run
     // before this menu sees the Escape.
+    captureEscape: true,
+  })
+
+  useDismiss({
+    inside: [projectMenuRef],
+    active: projectMenu !== null,
+    onDismiss: closeProjectMenu,
+    onEscape: closeProjectMenu,
     captureEscape: true,
   })
 
@@ -222,6 +268,7 @@ export function SidebarCoding() {
   }
 
   const renderProject = (group: SidebarProjectGroup) => {
+    const projectRoot = group.root !== '' ? group.root : (group.path ?? '')
     const collapsed = collapsedProjects.includes(group.project)
     const pages = projectPages[group.project] ?? 1
     const rows = group.sessions.slice(0, projectRowCount(group.sessions.length, pages))
@@ -262,17 +309,19 @@ export function SidebarCoding() {
               >
                 <PlusIcon size={12} />
               </button>
-              {registeredProjects.has(group.path) && (
-                <button
-                  type="button"
-                  className={css.projectAction}
-                  data-remove-project
-                  aria-label={t('sidebar.removeProject', { name: group.project })}
-                  onClick={() => removeProject(group.path as string)}
-                >
-                  <XIcon size={12} />
-                </button>
-              )}
+              <button
+                type="button"
+                className={css.projectAction}
+                data-project-menu
+                aria-label={t('sidebar.projectActions', { name: group.project })}
+                aria-haspopup="menu"
+                aria-expanded={projectMenu?.root === projectRoot}
+                onClick={(event) =>
+                  openProjectMenu(event, group.path as string, projectRoot)
+                }
+              >
+                <MoreIcon size={12} />
+              </button>
             </span>
           )}
         </div>
@@ -471,6 +520,66 @@ export function SidebarCoding() {
                 ? t('session.deleteArmed')
                 : t('session.delete')}
             </button>
+          </div>,
+          document.body,
+        )}
+      {projectMenu !== null &&
+        createPortal(
+          <div
+            ref={projectMenuRef}
+            className={css.menu}
+            role="menu"
+            tabIndex={-1}
+            style={{ left: projectMenu.left, top: projectMenu.top }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Tab') return
+              event.preventDefault()
+              closeProjectMenu()
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className={css.menuItem}
+              onClick={() => {
+                const path = projectMenu.path
+                closeProjectMenu()
+                void newSessionIn(path)
+              }}
+            >
+              {t('sidebar.new')}
+            </button>
+            {/* Two steps, same as a session row: the first click says what
+                will be lost, the second does it. A project with a live run is
+                refused by the host, whose notice says why. */}
+            {armedProject === projectMenu.root ? (
+              <>
+                <div className={css.menuHint}>{t('project.deleteHint')}</div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={css.menuItemDanger}
+                  data-project-delete-confirm
+                  onClick={() => {
+                    const target = projectMenu
+                    closeProjectMenu()
+                    void deleteProject(target.path, target.root)
+                  }}
+                >
+                  {t('project.deleteArmed')}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                role="menuitem"
+                className={css.menuItemDanger}
+                data-project-delete
+                onClick={() => setArmedProject(projectMenu.root)}
+              >
+                {t('project.delete')}
+              </button>
+            )}
           </div>,
           document.body,
         )}

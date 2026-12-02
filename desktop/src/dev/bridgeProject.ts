@@ -5,6 +5,23 @@ import type { BridgeHandler } from './bridgeTypes.ts'
 
 const handleProject: BridgeHandler = async (ctx, payload) => {
   const state = ctx.state
+  if (payload.op === 'delete') {
+    const root = String(payload.root ?? '')
+    state.deletedProjects = [...(state.deletedProjects ?? []), root]
+    state.projectOps = [...(state.projectOps ?? []), { op: 'delete', root }]
+    ctx.slotSessions.delete(root)
+    if (state.activeRoot === root) state.activeRoot = undefined
+    return {
+      type: 'result',
+      id: payload.id,
+      ok: true,
+      root,
+      sessions: 1,
+      closed: true,
+      active: state.activeRoot ?? '',
+      resident: [...ctx.slotSessions.keys()],
+    }
+  }
   if (payload.op === 'relocate') {
     if (state.relocateError !== undefined) {
       return { type: 'error', id: payload.id, message: state.relocateError }
@@ -26,6 +43,9 @@ const handleProject: BridgeHandler = async (ctx, payload) => {
   }
   if (payload.op !== 'open' && payload.op !== 'switch') {
     return { type: 'error', id: payload.id, message: 'unknown project op' }
+  }
+  if (state.switchError !== undefined) {
+    return { type: 'error', id: payload.id, message: state.switchError, code: 'project_failed' }
   }
   const root = String(payload.root ?? '')
   const resume =

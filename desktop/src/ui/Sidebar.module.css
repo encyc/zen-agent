@@ -524,6 +524,16 @@ html[data-platform='darwin'] .brand {
   color: var(--dsw-alias-state-error-primary);
 }
 
+/* The delete confirmation's one-line explanation: the menu is narrow, so the
+   count of what moves to the trash wraps instead of widening the panel. */
+.menuHint {
+  max-width: 220px;
+  padding: var(--ds-space-6) var(--ds-space-10);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+  line-height: 1.35;
+}
+
 .empty {
   display: flex;
   flex-direction: column;

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
 import { boot, initialState, presetState, sidebarKey } from './harness.ts'
 
-test('a new project joins the rail and can be removed', async ({ page }) => {
+test('a new project joins the rail and can be deleted', async ({ page }) => {
   await boot(page, initialState({ running: false, dialogSelection: '/work/newproj' }))
   await page.getByRole('button', { name: '新建项目' }).click()
   await expect(page.locator('[data-sidebar-project-group="newproj"]')).toBeVisible()
@@ -16,8 +16,70 @@ test('a new project joins the rail and can be removed', async ({ page }) => {
     await page.evaluate(() => window.__ZEN_E2E__.projectOps?.at(-1)?.root),
     '/work/newproj',
   )
-  await page.locator('[data-sidebar-project-group="newproj"] [data-remove-project]').click()
-  await expect(page.locator('[data-sidebar-project-group="newproj"]')).toHaveCount(0)
+  const group = page.locator('[data-sidebar-project-group="newproj"]')
+  await group.locator('[data-project-menu]').click()
+  await page.getByRole('menuitem', { name: '删除项目' }).click()
+  await page.locator('[data-project-delete-confirm]').click()
+  await expect(group).toHaveCount(0)
+})
+test('a project seen only in sessions can be deleted from its menu', async ({ page }) => {
+  await boot(page, initialState({ running: false, sessionProjects: ['/work/ghost'] }))
+  const group = page.locator('[data-sidebar-project-group="ghost"]')
+  await expect(group).toBeVisible()
+  await group.locator('[data-project-menu]').click()
+  await page.getByRole('menuitem', { name: '删除项目' }).click()
+  await expect(page.getByText('该项目的会话将移到回收站')).toBeVisible()
+  await page.locator('[data-project-delete-confirm]').click()
+  await expect(group).toHaveCount(0)
+  assert.deepEqual(
+    await page.evaluate(() => window.__ZEN_E2E__.projectOps?.at(-1)),
+    { op: 'delete', root: '/work/ghost' },
+  )
+})
+test('deleting the open project switches away first', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('zen.last.cwd', '/work/p')
+    localStorage.setItem(
+      'zen.projects',
+      JSON.stringify([
+        { path: '/work/p', name: 'p', at: 1 },
+        { path: '/work/q', name: 'q', at: 1 },
+      ]),
+    )
+  })
+  await boot(page, initialState({ running: false }))
+  const group = page.locator('[data-sidebar-project-group="p"]')
+  await group.locator('[data-project-menu]').click()
+  await page.getByRole('menuitem', { name: '删除项目' }).click()
+  await page.locator('[data-project-delete-confirm]').click()
+  const ops = await page.evaluate(() => window.__ZEN_E2E__.projectOps ?? [])
+  assert.deepEqual(ops.slice(-2), [
+    { op: 'switch', root: '/work/q' },
+    { op: 'delete', root: '/work/p' },
+  ])
+})
+test('a failed switch aborts the delete instead of leaving a dead shell', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('zen.last.cwd', '/work/p')
+    localStorage.setItem(
+      'zen.projects',
+      JSON.stringify([
+        { path: '/work/p', name: 'p', at: 1 },
+        { path: '/work/q', name: 'q', at: 1 },
+      ]),
+    )
+  })
+  await boot(page, initialState({ running: false, switchError: '切换失败' }))
+  const group = page.locator('[data-sidebar-project-group="p"]')
+  await group.locator('[data-project-menu]').click()
+  await page.getByRole('menuitem', { name: '删除项目' }).click()
+  await page.locator('[data-project-delete-confirm]').click()
+  const ops = await page.evaluate(() => window.__ZEN_E2E__.projectOps ?? [])
+  assert.equal(
+    ops.some((entry) => entry.op === 'delete'),
+    false,
+  )
+  await expect(page.getByText('无法删除：切换项目失败，请先切到其他项目')).toBeVisible()
 })
 test('hovering the context ring shows the composition card', async ({ page }) => {
   await boot(page, initialState())

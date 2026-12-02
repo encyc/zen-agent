@@ -65,6 +65,10 @@ export interface BridgeState extends PluginMockState, AutomationMockState, Trans
   mcpProblem?: string
   mcpTests?: Record<string, { connected: boolean; tools?: string[]; message?: string }>
   sessionProjects?: string[]
+  /** Project roots the fake stopped serving: a real delete trashes their rows. */
+  deletedProjects?: string[]
+  /** When set, a project open/switch answers this error instead. */
+  switchError?: string
   /** Replaces the whole `sessions` answer (screenshot and demo fixtures); the
    * default two project sessions stand in when absent. */
   sessionRows?: Record<string, unknown>[]

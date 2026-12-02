@@ -11,12 +11,8 @@ const relocatedPath = (ctx: BridgeContext, from: string) => {
 
 const mockSessions = (ctx: BridgeContext, id: unknown, scope: unknown) => {
   const state = ctx.state
-  return {
-    type: 'result',
-    id,
-    ok: true,
-    scope: scope === 'all' ? 'all' : 'project',
-    sessions: withAutomationRunRow(state.sessionRows ?? [
+  const deleted = new Set(state.deletedProjects ?? [])
+  const rows = withAutomationRunRow(state.sessionRows ?? [
       {
         path: '/sessions/a.jsonl',
         name: 'a',
@@ -93,7 +89,17 @@ const mockSessions = (ctx: BridgeContext, id: unknown, scope: unknown) => {
             })),
           ]
         : []),
-    ], ctx.currentSessionPath, state.sessionRows !== undefined),
+    ], ctx.currentSessionPath, state.sessionRows !== undefined)
+  return {
+    type: 'result',
+    id,
+    ok: true,
+    scope: scope === 'all' ? 'all' : 'project',
+    // A real delete trashes the project's transcripts; the fake drops them
+    // from every later listing so the rail cannot get its row back.
+    sessions: rows.filter(
+      (row) => !deleted.has(String((row as { project_path?: unknown }).project_path ?? '')),
+    ),
   }
 }
 
