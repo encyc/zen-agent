@@ -14,21 +14,28 @@ stderr 提示——它应由客户端启动，而不是人手动敲。
 
 ## Zed 配置
 
-在 Zed 的 `settings.json` 里加：
+在 Zed 的 `settings.json` 里加（`type: "custom"` 是键，registry 里的 agent 不带它）：
 
 ```json
 {
   "agent_servers": {
     "zen": {
-      "command": "uv",
-      "args": ["run", "zen", "acp"],
-      "cwd": "/path/to/zen-agent"
+      "type": "custom",
+      "command": "/path/to/zen-agent/.venv/bin/zen",
+      "args": ["acp"]
     }
   }
 }
 ```
 
-装过 CLI 的话也可以直接 `"command": "zen", "args": ["acp"]`。
+`command` 必须是**装的 CLI 路径**，不是 `uv run`：Zed 拉起的子进程没有 workspace cwd，
+`uv run zen acp` 会找不到项目而失败；ACP 自己的 `session/new.cwd` 才是工作目录来源。
+因此从源码用时写死 checkout 里的 `.venv/bin/zen`（`uv sync` 会生成），装了 PyPI 版本则
+直接 `"command": "zen"`。改完在 Zed 里 `agent: new thread` 选 `zen` 即可。
+
+已验证的握手：`initialize` → `{protocolVersion: 1, agentCapabilities.loadSession: false,
+agentInfo.version}`，`session/new` → `{sessionId, modes: plan/ask/auto}`
+（`tests/test_acp_end_to_end.py` 钉住这两步，以及 stdout 只有协议帧）。
 
 ## P0 支持范围
 
