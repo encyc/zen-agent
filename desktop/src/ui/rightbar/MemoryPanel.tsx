@@ -97,7 +97,9 @@ export function MemoryPanel() {
   })
 
   const switchView =
-    switchState === null ? null : describeMemoryState(switchState)
+    switchState === null
+      ? null
+      : describeMemoryState(switchState, 'panel.memory.offNotice')
 
   const load = useCallback(async () => {
     const seq = (generation.current += 1)

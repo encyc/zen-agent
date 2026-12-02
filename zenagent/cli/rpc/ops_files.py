@@ -204,9 +204,7 @@ class FilesOps:
 
         runtime = self.runtime
         if runtime is None:
-            return memory_switch.describe(
-                self.root, config_value=None, source="default"
-            )
+            return memory_switch.describe(self.root)
         store = runtime.memory_store or MemoryStore(runtime.root)
         return {
             "enabled": runtime.memory_enabled,

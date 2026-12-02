@@ -32,3 +32,11 @@ test('an unknown source falls back to the default label instead of a raw key', (
   const view = describeMemoryState({ enabled: true, source: 'future-layer', entries: 1 })
   assert.equal(view.sourceKey, 'settings.memorySource.default')
 })
+
+test('the side panel asks for its own wording, so the notice can name the source', () => {
+  const view = describeMemoryState(
+    { enabled: false, source: 'pref', entries: 4 },
+    'panel.memory.offNotice',
+  )
+  assert.equal(view.notice, 'panel.memory.offNotice')
+})

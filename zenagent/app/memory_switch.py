@@ -86,19 +86,19 @@ def resolve(
     return False, "default"
 
 
-def describe(
-    root: Path | str, *, config_value: bool | None, source: str
-) -> dict:
-    """The RPC/UI payload: the resolved state plus what the library holds.
+def describe(root: Path | str) -> dict:
+    """The payload for a server with no runtime: re-resolve, then count notes.
+
+    A live runtime reports its own resolved pair instead (``enabled`` and
+    ``source`` are chosen once, at bootstrap, and a later re-resolution could
+    disagree with the tools the model was actually given).
 
     ``entries`` is counted even when memory is off: the notes are still on
     disk, and a bare "0" would read as "you never had any".
     """
-    enabled, resolved_source = resolve(
-        flag=None, config_value=config_value, root=root
-    )
+    enabled, source = resolve(flag=None, config_value=None, root=root)
     return {
         "enabled": enabled,
-        "source": source or resolved_source,
+        "source": source,
         "entries": len(MemoryStore(Path(root)).list_entries()),
     }

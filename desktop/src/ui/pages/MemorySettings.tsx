@@ -30,9 +30,13 @@ export function MemorySettings() {
   const [sourceKey, setSourceKey] = useState<MessageKey>('settings.memorySource.default')
   const [entries, setEntries] = useState(0)
   const [notice, setNotice] = useState<MessageKey | null>(null)
-  const [ready, setReady] = useState(false)
+  // ``loaded`` and "the reply said off" are different facts: rendering the
+  // default "off / off by default" for a project whose config enables memory
+  // would hand the user a switch showing the wrong starting position.
+  const [loaded, setLoaded] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
 
   const apply = useCallback(
     (frame: MemoryStateFrame) => {
@@ -56,14 +60,16 @@ export function MemorySettings() {
       .client()
       .send<MemoryStateFrame>({ type: 'memory_state' })
       .then((frame) => {
-        if (cancelled || frame.type !== 'result' || frame.ok !== true) return
+        if (cancelled) return
+        if (frame.type !== 'result' || frame.ok !== true) {
+          setLoadFailed(true)
+          return
+        }
         apply(frame)
+        setLoaded(true)
       })
       .catch(() => {
-        if (!cancelled) setError(true)
-      })
-      .finally(() => {
-        if (!cancelled) setReady(true)
+        if (!cancelled) setLoadFailed(true)
       })
     return () => {
       cancelled = true
@@ -73,19 +79,20 @@ export function MemorySettings() {
   async function flip(enabled: boolean) {
     if (busy) return
     setBusy(true)
-    setError(false)
+    setSaveFailed(false)
     try {
       const frame = await useAppStore.getState().client().send<MemoryStateFrame>({
         type: 'memory_set',
         enabled,
       })
       if (frame.type !== 'result' || frame.ok !== true) {
-        setError(true)
+        setSaveFailed(true)
         return
       }
       apply(frame)
+      setLoaded(true)
     } catch {
-      setError(true)
+      setSaveFailed(true)
     } finally {
       setBusy(false)
     }
@@ -98,33 +105,41 @@ export function MemorySettings() {
         <p className={css.cardCaption}>{t('settings.memoryHint')}</p>
       </div>
       <div className={css.panel}>
-        <div className={css.row}>
-          <div className={css.copy}>
-            <span className={css.title}>
-              {on ? t('settings.memoryOn') : t('settings.memoryOff')}
-            </span>
-            <span className={css.source} data-memory-source>
-              {t(sourceKey)}
-            </span>
+        {loadFailed && !loaded ? (
+          <p className={css.error} data-memory-load-failed>
+            {t('settings.memoryLoadFailed')}
+          </p>
+        ) : (
+          <div className={css.row}>
+            <div className={css.copy}>
+              <span className={css.title}>
+                {on ? t('settings.memoryOn') : t('settings.memoryOff')}
+              </span>
+              <span className={css.source} data-memory-source>
+                {t(sourceKey)}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={on}
+              aria-label={t('settings.memory')}
+              className={css.switch}
+              disabled={!loaded || busy}
+              onClick={() => void flip(!on)}
+            >
+              <span className={css.switchThumb} />
+            </button>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={on}
-            aria-label={t('settings.memory')}
-            className={css.switch}
-            disabled={!ready || busy}
-            onClick={() => void flip(!on)}
-          >
-            <span className={css.switchThumb} />
-          </button>
-        </div>
+        )}
         {notice !== null && (
           <p className={css.notice} data-memory-notice>
             {t(notice, { count: entries })}
           </p>
         )}
-        {error && <p className={css.error}>{t('settings.memoryToggleFailed')}</p>}
+        {saveFailed && (
+          <p className={css.error}>{t('settings.memoryToggleFailed')}</p>
+        )}
       </div>
     </section>
   )

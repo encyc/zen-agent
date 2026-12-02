@@ -92,10 +92,18 @@ def test_describe_counts_entries_while_off(tmp_path):
     store = MemoryStore(tmp_path)
     store.write_entry(title="旧条目", body="正文", source="test")
 
-    described = memory_switch.describe(
-        tmp_path, config_value=None, source="default"
-    )
+    described = memory_switch.describe(tmp_path)
     assert described == {"enabled": False, "source": "default", "entries": 1}
+
+
+def test_describe_reports_the_layer_that_decided(tmp_path):
+    """``source`` is resolved, never taken from the caller: one truth."""
+    memory_switch.set_project_enabled(tmp_path, True)
+    assert memory_switch.describe(tmp_path) == {
+        "enabled": True,
+        "source": "pref",
+        "entries": 0,
+    }
 
 
 def test_describe_uses_the_key_the_switch_resolves_with(tmp_path):

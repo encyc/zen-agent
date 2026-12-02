@@ -33,8 +33,15 @@ const SOURCE_LABELS: Record<string, MessageKey> = {
   default: 'settings.memorySource.default',
 }
 
+/** Which notice key this surface shows when memory is off with notes on disk.
+ * The panel and the settings page word it differently, so the caller picks. */
+export type MemoryNoticeKey = 'settings.memoryOffWithEntries' | 'panel.memory.offNotice'
+
 /** Map the server's state onto what the panel renders. */
-export function describeMemoryState(state: MemoryState): MemoryStateView {
+export function describeMemoryState(
+  state: MemoryState,
+  notice: MemoryNoticeKey = 'settings.memoryOffWithEntries',
+): MemoryStateView {
   const view: MemoryStateView = {
     on: state.enabled,
     sourceKey: SOURCE_LABELS[state.source] ?? SOURCE_LABELS.default,
@@ -44,7 +51,7 @@ export function describeMemoryState(state: MemoryState): MemoryStateView {
   // Off with notes on disk is the state that reads as data loss: name it, and
   // say the notes are still there.
   if (!state.enabled && state.entries > 0) {
-    view.notice = 'settings.memoryOffWithEntries'
+    view.notice = notice
   }
   return view
 }

@@ -753,7 +753,11 @@ export function SettingsPage() {
             </div>
           )}
 
-          {tab === 'memory' && <MemorySettings />}
+          {tab === 'memory' && (
+            <Suspense fallback={null}>
+              <MemorySettings />
+            </Suspense>
+          )}
 
           {tab === 'about' && (
             <div className={css.aboutHero}>

@@ -43,6 +43,7 @@ export const settingsZh = {
   'settings.memorySource.flag': '来源：本次启动的命令行参数',
   'settings.memorySource.default': '来源：默认关闭',
   'settings.memoryToggleFailed': '切换记忆开关失败，请重试。',
+  'settings.memoryLoadFailed': '读取记忆开关状态失败，请刷新后重试。',
   'settings.memoryOffWithEntries':
     '此项目有 {count} 条记忆但未启用：条目仍在磁盘上，开启后模型才能读到。',
   'settings.skillsList': '技能库',
@@ -276,6 +277,7 @@ export const settingsEn = {
   'settings.memorySource.flag': 'Source: this launch\'s command-line flag',
   'settings.memorySource.default': 'Source: off by default',
   'settings.memoryToggleFailed': 'Could not change the memory switch. Try again.',
+  'settings.memoryLoadFailed': 'Could not read the memory switch. Refresh and try again.',
   'settings.memoryOffWithEntries':
     'This project holds {count} notes but memory is off: they stay on disk and become readable once enabled.',
   'settings.skillsList': 'Skill library',
