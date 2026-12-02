@@ -1,0 +1,129 @@
+"""Pure projections from ZenAgent values to ACP update shapes.
+
+Everything here is side-effect free and importable without a runtime, so the
+projection table is testable on its own and the session only orchestrates.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from zenagent.types import ImageContent, TextContent
+
+#: Tool name → ACP ToolKind. Unknown tools fall back to ``other``.
+_KINDS = {
+    "read_file": "read",
+    "read_image": "read",
+    "list_dir": "read",
+    "write_file": "edit",
+    "edit_file": "edit",
+    "bash": "execute",
+    "grep": "search",
+    "glob": "search",
+    "web_search": "fetch",
+    "fetch": "fetch",
+    "todo": "think",
+    "task": "other",
+}
+
+_PATH_KEYS = ("path", "file")
+
+
+def tool_kind(name: str) -> str:
+    return _KINDS.get(name, "other")
+
+
+def tool_title(name: str, arguments: dict) -> str:
+    """A short human title; the command/path is more useful than the tool name."""
+    if name == "bash":
+        command = arguments.get("command")
+        if isinstance(command, str) and command.strip():
+            return command.strip().splitlines()[0][:80]
+    for key in _PATH_KEYS:
+        value = arguments.get(key)
+        if isinstance(value, str) and value:
+            return f"{name} {value}"
+    return name
+
+
+def tool_locations(name: str, arguments: dict, cwd: Path) -> list[dict]:
+    """Absolute paths the editor may follow; empty for non-path tools."""
+    raw: list[str] = []
+    for key in _PATH_KEYS:
+        value = arguments.get(key)
+        if isinstance(value, str) and value:
+            raw.append(value)
+    paths = arguments.get("paths")
+    if isinstance(paths, list):
+        raw.extend(value for value in paths if isinstance(value, str) and value)
+    seen: set[str] = set()
+    locations: list[dict] = []
+    for value in raw:
+        resolved = str((cwd / value).resolve()) if not Path(value).is_absolute() else value
+        if resolved not in seen:
+            seen.add(resolved)
+            locations.append({"path": resolved})
+    return locations
+
+
+def content_blocks(result: object) -> list[dict]:
+    """ACP ``content`` entries for a tool result."""
+    blocks: list[dict] = []
+    for block in getattr(result, "content", []) or []:
+        if isinstance(block, TextContent):
+            blocks.append(
+                {"type": "content", "content": {"type": "text", "text": block.text}}
+            )
+        elif isinstance(block, ImageContent):
+            blocks.append(
+                {
+                    "type": "content",
+                    "content": {
+                        "type": "image",
+                        "data": block.data,
+                        "mimeType": block.mime_type,
+                    },
+                }
+            )
+    return blocks
+
+
+def plan_update(result: object) -> dict | None:
+    """ACP ``plan`` update from a todo tool result, or None when there is none."""
+    details = getattr(result, "details", None)
+    if not isinstance(details, dict):
+        return None
+    phases = details.get("phases")
+    if not isinstance(phases, list):
+        return None
+    entries: list[dict] = []
+    for phase in phases:
+        tasks = phase.get("tasks") if isinstance(phase, dict) else None
+        if not isinstance(tasks, list):
+            continue
+        for task in tasks:
+            if not isinstance(task, dict):
+                continue
+            content = task.get("content")
+            if not isinstance(content, str) or not content:
+                continue
+            status = task.get("status")
+            if status not in ("pending", "in_progress", "completed"):
+                status = "pending"
+            entries.append(
+                {"content": content, "priority": "medium", "status": status}
+            )
+    if not entries:
+        return None
+    return {"sessionUpdate": "plan", "entries": entries}
+
+
+def stop_reason(termination: str | None) -> str:
+    """ZenAgent termination → ACP StopReason (the five values ACP defines)."""
+    if termination == "length":
+        return "max_tokens"
+    if termination == "aborted":
+        return "cancelled"
+    if termination in ("loop_detected", "error"):
+        return "refusal"
+    return "end_turn"

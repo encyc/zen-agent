@@ -4,7 +4,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ cli/        main · repl · render · rpc · tui                 │  交互层
+│ cli/        main · repl · render · rpc · acp · tui           │  交互层
 │             doctor · export/usage · theme · keybindings      │
 ├─────────────────────────────────────────────────────────────┤
 │ app/        runtime（装配）· chat · commands · views          │  应用层
@@ -25,7 +25,7 @@
 
 **规则**：上面只 import 下面，绝不反向（`tests/test_layering.py` 钉住层序，以及
 「`app/` 不 import `zenagent.cli`、不 import argparse/textual/rich/prompt_toolkit」）。
-`app/` 是四个前端（REPL、headless `-p`、JSONL RPC、Textual TUI）共同的装配与状态层：
+`app/` 是五个前端（REPL、headless `-p`、JSONL RPC、Textual TUI、ACP）共同的装配与状态层：
 `Runtime.bootstrap` 是唯一的装配入口，`ChatController`/`CommandRegistry`/`SessionManager`
 是它们共享的对象。`kernel` 级的 `agent/` 不知道 CLI 存在；`tools/` 不知道
 `agent/` 的循环细节；`providers/` 只认 `StreamFn` 契约。
@@ -168,7 +168,7 @@ agent_end 事件
 - 分层与依赖：`pyproject.toml` 无第三方依赖（除 httpx），可 `grep -rn "^from zenagent" zenagent | sort` 查看依赖方向
 - 一次 run：`zenagent/agent/loop.py::agent_loop`
 - 事件定义：`zenagent/events.py`
-- 前端装配：`zenagent/app/bootstrap.py::prepare`（四个前端唯一入口）
+- 前端装配：`zenagent/app/bootstrap.py::prepare`（各前端，含 ACP，唯一入口）
 - 线协议：`zenagent/cli/rpc/`（权威）↔ `desktop/src/rpc/types.ts`（`REQUEST_KINDS`），契约测试 `tests/test_rpc_contract.py` 双向钉住
 - 行数预算：`scripts/check_architecture.py` + `docs/architecture/allowlist.json`（只许降）
 - 对应测试：`tests/test_loop.py`、`tests/test_agent_class.py`、`tests/test_events.py`

@@ -56,5 +56,5 @@ features:
 
 ### 项目现状
 
-- [功能地图](/feature-map) · [四端能力矩阵](/frontend-matrix) · [测试策略](/testing)
+- [功能地图](/feature-map) · [五端能力矩阵](/frontend-matrix) · [测试策略](/testing)
 - [开发与发版](/development)

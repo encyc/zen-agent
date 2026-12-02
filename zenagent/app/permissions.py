@@ -597,6 +597,11 @@ class PermissionBroker:
         self._risk_targets: set[str] = set()
         # Tool calls run concurrently; approval modals must not stack.
         self._confirm_lock = asyncio.Lock()
+        #: The call a running confirm callback is asking about. ACP needs its
+        #: id to answer ``session/request_permission`` against the same
+        #: ``tool_call`` the client already saw; the callback signature predates
+        #: that need, so the broker exposes it here while the callback runs.
+        self.current_tool_call: ToolCall | None = None
 
     @classmethod
     def deny_all(cls) -> PermissionBroker:
@@ -624,6 +629,20 @@ class PermissionBroker:
     def allow_for_session(self, tool_name: str) -> None:
         self._allowed.add(tool_name)
 
+    async def _ask(self, tool_call, name: str, arguments: dict, verdict):
+        """Run the confirm callback with the current call exposed."""
+        confirm = self._confirm
+        if confirm is None:
+            return "deny"
+        async with self._confirm_lock:
+            self.current_tool_call = (
+                tool_call if isinstance(tool_call, ToolCall) else None
+            )
+            try:
+                return await confirm(name, arguments, verdict)
+            finally:
+                self.current_tool_call = None
+
     async def before_tool_call(self, tool_call, arguments: dict, tool=None):
         name = (
             tool_call.name if isinstance(tool_call, ToolCall) else str(tool_call)
@@ -644,8 +663,7 @@ class PermissionBroker:
                 return None
             if self._confirm is None:
                 return {"block": True, "reason": verdict.reason}
-            async with self._confirm_lock:
-                answer = await self._confirm(name, arguments, verdict)
+            answer = await self._ask(tool_call, name, arguments, verdict)
             if answer is True or answer == "allow":
                 return None
             if answer == "always":
@@ -663,8 +681,7 @@ class PermissionBroker:
             return None
         if self._confirm is None:
             return {"block": True, "reason": f"tool {name!r} requires approval"}
-        async with self._confirm_lock:
-            answer = await self._confirm(name, arguments, verdict)
+        answer = await self._ask(tool_call, name, arguments, verdict)
         if answer is True or answer == "allow":
             return None
         if answer == "always":

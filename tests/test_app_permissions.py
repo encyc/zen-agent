@@ -54,6 +54,22 @@ async def test_broker_ask_mode_confirms_mutating_tools():
     assert calls == ["write_file", "write_file"]
 
 
+async def test_confirm_sees_the_current_tool_call():
+    gate = PermissionGate(interactive=False, assume_yes=True, mode="ask")
+    broker = PermissionBroker.wrap(gate)
+    seen: list[object] = []
+
+    async def confirm(name, arguments, verdict):
+        seen.append(broker.current_tool_call)
+        return "allow"
+
+    broker.set_confirm(confirm)
+    call = ToolCall(id="call-1", name="write_file", arguments={"path": "x"})
+    assert await broker.before_tool_call(call, {"path": "x"}) is None
+    assert seen == [call]
+    assert broker.current_tool_call is None
+
+
 async def test_broker_always_remembers_the_tool_for_the_session():
     gate = PermissionGate(interactive=False, assume_yes=True, mode="ask")
     broker = PermissionBroker.wrap(gate)

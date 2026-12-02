@@ -279,7 +279,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "command",
         nargs="?",
-        help="optional subcommand: doctor, sessions, mcp, usage, export",
+        help="optional subcommand: doctor, sessions, mcp, usage, export, rpc, acp",
     )
     parser.add_argument(
         "-V",
@@ -405,6 +405,10 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:  # noqa: BLE001, S110 - crash reporting must never break startup
         pass
     raw = sys.argv[1:] if argv is None else list(argv)
+    if raw and raw[0] == "acp":
+        from zenagent.cli.acp.main import main as acp_main
+
+        return acp_main(raw[1:])
     if raw and raw[0] == "rpc":
         from zenagent.cli.rpc import main as rpc_main
 

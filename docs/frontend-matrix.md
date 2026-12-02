@@ -1,7 +1,7 @@
-# 四端能力矩阵
+# 五端能力矩阵
 
 > **维护型文档**：回答「哪个前端有哪些能力」。与 [feature-map.md](feature-map.md) 互补——那篇回答
-> 「功能在哪实现、怎么测」，本篇回答「tui / gui / repl / headless 各自有什么」。
+> 「功能在哪实现、怎么测」，本篇回答「tui / gui / repl / headless / acp 各自有什么」。
 >
 > - 最近盘点：2026-12-01（GUI v0.16.5，协议 v4）。这一轮补了两件事：subagent 实时推送、
 >   automations 面板；并修掉「TUI 自己重建 chat/services/commands」与「automation 无头轮次
@@ -11,8 +11,9 @@
 
 ## 架构拓扑
 
-四端不是四个平级 UI，而是两种接入方式。**四端都从 `app/bootstrap.prepare()` 拿同一个前端栈**
-（runtime + chat + services + commands）；`views=False` 只是不给交互件，不是换一套装配：
+五个接入面不是五个平级 UI，而是两种接入方式（ACP 是新增的编辑器面，能力见本节末）。
+**五个面都从 `app/bootstrap.prepare()` 拿同一个前端栈**（runtime + chat + services +
+commands）；`views=False` 只是不给交互件，不是换一套装配：
 
 ```
 headless ──┐                                 one-shot，非交互 PermissionGate
@@ -31,6 +32,10 @@ GUI(Tauri) ── zen rpc sidecar(JSONL) ──► RpcHost(多项目) ──► 
 - **GUI**：`desktop/`，后端是 `zen rpc` 子进程（`desktop/src-tauri/src/rpc.rs`）。RPC 服务端两层：
   slot 级 `cli/rpc/server.py::RpcServer`（单会话协议），宿主级 `cli/rpc/host.py::RpcHost`
   （多项目路由 + runs/terminal）。
+- **ACP（Zed）**：`zen acp`，ACP v1 over stdio，一个连接多个 session；只覆盖 prompt、流式
+  更新、工具卡片、权限、取消和 plan/ask/auto 模式。不提供会话 load/list/resume/fork、
+  客户端 MCP、`fs/*`、`terminal/*`、automations、secrets、plugins、runs；这些仍走 TUI/REPL/
+  `zen rpc`。详见 [ACP（Zed）](guide/acp.md)。
 
 ## 能力矩阵
 

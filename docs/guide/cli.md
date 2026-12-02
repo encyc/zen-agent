@@ -109,6 +109,7 @@ zen doctor --report         # 脱敏诊断报告（--report-out PATH 写文件�
 zen export [SESSION] --format md|html [-o PATH]
 zen usage [--json] [--since YYYY-MM-DD]
 zen rpc                     # JSONL RPC 服务
+zen acp                     # Agent Client Protocol v1（Zed 等编辑器）
 zen evals [--model ...] [--filter ...] [--report ...] [--baseline ...]
 ```
 
@@ -117,6 +118,8 @@ zen evals [--model ...] [--filter ...] [--report ...] [--baseline ...]
   按模型聚合 tokens/cost/cache。
 - `evals` 转发给 `scripts/eval.py`，支持 `--baseline` 回归对比（有回归 exit 1）。
 - `rpc` 的 stdout 只有协议 JSON；日志去 stderr。
+- `acp` 是编辑器接入面：ACP v1 over stdio，只覆盖会话/流式/工具/权限/取消/模式；
+  项目管理、automations、secrets、plugins、runs 仍走 `zen rpc`。详见 [ACP（Zed）](acp.md)。
 
 会话内的斜杠命令由 TUI 与 REPL **共用同一个 `CommandRegistry`**（`app/commands.py`）：
 `/help` 列出全部；`/tools` 打印模型当前可调用的工具清单（含 MCP、skill 与扩展注册的工具）；

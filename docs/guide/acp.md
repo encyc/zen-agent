@@ -1,0 +1,67 @@
+# ACP（Zed）接入
+
+`zen acp` 启动一个 **Agent Client Protocol v1** 服务，走 stdio JSON-RPC，供 Zed
+等 ACP 客户端拉起。它和 TUI/REPL/headless/桌面壳一样，底层是同一个
+`app/bootstrap.prepare()` + `Runtime` + `ChatController`。
+
+```bash
+zen acp [--model ...] [--mode plan|ask|auto] [--yes] [--read-only]
+        [--no-mcp] [--no-skills] [--no-templates] [--no-context-files]
+```
+
+stdout 只写协议帧；日志、bootstrap 警告和 traceback 全部走 stderr。直接运行会看到一行
+stderr 提示——它应由客户端启动，而不是人手动敲。
+
+## Zed 配置
+
+在 Zed 的 `settings.json` 里加：
+
+```json
+{
+  "agent_servers": {
+    "zen": {
+      "command": "uv",
+      "args": ["run", "zen", "acp"],
+      "cwd": "/path/to/zen-agent"
+    }
+  }
+}
+```
+
+装过 CLI 的话也可以直接 `"command": "zen", "args": ["acp"]`。
+
+## P0 支持范围
+
+| 能力 | 状态 |
+|---|---|
+| `initialize` / `session/new` / `session/prompt` / `session/cancel` | ● |
+| 流式文本与思考（`agent_message_chunk` / `agent_thought_chunk`） | ● |
+| `tool_call` / `tool_call_update`（含绝对路径 locations） | ● |
+| `session/request_permission`（allow once / always / reject） | ● |
+| `session/set_mode`（plan / ask / auto） | ● |
+| `session/close` | ● |
+| `session/load` / `list` / `resume` / `fork` | — |
+| 客户端 MCP servers（`session/new.mcpServers`） | — |
+| 客户端 `fs/*` / `terminal/*` 路由 | — |
+| `elicitation/create`（`ask` 工具） | — |
+| diff / plan / usage / slash commands | ◐（`plan` 从 todo 结果投影；其余未做） |
+
+P0 的会话是**一次性**的：Zed 关闭线程后，ZenAgent 侧没有 `session/load` 可恢复；需要恢复
+历史请用 TUI/REPL 的 `/sessions` 或 `zen rpc`。客户端 MCP 配置也不会被读取——zen 仍按
+`~/.zenagent/mcp.json` 和项目配置连接；`--no-mcp` 可关闭。
+
+## 设计边界
+
+- ACP 只覆盖“编辑器里的一轮对话”：prompt、流式更新、工具卡片、权限、取消、模式。
+  automations、secrets、plugins、runs、多项目、内建终端仍只走 `zen rpc` / 桌面壳。
+- 不广告未实现的能力：`loadSession: false`，没有 `sessionCapabilities`、`fs`、`terminal`、
+  `elicitation`、`subagents`。客户端不会调用不存在的方法。
+- 工具仍在 Agent 进程内直接读写文件/执行命令；ACP 的 `fs/*`、`terminal/*` 是可选能力，
+  后续需要“未保存缓冲区”或“编辑器集成终端”时再加桥接。
+
+## 实现位置
+
+- 协议/传输：`zenagent/acp/`（仅标准库）
+- 适配器：`zenagent/cli/acp/`（`agent.py` 方法面、`session.py` 回合与事件投影、
+  `mapper.py` 纯投影、`permissions.py` 权限往返、`main.py` stdio 入口）
+- 测试：`tests/test_acp_*.py`
