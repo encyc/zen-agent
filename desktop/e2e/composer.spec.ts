@@ -708,3 +708,26 @@ test('the native picker adds images and drops other files', async ({ page }) => 
   await expect(page.getByText('a.png')).toBeVisible()
   await expect(page.getByText('b.txt')).toHaveCount(0)
 })
+
+test('an exact /compact runs on the first Enter instead of completing itself', async ({
+  page,
+}) => {
+  await boot(page, initialState())
+  const box = page.locator('textarea').first()
+  await box.fill('/compact')
+  await expect(page.getByRole('option', { name: /compact/ }).first()).toBeVisible()
+  await box.press('Enter')
+  // Submitted: the composer is empty and the command reached the wire. A
+  // completion would leave '/compact ' in the box and send nothing, which is
+  // exactly the "I typed /compact and nothing happened" report.
+  await expect(box).toHaveValue('')
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__ZEN_E2E__.calls.some(
+          (call) => call.type === 'command' && call.name === 'compact',
+        ),
+      ),
+    )
+    .toBe(true)
+})

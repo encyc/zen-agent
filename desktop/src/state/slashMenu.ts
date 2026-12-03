@@ -1,6 +1,8 @@
 /** Entries for the composer's `/` menu: the registered commands plus the
  * enabled skills, mirroring the TUI's line-start completion. */
 
+import { COMMAND_POLICY } from './palette.ts'
+
 export interface SlashCommand {
   name: string
   description: string
@@ -20,6 +22,25 @@ export interface SlashEntry {
 }
 
 const SKILL_PREFIX = 'skill:'
+
+/** The entry an Enter should *run* rather than merely complete.
+ *
+ * Completing an exact command (`/compact` → `/compact `) looks like nothing
+ * happened: the text is unchanged on screen, so people press Enter again and
+ * only then start the work. A command whose palette policy is `run` and whose
+ * draft already names it exactly has nothing left to complete — Enter runs it.
+ * Argument-taking commands (`insert`) and skills keep the completion step.
+ */
+export function enterAction(
+  entries: SlashEntry[],
+  draft: string,
+): SlashEntry | null {
+  const text = draft.trim().toLowerCase()
+  if (!text.startsWith('/')) return null
+  const hit = entries.find((entry) => `/${entry.name}`.toLowerCase() === text)
+  if (hit === undefined || hit.kind !== 'command') return null
+  return COMMAND_POLICY[hit.name] === 'run' ? hit : null
+}
 
 export function slashEntries(
   commands: SlashCommand[],

@@ -529,6 +529,7 @@ CATALOG: dict[str, str] = {
     "cmdmsg.goal_resumed": "goal active",
     "cmdmsg.goal_cleared": "goal cleared",
     "cmdmsg.compaction_failed": "compaction failed: {error}",
+    "cmdmsg.compact_busy": "cannot compact while the agent is working",
     "cmdmsg.nothing_to_compact": "nothing to compact",
     "cmdmsg.image_usage": "usage: /image <path>",
     "cmdmsg.image_not_supported": "{model} does not accept images",
@@ -619,6 +620,7 @@ CATALOG: dict[str, str] = {
     "type.extension": "extension",
     "type.skill": "skill",
     # shared: notices, permissions, runtime and session errors
+    "notice.compaction_cancelled": "compaction cancelled",
     "notice.compacted": "compacted · {tokens:,} prompt tokens → summary",
     "notice.run_failed": "the run failed",
     "notice.error.balance": "The model provider is out of balance: top up, then send again to continue — session progress is saved.",

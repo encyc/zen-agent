@@ -42,7 +42,7 @@ from zenagent.app.views import (
     sort_jobs,
     usage_total,
 )
-from zenagent.events import AgentEvent
+from zenagent.events import Aborted, AbortToken, AgentEvent
 from zenagent.i18n import t
 from zenagent.tools.jobs import get_job_manager
 from zenagent.tools.todo import coerce_todo_phases, load_todo_phases
@@ -84,9 +84,13 @@ class ChatController:
         #: Serializes interrupt takeovers: abort → wait → submit must not
         #: interleave with another takeover, or two runs would start at once.
         self._interrupt_lock = asyncio.Lock()
-        #: True while an automatic compaction runs: the controller stays busy
-        #: so a submit queues instead of racing the summarizer (C2).
+        #: True while a compaction runs (automatic or manual): the controller
+        #: stays busy so a submit queues instead of racing the summarizer (C2).
         self._compacting = False
+        #: The live compaction's cancellation token, so Esc can stop a
+        #: summarizer that would otherwise hold the request for tens of
+        #: seconds. ``None`` when no compaction is in flight.
+        self._compact_abort: AbortToken | None = None
         #: Last finished turn: wall time and output tokens (status segments).
         self._turn_ms = 0
         self._turn_output = 0
@@ -522,6 +526,9 @@ class ChatController:
         return True
 
     def abort(self) -> None:
+        # A compaction is not an agent run: aborting the agent would leave the
+        # summarizer streaming and the session blocked for its whole duration.
+        self.cancel_compaction()
         self.runtime.agent.abort()
         self._notify()
 
@@ -570,6 +577,12 @@ class ChatController:
         mid-run (nested model calls would corrupt the transcript) and on an
         empty transcript. ``force`` is the auto path: the controller already
         owns the busy flag, so only the agent streaming check applies.
+
+        A manual call owns ``_compacting`` for its whole duration too. That is
+        what makes ``status.running`` true while the summarizer streams, so a
+        frontend shows a stop affordance instead of a dead window, and what
+        makes the host route a session switch to a sibling slot instead of
+        swapping messages under the in-flight compaction. ``abort`` cancels it.
         """
         if not force and (self._running or self._compacting):
             return None
@@ -578,20 +591,36 @@ class ChatController:
         if not self.runtime.agent.messages:
             return None
         before = self._before_tokens()
-        await compact(
-            self.runtime.agent,
-            self.runtime.session,
-            reason="auto" if force else "manual",
-            tokens_before=before,
-            # The automatic path keeps the budget pi tuned (20k of recent
-            # context near the limit); an explicit /compact must actually
-            # shrink a normal-sized conversation instead of keeping it whole.
-            keep_recent_tokens=(
-                KEEP_RECENT_TOKENS
-                if force
-                else manual_keep_recent(self.runtime.agent.messages)
-            ),
-        )
+        token = AbortToken()
+        self._compact_abort = token
+        if not force:
+            # The auto path sets the flag around the whole turn (see
+            # ``_maybe_auto_compact``); a manual one owns it here.
+            self._compacting = True
+            self._notify()
+        try:
+            await compact(
+                self.runtime.agent,
+                self.runtime.session,
+                reason="auto" if force else "manual",
+                tokens_before=before,
+                # The automatic path keeps the budget pi tuned (20k of recent
+                # context near the limit); an explicit /compact must actually
+                # shrink a normal-sized conversation instead of keeping it whole.
+                keep_recent_tokens=(
+                    KEEP_RECENT_TOKENS
+                    if force
+                    else manual_keep_recent(self.runtime.agent.messages)
+                ),
+                abort=token,
+            )
+        except Aborted:
+            self._notify()
+            return t("notice.compaction_cancelled")
+        finally:
+            self._compact_abort = None
+            if not force:
+                self._compacting = False
         # The summary replaced the sized transcript; reseed the guard so the
         # auto-compaction check cannot fire again before a real request lands.
         self.runtime.guard.last_usage = last_request_usage(
@@ -601,6 +630,19 @@ class ChatController:
         text = t("notice.compacted", tokens=before)
         self._notify()
         return text
+
+    @property
+    def compacting(self) -> bool:
+        """True while a compaction (manual or automatic) is in flight."""
+        return self._compacting
+
+    def cancel_compaction(self) -> bool:
+        """Abort an in-flight compaction; False when none is running."""
+        token = self._compact_abort
+        if token is None:
+            return False
+        token.abort()
+        return True
 
     def reload_transcript(self, *, drop_pending: bool = False) -> None:
         """Rebuild views from the whole session file (after a switch or compact).

@@ -12,6 +12,11 @@ from pathlib import Path
 from zenagent.app.session_lease import SessionLeaseBusy
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 
+#: Session ops that rewrite or replace the live conversation. Refused while a
+#: compaction streams, because the summary and its kept tail are appended to
+#: the session the agent held when the summarizer started.
+_LIVE_CONVERSATION_OPS = frozenset({"new", "fork", "resume", "import"})
+
 #: Server-side diagnostics; raw exception detail never crosses the wire.
 logger = logging.getLogger(__name__)
 
@@ -498,6 +503,15 @@ class SessionOps:
     async def _session_op(self, op: str, request: dict) -> dict:
         if self.runtime is None or self.sessions is None:
             raise Refusal("session requests need a runtime")
+        # A compaction is rewriting the live session file and the agent's
+        # messages; swapping either one underneath it would append the old
+        # conversation's summary into the new file. A tagged desktop request
+        # never reaches this slot while busy (the host opens a sibling), so
+        # this is the untagged v2 path — refuse instead of corrupting.
+        if op in _LIVE_CONVERSATION_OPS and self._compaction_in_flight():
+            raise Refusal(
+                "busy: compaction in progress", code="session_busy"
+            )
         if op == "current":
             path = self.runtime.session.path
             return {"path": str(path), "name": path.stem}

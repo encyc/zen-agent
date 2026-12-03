@@ -9,7 +9,7 @@ import { useAppStore } from '../../state/appStore'
 import { loadPrefs, prefModelLabel } from '../../state/prefs'
 import { useAutomationsStore } from '../../state/automationsStore'
 import { useComposerStore, useSettingsStore, useStatusStore, useCatalogStore, useSkillsStore, useSessionStore } from '../../state/stores'
-import { slashEntries } from '../../state/slashMenu'
+import { enterAction, slashEntries } from '../../state/slashMenu'
 import { detectMention, formatMentionInsert, recognizedTokens } from '../../state/mentions'
 import type { IndexedPath } from '../../state/mentions'
 import { fuzzyMatchPath, selectBestMatches } from '../../state/fuzzy'
@@ -159,8 +159,11 @@ export function InputBar() {
 
   const doSubmit = () => {
     setMenu({ kind: null })
-    if (busy) {
-      const text = draft.trim()
+    const text = draft.trim()
+    // A slash command is never steering text: while a turn runs it must
+    // reach the command surface, which either runs it or refuses with a
+    // reason. Steering the literal "/compact" would feed it to the model.
+    if (busy && !text.startsWith('/')) {
       if (text === '') return
       void steer(text)
       return
@@ -220,8 +223,17 @@ export function InputBar() {
       }
       if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
         event.preventDefault()
-        if (mentionOpen) acceptMention(activeIndex)
-        else pickCommand(activeIndex)
+        if (mentionOpen) {
+          acceptMention(activeIndex)
+          return
+        }
+        // An exact, no-argument command runs on the first Enter; anything
+        // else completes into the composer and waits for the next one.
+        if (event.key === 'Enter' && enterAction(entries, draft) !== null) {
+          doSubmit()
+          return
+        }
+        pickCommand(activeIndex)
         return
       }
       if (event.key === 'Escape') {

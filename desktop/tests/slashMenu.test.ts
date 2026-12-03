@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { slashEntries } from '../src/state/slashMenu.ts'
+import { enterAction, slashEntries } from '../src/state/slashMenu.ts'
 
 const commands = [
   { name: 'compact', description: 'Compact context' },
@@ -69,4 +69,22 @@ test('no entries without a leading slash or across lines', () => {
 
 test('an unknown prefix leaves the menu empty', () => {
   assert.deepEqual(slashEntries(commands, skills, '/zzz'), [])
+})
+
+test('Enter runs an exact no-argument command instead of completing it', () => {
+  const entries = slashEntries(commands, skills, '/compact')
+  assert.equal(enterAction(entries, '/compact')?.name, 'compact')
+  // Case does not matter: the menu matched case-insensitively.
+  assert.equal(enterAction(entries, '/COMPACT')?.name, 'compact')
+  // A prefix still completes: only the full name has nothing left to add.
+  assert.equal(enterAction(slashEntries(commands, skills, '/co'), '/co'), null)
+  // Argument commands keep the completion step, and skills are never run bare.
+  assert.equal(
+    enterAction(slashEntries(commands, skills, '/rename'), '/rename'),
+    null,
+  )
+  assert.equal(
+    enterAction(slashEntries(commands, skills, '/skill:review'), '/skill:review'),
+    null,
+  )
 })

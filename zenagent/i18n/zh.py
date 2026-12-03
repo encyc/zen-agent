@@ -527,6 +527,7 @@ CATALOG: dict[str, str] = {
     "cmdmsg.goal_resumed": "目标已恢复为 active",
     "cmdmsg.goal_cleared": "目标已清除",
     "cmdmsg.compaction_failed": "压缩失败：{error}",
+    "cmdmsg.compact_busy": "agent 正在工作时不能压缩",
     "cmdmsg.nothing_to_compact": "没有可压缩的内容",
     "cmdmsg.image_usage": "用法：/image <path>",
     "cmdmsg.image_not_supported": "{model} 不支持图片",
@@ -617,6 +618,7 @@ CATALOG: dict[str, str] = {
     "type.extension": "扩展",
     "type.skill": "技能",
     # 共享：通知、权限、运行时与会话错误
+    "notice.compaction_cancelled": "压缩已取消",
     "notice.compacted": "已压缩 · {tokens:,} prompt token → 摘要",
     "notice.run_failed": "运行失败",
     "notice.error.balance": "模型服务余额不足：充值后重新发送即可继续，会话进度已保存。",

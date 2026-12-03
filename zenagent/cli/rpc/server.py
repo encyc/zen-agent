@@ -50,6 +50,12 @@ _ARGS_CHARS = 4000
 #: Default approval timeout, matching the TUI modal.
 _APPROVAL_TIMEOUT_S = 120.0
 
+#: Slash commands whose handler streams a provider completion for tens of
+#: seconds. They run off the read loop (see ``_command_request``): a manual
+#: ``/compact`` on a 400k-token transcript otherwise froze every other request
+#: — status, transcript, session switch — for the whole summary.
+SLOW_COMMANDS = frozenset({"compact", "handoff"})
+
 
 def _text_of(result) -> str:
     return "".join(
@@ -145,6 +151,9 @@ class RpcServer(
         self._read_line = read_line
         self._write_line = write_line
         self._task: asyncio.Task | None = None
+        #: Slow commands (``/compact``, ``/handoff``) run as tasks so the read
+        #: loop keeps serving; keyed by command name, one per name at a time.
+        self._slow: dict[str, asyncio.Task] = {}
         self._text: list[str] = []
         self._approvals: dict[str, asyncio.Future] = {}
         self._approval_seq = 0
@@ -231,14 +240,79 @@ class RpcServer(
         return self._task is not None and not self._task.done()
 
     @property
+    def compacting(self) -> bool:
+        """True while a slow command (a compaction) is still in flight."""
+        return any(not task.done() for task in self._slow.values())
+
+    def _compaction_in_flight(self) -> bool:
+        """True for a manual *or* an automatic compaction."""
+        if self.compacting:
+            return True
+        # ``getattr``: hosts and tests may hand the slot a reduced chat double.
+        return bool(getattr(self.chat, "compacting", False))
+
+    @property
     def busy(self) -> bool:
         """True while a run owns the agent, however it was started.
 
         ``prompt`` owns ``_task``; ``session op=retry`` and queued follow-ups
         start runs on the ChatController instead, so ``running`` alone would
-        misreport the server as idle.
+        misreport the server as idle. A compaction is neither a run nor an
+        agent stream, but it does own the transcript: a prompt or an in-place
+        session switch must not land while it rewrites the session file.
         """
-        return self.running or self.agent.is_streaming
+        return self.running or self.agent.is_streaming or self.compacting
+
+    async def _command_request(self, request: dict, request_id) -> bool:
+        """Answer one ``command`` frame.
+
+        Commands that spend their time in a provider call run as tasks: a
+        manual ``/compact`` on a 400k-token transcript streams for tens of
+        seconds, and awaiting it here held the read loop — every status poll,
+        transcript read and session switch queued behind it, so the desktop
+        looked frozen for the whole summary. The result frame still carries the
+        request id, so the frontend's promise resolves when the work is done;
+        everything else keeps being served meanwhile.
+        """
+        name = request.get("name")
+        if not isinstance(name, str) or name not in SLOW_COMMANDS:
+            return await self._command(request, request_id)
+        running = self._slow.get(name)
+        if running is not None and not running.done():
+            self._send(
+                {
+                    "type": "error",
+                    "id": request_id,
+                    "message": f"{name} is already running",
+                }
+            )
+            return True
+        task = asyncio.create_task(self._slow_command(request, request_id))
+        self._slow[name] = task
+
+        def _forget(done: asyncio.Task, *, key: str = name) -> None:
+            # Only drop our own entry: a newer task for the same command may
+            # already have replaced it.
+            if self._slow.get(key) is done:
+                self._slow.pop(key, None)
+
+        task.add_done_callback(_forget)
+        return True
+
+    async def _slow_command(self, request: dict, request_id) -> None:
+        """Run a slow command to completion; it answers with its own frame."""
+        try:
+            await self._command(request, request_id)
+        except Exception as exc:  # noqa: BLE001 - a task must not die silently
+            self._send(
+                failure_frame(
+                    request_id,
+                    code="command_failed",
+                    message="command failed",
+                    exc=exc,
+                    op="command",
+                )
+            )
 
     # -- approval round-trip ------------------------------------------------
 
@@ -451,7 +525,15 @@ class RpcServer(
         if kind == "cancel":
             # A run may have been started by a retry session op or a queued
             # follow-up, in which case ``_task`` is None but the agent is busy.
-            if self.busy:
+            # A compaction is neither: it owns its own token, and aborting the
+            # agent would not stop it.
+            cancel_compaction = getattr(self.chat, "cancel_compaction", None)
+            compacting = bool(cancel_compaction is not None and cancel_compaction())
+            if compacting:
+                self._send(
+                    {"type": "result", "id": request_id, "ok": True, "cancelled": True}
+                )
+            elif self.busy:
                 self.agent.abort()
                 self._send(
                     {"type": "result", "id": request_id, "ok": True, "cancelled": True}
@@ -532,7 +614,7 @@ class RpcServer(
             await self._session(request, request_id)
             return True
         if kind == "command":
-            return await self._command(request, request_id)
+            return await self._command_request(request, request_id)
         if kind == "fs_list":
             return self._fs_request(request, request_id, "list")
         if kind == "fs_read":
@@ -791,6 +873,17 @@ class RpcServer(
         elif self.agent.is_streaming:
             # A retry/queued run owns a ChatController task, not ``_task``.
             self.agent.abort()
+        if self._slow:
+            # A compaction is a provider call, not a run: abort its token so
+            # the task settles, then collect it (its writer may be gone).
+            if self.chat is not None:
+                self.chat.cancel_compaction()
+            pending = [task for task in self._slow.values() if not task.done()]
+            for task in pending:
+                task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+            self._slow.clear()
         if self.chat is not None:
             await self.chat.wait_for_idle()
         # The slot is going away: stop forwarding child patches into a writer

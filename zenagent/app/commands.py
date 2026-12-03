@@ -225,6 +225,11 @@ async def _clear(services: AppServices, argument: str) -> CommandResult:
 
 @_command("compact")
 async def _compact(services: AppServices, argument: str) -> CommandResult:
+    # ``compact_now`` answers None for "already running" and for "nothing to
+    # compact" alike; only the first deserves its own line — a refusal that
+    # reads "nothing to compact" while a turn streams is simply wrong.
+    if services.chat.busy and not services.chat.compacting:
+        return CommandResult(message=t("cmdmsg.compact_busy"))
     try:
         message = await services.chat.compact_now()
     except (ValueError, RuntimeError) as exc:

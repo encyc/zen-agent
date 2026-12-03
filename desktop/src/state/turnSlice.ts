@@ -167,6 +167,11 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
   },
 
   async runCommand(name, argument) {
+    // A long command (/compact streams a summary for tens of seconds) can
+    // outlive the view: only the conversation it was sent to may adopt the
+    // answer. Otherwise a completed compaction would yank the person back
+    // from the session they switched to while it ran.
+    const viewAtSend = useSessionStore.getState().currentPath
     const frame = await sendForView(appHooks(get, set), { type: 'command', name, argument })
     if (frame === null) return
     // A refused command prints on its own card below; routing the same frame
@@ -216,8 +221,9 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
     // the client adopts it, so the transcript request is tagged for the file
     // the command produced — the frames carry no path of their own.
     if (frame.reset_transcript === true) {
-      await get().refreshSessions({ adopt: true })
-      await get().refreshTranscript()
+      const stayed = useSessionStore.getState().currentPath === viewAtSend
+      await get().refreshSessions(stayed ? { adopt: true } : {})
+      if (stayed) await get().refreshTranscript()
     }
     void get().refreshStatus()
   },

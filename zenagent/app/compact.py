@@ -16,6 +16,7 @@ from zenagent.agent import Agent
 from zenagent.agent.session import Session, session_title, set_session_title
 from zenagent.app import records
 from zenagent.clock import now_ms
+from zenagent.events import Aborted, AbortToken
 from zenagent.prompts import compact_result, compose_compact
 from zenagent.prompts.registry import read_block
 from zenagent.providers.limits import estimate_text_tokens
@@ -213,6 +214,7 @@ async def compact(
     reason: str = "manual",
     tokens_before: int | None = None,
     keep_recent_tokens: int = KEEP_RECENT_TOKENS,
+    abort: AbortToken | None = None,
 ) -> Path:
     """Append the summary to ``session`` behind a compaction boundary.
 
@@ -259,12 +261,15 @@ async def compact(
     # The summarizer is a second caller of the provider, not a special case: it
     # must carry the session id the loop sends, or a gateway that routes on it
     # (opencode-go) refuses the request with a 400 while every normal turn works.
-    # No abort token here: `_Run` mints one per run and compaction is not a run,
-    # so inheriting one would tie it to a finished turn.
+    # ``abort`` is the caller's own token: compaction is not a run, so it must
+    # never inherit the run's (that one is minted per turn and already spent).
+    # A manual /compact on a large transcript spends tens of seconds here, and
+    # the frontend's Esc has to be able to stop it.
     options = StreamOptions(
         api_key=agent.api_key,
         thinking=None,
         session_id=agent.session_id,
+        abort=abort,
     )
     fn = stream_fn or agent.stream_fn or stream_fn_for(agent.model)
 
@@ -278,6 +283,11 @@ async def compact(
                 if isinstance(block, TextContent)
             )
             error = event.partial.error_message
+    # ``safe_stream`` folds an aborted transport into a terminal error event;
+    # re-raise the cancellation so callers can tell it apart from a failure
+    # (nothing is written either way).
+    if abort is not None and abort.aborted:
+        raise Aborted("compaction cancelled")
     if error:
         raise RuntimeError(f"compaction failed: {error}")
     if not summary.strip():
