@@ -84,6 +84,19 @@ class HostProjectRootRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"root": Field(STRING, required=True)}
 
 
+class HostMemoryStateRequest(WireRequest):
+    """``memory_state``: the switch for one project, which need not be open."""
+
+    FIELDS: ClassVar[dict[str, Field]] = {"project": Field(STRING)}
+
+
+class HostMemorySetRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "project": Field(STRING),
+        "enabled": Field(BOOL, required=True),
+    }
+
+
 class HostProjectOpenRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
         "root": Field(STRING, required=True),
@@ -176,6 +189,18 @@ HOST_OPS: dict[str, OpSpec] = {
         "projects": Field(list_of(ref("ResidentSlot"))),
     }),
     "shutdown": OpSpec("shutdown", NoFields, {}),
+    "memory_state": OpSpec("memory_state", HostMemoryStateRequest, {
+        "root": Field(STRING),
+        "enabled": Field(BOOL),
+        "source": Field(STRING),
+        "entries": Field(INT),
+    }),
+    "memory_set": OpSpec("memory_set", HostMemorySetRequest, {
+        "root": Field(STRING),
+        "enabled": Field(BOOL),
+        "source": Field(STRING),
+        "entries": Field(INT),
+    }),
     "project": OpSpec("project", NoFields, {}, subs={
         "open": OpSpec("project", HostProjectOpenRequest, {
             "root": Field(STRING),

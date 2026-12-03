@@ -62,3 +62,23 @@ export function describeMemoryState(
 export function agentsMdNudge(state: MemoryState): MessageKey | null {
   return state.enabled ? 'settings.memoryAgentsMdHint' : null
 }
+
+/** Per-project switch rows, keyed by canonical root, for the project list.
+ * A project the server has not answered for yet is simply absent: rendering a
+ * guessed "off" would show a switch in the wrong position. */
+export type MemoryByRoot = Record<string, MemoryState>
+
+export function memoryForRoot(
+  map: MemoryByRoot,
+  root: string,
+): MemoryState | null {
+  return map[root] ?? null
+}
+
+/** Merge one `memory_state` reply in, keyed by the root the server echoes. */
+export function withMemoryState(
+  map: MemoryByRoot,
+  state: MemoryState & { root: string },
+): MemoryByRoot {
+  return { ...map, [state.root]: { enabled: state.enabled, source: state.source, entries: state.entries } }
+}

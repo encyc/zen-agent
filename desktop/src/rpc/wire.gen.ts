@@ -549,8 +549,13 @@ export interface GitDiffRequest {
   worktree?: string
 }
 
+export interface MemoryStateRequest {
+  project?: string
+}
+
 export interface MemorySetRequest {
   enabled: boolean
+  project?: string
 }
 
 export interface TranscriptRequest {
@@ -710,6 +715,7 @@ export interface MemoryStateResult {
   type: 'result'
   id: string
   ok: true
+  root: string
   enabled: boolean
   source: string
   entries: number
@@ -719,6 +725,7 @@ export interface MemorySetResult {
   type: 'result'
   id: string
   ok: true
+  root: string
   enabled: boolean
   source: string
   entries: number
@@ -1765,6 +1772,35 @@ export interface HostShutdownResult {
   id: string
   ok: true
 
+}
+
+export interface HostMemoryStateRequest {
+  project?: string
+}
+
+export interface HostMemoryStateResult {
+  type: 'result'
+  id: string
+  ok: true
+  root: string
+  enabled: boolean
+  source: string
+  entries: number
+}
+
+export interface HostMemorySetRequest {
+  project?: string
+  enabled: boolean
+}
+
+export interface HostMemorySetResult {
+  type: 'result'
+  id: string
+  ok: true
+  root: string
+  enabled: boolean
+  source: string
+  entries: number
 }
 
 export interface HostProjectOpenRequest {

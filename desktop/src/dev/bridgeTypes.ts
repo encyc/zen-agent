@@ -88,6 +88,8 @@ export interface BridgeState extends PluginMockState, AutomationMockState, Trans
   fsIndex?: { path: string; kind: 'dir' | 'file' }[]
   fsFiles?: Record<string, Record<string, unknown>>
   memory?: MemoryEntryMock[]
+  /** Per-project memory switch, keyed by project root (dev bridge only). */
+  memorySwitch?: Record<string, boolean>
   worktrees?: Record<string, unknown>
   /** Replaces the whole `git_changes` payload; a three-group default stands in. */
   gitChanges?: Record<string, unknown>

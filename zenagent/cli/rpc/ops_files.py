@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import asdict
+from pathlib import Path
 
 from zenagent.agent.memory_store import MemoryStore
 from zenagent.app.workspace import (
@@ -14,6 +15,7 @@ from zenagent.app.workspace import (
 )
 from zenagent.cli.rpc import protocol
 from zenagent.cli.rpc.errors import failure_frame
+from zenagent.project import find_project_root
 
 
 def _fs_error(request_id, op: str, exc: BaseException, path: str) -> dict:
@@ -168,15 +170,17 @@ class FilesOps:
     # -- the memory switch -------------------------------------------------
 
     def _memory_switch(self, request: dict, request_id, kind: str) -> None:
-        """Read or flip this project's memory switch.
+        """Read or flip one project's memory switch.
 
-        The GUI toggles memory the way the TUI settings row does: write the
-        local pref, then reconcile, so the live agent's tool list and system
-        prompt follow in the same turn instead of at the next boot.
+        ``project`` names the target (the settings page lists every project, and
+        only the open one can answer from a live runtime); omitted means the
+        server's own project. Writing re-resolves and reconciles the *open*
+        runtime only when it is the project being changed — a switch flipped on
+        a background project must not reshape the running agent.
         """
         from zenagent.app import memory_switch
 
-        runtime = self.runtime
+        target = self._memory_target(request)
         if kind == "memory_set":
             enabled = request.get("enabled")
             if not isinstance(enabled, bool):
@@ -188,26 +192,56 @@ class FilesOps:
                     }
                 )
                 return
-            memory_switch.set_project_enabled(self.root, enabled)
-            if runtime is not None:
+            try:
+                memory_switch.set_project_enabled(target, enabled)
+            except OSError as exc:
+                self._send(
+                    failure_frame(
+                        request_id,
+                        code="memory_failed",
+                        message="could not save the memory switch",
+                        exc=exc,
+                        op="memory_set",
+                    )
+                )
+                return
+            runtime = self.runtime
+            if runtime is not None and runtime.root.resolve() == target.resolve():
                 runtime.memory_enabled = enabled
                 runtime.memory_source = "pref"
                 runtime.reconcile()
         self._send(
-            {"type": "result", "id": request_id, "ok": True, **self._memory_payload()}
+            {
+                "type": "result",
+                "id": request_id,
+                "ok": True,
+                **self._memory_payload(target),
+            }
         )
 
-    def _memory_payload(self) -> dict:
-        """``{enabled, source, entries}`` for the UI, with or without a runtime."""
+    def _memory_target(self, request: dict) -> Path:
+        """The project a memory request names, or this server's own root."""
+        raw = request.get("project")
+        if isinstance(raw, str) and raw.strip():
+            return find_project_root(raw.strip()).resolve()
+        return self.root
+
+    def _memory_payload(self, target: Path) -> dict:
+        """``{root, enabled, source, entries}`` for one project.
+
+        The live runtime is the authority only for its own project; anything
+        else is resolved the same way a boot would resolve it.
+        """
         from zenagent.agent.memory_store import MemoryStore
         from zenagent.app import memory_switch
 
         runtime = self.runtime
-        if runtime is None:
-            return memory_switch.describe(self.root)
-        store = runtime.memory_store or MemoryStore(runtime.root)
-        return {
-            "enabled": runtime.memory_enabled,
-            "source": runtime.memory_source,
-            "entries": len(store.list_entries()),
-        }
+        if runtime is not None and runtime.root.resolve() == target.resolve():
+            store = runtime.memory_store or MemoryStore(target)
+            return {
+                "root": str(target),
+                "enabled": runtime.memory_enabled,
+                "source": runtime.memory_source,
+                "entries": len(store.list_entries()),
+            }
+        return {"root": str(target), **memory_switch.describe(target)}

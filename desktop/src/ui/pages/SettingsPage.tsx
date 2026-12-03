@@ -59,9 +59,6 @@ const McpSettings = lazy(() =>
 const PluginSettings = lazy(() =>
   import('./PluginSettings').then((module) => ({ default: module.PluginSettings })),
 )
-const MemorySettings = lazy(() =>
-  import('./MemorySettings').then((module) => ({ default: module.MemorySettings })),
-)
 const ProjectSettings = lazy(() =>
   import('./ProjectSettings').then((module) => ({ default: module.ProjectSettings })),
 )
@@ -751,12 +748,6 @@ export function SettingsPage() {
                 </Row>
               </Card>
             </div>
-          )}
-
-          {tab === 'memory' && (
-            <Suspense fallback={null}>
-              <MemorySettings />
-            </Suspense>
           )}
 
           {tab === 'about' && (

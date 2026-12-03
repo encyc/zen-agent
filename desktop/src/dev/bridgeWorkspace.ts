@@ -87,10 +87,37 @@ const handleMemory: BridgeHandler = (ctx, payload) => {
   }
 }
 
+const handleMemoryState: BridgeHandler = (ctx, payload) => {
+  const state = ctx.state
+  const root = String(payload.project ?? ctx.state.activeRoot ?? '')
+  const switches = state.memorySwitch ?? {}
+  const enabled = switches[root] === true
+  return {
+    type: 'result',
+    id: payload.id,
+    ok: true,
+    root,
+    enabled,
+    source: switches[root] === undefined ? 'default' : 'pref',
+    entries: (state.memory ?? []).length,
+  }
+}
+
+const handleMemorySet: BridgeHandler = (ctx, payload) => {
+  const state = ctx.state
+  const root = String(payload.project ?? ctx.state.activeRoot ?? '')
+  const switches = { ...(state.memorySwitch ?? {}) }
+  switches[root] = payload.enabled === true
+  state.memorySwitch = switches
+  return handleMemoryState(ctx, { ...payload, project: root }) as never
+}
+
 export const workspaceHandlers: Record<string, BridgeHandler> = {
   fs_list: handleFsList,
   fs_index: handleFsIndex,
   fs_read: handleFsRead,
   fs_exists: handleFsExists,
   memory: handleMemory,
+  memory_state: handleMemoryState,
+  memory_set: handleMemorySet,
 }

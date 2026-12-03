@@ -5,7 +5,12 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agentsMdNudge, describeMemoryState } from '../src/state/memorySwitch.ts'
+import {
+  agentsMdNudge,
+  describeMemoryState,
+  memoryForRoot,
+  withMemoryState,
+} from '../src/state/memorySwitch.ts'
 
 test('a project config that enables memory reads as on, with config provenance', () => {
   const view = describeMemoryState({ enabled: true, source: 'project', entries: 3 })
@@ -49,4 +54,26 @@ test('the AGENTS.md nudge appears only once memory is on', () => {
     agentsMdNudge({ enabled: true, source: 'pref', entries: 0 }),
     'settings.memoryAgentsMdHint',
   )
+})
+
+test('a project the server has not answered for has no switch state', () => {
+  assert.equal(memoryForRoot({}, '/work/a'), null)
+})
+
+test('a state reply is keyed by the root the server echoed', () => {
+  const map = withMemoryState({}, { root: '/work/a', enabled: true, source: 'pref', entries: 2 })
+  assert.deepEqual(memoryForRoot(map, '/work/a'), {
+    enabled: true,
+    source: 'pref',
+    entries: 2,
+  })
+  assert.equal(memoryForRoot(map, '/work/b'), null)
+})
+
+test('a toggled project keeps the others untouched', () => {
+  let map = withMemoryState({}, { root: '/a', enabled: false, source: 'default', entries: 0 })
+  map = withMemoryState(map, { root: '/b', enabled: true, source: 'pref', entries: 5 })
+  assert.equal(memoryForRoot(map, '/a')?.enabled, false)
+  assert.equal(memoryForRoot(map, '/b')?.enabled, true)
+  assert.equal(memoryForRoot(map, '/b')?.entries, 5)
 })

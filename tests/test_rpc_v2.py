@@ -2665,3 +2665,65 @@ async def test_memory_set_needs_a_boolean(runtime_factory, app_env, monkeypatch)
     assert frame["type"] == "error"
     assert "enabled" in frame["message"]
     assert runtime.memory_enabled is False
+
+
+async def test_memory_state_answers_for_a_named_project(
+    runtime_factory, app_env, monkeypatch, tmp_path
+):
+    """The settings page lists every project, not just the open one."""
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    from zenagent import settings
+    from zenagent.app import memory_switch
+
+    settings.clear_cache()
+    other = tmp_path / "other-project"
+    (other / ".git").mkdir(parents=True)
+
+    _runtime, server, writes, queue = await build(runtime_factory)
+    await run_lines(
+        server, queue, [{"type": "memory_state", "id": "m", "project": str(other)}]
+    )
+    payload = decode(writes)[0]
+    assert payload["ok"] is True
+    assert payload["root"] == str(other.resolve())
+    assert payload["enabled"] is False
+
+    # Flipping it stores that project's pref and leaves the open one alone.
+    memory_switch.set_project_enabled(other, True)
+    await run_lines(
+        server, queue, [{"type": "memory_state", "id": "n", "project": str(other)}]
+    )
+    assert decode(writes)[1]["enabled"] is True
+    assert decode(writes)[1]["source"] == "pref"
+
+
+async def test_memory_set_on_another_project_does_not_touch_the_open_runtime(
+    runtime_factory, app_env, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    from zenagent import settings
+
+    settings.clear_cache()
+    other = tmp_path / "other-project"
+    (other / ".git").mkdir(parents=True)
+
+    runtime, server, writes, queue = await build(runtime_factory)
+    await run_lines(
+        server,
+        queue,
+        [
+            {
+                "type": "memory_set",
+                "id": "m",
+                "project": str(other),
+                "enabled": True,
+            }
+        ],
+    )
+    payload = decode(writes)[0]
+    assert payload["root"] == str(other.resolve())
+    assert payload["enabled"] is True
+    # The open project keeps its own tools: a background project's switch must
+    # not reshape the agent that is currently running.
+    assert runtime.memory_enabled is False
+    assert "memory" not in {tool.name for tool in runtime.agent.tools}

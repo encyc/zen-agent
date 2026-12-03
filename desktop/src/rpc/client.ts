@@ -85,8 +85,15 @@ export const SESSION_TAG_EXEMPT = new Set([
   'automations',
 ])
 
-/** Kinds that name their own project, so the active slot must not overwrite it. */
-export const PROJECT_OVERRIDE_EXEMPT = new Set(['automations'])
+/** Kinds that name their own project, so the active slot must not overwrite it.
+ * The memory switch is per project by definition and the settings page asks for
+ * every project at once: letting the active project's root win here made all of
+ * them read (and write) the open project's switch. */
+export const PROJECT_OVERRIDE_EXEMPT = new Set([
+  'automations',
+  'memory_state',
+  'memory_set',
+])
 
 /** Per-process salt + shared counter: two windows share one sidecar pending
  * map, and both used to mint `r1, r2, …` — a collision handed one window's

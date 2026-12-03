@@ -192,6 +192,12 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         if kind == "session" and request.get("op") in ("new", "fork", "import"):
             await self._session_switch(request, request_id)
             return True
+        if kind in ("memory_state", "memory_set"):
+            slot = self._slot_for(request)
+            if slot is not None:
+                return await slot.server._handle_line(line)
+            self._memory_switch_op(request, request_id, kind)
+            return True
         slot = self._slot_for(request, prefer_id=kind in ("approval", "ask"))
         if slot is None:
             self._send(
@@ -207,6 +213,58 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         if kind == "ask":
             return slot.server._resolve_ask(request)
         return await slot.server._handle_line(line)
+
+    # -- the memory switch --------------------------------------------------
+
+    def _memory_switch_op(self, request: dict, request_id, kind: str) -> None:
+        """Serve the memory switch for a project no slot holds.
+
+        The settings page lists every known project, and most of them are not
+        open. The switch is a preference, not session state, so the host answers
+        it directly instead of refusing for want of a slot: read resolves the
+        project the same way a cold boot would, write stores the local pref.
+        """
+        from zenagent.app import memory_switch
+
+        raw = request.get("project")
+        target = (
+            find_project_root(raw.strip()).resolve()
+            if isinstance(raw, str) and raw.strip()
+            else Path.cwd()
+        )
+        if kind == "memory_set":
+            enabled = request.get("enabled")
+            if not isinstance(enabled, bool):
+                self._send(
+                    {
+                        "type": "error",
+                        "id": request_id,
+                        "message": "memory_set needs a boolean enabled",
+                    }
+                )
+                return
+            try:
+                memory_switch.set_project_enabled(target, enabled)
+            except OSError as exc:
+                self._send(
+                    failure_frame(
+                        request_id,
+                        code="memory_failed",
+                        message="could not save the memory switch",
+                        exc=exc,
+                        op="memory_set",
+                    )
+                )
+                return
+        self._send(
+            {
+                "type": "result",
+                "id": request_id,
+                "ok": True,
+                "root": str(target),
+                **memory_switch.describe(target),
+            }
+        )
 
     # -- terminal -----------------------------------------------------------
 

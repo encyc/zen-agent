@@ -43,6 +43,10 @@ export const settingsZh = {
   'settings.memorySource.flag': '来源：本次启动的命令行参数',
   'settings.memorySource.default': '来源：默认关闭',
   'settings.memoryToggleFailed': '切换记忆开关失败，请重试。',
+  'settings.projectMemory': '记忆',
+  'settings.projectMemoryCount': '{count} 条',
+  'settings.projectMemoryHint':
+    '开启后模型可读写本项目的记忆条目。工具只是备好了，模型未必会用——在项目根目录的 AGENTS.md 里加一行提醒它记录决策与踩过的坑，触发率会明显更高。',
   'settings.memoryAgentsMdHint':
     '工具只是备好了，模型未必会用。在项目根目录的 AGENTS.md 里加一行提醒它使用 memory（记决策、约定、踩过的坑），触发率会明显提高。',
   'settings.memoryLoadFailed': '读取记忆开关状态失败，请刷新后重试。',
@@ -114,6 +118,12 @@ export const settingsZh = {
   'settings.remove': '移除',
   'settings.projects': '项目',
   'settings.projectsHint': '所有已知项目及其最近使用情况。',
+  'settings.projectsBack': '返回项目目录',
+  'settings.projectSessionsLabel': '会话',
+  'settings.projectArchivedLabel': '已归档',
+  'settings.projectLastUsedLabel': '最近使用',
+  'settings.projectNever': '从未使用',
+  'settings.projectMemoryReading': '正在读取…',
   'settings.projectsList': '项目目录',
   'settings.projectsListCaption': '有会话历史的目录与手动登记的目录；移除只忘记登记，不会删除文件。',
   'settings.projectCurrent': '当前',
@@ -279,6 +289,10 @@ export const settingsEn = {
   'settings.memorySource.flag': 'Source: this launch\'s command-line flag',
   'settings.memorySource.default': 'Source: off by default',
   'settings.memoryToggleFailed': 'Could not change the memory switch. Try again.',
+  'settings.projectMemory': 'Memory',
+  'settings.projectMemoryCount': '{count} notes',
+  'settings.projectMemoryHint':
+    'On: the model may read and write this project\'s memory notes. The tools alone may go unused — add a line to the project\'s AGENTS.md asking it to record decisions and pitfalls, and it fires far more often.',
   'settings.memoryAgentsMdHint':
     'The tools are ready, but the model may not reach for them. Add a line to the project\'s AGENTS.md asking it to use memory (decisions, conventions, pitfalls) — that is what makes it fire.',
   'settings.memoryLoadFailed': 'Could not read the memory switch. Refresh and try again.',
@@ -352,6 +366,12 @@ export const settingsEn = {
   'settings.remove': 'Remove',
   'settings.projects': 'Projects',
   'settings.projectsHint': 'Every known project and its recent activity.',
+  'settings.projectsBack': 'All projects',
+  'settings.projectSessionsLabel': 'Sessions',
+  'settings.projectArchivedLabel': 'Archived',
+  'settings.projectLastUsedLabel': 'Last used',
+  'settings.projectNever': 'Never used',
+  'settings.projectMemoryReading': 'Reading…',
   'settings.projectsList': 'Project folders',
   'settings.projectsListCaption':
     'Folders with session history plus manual registrations; removing only forgets the registration.',

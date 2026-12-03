@@ -915,3 +915,50 @@ async def test_project_delete_needs_a_root(host_env):
     host = host_env.build()
     frame = await call(host, host_env.writes, {"type": "project", "op": "delete", "id": "d"})
     assert frame["code"] == "project_invalid"
+
+
+async def test_memory_switch_answers_for_a_project_no_slot_holds(
+    host_env, isolated_settings
+):
+    """The settings page lists every project; most are not open.
+
+    The switch is a preference, so the host must answer it directly instead of
+    refusing with ``no_project`` for want of a slot — that refusal is what left
+    the desktop panel stuck on "reading…".
+    """
+    host = host_env.build()
+    closed = host_env.beta.resolve()
+
+    frame = await call(
+        host, host_env.writes, {"type": "memory_state", "id": "m", "project": str(closed)}
+    )
+    assert frame["ok"] is True
+    assert frame["root"] == str(closed)
+    assert frame["enabled"] is False
+    assert frame["source"] == "default"
+
+    flipped = await call(
+        host,
+        host_env.writes,
+        {"type": "memory_set", "id": "n", "project": str(closed), "enabled": True},
+    )
+    assert flipped["ok"] is True
+    assert flipped["enabled"] is True
+    assert flipped["source"] == "pref"
+
+    again = await call(
+        host, host_env.writes, {"type": "memory_state", "id": "o", "project": str(closed)}
+    )
+    assert again["enabled"] is True
+    assert again["source"] == "pref"
+
+
+async def test_memory_set_on_a_closed_project_needs_a_boolean(host_env, isolated_settings):
+    host = host_env.build()
+    frame = await call(
+        host,
+        host_env.writes,
+        {"type": "memory_set", "id": "m", "project": str(host_env.beta), "enabled": "yes"},
+    )
+    assert frame["type"] == "error"
+    assert "enabled" in frame["message"]
