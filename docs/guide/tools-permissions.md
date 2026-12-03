@@ -26,8 +26,8 @@
 | `checkpoint` | 标记探索起点（`goal`）；之后可用 `rewind` 把这段探索从模型上下文里替换掉 | 只读 |
 | `rewind` | 用 `report` 替换 checkpoint 之后的探索上下文；只影响请求投影，磁盘 transcript 保留全量历史 | 只读 |
 | `todo` | 会话级任务清单（phases / 按内容寻址 / 9 个 op）；状态写 `<session>.todo.json`，不碰工作区（plan/`--read-only` 下也会写这个会话 sidecar） | 只读 |
-| `memory` | 读一条项目记忆（4-hex id）或按关键字检索，内容来自 `<项目根>/.zenagent/memory/` | 只读，免确认 |
-| `memory_write` | 新增/更新/删除项目记忆（决策与原因、约定、反复踩的坑）；每次改动追加进 journal | 需确认 |
+| `memory` | 读一条项目记忆（4-hex id）或按关键字检索，内容来自 `<项目根>/.zenagent/memory/`。**仅当项目开启记忆时注册** | 只读，免确认 |
+| `memory_write` | 新增/更新/删除项目记忆（决策与原因、约定、反复踩的坑）；每次改动追加进 journal。**仅当项目开启记忆时注册** | 需确认 |
 
 三个会话工具的**数据源是 Runtime 的项目根**，不接受任何文件路径参数：会话文件在
 `~/.zenagent/projects/<key>/sessions/`，那是权限门里的 `protected` 类，带路径参数会在第一次

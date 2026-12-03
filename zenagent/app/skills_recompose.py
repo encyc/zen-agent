@@ -156,11 +156,14 @@ def recompose(runtime: Runtime) -> None:
     if github_tool is not None:
         tools.append(github_tool)
     tools.append(build_lsp_tool())
-    # Project memory: always registered; the tools operate on
-    # <root>/.zenagent/memory/ and an empty library is not an error.
+    # Project memory: the store is always built (the panels and ``/memory``
+    # read it), but the tools only reach the model when the project — or a
+    # flag/pref — switches memory on. Off means the model cannot read, write
+    # or even see that the feature exists.
     runtime.memory_store = MemoryStore(runtime.root)
-    tools.append(build_memory_tool(runtime.memory_store))
-    tools.append(build_memory_write_tool(runtime.memory_store))
+    if runtime.memory_enabled:
+        tools.append(build_memory_tool(runtime.memory_store))
+        tools.append(build_memory_write_tool(runtime.memory_store))
     if runtime.todo_tool is not None:
         tools.append(runtime.todo_tool)
     if runtime.task_tool is not None:

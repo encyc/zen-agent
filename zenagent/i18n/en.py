@@ -226,6 +226,10 @@ CATALOG: dict[str, str] = {
     "tui.settings.goal_pause_on": "on",
     "tui.settings.goal_pause_off": "off",
     "tui.settings.goal_pause_set": "goal pause on leave: {state}",
+    "tui.settings.memory": "Project memory",
+    "tui.settings.memory_on": "on",
+    "tui.settings.memory_off": "off",
+    "tui.settings.memory_set": "project memory: {state}",
     "tui.settings.sidebar": "Toggle info sidebar",
     "tui.settings.clear": "Clear conversation",
     "tui.settings.export": "Export session as markdown",
@@ -528,6 +532,11 @@ CATALOG: dict[str, str] = {
     "cmdmsg.no_images": "no attached images",
     "cmdmsg.image_row": "{position}. {mime} ({chars} base64 chars)",
     "cmdmsg.todo_empty": "no todo list for this session",
+    "cmdmsg.memory_disabled": (
+        "project memory is off here ({count} entries on disk). Turn it on with "
+        "the settings switch, [memory] enabled = true in .zenagent/config.toml, "
+        "or --memory. Notes stay readable: /memory <id>."
+    ),
     "cmdmsg.memory_empty": "no memory notes yet — /memory add creates one",
     "cmdmsg.memory_usage": "usage: /memory | /memory <id> | /memory add [title] | /memory edit <id> | /memory rm <id>",
     "cmdmsg.memory_not_found": "no memory entry {id}",

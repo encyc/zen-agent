@@ -221,6 +221,7 @@ async def repl(
     metrics: Path | None = None,
     thinking: str | None = None,
     images: list[Path] | None = None,
+    memory: bool | None = None,
 ) -> int:
     """Run the interactive loop; returns the process exit code."""
     set_locale(resolve_language(lang, pref=_saved_language()))
@@ -247,6 +248,7 @@ async def repl(
         auto_compact=auto_compact,
         tools=tools,
         mcp_retry_interval_s=mcp_retry_interval_s,
+        memory=memory,
     )
     try:
         prepared = await prepare(options, stream_fn=stream_fn)

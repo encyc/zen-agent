@@ -152,6 +152,7 @@ async def run_headless(
     extension_paths: list[str] | None = None,
     read_only: bool = False,
     mode: str | None = None,
+    memory: bool | None = None,
 ) -> int:
     """Run one prompt to completion; returns the process exit code.
 
@@ -197,6 +198,7 @@ async def run_headless(
         metrics=Path(metrics) if metrics else None,
         auto_compact=auto_compact,
         tools=tools,
+        memory=memory,
     )
     try:
         prepared = await prepare(
@@ -533,6 +535,7 @@ def main(argv: list[str] | None = None) -> int:
                 mode=mode,
                 retries=args.retries,
                 thinking=args.thinking,
+                memory=args.memory,
                 trace=args.trace,
                 metrics=args.metrics,
                 auto_compact=not args.no_auto_compact,
@@ -589,6 +592,7 @@ def main(argv: list[str] | None = None) -> int:
                     mcp_servers=args.mcp_servers,
                     mcp_file=args.mcp_file,
                     skills=not args.no_skills,
+                    memory=args.memory,
                     extension_paths=args.extension_paths,
                     read_only=args.read_only,
                     allow_outside=args.allow_outside or [],
@@ -630,6 +634,7 @@ def main(argv: list[str] | None = None) -> int:
                 mcp_servers=args.mcp_servers,
                 mcp_file=args.mcp_file,
                 skills=not args.no_skills,
+                memory=args.memory,
                 extension_paths=args.extension_paths,
                 read_only=args.read_only,
                 mode=mode,

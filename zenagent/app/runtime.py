@@ -139,6 +139,11 @@ class RuntimeOptions:
     #: (``AgentProfile.extra_prompt`` still appends). ``None`` keeps the
     #: coding-agent prompt.
     system_prompt: str | None = None
+    #: Project memory for this run. ``None`` defers to the pref / project
+    #: config chain (``zenagent.app.memory_switch``); the resolved value and
+    #: its provenance land on the Runtime so the tool list and the prompt
+    #: cannot disagree about whether memory is on.
+    memory: bool | None = None
     #: Host-pinned session file. Existing → resume; missing → a lazy new
     #: session at this path (a leading ``~`` expands). Mutually exclusive
     #: with ``resume``.
@@ -256,6 +261,12 @@ class Runtime:
         self._skill_entries = ""
         #: Project memory library (<root>/.zenagent/memory/); set per-recompose.
         self.memory_store: MemoryStore | None = None
+        #: Resolved by bootstrap from flag/pref/project config; read by
+        #: ``recompose`` (which tools exist) and ``build_prompt`` (the index
+        #: block). Off is the default: a project opts in.
+        self.memory_enabled: bool = False
+        #: Which layer decided: "flag" | "pref" | "project" | "default".
+        self.memory_source: str = "default"
         self._extension_prompt = ""
         #: Messages emitted this run but not yet written to the session file.
         #: ``message_end`` schedules their write; a rewind, a switch and

@@ -225,6 +225,10 @@ CATALOG: dict[str, str] = {
     "tui.settings.goal_pause_on": "开",
     "tui.settings.goal_pause_off": "关",
     "tui.settings.goal_pause_set": "离开时暂停目标：{state}",
+    "tui.settings.memory": "项目记忆",
+    "tui.settings.memory_on": "开",
+    "tui.settings.memory_off": "关",
+    "tui.settings.memory_set": "项目记忆：{state}",
     "tui.settings.sidebar": "切换信息侧栏",
     "tui.settings.clear": "清空对话",
     "tui.settings.export": "导出会话为 markdown",
@@ -527,6 +531,11 @@ CATALOG: dict[str, str] = {
     "cmdmsg.no_images": "没有附加图片",
     "cmdmsg.image_row": "{position}. {mime}（{chars} 个 base64 字符）",
     "cmdmsg.todo_empty": "本会话没有 todo 列表",
+    "cmdmsg.memory_disabled": (
+        "此项目未启用记忆（盘上有 {count} 条）。开启方式：设置面板开关、"
+        ".zenagent/config.toml 里写 [memory] enabled = true，或 --memory。"
+        "条目始终可读：/memory <id>。"
+    ),
     "cmdmsg.memory_empty": "记忆库为空 — 用 /memory add 创建第一条",
     "cmdmsg.memory_usage": "用法：/memory | /memory <id> | /memory add [标题] | /memory edit <id> | /memory rm <id>",
     "cmdmsg.memory_not_found": "没有 id 为 {id} 的记忆条目",

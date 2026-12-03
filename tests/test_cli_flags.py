@@ -22,6 +22,8 @@ SHARED_FLAGS = [
     "--no-auto-compact",
     "--extension",
     "--no-context-files",
+    "--memory",
+    "--no-memory",
     "--trace",
     "--metrics",
     "--cwd",
@@ -66,3 +68,12 @@ def test_thinking_choices_live_in_flags():
     from zenagent.cli import flags
 
     assert "off" in flags.THINKING_CHOICES
+
+
+def test_memory_flag_is_tri_state():
+    """Absent means "defer to config/prefs"; explicit wins for this run."""
+    parser = argparse.ArgumentParser()
+    add_runtime_flags(parser)
+    assert parser.parse_args([]).memory is None
+    assert parser.parse_args(["--memory"]).memory is True
+    assert parser.parse_args(["--no-memory"]).memory is False

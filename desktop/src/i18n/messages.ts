@@ -185,6 +185,8 @@ export const zh = {
   'panel.memory.refresh': '刷新记忆',
   'panel.memory.loading': '正在读取记忆…',
   'panel.memory.error': '读取记忆失败',
+  'panel.memory.offNotice':
+    '此项目有 {count} 条记忆但未启用（{source}）：条目仍在磁盘上，开启后模型才能读到。',
   'panel.memory.empty': '这个项目还没有记忆',
   'panel.memory.emptyHint': '模型写入或手动新建的长期笔记会出现在这里。',
   'panel.memory.noMatch': '没有匹配的记忆',
@@ -579,6 +581,8 @@ export const en: Record<MessageKey, string> = {
   'panel.memory.refresh': 'Refresh memory',
   'panel.memory.loading': 'Loading memory…',
   'panel.memory.error': 'Could not read memory',
+  'panel.memory.offNotice':
+    'This project holds {count} notes but memory is off ({source}): they stay on disk until you enable it.',
   'panel.memory.empty': 'No project memory yet',
   'panel.memory.emptyHint': 'Notes written by the model or created here will appear in this list.',
   'panel.memory.noMatch': 'No matching memory',

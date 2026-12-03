@@ -142,6 +142,7 @@ class SettingsPanel(ModalScreen[None]):
             "tui.settings.section_session",
             (
                 ("goal-pause", "tui.settings.goal_pause"),
+                ("memory", "tui.settings.memory"),
                 ("sidebar", "tui.settings.sidebar"),
                 ("clear", "tui.settings.clear"),
                 ("export", "tui.settings.export"),
@@ -182,6 +183,12 @@ class SettingsPanel(ModalScreen[None]):
                 "tui.settings.goal_pause_on"
                 if settings_module.get_pref("goal_pause_on_session_switch", False)
                 else "tui.settings.goal_pause_off"
+            )
+        if value == "memory":
+            return t(
+                "tui.settings.memory_on"
+                if self._app.runtime.memory_enabled
+                else "tui.settings.memory_off"
             )
         if value == "sidebar":
             return "ctrl+b"
@@ -392,6 +399,11 @@ class SettingsPanel(ModalScreen[None]):
                 (t("tui.settings.goal_pause_on"), "", "on"),
                 (t("tui.settings.goal_pause_off"), "", "off"),
             ]
+        if row_value == "memory":
+            return [
+                (t("tui.settings.memory_on"), "", "on"),
+                (t("tui.settings.memory_off"), "", "off"),
+            ]
         return []
 
     async def _apply_choice(self, row_value: str, token: object) -> None:
@@ -425,6 +437,24 @@ class SettingsPanel(ModalScreen[None]):
                 "tui.settings.goal_pause_on" if on else "tui.settings.goal_pause_off"
             )
             app.notify(t("tui.settings.goal_pause_set", state=state), timeout=3)
+        elif row_value == "memory":
+            from zenagent.app import memory_switch
+
+            on = token == "on"
+            memory_switch.set_project_enabled(app.runtime.root, on)
+            # The live agent must follow the switch in this turn, not the next.
+            app.runtime.memory_enabled = on
+            app.runtime.memory_source = "pref"
+            app.runtime.reconcile()
+            app.notify(
+                t(
+                    "tui.settings.memory_set",
+                    state=t(
+                        "tui.settings.memory_on" if on else "tui.settings.memory_off"
+                    ),
+                ),
+                timeout=3,
+            )
 
     # -- dropdown -----------------------------------------------------------
 

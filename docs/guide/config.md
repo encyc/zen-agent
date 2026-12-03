@@ -131,6 +131,30 @@ deny = ["git_push"]                           # 追加到全局 deny；不能移
   `~/.zenagent/settings.json`）。
 - **项目层会进 git**：只放可共享配置，不要放密钥、账号、个人绝对路径。
 
+### [memory]（全局层 + 项目层）
+
+```toml
+[memory]
+enabled = true     # 本项目启用项目记忆
+```
+
+**项目记忆默认关闭**：不开就不注册 `memory`/`memory_write` 两个工具，也不往 system prompt
+注入 `## Project memory` 索引块——模型看不到这个功能存在。存储目录
+`<项目根>/.zenagent/memory/` 与 `/memory` 面板、桌面右栏面板不受影响，条目始终可读可改。
+
+与 `[safety]` 相反，这个段**允许写在项目层**：要不要给某个仓库留记忆，是仓库自己的决定，
+写进 `<项目根>/.zenagent/config.toml` 就能随 clone 一起走。
+
+优先级（高到低）：
+
+1. `--memory` / `--no-memory`：单次运行；
+2. `settings.json` 的 `prefs.memory`（键是 `project_key`，例如
+   `{"zen-agent-a1b2c3d4": true}`）：本机覆盖，桌面/TUI 设置页的开关写这里；
+3. 项目层 `[memory] enabled`；
+4. 未声明 → 关闭。
+
+"关掉"的意思只是模型不再读写：已有条目不会消失，面板顶部会提示还有多少条未启用。
+
 ### [task]（仅全局层）
 
 子代理（`task` 工具）的预算，默认值如下：

@@ -38,6 +38,8 @@ SHARED_FLAGS = (
     "--no-auto-compact",
     "--extension",
     "--no-context-files",
+    "--memory",
+    "--no-memory",
     "--trace",
     "--metrics",
     "--cwd",
@@ -167,6 +169,22 @@ def add_runtime_flags(parser: argparse.ArgumentParser) -> None:
         "--no-context-files",
         action="store_true",
         help="do not load AGENTS.md / CLAUDE.md into the system prompt",
+    )
+    # One dest, two flags, three states: absent defers to the project's
+    # [memory] enabled and the local pref, which is the whole point of the
+    # switch. ``default=None`` on the first declaration covers both.
+    parser.add_argument(
+        "--memory",
+        dest="memory",
+        action="store_true",
+        default=None,
+        help="enable project memory for this run (overrides config and prefs)",
+    )
+    parser.add_argument(
+        "--no-memory",
+        dest="memory",
+        action="store_false",
+        help="disable project memory for this run",
     )
 
 

@@ -94,11 +94,14 @@ def _record_real_runtime(monkeypatch, captured: dict) -> None:
 async def _run_headless(**overrides):
     """A trivial offline one-shot run of the default assembly."""
 
+    # Memory is off by default (project opt-in), yet these tests assert the
+    # memory block's content and ordering, so the default assembly asks for it.
     kwargs = {
         "model_id": "deepseek/deepseek-flash",
         "stream_fn": fake_stream(),
         "mcp": False,
         "skills": False,
+        "memory": True,
     }
     kwargs.update(overrides)
     return await cli_main.run_headless("hi", **kwargs)
@@ -129,7 +132,7 @@ async def test_default_assembly_matches_the_runtime_prompt(
     # The prompt carries the index only; full text stays behind the tool.
     assert "always run make check before pushing" not in prompt
 
-    runtime = await runtime_factory()
+    runtime = await runtime_factory(memory=True)
     expected = runtime.agent.system_prompt
     assert "## Project memory" in expected
     assert ROSTER.sub(ROSTER_PLACEHOLDER, prompt) == ROSTER.sub(
@@ -187,7 +190,7 @@ def register(api):
     assert prompt.index("## Project memory") < prompt.index("EXT-ONE: parity fragment")
 
     runtime = await runtime_factory(
-        skills=True, extension_paths=[str(extension)]
+        skills=True, extension_paths=[str(extension)], memory=True
     )
     expected = runtime.agent.system_prompt
     assert ROSTER.sub(ROSTER_PLACEHOLDER, prompt) == ROSTER.sub(
@@ -348,3 +351,27 @@ async def test_hidden_and_inactive_extension_tools_are_filtered(
     assert "inactive_tool" not in prompt
     # The extension prompt fragment is still wired at its place in the chain.
     assert "EXTENSION PROMPT" in prompt
+
+
+async def test_default_assembly_has_no_memory(
+    monkeypatch, tmp_path, app_env, isolated_home
+):
+    """Off is the shipped default: no tools, no block, no directory."""
+    monkeypatch.chdir(tmp_path)
+    captured: dict = {}
+    _record_real_runtime(monkeypatch, captured)
+    assert await _run_headless(memory=None) == 0
+    assert "memory" not in captured["tools"]
+    assert "memory_write" not in captured["tools"]
+    assert "## Project memory" not in captured["agent"].system_prompt
+    assert not (tmp_path / ".zenagent" / "memory").exists()
+
+
+async def test_cli_flag_turns_memory_on_for_one_run(
+    monkeypatch, tmp_path, app_env, isolated_home
+):
+    monkeypatch.chdir(tmp_path)
+    captured: dict = {}
+    _record_real_runtime(monkeypatch, captured)
+    assert await _run_headless(memory=True) == 0
+    assert {"memory", "memory_write"} <= set(captured["tools"])

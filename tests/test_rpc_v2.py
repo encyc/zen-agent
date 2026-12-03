@@ -2609,3 +2609,59 @@ async def test_closing_the_panel_releases_the_child_watch(runtime_factory):
         await driver
 
     assert [frame for frame in decode(writes) if frame.get("type") == "subagent_event"] == []
+
+
+# --- project memory switch ---------------------------------------------------
+
+
+async def test_memory_state_reports_off_by_default(
+    runtime_factory, app_env, monkeypatch
+):
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(app_env / "settings.json"))
+    from zenagent import settings
+
+    settings.clear_cache()
+    _runtime, server, writes, queue = await build(runtime_factory)
+    await run_lines(server, queue, [{"type": "memory_state", "id": "m"}])
+    payload = decode(writes)[0]
+    assert payload["ok"] is True
+    assert payload["enabled"] is False
+    assert payload["source"] == "default"
+    # Never assert a literal count: the running checkout may already hold notes
+    # (this repo's own .zenagent/memory does), which would make the test depend
+    # on machine state.
+    assert isinstance(payload["entries"], int) and payload["entries"] >= 0
+
+
+async def test_memory_set_turns_it_on_and_reconciles(
+    runtime_factory, app_env, monkeypatch
+):
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(app_env / "settings.json"))
+    from zenagent import settings
+
+    settings.clear_cache()
+    runtime, server, writes, queue = await build(runtime_factory)
+    assert "memory" not in {tool.name for tool in runtime.agent.tools}
+
+    await run_lines(server, queue, [{"type": "memory_set", "id": "m", "enabled": True}])
+    payload = decode(writes)[0]
+    assert payload["ok"] is True and payload["enabled"] is True
+    assert payload["source"] == "pref"
+    assert {"memory", "memory_write"} <= {tool.name for tool in runtime.agent.tools}
+
+    await run_lines(server, queue, [{"type": "memory_state", "id": "n"}])
+    assert decode(writes)[1]["enabled"] is True
+
+
+async def test_memory_set_needs_a_boolean(runtime_factory, app_env, monkeypatch):
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(app_env / "settings.json"))
+    from zenagent import settings
+
+    settings.clear_cache()
+    runtime, server, writes, queue = await build(runtime_factory)
+    await run_lines(server, queue, [{"type": "memory_set", "id": "m", "enabled": "yes"}])
+    frame = decode(writes)[0]
+    # Not "unknown op": the op exists and refuses the value, so nothing changed.
+    assert frame["type"] == "error"
+    assert "enabled" in frame["message"]
+    assert runtime.memory_enabled is False

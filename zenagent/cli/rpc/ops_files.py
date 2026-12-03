@@ -163,3 +163,51 @@ class FilesOps:
             }
         )
         return True
+
+
+    # -- the memory switch -------------------------------------------------
+
+    def _memory_switch(self, request: dict, request_id, kind: str) -> None:
+        """Read or flip this project's memory switch.
+
+        The GUI toggles memory the way the TUI settings row does: write the
+        local pref, then reconcile, so the live agent's tool list and system
+        prompt follow in the same turn instead of at the next boot.
+        """
+        from zenagent.app import memory_switch
+
+        runtime = self.runtime
+        if kind == "memory_set":
+            enabled = request.get("enabled")
+            if not isinstance(enabled, bool):
+                self._send(
+                    {
+                        "type": "error",
+                        "id": request_id,
+                        "message": "memory_set needs a boolean enabled",
+                    }
+                )
+                return
+            memory_switch.set_project_enabled(self.root, enabled)
+            if runtime is not None:
+                runtime.memory_enabled = enabled
+                runtime.memory_source = "pref"
+                runtime.reconcile()
+        self._send(
+            {"type": "result", "id": request_id, "ok": True, **self._memory_payload()}
+        )
+
+    def _memory_payload(self) -> dict:
+        """``{enabled, source, entries}`` for the UI, with or without a runtime."""
+        from zenagent.agent.memory_store import MemoryStore
+        from zenagent.app import memory_switch
+
+        runtime = self.runtime
+        if runtime is None:
+            return memory_switch.describe(self.root)
+        store = runtime.memory_store or MemoryStore(runtime.root)
+        return {
+            "enabled": runtime.memory_enabled,
+            "source": runtime.memory_source,
+            "entries": len(store.list_entries()),
+        }

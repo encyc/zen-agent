@@ -73,6 +73,8 @@ _CUSTOM_PROVIDER_KEYS = frozenset(
 )
 #: Keys accepted inside ``[safety]``.
 _SAFETY_KEYS = frozenset({"allow_outside", "allow_destructive", "allow_protected"})
+#: Keys accepted inside ``[memory]``.
+_MEMORY_KEYS = frozenset({"enabled"})
 #: Keys accepted inside ``[backup]``.
 _BACKUP_KEYS = frozenset({"enabled", "max_file_bytes", "keep_runs"})
 #: Defaults for a missing ``[backup]`` key.
@@ -186,6 +188,19 @@ def _parse_backup(table: dict, target: Path) -> tuple[bool, int, int]:
         ),
         _positive_int(table, "keep_runs", _DEFAULT_BACKUP_KEEP_RUNS, "backup", target),
     )
+
+
+def _parse_memory(table: dict, target: Path) -> bool | None:
+    """Parse a ``[memory]`` table into its tri-state ``enabled``.
+
+    ``None`` (the key is absent) is the default and means "not declared here",
+    which lets the project layer stay silent without overriding the global
+    layer; an explicit boolean on either layer wins where it is declared.
+    """
+    _unknown_section_keys(table, _MEMORY_KEYS, "memory", target)
+    if "enabled" not in table:
+        return None
+    return _bool_value(table, "enabled", False, "memory", target)
 
 
 def _positive_float_or_none(
@@ -321,6 +336,11 @@ class UserConfig:
     tool_allow: list[str] = field(default_factory=list)
     #: fnmatch patterns: tools that are always refused
     tool_deny: list[str] = field(default_factory=list)
+    #: ``[memory] enabled``: project memory on? ``None`` = not declared
+    #: anywhere, which resolves to off (see ``zenagent.app.memory_switch``).
+    #: Unlike ``[safety]`` this table is allowed in the project layer: whether
+    #: a repository keeps agent memory is the repository's own call.
+    memory_enabled: bool | None = None
     #: absolute paths write tools may touch outside the workspace
     safety_allow_outside: list[str] = field(default_factory=list)
     #: destructive shell commands are allowed without confirmation
@@ -448,6 +468,7 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         task_max_transcript_bytes,
         task_max_transcript_file_bytes,
     ) = _parse_task(_section_table(data, "task", target), target)
+    memory_enabled = _parse_memory(_section_table(data, "memory", target), target)
     limits = parse_limits(data.get("limits"), target)
     return UserConfig(
         default_model=default_model,
@@ -456,6 +477,7 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         extensions=extensions,
         tool_allow=tool_allow,
         tool_deny=tool_deny,
+        memory_enabled=memory_enabled,
         safety_allow_outside=safety_allow_outside,
         safety_allow_destructive=safety_allow_destructive,
         safety_allow_protected=safety_allow_protected,
@@ -498,6 +520,13 @@ def _merge_user_configs(base: UserConfig, override: UserConfig) -> UserConfig:
         extensions=[*base.extensions, *override.extensions],
         tool_allow=_dedupe([*base.tool_allow, *override.tool_allow]),
         tool_deny=_dedupe([*base.tool_deny, *override.tool_deny]),
+        # NOT a global-only section: the project layer decides for itself, and
+        # a project that says nothing inherits the global value.
+        memory_enabled=(
+            override.memory_enabled
+            if override.memory_enabled is not None
+            else base.memory_enabled
+        ),
         # global-only sections always come from the global layer
         safety_allow_outside=list(base.safety_allow_outside),
         safety_allow_destructive=base.safety_allow_destructive,

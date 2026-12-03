@@ -191,3 +191,35 @@ async def test_goal_pause_row_reflects_the_pref_live(fake_runtime):
         settings.set_pref("goal_pause_on_session_switch", True)
         row = next(item for item in panel.items if item.value == "goal-pause")
         assert row.note == t("tui.settings.goal_pause_on")
+
+
+async def test_memory_row_reflects_and_toggles_the_switch(
+    fake_runtime, tmp_path, monkeypatch
+):
+    """The settings row is the app-writable switch; project config is the other."""
+    from zenagent import settings
+    from zenagent.app import memory_switch
+    from zenagent.i18n import t
+
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    settings.clear_cache()
+
+    app = ZenAgentApp(fake_runtime)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app._dispatch_command("settings", "")
+        await pilot.pause()
+        panel = app.screen
+        panel._show_section(3)  # session
+        await pilot.pause()
+        row = next(item for item in panel.items if item.value == "memory")
+        assert row.note == t("tui.settings.memory_off")
+
+        await panel._apply_choice("memory", "on")
+        await pilot.pause()
+        assert memory_switch.project_pref(app.runtime.root) is True
+        assert app.runtime.memory_enabled is True
+        assert {"memory", "memory_write"} <= {
+            tool.name for tool in app.runtime.agent.tools
+        }
+        row = next(item for item in panel.items if item.value == "memory")
+        assert row.note == t("tui.settings.memory_on")

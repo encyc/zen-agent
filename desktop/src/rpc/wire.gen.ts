@@ -549,6 +549,10 @@ export interface GitDiffRequest {
   worktree?: string
 }
 
+export interface MemorySetRequest {
+  enabled: boolean
+}
+
 export interface TranscriptRequest {
   limit?: number
   before?: number
@@ -700,6 +704,24 @@ export interface GitDiffResult {
   id: string
   ok: true
   diff: GitDiffPayload
+}
+
+export interface MemoryStateResult {
+  type: 'result'
+  id: string
+  ok: true
+  enabled: boolean
+  source: string
+  entries: number
+}
+
+export interface MemorySetResult {
+  type: 'result'
+  id: string
+  ok: true
+  enabled: boolean
+  source: string
+  entries: number
 }
 
 export interface ModelsResult {
