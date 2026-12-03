@@ -9,14 +9,9 @@ from pathlib import Path
 
 from zenagent.agent.session import Session
 from zenagent.agent.subagents import carry_task_dir
-from zenagent.app import goal_chat
+from zenagent.app import compaction_chat, goal_chat
 from zenagent.app.attachments_state import Attachments
-from zenagent.app.compact import (
-    KEEP_RECENT_TOKENS,
-    compact,
-    manual_keep_recent,
-    should_auto_compact,
-)
+from zenagent.app.compact import should_auto_compact
 from zenagent.app.context import build_context_report
 from zenagent.app.error_notice import bug_notice, run_error_notice
 from zenagent.app.git import git_status
@@ -42,7 +37,7 @@ from zenagent.app.views import (
     sort_jobs,
     usage_total,
 )
-from zenagent.events import Aborted, AbortToken, AgentEvent
+from zenagent.events import AbortToken, AgentEvent
 from zenagent.i18n import t
 from zenagent.tools.jobs import get_job_manager
 from zenagent.tools.todo import coerce_todo_phases, load_todo_phases
@@ -572,64 +567,11 @@ class ChatController:
     async def compact_now(self, *, force: bool = False) -> str | None:
         """Summarize the transcript in place behind a compaction boundary.
 
-        The session file keeps its identity: the summary is appended to the same
-        JSONL and the Agent's live context becomes just the summary. Refuses
-        mid-run (nested model calls would corrupt the transcript) and on an
-        empty transcript. ``force`` is the auto path: the controller already
-        owns the busy flag, so only the agent streaming check applies.
-
-        A manual call owns ``_compacting`` for its whole duration too. That is
-        what makes ``status.running`` true while the summarizer streams, so a
-        frontend shows a stop affordance instead of a dead window, and what
-        makes the host route a session switch to a sibling slot instead of
-        swapping messages under the in-flight compaction. ``abort`` cancels it.
+        The body lives in ``zenagent/app/compaction_chat.py`` (this file is on
+        the architecture allowlist and may only shrink); it needs the same
+        controller state, so it takes ``self`` as its subject.
         """
-        if not force and (self._running or self._compacting):
-            return None
-        if self.runtime.agent.is_streaming:
-            return None
-        if not self.runtime.agent.messages:
-            return None
-        before = self._before_tokens()
-        token = AbortToken()
-        self._compact_abort = token
-        if not force:
-            # The auto path sets the flag around the whole turn (see
-            # ``_maybe_auto_compact``); a manual one owns it here.
-            self._compacting = True
-            self._notify()
-        try:
-            await compact(
-                self.runtime.agent,
-                self.runtime.session,
-                reason="auto" if force else "manual",
-                tokens_before=before,
-                # The automatic path keeps the budget pi tuned (20k of recent
-                # context near the limit); an explicit /compact must actually
-                # shrink a normal-sized conversation instead of keeping it whole.
-                keep_recent_tokens=(
-                    KEEP_RECENT_TOKENS
-                    if force
-                    else manual_keep_recent(self.runtime.agent.messages)
-                ),
-                abort=token,
-            )
-        except Aborted:
-            self._notify()
-            return t("notice.compaction_cancelled")
-        finally:
-            self._compact_abort = None
-            if not force:
-                self._compacting = False
-        # The summary replaced the sized transcript; reseed the guard so the
-        # auto-compaction check cannot fire again before a real request lands.
-        self.runtime.guard.last_usage = last_request_usage(
-            self.runtime.agent.messages
-        )
-        self.reload_transcript()
-        text = t("notice.compacted", tokens=before)
-        self._notify()
-        return text
+        return await compaction_chat.compact_now(self, force=force)
 
     @property
     def compacting(self) -> bool:

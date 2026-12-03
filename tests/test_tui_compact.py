@@ -35,8 +35,9 @@ async def test_auto_compaction_keeps_the_history_and_marks_the_cut(
     from textual.widgets import Markdown
 
     import zenagent.app.chat as chat_module
+    import zenagent.app.compaction_chat as compaction_module
 
-    real_compact = chat_module.compact
+    real_compact = compaction_module.compact
     started = asyncio.Event()
     release = asyncio.Event()
 
@@ -51,7 +52,7 @@ async def test_auto_compaction_keeps_the_history_and_marks_the_cut(
         calls["n"] += 1
         return calls["n"] == 1
 
-    monkeypatch.setattr(chat_module, "compact", slow_compact)
+    monkeypatch.setattr(compaction_module, "compact", slow_compact)
     monkeypatch.setattr(chat_module, "should_auto_compact", first_turn_only)
     runtime = await runtime_factory(
         stream_fn=sequenced_stream(["first answer", "summary text", "second answer"])

@@ -12,9 +12,9 @@ import json
 
 from zenagent.agent.session import Session
 from zenagent.app.chat import ChatController
-from zenagent.app.runtime import RuntimeOptions
 from zenagent.app.commands import AppServices, build_default_commands
 from zenagent.app.models import ModelManager
+from zenagent.app.runtime import RuntimeOptions
 from zenagent.app.sessions import SessionManager
 from zenagent.cli.rpc.server import RpcServer
 from zenagent.events import Aborted, AssistantEvent

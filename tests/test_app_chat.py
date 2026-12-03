@@ -280,8 +280,9 @@ async def test_submit_during_auto_compaction_is_queued_not_lost(
     from conftest import sequenced_stream
 
     import zenagent.app.chat as chat_module
+    import zenagent.app.compaction_chat as compaction_module
 
-    real_compact = chat_module.compact
+    real_compact = compaction_module.compact
     started = asyncio.Event()
     release = asyncio.Event()
 
@@ -290,7 +291,7 @@ async def test_submit_during_auto_compaction_is_queued_not_lost(
         await release.wait()
         return await real_compact(agent, session, stream_fn, **kwargs)
 
-    monkeypatch.setattr(chat_module, "compact", slow_compact)
+    monkeypatch.setattr(compaction_module, "compact", slow_compact)
     calls = {"n": 0}
 
     def first_turn_only(usage, window, threshold=None):
