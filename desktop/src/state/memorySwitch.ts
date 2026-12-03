@@ -55,3 +55,10 @@ export function describeMemoryState(
   }
   return view
 }
+
+/** The nudge to show when the switch is ON: tools alone do not make the model
+ * use memory, so the panel points at the one place that does — a line in the
+ * project's AGENTS.md, which reaches the prompt through context_files. */
+export function agentsMdNudge(state: MemoryState): MessageKey | null {
+  return state.enabled ? 'settings.memoryAgentsMdHint' : null
+}

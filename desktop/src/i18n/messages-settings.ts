@@ -43,6 +43,8 @@ export const settingsZh = {
   'settings.memorySource.flag': '来源：本次启动的命令行参数',
   'settings.memorySource.default': '来源：默认关闭',
   'settings.memoryToggleFailed': '切换记忆开关失败，请重试。',
+  'settings.memoryAgentsMdHint':
+    '工具只是备好了，模型未必会用。在项目根目录的 AGENTS.md 里加一行提醒它使用 memory（记决策、约定、踩过的坑），触发率会明显提高。',
   'settings.memoryLoadFailed': '读取记忆开关状态失败，请刷新后重试。',
   'settings.memoryOffWithEntries':
     '此项目有 {count} 条记忆但未启用：条目仍在磁盘上，开启后模型才能读到。',
@@ -277,6 +279,8 @@ export const settingsEn = {
   'settings.memorySource.flag': 'Source: this launch\'s command-line flag',
   'settings.memorySource.default': 'Source: off by default',
   'settings.memoryToggleFailed': 'Could not change the memory switch. Try again.',
+  'settings.memoryAgentsMdHint':
+    'The tools are ready, but the model may not reach for them. Add a line to the project\'s AGENTS.md asking it to use memory (decisions, conventions, pitfalls) — that is what makes it fire.',
   'settings.memoryLoadFailed': 'Could not read the memory switch. Refresh and try again.',
   'settings.memoryOffWithEntries':
     'This project holds {count} notes but memory is off: they stay on disk and become readable once enabled.',

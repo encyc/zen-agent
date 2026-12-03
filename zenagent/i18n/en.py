@@ -108,6 +108,11 @@ CATALOG: dict[str, str] = {
     "tui.settings.desc.search-provider": "The default web-search engine; auto keeps the chain order.",
     "tui.settings.desc.search-keys": "Paste API keys for search providers.",
     "tui.settings.desc.goal-pause": "Pause the session goal when you switch to another session.",
+    "tui.settings.desc.memory": (
+        "Off by default. After switching it on, add a line to the project's "
+        "AGENTS.md telling the agent to use memory (decisions, pitfalls, "
+        "conventions) — that line, not the tools alone, is what makes it fire."
+    ),
     "tui.settings.desc.sidebar": "Show or hide the sidebar (ctrl+b).",
     "tui.settings.desc.clear": "Reset the temporary display state (not the session).",
     "tui.settings.desc.export": "Export this session to a file.",

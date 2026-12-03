@@ -107,6 +107,10 @@ CATALOG: dict[str, str] = {
     "tui.settings.desc.search-provider": "默认搜索引擎；auto 保持链式顺序。",
     "tui.settings.desc.search-keys": "录入搜索 provider 的 API key。",
     "tui.settings.desc.goal-pause": "切换到其他会话时暂停本会话的目标。",
+    "tui.settings.desc.memory": (
+        "默认关闭。开启后请在项目根目录的 AGENTS.md 里加一行，提醒模型主动使用"
+        "memory 记录决策、约定和踩过的坑——光有工具不会触发，这句话才是关键。"
+    ),
     "tui.settings.desc.sidebar": "显示或隐藏侧栏（ctrl+b）。",
     "tui.settings.desc.clear": "重置临时显示状态（不影响会话）。",
     "tui.settings.desc.export": "把本会话导出为文件。",

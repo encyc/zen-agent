@@ -223,3 +223,36 @@ async def test_memory_row_reflects_and_toggles_the_switch(
         }
         row = next(item for item in panel.items if item.value == "memory")
         assert row.note == t("tui.settings.memory_on")
+
+
+async def test_memory_row_hint_teaches_the_agents_md_trick(
+    fake_runtime, tmp_path, monkeypatch
+):
+    """Enabling memory is only half the job: the prompt must also tell the
+    model to use it, and the cheapest place for that is the project's own
+    AGENTS.md (which reaches the prompt through context_files)."""
+    from textual.widgets import OptionList
+
+    from zenagent import settings
+
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    settings.clear_cache()
+
+    app = ZenAgentApp(fake_runtime)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app._dispatch_command("settings", "")
+        await pilot.pause()
+        panel = app.screen
+        panel._show_section(3)  # session
+        await pilot.pause()
+
+        options = panel.query_one("#settings-items", OptionList)
+        rows = panel.items_for("session")
+        row_index = next(
+            index for index, item in enumerate(rows) if item.value == "memory"
+        )
+        assert row_index < options.option_count
+        options.highlighted = row_index
+        await pilot.pause()
+
+        assert "AGENTS.md" in panel._description

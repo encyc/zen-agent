@@ -106,3 +106,15 @@
 .switch[aria-checked='true'] .switchThumb {
   transform: translateX(16px);
 }
+
+/* Guidance, not a warning: the switch worked, this only points at the step
+ * that makes it pay off. */
+.hint {
+  margin: 0;
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-8) var(--ds-space-12);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-12);
+  line-height: 1.5;
+}

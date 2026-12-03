@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '../../state/appStore'
-import { describeMemoryState } from '../../state/memorySwitch'
+import { agentsMdNudge, describeMemoryState } from '../../state/memorySwitch'
 import type { MessageKey } from '../../i18n/messages'
 import { useT } from '../../i18n/locale'
 import css from './MemorySettings.module.css'
@@ -30,6 +30,7 @@ export function MemorySettings() {
   const [sourceKey, setSourceKey] = useState<MessageKey>('settings.memorySource.default')
   const [entries, setEntries] = useState(0)
   const [notice, setNotice] = useState<MessageKey | null>(null)
+  const [nudge, setNudge] = useState<MessageKey | null>(null)
   // ``loaded`` and "the reply said off" are different facts: rendering the
   // default "off / off by default" for a project whose config enables memory
   // would hand the user a switch showing the wrong starting position.
@@ -49,6 +50,7 @@ export function MemorySettings() {
       setSourceKey(view.sourceKey)
       setEntries(view.entries)
       setNotice(view.notice)
+      setNudge(agentsMdNudge({ enabled: view.on, source: String(frame.source ?? 'default'), entries: view.entries }))
     },
     [],
   )
@@ -135,6 +137,11 @@ export function MemorySettings() {
         {notice !== null && (
           <p className={css.notice} data-memory-notice>
             {t(notice, { count: entries })}
+          </p>
+        )}
+        {nudge !== null && (
+          <p className={css.hint} data-memory-agents-md-hint>
+            {t(nudge)}
           </p>
         )}
         {saveFailed && (

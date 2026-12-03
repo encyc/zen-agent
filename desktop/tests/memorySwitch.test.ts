@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { describeMemoryState } from '../src/state/memorySwitch.ts'
+import { agentsMdNudge, describeMemoryState } from '../src/state/memorySwitch.ts'
 
 test('a project config that enables memory reads as on, with config provenance', () => {
   const view = describeMemoryState({ enabled: true, source: 'project', entries: 3 })
@@ -39,4 +39,14 @@ test('the side panel asks for its own wording, so the notice can name the source
     'panel.memory.offNotice',
   )
   assert.equal(view.notice, 'panel.memory.offNotice')
+})
+
+test('the AGENTS.md nudge appears only once memory is on', () => {
+  // Off: nothing to act on yet. On: the tools exist, but the model still needs
+  // a line in AGENTS.md asking it to use them — that is the whole point.
+  assert.equal(agentsMdNudge({ enabled: false, source: 'default', entries: 0 }), null)
+  assert.equal(
+    agentsMdNudge({ enabled: true, source: 'pref', entries: 0 }),
+    'settings.memoryAgentsMdHint',
+  )
 })
