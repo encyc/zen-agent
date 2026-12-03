@@ -329,7 +329,9 @@ test('mcp settings adds a project server and removes one', async ({ page }) => {
   const removed = calls.find((call) => call.type === 'mcp' && call.op === 'remove')
   assert.deepEqual([removed?.name, removed?.layer], ['docs', 'project'])
 })
-test('project settings lists folders, opens one and forgets another', async ({ page }) => {
+test('project settings lists folders, shows one detail and forgets another', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     localStorage.setItem('zen.last.cwd', '/work/p')
     localStorage.setItem(
@@ -345,38 +347,35 @@ test('project settings lists folders, opens one and forgets another', async ({ p
   await page.getByRole('button', { name: '项目' }).click()
 
   await expect(page.getByRole('heading', { name: '项目目录' })).toBeVisible()
-  const current = page.locator('[data-project="/work/p"]')
-  const other = page.locator('[data-project="/work/q"]')
+  const current = page.locator('[data-project-row="/work/p"]')
+  const other = page.locator('[data-project-row="/work/q"]')
   await expect(current).toContainText('当前')
   await expect(current).toContainText('2 个会话')
   await expect(other).toContainText('1 个会话')
-  // Relocation must not move the project the runtime is writing to.
-  await expect(current.getByRole('button', { name: '更改目录' })).toBeDisabled()
-  await expect(other.getByRole('button', { name: '更改目录' })).toBeEnabled()
 
-  // Opening another folder switches the resident runtime there and returns to
-  // chat, landing on that project's newest conversation instead of a blank one.
-  await other.getByRole('button', { name: '打开' }).click()
-  await expect(page.locator('[data-shell-composer]')).toBeVisible()
-  assert.deepEqual(
-    await page.evaluate(() => {
-      const op = window.__ZEN_E2E__.projectOps?.at(-1)
-      return { root: op?.root, resume: op?.resume }
-    }),
-    { root: '/work/q', resume: '/sessions/c.jsonl' },
-  )
-  assert.equal(await page.evaluate(() => window.__ZEN_E2E__.starts.length), 1)
+  // The open project's detail is selected by default. Relocation must not move
+  // the project the runtime is writing to, so its button is disabled there.
+  const activeDetail = page.locator('[data-project-detail="/work/p"]')
+  await expect(activeDetail).toBeVisible()
+  await expect(activeDetail.getByRole('button', { name: '更改目录' })).toBeDisabled()
 
-  await page.getByRole('button', { name: '设置' }).click()
-  await page.getByRole('button', { name: '项目' }).click()
-  const first = page.locator('[data-project="/work/p"]')
-  await first.getByRole('button', { name: '删除项目' }).click()
-  const confirm = first.locator('[data-project-delete-confirm]')
+  // Picking the other row shows that project's own detail, where it is allowed.
+  await other.click()
+  const otherDetail = page.locator('[data-project-detail="/work/q"]')
+  await expect(otherDetail).toBeVisible()
+  await expect(otherDetail.getByRole('button', { name: '更改目录' })).toBeEnabled()
+
+  // Removing a project only forgets the registration.
+  await current.click()
+  await activeDetail.getByRole('button', { name: '删除项目' }).click()
+  const confirm = activeDetail.locator('[data-project-delete-confirm]')
   await expect(confirm).toContainText('把 2 个会话移到回收站')
   await confirm.getByRole('button', { name: '删除', exact: true }).click()
-  await expect(first).toHaveCount(0)
+  await expect(current).toHaveCount(0)
   assert.deepEqual(
-    await page.evaluate(() => window.__ZEN_E2E__.projectOps?.at(-1)),
+    await page.evaluate(() =>
+      window.__ZEN_E2E__.projectOps?.find((op) => op.op === 'delete'),
+    ),
     { op: 'delete', root: '/work/p' },
   )
 })
@@ -394,9 +393,9 @@ test('deleting the open project switches before deleting', async ({ page }) => {
   await boot(page, initialState({ running: false }))
   await page.getByRole('button', { name: '设置' }).click()
   await page.getByRole('button', { name: '项目' }).click()
-  const row = page.locator('[data-project="/work/p"]')
-  await row.getByRole('button', { name: '删除项目' }).click()
-  await row
+  const detail = page.locator('[data-project-detail="/work/p"]')
+  await detail.getByRole('button', { name: '删除项目' }).click()
+  await detail
     .locator('[data-project-delete-confirm]')
     .getByRole('button', { name: '删除', exact: true })
     .click()
@@ -421,14 +420,16 @@ test('project settings moves a renamed folder to its new path', async ({ page })
   await page.getByRole('button', { name: '设置' }).click()
   await page.getByRole('button', { name: '项目' }).click()
 
-  const row = page.locator('[data-project="/work/p"]')
+  const row = page.locator('[data-project-row="/work/p"]')
   await expect(row).toContainText('2 个会话')
-  await row.getByRole('button', { name: '更改目录' }).click()
-  const confirm = row.locator('[data-project-confirm]')
+  await row.click()
+  const detail = page.locator('[data-project-detail="/work/p"]')
+  await detail.getByRole('button', { name: '更改目录' }).click()
+  const confirm = detail.locator('[data-project-confirm]')
   await expect(confirm).toContainText('把 2 个会话迁移到 /work/p2？')
   await confirm.getByRole('button', { name: '迁移' }).click()
 
-  const moved = page.locator('[data-project="/work/p2"]')
+  const moved = page.locator('[data-project-row="/work/p2"]')
   await expect(moved).toBeVisible()
   await expect(row).toHaveCount(0)
   await expect(moved).toContainText('2 个会话')
@@ -457,19 +458,23 @@ test('project settings lists projects seen in sessions', async ({ page }) => {
   await page.getByRole('button', { name: '设置' }).click()
   await page.getByRole('button', { name: '项目' }).click()
 
-  const derived = page.locator('[data-project="/work/solo"]')
+  const derived = page.locator('[data-project-row="/work/solo"]')
   await expect(derived).toBeVisible()
-  await expect(derived).toContainText('来自会话')
   await expect(derived).toContainText('1 个会话')
-  await expect(derived.getByRole('button', { name: '打开' })).toBeEnabled()
+  await derived.click()
+  const soloDetail = page.locator('[data-project-detail="/work/solo"]')
+  await expect(soloDetail).toContainText('来自会话')
   // A project seen only in sessions is deletable too.
-  await derived.getByRole('button', { name: '删除项目' }).click()
-  await expect(derived.locator('[data-project-delete-confirm]')).toBeVisible()
+  await expect(soloDetail.getByRole('button', { name: '删除项目' })).toBeVisible()
+  await soloDetail.getByRole('button', { name: '删除项目' }).click()
+  await expect(soloDetail.locator('[data-project-delete-confirm]')).toBeVisible()
 
-  const registered = page.locator('[data-project="/work/q"]')
+  const registered = page.locator('[data-project-row="/work/q"]')
   await expect(registered).toContainText('1 个会话')
-  await expect(registered).not.toContainText('来自会话')
-  await expect(registered.getByRole('button', { name: '删除项目' })).toBeVisible()
+  await registered.click()
+  const registeredDetail = page.locator('[data-project-detail="/work/q"]')
+  await expect(registeredDetail).not.toContainText('来自会话')
+  await expect(registeredDetail.getByRole('button', { name: '删除项目' })).toBeVisible()
 })
 test('project settings keeps every registered folder past eight', async ({ page }) => {
   await page.addInitScript(() => {
@@ -485,7 +490,7 @@ test('project settings keeps every registered folder past eight', async ({ page 
   await page.getByRole('button', { name: '项目' }).click()
 
   for (let index = 0; index < 10; index += 1) {
-    await expect(page.locator(`[data-project="/work/p${index}"]`)).toBeVisible()
+    await expect(page.locator(`[data-project-row="/work/p${index}"]`)).toBeVisible()
   }
 })
 test('thinking settings unfold and hide settled reasoning', async ({ page }) => {
