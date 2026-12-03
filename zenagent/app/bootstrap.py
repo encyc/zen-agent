@@ -235,18 +235,17 @@ async def assemble(
             *options.extension_paths,
             *(assembly.extension_files if assembly else []),
         ]
-        if runtime.extension_files:
-            loaded = load_extensions(runtime.extension_files)
-            runtime.warnings.extend(
-                f"extension {warning}" for warning in loaded.warnings
-            )
-            runtime._extension_tools = list(loaded.tools)
-            runtime.extension_commands = dict(loaded.commands)
-            runtime.hooks = loaded.hooks
-            runtime._extension_prompt = loaded.prompt_text
-            # sections render through their own provenance channel; they must
-            # never be joined into _extension_prompt as well
-            runtime._extension_sections = tuple(loaded.sections.items())
+        # Always run the loader: it also reads ``~/.zenagent/extensions``, so an
+        # empty configured list does not mean there is nothing to load.
+        loaded = load_extensions(runtime.extension_files)
+        runtime.warnings.extend(f"extension {warning}" for warning in loaded.warnings)
+        runtime._extension_tools = list(loaded.tools)
+        runtime.extension_commands = dict(loaded.commands)
+        runtime.hooks = loaded.hooks
+        runtime._extension_prompt = loaded.prompt_text
+        # sections render through their own provenance channel; they must
+        # never be joined into _extension_prompt as well
+        runtime._extension_sections = tuple(loaded.sections.items())
 
         runtime._options = options
         runtime.auto_compact = options.auto_compact

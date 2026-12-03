@@ -270,20 +270,20 @@ def rediscover(runtime: Runtime) -> list[str]:
             notes.append(change_note("templates", runtime.templates, templates))
         runtime.templates = templates
 
-    if runtime.extension_files:
-        loaded = load_extensions(runtime.extension_files)
-        for warning in loaded.warnings:
-            runtime._note(f"extension {warning}")
-        runtime._extension_tools = list(loaded.tools)
-        runtime.extension_commands = dict(loaded.commands)
-        runtime._extension_prompt = loaded.prompt_text
-        # sections render through their own provenance channel; they must
-        # never be joined into _extension_prompt as well
-        runtime._extension_sections = tuple(loaded.sections.items())
-        runtime.hooks = loaded.hooks
+    loaded = load_extensions(runtime.extension_files)
+    for warning in loaded.warnings:
+        runtime._note(f"extension {warning}")
+    runtime._extension_tools = list(loaded.tools)
+    runtime.extension_commands = dict(loaded.commands)
+    runtime._extension_prompt = loaded.prompt_text
+    # sections render through their own provenance channel; they must
+    # never be joined into _extension_prompt as well
+    runtime._extension_sections = tuple(loaded.sections.items())
+    runtime.hooks = loaded.hooks
+    if loaded.paths or runtime.extension_files:
         notes.append(
             f"{len(runtime._extension_tools)} extension tools "
-            f"from {len(runtime.extension_files)} files"
+            f"from {len(loaded.paths) or len(runtime.extension_files)} files"
         )
 
     recompose(runtime)

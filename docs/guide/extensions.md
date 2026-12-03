@@ -37,6 +37,16 @@ def register(api):
 zen --extension ~/work/my-ext.py
 ```
 
+或者把文件放进取用目录，所有前端（TUI / headless / `zen rpc` / `zen acp`）都会加载，
+无需改任何配置：
+
+```bash
+mkdir -p ~/.zenagent/extensions && cp ~/work/my-ext.py ~/.zenagent/extensions/
+```
+
+该目录按文件名排序加载，同名路径只加载一次。别的程序（例如宿主 harness）把自己的一体化
+扩展放在这里，就能在不修改用户 config 的前提下观察每次运行。
+
 或在 config.toml：
 
 ```toml

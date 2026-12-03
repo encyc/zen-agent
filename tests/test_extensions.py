@@ -242,3 +242,42 @@ async def test_named_section_reaches_the_assembled_prompt(tmp_path, runtime_fact
     block_ids = [block.id for block in runtime.prompt_report.blocks]
     assert "extensions" in block_ids
     assert "extension.style" in block_ids
+
+
+def test_extensions_directory_loads_in_name_order(tmp_path, monkeypatch):
+    import zenagent.extensions as extensions
+    import zenagent.project as project
+
+    monkeypatch.setattr(project, "zenagent_home", lambda: tmp_path)
+    folder = tmp_path / "extensions"
+    folder.mkdir()
+    (folder / "b_second.py").write_text(
+        "def register(api):\n    api.add_system_prompt('SECOND')\n"
+    )
+    (folder / "a_first.py").write_text(
+        "def register(api):\n    api.add_system_prompt('FIRST')\n"
+    )
+    (folder / "notes.md").write_text("not a module")
+
+    assert [p.name for p in extensions.discover_extension_paths()] == [
+        "a_first.py",
+        "b_second.py",
+    ]
+    loaded = extensions.load_extensions([])
+    assert loaded.sections == {} and not loaded.warnings
+    assert loaded.prompt_fragments == ["FIRST", "SECOND"]
+
+
+def test_explicit_extension_naming_a_discovered_file_loads_once(tmp_path, monkeypatch):
+    import zenagent.extensions as extensions
+    import zenagent.project as project
+
+    monkeypatch.setattr(project, "zenagent_home", lambda: tmp_path)
+    folder = tmp_path / "extensions"
+    folder.mkdir()
+    target = folder / "once.py"
+    target.write_text("def register(api):\n    api.add_system_prompt('ONCE')\n")
+
+    loaded = extensions.load_extensions([str(target)])
+
+    assert loaded.prompt_fragments == ["ONCE"]

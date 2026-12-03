@@ -38,6 +38,7 @@ from zenagent.cli.tui.app_parts.update_notice import UpdateNoticeMixin
 from zenagent.cli.tui.app_parts.views import ViewActionsMixin
 from zenagent.cli.tui.app_theme import textual_theme, theme_name
 from zenagent.cli.tui.history import PromptHistory
+from zenagent.cli.tui.ready_marker import announce_composer_ready
 from zenagent.cli.tui.widgets.attachments import AttachmentChips
 from zenagent.cli.tui.widgets.command_hints import CommandHints
 from zenagent.cli.tui.widgets.error_banner import ErrorBanner
@@ -177,6 +178,9 @@ class ZenAgentApp(
         self._ask_lock = asyncio.Lock()
         self._refresh_pending = False
         self._update_notice_shown = False
+        #: Last ``status.running`` the dock painted; the composer-ready marker
+        #: fires on its falling edge, which is the moment a paste can land.
+        self._composer_was_running = False
         self._hint_start = 0
         self._hint_end = 0
         self._hint_prefix = "/"
@@ -386,6 +390,7 @@ class ZenAgentApp(
         self._refresh_status()
         self.chat.on_frontend_ready()
         self.query_one(PromptInput).focus()
+        self.call_after_refresh(lambda: announce_composer_ready(self))
         self._start_update_check()
         # This mounted app is the interactive surface that answers ask calls.
         # Headless frontends simply leave the slot unset.
@@ -468,6 +473,10 @@ class ZenAgentApp(
             indicator.set_running(status.running)
         for banner in self.query(ErrorBanner):
             banner.set_error(status.last_error)
+        # A host driving this pty needs one exact "paste now" signal; a turn ending is it.
+        was_running, self._composer_was_running = self._composer_was_running, status.running
+        if was_running and not status.running:
+            self.call_after_refresh(lambda: announce_composer_ready(self))
         for chips in self.query(AttachmentChips):
             chips.set_attachments(self.chat.attachments)
         if self._job_log_screen is not None:

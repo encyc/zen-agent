@@ -8,8 +8,11 @@ An extension is a module exposing ``register(api)``:
         api.add_system_prompt("This project uses tabs.")
         api.on("agent_end", lambda event: ...)
 
-Extensions are opt-in (config or ``--extension``) and isolated: a broken module
-is skipped with a warning instead of taking the session down.
+Extensions load from ``~/.zenagent/extensions/*.py`` (name order, every frontend)
+and from what the config or ``--extension`` names. A dropped file is how another
+program integrates — a host that watches the run, for instance — without editing
+the user's config. Loading is isolated: a broken module is skipped with a
+warning instead of taking the session down.
 """
 
 from __future__ import annotations
@@ -22,11 +25,14 @@ from pathlib import Path
 from typing import Any
 
 from zenagent.agent.loop import AgentTool
+from zenagent import project
 
 __all__ = [
     "ExtensionAPI",
     "ExtensionCommand",
     "LoadedExtensions",
+    "discover_extension_paths",
+    "extensions_directory",
     "load_extensions",
 ]
 
@@ -96,6 +102,8 @@ class LoadedExtensions:
     sections: dict[str, str] = field(default_factory=dict)
     hooks: dict[str, list[Callable]] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    #: Every file that actually loaded, in load order (discovered ones included).
+    paths: list[Path] = field(default_factory=list)
 
     @property
     def prompt_text(self) -> str:
@@ -112,14 +120,35 @@ class LoadedExtensions:
         )
 
 
+def extensions_directory() -> Path:
+    """Where a host program drops its own extension (``~/.zenagent/extensions``)."""
+    return project.zenagent_home() / "extensions"
+
+
+def discover_extension_paths() -> list[Path]:
+    """The extension files a run always loads, in name order.
+
+    One directory, not a config key: another program can add and remove its file
+    without rewriting a config the user owns.
+    """
+    directory = extensions_directory()
+    if not directory.is_dir():
+        return []
+    return sorted(path for path in directory.glob("*.py") if path.is_file())
+
+
 def load_extensions(paths: list[str | Path]) -> LoadedExtensions:
     """Import each extension module and merge what it registered."""
     loaded = LoadedExtensions()
-    for position, raw_path in enumerate(paths):
+    ordered: list[str | Path] = [*discover_extension_paths(), *paths]
+    seen: set[Path] = set()
+    for position, raw_path in enumerate(ordered):
         path = Path(raw_path).expanduser().resolve()
-        if not path.is_file():
-            loaded.warnings.append(f"{path}: not found")
+        if path in seen or not path.is_file():
+            if path not in seen:
+                loaded.warnings.append(f"{path}: not found")
             continue
+        seen.add(path)
         module_name = f"zenagent_extension_{path.stem}_{position}"
         api = ExtensionAPI(path.stem)
         try:
@@ -135,6 +164,7 @@ def load_extensions(paths: list[str | Path]) -> LoadedExtensions:
                     "extension has no register(api) function"
                 )
             register(api)
+            loaded.paths.append(path)
         except Exception as exc:  # noqa: BLE001 - one bad extension must not break the session
             sys.modules.pop(module_name, None)
             loaded.warnings.append(f"{path}: {type(exc).__name__}: {exc}")
