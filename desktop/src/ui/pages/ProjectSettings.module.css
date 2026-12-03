@@ -216,11 +216,14 @@
   }
 }
 
+/* The pane opens on identity, not on a control: with the open/new buttons
+ * gone, the name is what anchors the column. */
 .detailHead {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: var(--ds-space-3);
+  padding-bottom: var(--ds-space-2);
 }
 
 .detailName {
@@ -247,33 +250,6 @@
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-11);
-}
-
-.detailActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-6);
-}
-
-.primary {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  border: 0;
-  border-radius: var(--ds-radius-small);
-  padding: 0 var(--ds-space-11);
-  background: var(--dsw-alias-label-primary);
-  color: var(--dsw-alias-bg-base);
-  font-family: inherit;
-  font-size: var(--ds-font-12);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.primary:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* -- stats --------------------------------------------------------------- */

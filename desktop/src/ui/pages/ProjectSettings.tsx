@@ -31,7 +31,7 @@ import { useT } from '../../i18n/locale'
 import { frameErrorNotice } from '../../rpc/frames'
 import { formatAge } from '../format'
 import { pickProjectFolder } from '../sessions/fileDialog'
-import { ArrowLeftIcon, ChatIcon, FolderIcon, PlusIcon, XIcon } from '../icons'
+import { ArrowLeftIcon, FolderIcon, PlusIcon, XIcon } from '../icons'
 import css from './ProjectSettings.module.css'
 
 interface MemoryFrame {
@@ -102,12 +102,9 @@ function ProjectDetail({
   const t = useT()
   const locale = useSettingsStore((state) => state.locale)
   const updateProject = useProjectStore((state) => state.updateProject)
-  const openProject = useAppStore((state) => state.openProject)
   const deleteProject = useAppStore((state) => state.deleteProject)
   const relocateProject = useAppStore((state) => state.relocateProject)
-  const newSession = useAppStore((state) => state.newSession)
   const archiveSession = useAppStore((state) => state.archiveSession)
-  const setView = useSettingsStore((state) => state.setView)
 
   const { path, root, name, registered, stat } = row
   const [busy, setBusy] = useState(false)
@@ -125,29 +122,6 @@ function ProjectDetail({
     setArchivesOpen(false)
     setError(null)
   }, [path])
-
-  async function open() {
-    if (busy) return
-    setBusy(true)
-    try {
-      await openProject(path)
-      setView('chat')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function startSession() {
-    if (busy) return
-    setBusy(true)
-    try {
-      await openProject(path)
-      await newSession()
-      setView('chat')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function remove() {
     if (busy) return
@@ -207,16 +181,6 @@ function ProjectDetail({
           <p className={css.detailNote}>{t('settings.projectFromSessions')}</p>
         )}
       </header>
-
-      <div className={css.detailActions}>
-        <button type="button" className={css.primary} disabled={busy} onClick={() => void open()}>
-          {active ? t('settings.projectOpenCurrent') : t('settings.projectOpen')}
-        </button>
-        <button type="button" className={css.action} disabled={busy} onClick={() => void startSession()}>
-          <ChatIcon size={11} />
-          <span>{t('settings.projectNewSession')}</span>
-        </button>
-      </div>
 
       <dl className={css.stats}>
         <div className={css.stat}>
