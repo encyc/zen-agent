@@ -3,6 +3,54 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+### Changed
+
+- **Project memory is now off unless a project turns it on.** Previously the
+  `memory` / `memory_write` tools were registered on every run and the
+  `## Project memory` index entered the system prompt whenever the library held
+  an entry, so a repository paid for the tools and the prompt budget whether or
+  not anyone wanted them. Off means the model cannot read, write, or see that
+  the feature exists — no tools, no prompt block.
+
+  A project opts in, highest layer first: `--memory` / `--no-memory` for one
+  run, `prefs.memory[project-key]` on this machine (written by the settings UI),
+  then `[memory] enabled` in `<root>/.zenagent/config.toml`. That last one is
+  the committable layer: unlike `[safety]`, it is allowed in a project file, so
+  a repository ships its own answer with its clone.
+
+  Turning memory off never touches the notes. The store is still built, the
+  `/memory` panel and the desktop pane still list what is on disk, and `/memory`
+  names how many entries are sitting idle and how to enable them. That notice is
+  what keeps the four projects that already had a library from going quiet
+  without explanation.
+
+### Added
+
+- **A memory switch per project, in Settings → Projects.** That page is now a
+  list plus a detail pane: picking a project shows its memory switch, session
+  and archive counts, last-used age, and the relocate/delete actions. Enabling
+  memory also prints the sentence worth acting on — that tools alone do not make
+  a model use them, and a line in the project's own `AGENTS.md` (which already
+  reaches the prompt through instruction-file loading) is what does. The TUI's
+  settings row teaches the same thing in its description line.
+- **`--memory` / `--no-memory`** on every surface, and the `memory_state` /
+  `memory_set` RPC ops behind the switch. Both re-reconcile the live agent, so
+  the tool list and the prompt follow in the same turn instead of at the next
+  boot. Flipping a background project's switch does not reshape the running
+  agent.
+
+### Fixed
+
+- **The memory ops kept answering for the wrong project.** `RpcClient.send`
+  stamps every routed request with the active project, which silently retargeted
+  the per-project switch: the settings page asked for each project in turn and
+  every answer was the open project's, so the switch hung on "reading…".
+- **A project with no open slot got no answer at all.** The switch is a
+  preference, not session state, so the host now answers it directly instead of
+  refusing for want of a slot.
+
 ## v0.17.1 — 2026-12-02
 
 ### Added
