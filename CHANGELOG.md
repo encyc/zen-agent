@@ -50,6 +50,25 @@ matches the release tag; older history is in the repository tags and commits.
 - **A project with no open slot got no answer at all.** The switch is a
   preference, not session state, so the host now answers it directly instead of
   refusing for want of a slot.
+- **A manual `/compact` froze the whole desktop for the length of the summary.**
+  One `zen rpc` process serves every session over one stdio pipe, and its read
+  loop awaited the command, which awaited the summarizer's provider stream: the
+  status poll, a transcript read and the click that switches to another session
+  all sat unread behind it. A 430k-token transcript takes ~43s to summarize.
+  Compaction now runs as a task, so the loop keeps serving; `status.running`
+  reports it, a second compact or a prompt is refused with a reason instead of
+  queueing, and a session op that would rewrite the live conversation is
+  refused rather than appending the old summary into the new file.
+- **A compaction could not be cancelled.** It had no abort token of its own, so
+  `cancel` only aborted the agent (a no-op for a summarizer) and Esc left the
+  request in flight. It now carries its own token: cancel and shutdown stop it
+  and write nothing.
+- **An exact `/compact` did not run on the first Enter.** The `/` menu treated
+  Enter as completion, turning the draft into `/compact ` — visually unchanged,
+  so the command looked ignored and people pressed Enter again. An exact,
+  no-argument command now runs; prefixes, argument commands and skills still
+  complete. A slash command typed while a turn runs is no longer steered to the
+  model as literal text either.
 
 ## v0.17.1 — 2026-12-02
 
