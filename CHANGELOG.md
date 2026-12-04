@@ -3,6 +3,27 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.18.2 — 2026-12-04
+
+**The desktop installers ship again.** v0.18.1's lazy RPC re-exports are
+invisible to PyInstaller's static analysis, so the frozen sidecar was missing
+`zenagent.cli.rpc.cli` and all six installer builds failed their smoke test.
+The build now collects the rpc package wholesale. The v0.18.1 wheel on PyPI is
+unaffected: dynamic imports resolve normally in a real install.
+
+### Fixed
+
+- **The frozen sidecar could not start `zen rpc`.** It died with
+  `ModuleNotFoundError: zenagent.cli.rpc.cli` before reaching bootstrap, so
+  every desktop bundle built from v0.18.1 lacked a working runtime.
+  `scripts/build-sidecar.py` now passes `--collect-submodules zenagent.cli.rpc`,
+  and the sidecar's smoke check passes locally again.
+
+### Architecture diagrams
+
+- Nothing in the graph changes. The fix is a PyInstaller collection flag in
+  `scripts/build-sidecar.py`, and scripts are not drawn as nodes or edges.
+
 ## v0.18.1 — 2026-12-04
 
 **The 0.18.0 architecture review, closed.** The extension surface's import
