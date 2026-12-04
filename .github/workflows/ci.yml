@@ -58,14 +58,25 @@ jobs:
   desktop-rust:
     name: desktop-rust
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # v0.18.0: a cold Ubuntu mirror spent 29 of these 30 minutes fetching 83 MB of Tauri deps, and
+    # cargo check was killed 52 seconds in. The fetch is bounded below; this leaves room for it.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Tauri Linux dependencies
+        # Retry a stalled mirror instead of stalling for minutes per package, and fail this step
+        # rather than the compile when the mirror never recovers.
+        timeout-minutes: 12
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+          sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30
+          sudo apt-get install -y \
+            -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+      # A warm target dir turns the 3-8 minute cold check into about a minute.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
       - run: cargo check --manifest-path desktop/src-tauri/Cargo.toml
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml
 
