@@ -8,9 +8,12 @@ as real edges.
 
 import ast
 import importlib
+import subprocess
+import sys
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent / "zenagent" / "app"
+REPO = Path(__file__).resolve().parents[1]
 
 
 def _imported_modules(source: str) -> set[str]:
@@ -98,3 +101,29 @@ def test_acp_core_is_standalone():
             )
         )
         assert not bad, f"{path.name} imports runtime layers: {bad}"
+
+
+def _import_probe(code: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_tui_leaf_import_does_not_pull_the_app():
+    result = _import_probe(
+        "import sys, zenagent.cli.tui.palette;"
+        "assert 'zenagent.cli.tui.app' not in sys.modules, 'app pulled in'"
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_rpc_protocol_import_does_not_pull_the_server():
+    result = _import_probe(
+        "import sys, zenagent.cli.rpc.protocol;"
+        "assert 'zenagent.cli.rpc.server' not in sys.modules, 'server pulled in'"
+    )
+    assert result.returncode == 0, result.stderr
