@@ -23,9 +23,9 @@ from zenagent.agent.registry import ToolRegistry
 from zenagent.agent.session import (
     Session,
     latest_session,
-    resolve_session_reference,
     unique_session_path,
 )
+from zenagent.agent.session_refs import resolve_session_reference
 from zenagent.agent.subagents_runtime import SubagentObserver
 from zenagent.app import (
     limits_apply,
@@ -467,9 +467,7 @@ class Runtime:
                 f"session belongs to project {owner}; tools still run in {self.cwd}"
             )
         elif owner is None:
-            self.warnings.append(
-                f"legacy (unscoped) session; tools run in {self.cwd}"
-            )
+            self.warnings.append(f"legacy (unscoped) session; tools run in {self.cwd}")
 
     def _build_prompt(self, tools: list) -> str:
         rendered = build_prompt(self, tools)
@@ -635,9 +633,7 @@ class Runtime:
         listener (chat wires ``set_last_error``) instead of stderr.
         """
         self.persist_failures += 1
-        self.last_persist_error = t(
-            "runtime.persist_failed", error=str(exc)
-        )
+        self.last_persist_error = t("runtime.persist_failed", error=str(exc))
         _log.warning("session persist failed: %s", exc)
         for listener in self.error_notice_listeners:
             with contextlib.suppress(Exception):

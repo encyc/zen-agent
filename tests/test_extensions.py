@@ -245,8 +245,7 @@ async def test_named_section_reaches_the_assembled_prompt(tmp_path, runtime_fact
 
 
 def test_extensions_directory_loads_in_name_order(tmp_path, monkeypatch):
-    import zenagent.extensions as extensions
-    import zenagent.project as project
+    from zenagent import extensions, project
 
     monkeypatch.setattr(project, "zenagent_home", lambda: tmp_path)
     folder = tmp_path / "extensions"
@@ -269,8 +268,7 @@ def test_extensions_directory_loads_in_name_order(tmp_path, monkeypatch):
 
 
 def test_explicit_extension_naming_a_discovered_file_loads_once(tmp_path, monkeypatch):
-    import zenagent.extensions as extensions
-    import zenagent.project as project
+    from zenagent import extensions, project
 
     monkeypatch.setattr(project, "zenagent_home", lambda: tmp_path)
     folder = tmp_path / "extensions"

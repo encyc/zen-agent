@@ -24,8 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from zenagent.agent.loop import AgentTool
 from zenagent import project
+from zenagent.agent.loop import AgentTool
 
 __all__ = [
     "ExtensionAPI",

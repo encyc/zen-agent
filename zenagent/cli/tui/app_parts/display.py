@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
+from zenagent.cli.tui.ready_marker import announce_composer_ready
 from zenagent.cli.tui.widgets.transcript import TranscriptView
 from zenagent.i18n import t
 
 
 class DisplayMixin:
     """Card/tool visibility actions. Plan state (``_mode_before_plan``) stays on the App."""
+
+    #: Last running flag the dock painted; a host waits for the falling edge.
+    _composer_was_running: bool | None = None
+
+    def note_turn_running(self, running: bool) -> None:
+        """Tell a pty host when the composer can take a paste: mount, and each turn's end."""
+        previous, self._composer_was_running = self._composer_was_running, running
+        if previous is None or (previous and not running):
+            self.call_after_refresh(lambda: announce_composer_ready(self))
 
     def action_cycle_thinking(self) -> None:
         levels = ["off", "low", "medium", "high"]

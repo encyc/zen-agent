@@ -16,8 +16,6 @@ line. Unreadable lines are skipped and reported in ``warnings``.
 
 from __future__ import annotations
 
-import re
-
 import asyncio
 import json
 import os
@@ -30,6 +28,7 @@ from pathlib import Path
 from zenagent import __version__, project
 from zenagent.agent.blob_store import BlobStore, blob_root_for
 from zenagent.agent.jsonl import append_line, dump_line
+from zenagent.agent.session_refs import resolve_session_reference
 from zenagent.agent.session_sidecars import (
     ARCHIVE_FILENAME,
     PINS_FILENAME,
@@ -107,30 +106,6 @@ def all_session_dirs() -> list[Path]:
     return project.all_session_dirs()
 
 
-#: A session id is a transcript file stem; anything else must be a real path.
-_SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]+")
-
-
-def resolve_session_reference(reference: str | Path) -> Path | None:
-    """The transcript a resume reference names: a path as given, or a bare id.
-
-    Ids are unique per project, so an id shared by two projects keeps the first
-    store in ``all_session_dirs`` order; a path always wins.
-    """
-    text = str(reference)
-    direct = Path(text).expanduser()
-    if direct.is_file():
-        return direct
-    if not _SESSION_ID_PATTERN.fullmatch(text):
-        return None
-    name = f"{text}.jsonl"
-    for directory in all_session_dirs():
-        candidate = directory / name
-        if candidate.is_file():
-            return candidate
-    return None
-
-
 def session_path(prefix: str = "", *, root: Path | str | None = None) -> Path:
     """A fresh session path: ``<date>-<time>[-prefix].jsonl``."""
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -144,9 +119,7 @@ def session_path(prefix: str = "", *, root: Path | str | None = None) -> Path:
 _RESERVED_PATHS: set[Path] = set()
 
 
-def unique_session_path(
-    prefix: str = "", *, root: Path | str | None = None
-) -> Path:
+def unique_session_path(prefix: str = "", *, root: Path | str | None = None) -> Path:
     """Like :func:`session_path`, but never returns an existing (or reserved) file.
 
     The timestamp has second resolution, so two sessions started in the same
@@ -267,9 +240,7 @@ def _session_started(records: list[dict]) -> bool:
     lines yet. Those are live conversations, not header-only leftovers, and
     the listing must keep them.
     """
-    return any(
-        record.get("type") not in _ENVELOPE_RECORD_TYPES for record in records
-    )
+    return any(record.get("type") not in _ENVELOPE_RECORD_TYPES for record in records)
 
 
 def _title_from_messages(messages: list[Message]) -> str:
@@ -378,7 +349,9 @@ class Session:
     blob_store: BlobStore | None = field(default=None, repr=False, compare=False)
     _header_ensured: bool = field(default=False, repr=False, compare=False)
     _messages: list[Message] | None = field(default=None, repr=False, compare=False)
-    _pending_records: list[dict] = field(default_factory=list, repr=False, compare=False)
+    _pending_records: list[dict] = field(
+        default_factory=list, repr=False, compare=False
+    )
     #: Serializes off-loop writes; created lazily (may be no running loop at construction).
     _append_lock: asyncio.Lock | None = field(default=None, repr=False, compare=False)
 
@@ -536,8 +509,10 @@ class Session:
                     f"{self.path.name}:{lineno}: skipped unreadable line ({exc})"
                 )
                 continue
-            if isinstance(record, dict) and "role" not in record and isinstance(
-                record.get("type"), str
+            if (
+                isinstance(record, dict)
+                and "role" not in record
+                and isinstance(record.get("type"), str)
             ):
                 # Side-channel record: collected, never a message, never a
                 # warning. ``role`` always wins if a line carries both.
@@ -593,9 +568,7 @@ class Session:
         messages = self.load()
         if not messages and self.warnings:
             raise ValueError(f"{self.path.name} is unreadable")
-        overrides = (
-            read_session_titles(self.path.parent) if titles is None else titles
-        )
+        overrides = read_session_titles(self.path.parent) if titles is None else titles
         mtime = self.path.stat().st_mtime
         created_at = mtime
         if self.header is not None:

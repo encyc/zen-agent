@@ -1422,9 +1422,10 @@ def test_list_sessions_root_pins_the_project_not_the_process_cwd(tmp_path):
 
 
 def test_resume_reference_names_a_path_or_a_bare_session_id(tmp_path, monkeypatch):
+    from zenagent import project
     from zenagent.agent import session as session_store
 
-    monkeypatch.setattr(session_store, "all_session_dirs", lambda: [tmp_path / "sessions"])
+    monkeypatch.setattr(project, "all_session_dirs", lambda: [tmp_path / "sessions"])
     store = tmp_path / "sessions"
     store.mkdir()
     target = store / "20260101-120000.jsonl"

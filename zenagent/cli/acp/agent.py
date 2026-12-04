@@ -8,10 +8,10 @@ from urllib.parse import unquote, urlparse
 
 from zenagent import __version__
 from zenagent.acp.connection import method_not_found
-from zenagent.acp.jsonrpc import RESOURCE_NOT_FOUND, INVALID_PARAMS, RpcError
+from zenagent.acp.jsonrpc import INVALID_PARAMS, RESOURCE_NOT_FOUND, RpcError
+from zenagent.agent import session as session_store
 from zenagent.app import records
 from zenagent.app.bootstrap import PreparedFrontend
-from zenagent.agent import session as session_store
 from zenagent.cli.acp.session import AcpSession
 from zenagent.types import AssistantMessage, ImageContent, UserMessage
 
@@ -260,8 +260,10 @@ def replay_messages(path: Path) -> list[tuple[str, str]]:
 def _flatten_text(content: object) -> str:
     if isinstance(content, str):
         return content
+    if not isinstance(content, (list, tuple)):
+        return ""
     parts: list[str] = []
-    for block in content or []:  # type: ignore[union-attr]
+    for block in content:
         text = getattr(block, "text", None)
         if isinstance(text, str):
             parts.append(text)
