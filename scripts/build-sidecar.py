@@ -138,6 +138,12 @@ def build(out_dir: Path, triple: str, project_root: Path = ROOT) -> Path:
                 "zen",
                 "--collect-data",
                 "zenagent",
+                # The rpc package re-exports lazily (PEP 562), so PyInstaller's
+                # static analysis cannot see `zenagent.cli.rpc.cli` behind
+                # `from zenagent.cli.rpc import main`. Collect the package
+                # wholesale; it is the sidecar's only frontend.
+                "--collect-submodules",
+                "zenagent.cli.rpc",
                 "--exclude-module",
                 "textual",
                 "--exclude-module",
