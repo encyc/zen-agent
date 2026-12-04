@@ -1,29 +1,36 @@
-/* ZenAgent desktop design tokens — ported 1:1 from the dsh design platform
- * (packages/client/ui-theme/src/styles/*.css). Static palette, alias layer
- * (light/dark), radii, elevation, typography ladder and font stacks keep the
- * dsh names so component CSS reads the same way.
+/* ZenAgent desktop design tokens.
  *
- * One concept, one name: the dsh radius, shadow and type-composite aliases
- * (`--dsw-radius-*`, `--dsw-shadow-lv*`, `--dsw-font-xs-13` and friends) were
- * retired once every call site had moved onto the ladders below. Keeping both
- * spellings alive is what let the guard-era drift start. The ported colour
- * aliases (`--dsw-alias-*`), the static ramp and the published `--dsh-*`
- * values stay: those are the palette contract, not a second ladder. */
+ * The visual language is "Lumen": an instrument lit from within. Dark is ink
+ * glass with a cool moon-glow rising through it; light is warm paper with a
+ * low sun behind it. Every surface is separated by emitted light — a rim that
+ * brightens toward the light source and a deep cast shadow — rather than by a
+ * border. Motion is physical: geometry moves on a spring, light fades slowly.
+ *
+ * Layering, bottom to top:
+ *   1. parity layer   font scale, type ladder, radii, spacing, z, down-styles
+ *   2. static palette raw ramps; the only literal values in the app
+ *   3. alias layer    the dsh names every component reads (light + dark)
+ *   4. derived layer  surfaces, rims, blooms, glass, shadows — all mixed from
+ *                     the aliases, so a named palette re-lights automatically
+ *
+ * One concept, one name: the dsh radius/shadow/type composite aliases stay
+ * retired; the ported colour aliases stay because they are the palette
+ * contract, not a second ladder. */
 
 :root {
-  /* Parity layer — values measured from pi-desktop's rendered shell.
-     Components keep using --dsw-*; this block is the single tuning point. */
+  /* Parity layer — the single tuning point for shell geometry. */
   --ds-font-scale: 1;
-  --ds-font-family-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  /* Avenir Next carries the Latin voice: a geometric humanist whose open
+     apertures and round dots echo the pill geometry of the shell. CJK rides
+     the platform face directly behind it, so a Chinese sentence never renders
+     in a fallback Latin face first. */
+  --ds-font-family-sans: 'Avenir Next', 'Avenir', -apple-system, BlinkMacSystemFont,
+    'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    system-ui, sans-serif;
   /* The type ladder is deliberately short: six steps, all whole pixels, each
      one a role rather than a size — 11 micro label, 12 metadata, 13 UI chrome,
-     14 body, 16 section title, 28 page title. Half-pixel rungs (10.5/11.5/
-     12.5/13.5) used to sit between these; they rounded nothing and made CJK
-     glyphs render muddy at the low end, so their usages were retargeted to the
-     nearest whole step. Add a rung only when a new role needs it. */
-  /* Micro label: the 10px rung existed in fifty places and in no token, so it
-     could not ride --ds-font-scale. It is the floor of the ladder — below it a
-     glyph is a pictogram (see FileTypeBadge, which keeps 8px on purpose). */
+     14 body, 16 section title, 28 page title. 32 is the conversation opener:
+     the one place the app speaks, once. */
   --ds-font-10: calc(10px * var(--ds-font-scale));
   --ds-font-11: calc(11px * var(--ds-font-scale));
   --ds-font-12: calc(12px * var(--ds-font-scale));
@@ -31,38 +38,27 @@
   --ds-font-14: calc(14px * var(--ds-font-scale));
   --ds-font-16: calc(16px * var(--ds-font-scale));
   --ds-font-28: calc(28px * var(--ds-font-scale));
-  /* One radius vocabulary: six named corners. The names are the ladder —
-     there is no numeric scale to pick a seventh value from — and the gaps
-     are deliberate. 4 micro, 6 small, 8 control, 12 card, 16 surface: a
-     control sits three steps inside a card and a card three inside a
-     surface, so the three nested layers read apart at a glance. The old
-     ladder also carried 10, 14, 18, 20 and 24; two pixels apart, they let a
-     sidebar row, a menu and the app pane land on almost-but-not-quite the
-     same corner — the "unfinished" look a radius scale exists to remove.
-     A stylesheet picks a name; it never writes a number. */
+  --ds-font-32: calc(32px * var(--ds-font-scale));
+  /* One radius vocabulary: a control sits two steps inside a card, a card two
+     inside a surface, and a surface two inside the floating pane. The gaps are
+     deliberate — a corner is either nested or it is not. */
   --ds-radius-micro: 4px;
-  --ds-radius-small: 6px;
-  --ds-radius-control: 8px;
-  --ds-radius-card: 12px;
-  --ds-radius-surface: 16px;
+  --ds-radius-small: 7px;
+  --ds-radius-control: 10px;
+  --ds-radius-card: 14px;
+  --ds-radius-surface: 18px;
+  --ds-radius-panel: 24px;
+  --ds-radius-window: 30px;
   --ds-radius-full: 999px;
-  /* Surfaces that name their intent rather than their size. Both resolve to
-     the surface step on purpose: a bubble and the composer float inside the
-     conversation pane, and giving the composer its own larger corner is what
-     made it read as a separate family from the pane it sits in. */
+  /* Surfaces that name their intent rather than their size. The knob is the
+     composer: it sits inside the pane but keeps the pill shape of the switch
+     it was designed after, so it takes the panel corner. */
   --ds-radius-bubble: var(--ds-radius-surface);
-  --ds-radius-composer: var(--ds-radius-surface);
-  /* One spacing ladder. The rungs are the values the renderer had already
-     settled on — 2/4/6/8/10/12 dominate, and 3 and 5 carry real work (a knob
-     that needs one pixel more than its neighbour), so the ladder records them
-     instead of rounding them away. Tokenising the inventory is value-preserving
-     on purpose: consolidating two rungs into one is a design decision that
-     moves pixels on every surface at once, and it should not ride along with a
-     mechanical pass. Naming follows --ds-font-11: the number is the rung, so a
-     stylesheet that wants 6px asks for it by name and the guard keeps anything
-     off-ladder from sneaking back in. The top rungs (40 and up) are layout
-     clearances rather than rhythm — a toolbar inset, the traffic-light rail,
-     the composer's bottom fade. */
+  --ds-radius-knob: var(--ds-radius-panel);
+  --ds-radius-composer: var(--ds-radius-panel);
+  /* One spacing ladder. The rungs are the values the renderer settled on —
+     2/4/6/8/10/12 dominate, and 3 and 5 carry real work — so the ladder records
+     them instead of rounding them away. */
   --ds-space-1: 1px;
   --ds-space-2: 2px;
   --ds-space-3: 3px;
@@ -95,24 +91,15 @@
   --ds-space-56: 56px;
   --ds-space-78: 78px;
   --ds-space-160: 160px;
-  /* One leading ladder, in factors rather than pixels. A px line-height does
-     not ride --ds-font-scale and does not inherit as a ratio, so the sixty-odd
-     hand-tuned values (14/15/16px against the same 11px label) both blocked
-     zoom and disagreed with each other. Each rung is the bucket the old
-     pixel values clustered in; the largest move a declaration made was 0.5px. */
+  /* One leading ladder, in factors rather than pixels, so it rides the type
+     scale and inherits as a ratio. */
   --ds-leading-compact: 1.3;
   --ds-leading-tight: 1.35;
   --ds-leading-ui: 1.4;
   --ds-leading-text: 1.45;
   --ds-leading-relaxed: 1.5;
   --ds-leading-loose: 1.6;
-  /* One stacking ladder. Like the radius vocabulary, the rung names a role and
-     the value is the one the renderer already used, so converting a sheet is
-     value-preserving: the numbers were chosen by what has to cover what, and
-     renumbering them would reorder surfaces that were deliberately layered.
-     A new overlay picks a role instead of inventing a number. The 4/5/6/7 run
-     and the 10/12 pair are clusters that could collapse in a design pass; they
-     are kept apart here because a wrong merge is a real stacking bug. */
+  /* One stacking ladder. A new overlay picks a role instead of a number. */
   --ds-z-shell: 1;
   --ds-z-dock: 4;
   --ds-z-bar: 5;
@@ -127,7 +114,7 @@
   --ds-chat-composer-width: 768px;
   --ds-toolbar-height: 46px;
   --ds-topbar-height: var(--ds-toolbar-height);
-  --ds-sidebar-footer-height: 40px;
+  --ds-sidebar-footer-height: 44px;
   --ds-shadow-composer: 0 3px 7.5px #0000000a, 0 0 20px #0000000d;
 
   --dsh-font-family-text-default: var(--ds-font-family-sans);
@@ -136,10 +123,11 @@
   --dsh-font-family-code-default: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas,
     'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei';
   --ds-font-family-code: var(--dsh-font-family-code-default);
+  /* Legacy short name some panels reach for; the code ladder is the answer. */
+  --ds-font-mono: var(--ds-font-family-code);
 
-  /* Content type rides the same scale as chrome: pi multiplies every type
-     token by --font-scale, so switching between chat and settings never
-     changes the apparent zoom level. */
+  /* Content type rides the same scale as chrome: switching between chat and
+     settings never changes the apparent zoom level. */
   --dsh-content-font-size: var(--ds-font-14);
   --dsh-code-font-size: var(--ds-font-12);
 }
@@ -147,10 +135,66 @@
 body {
   /* The palette these aliases point at lives on body too: resolving the
      aliases on :root would make every reference invalid at computed time. */
-  --ds-accent: var(--dsw-static-neutral-bluish-1000);
-  --ds-accent-hover: var(--dsw-static-neutral-bluish-800);
+  --ds-accent: var(--dsw-static-umber-700);
+  --ds-accent-hover: var(--dsw-static-umber-800);
 
   /* ---- static palette -------------------------------------------------- */
+
+  /* Ink: the night ramp. Cool, blue-shifted, never pure black — black kills
+     the glow that gives the surface its depth. */
+  --dsw-static-ink-0: rgb(242, 245, 252);
+  --dsw-static-ink-100: rgb(221, 226, 239);
+  --dsw-static-ink-200: rgb(188, 195, 213);
+  --dsw-static-ink-300: rgb(154, 162, 181);
+  --dsw-static-ink-400: rgb(118, 127, 150);
+  --dsw-static-ink-500: rgb(92, 101, 124);
+  --dsw-static-ink-600: rgb(70, 78, 99);
+  --dsw-static-ink-700: rgb(53, 60, 78);
+  --dsw-static-ink-800: rgb(39, 45, 60);
+  --dsw-static-ink-850: rgb(29, 34, 48);
+  --dsw-static-ink-900: rgb(21, 25, 36);
+  --dsw-static-ink-950: rgb(13, 16, 24);
+  --dsw-static-ink-1000: rgb(7, 8, 14);
+
+  /* Paper: the day ramp. Warm, chalky, with the yellow-green cast of uncoated
+     stock rather than the beige of a stock "cream" template. */
+  --dsw-static-paper-0: rgb(255, 255, 255);
+  --dsw-static-paper-50: rgb(252, 251, 247);
+  --dsw-static-paper-100: rgb(247, 245, 238);
+  --dsw-static-paper-150: rgb(241, 238, 228);
+  --dsw-static-paper-200: rgb(233, 229, 216);
+  --dsw-static-paper-300: rgb(219, 213, 196);
+  --dsw-static-paper-400: rgb(196, 188, 165);
+
+  /* Umber: the ink the paper is printed with. Warm near-black at the dense
+     end, drifting to a soft pencil grey at the light end. */
+  --dsw-static-umber-950: rgb(20, 17, 12);
+  --dsw-static-umber-900: rgb(34, 30, 23);
+  --dsw-static-umber-800: rgb(58, 51, 39);
+  --dsw-static-umber-700: rgb(75, 67, 53);
+  --dsw-static-umber-600: rgb(95, 87, 71);
+  --dsw-static-umber-500: rgb(116, 106, 87);
+  --dsw-static-umber-400: rgb(141, 131, 112);
+  --dsw-static-umber-300: rgb(173, 163, 142);
+
+  /* Moon: the cool light. A periwinkle that reads as light rather than paint. */
+  --dsw-static-moon-800: rgb(58, 76, 196);
+  --dsw-static-moon-700: rgb(79, 99, 216);
+  --dsw-static-moon-600: rgb(98, 116, 232);
+  --dsw-static-moon-500: rgb(125, 144, 255);
+  --dsw-static-moon-400: rgb(154, 171, 255);
+  --dsw-static-moon-300: rgb(188, 199, 255);
+  --dsw-static-moon-100: rgb(228, 233, 255);
+
+  /* Sun: the warm light. Molten at the core, amber in the falloff. */
+  --dsw-static-sun-800: rgb(138, 90, 18);
+  --dsw-static-sun-700: rgb(201, 139, 42);
+  --dsw-static-sun-600: rgb(227, 161, 50);
+  --dsw-static-sun-500: rgb(255, 200, 87);
+  --dsw-static-sun-400: rgb(255, 217, 135);
+  --dsw-static-sun-100: rgb(255, 241, 207);
+
+  /* Ported dsh ramps: named palettes and a few components still read them. */
   --dsw-static-amber-100: rgb(254, 245, 231);
   --dsw-static-amber-400: rgb(247, 173, 49);
   --dsw-static-amber-500: rgb(245, 158, 11);
@@ -210,9 +254,6 @@ body {
   --dsw-static-neutral-bluish-500: rgb(151, 157, 166);
   --dsw-static-neutral-bluish-50: rgb(249, 250, 251);
   --dsw-static-neutral-bluish-600: rgb(129, 133, 140);
-  /* Zen-side extension (not from the dsh port): the light label ladder runs on
-     white, where 600 is only 3.7:1. This rung sits at 4.6:1 — the AA floor —
-     so the quietest label tier can stay quiet without failing contrast. */
   --dsw-static-neutral-bluish-650: rgb(113, 117, 124);
   --dsw-static-neutral-bluish-60: rgb(245, 246, 247);
   --dsw-static-neutral-bluish-700: rgb(97, 102, 107);
@@ -232,218 +273,271 @@ body {
   --dsw-static-red-600-a08: rgb(236 19 19 / 8%);
   --dsw-static-red-900: rgb(87, 12, 12);
 
-  /* ---- alias layer: light ---------------------------------------------- */
-  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.24);
-  --dsw-alias-bg-mask-2: rgba(0, 0, 0, 0.12);
-  --dsw-alias-bg-mask-3: rgba(0, 0, 0, 0.48);
-  --dsw-alias-bg-mask-drop: rgba(255, 255, 255, 0.7);
-  --dsw-alias-bg-module-platform: var(--dsw-static-neutral-bluish-60);
-  --dsw-alias-bg-overlay: var(--dsw-static-neutral-bluish-150);
-  --dsw-alias-bg-skeleton: rgba(0, 0, 0, 0.04);
-  --dsw-alias-border-l1: rgba(0, 0, 0, 0.04);
-  --dsw-alias-border-l2: rgba(0, 0, 0, 0.1);
-  --dsw-alias-border-l3: rgba(0, 0, 0, 0.12);
-  --dsw-alias-border-l4: rgba(0, 0, 0, 0.16);
-  --dsw-alias-brand-primary: var(--dsw-static-neutral-bluish-1000);
-  --dsw-alias-brand-text: var(--dsw-static-neutral-bluish-1000);
-  --dsw-alias-button-contrast-fill: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-button-elevated-fill: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-button-floating-fill: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-button-floating-hover: var(--dsw-static-neutral-bluish-75);
-  --dsw-alias-button-ghost-active-border: var(--dsw-static-neutral-bluish-500);
-  --dsw-alias-button-ghost-active-fill: var(--dsw-static-neutral-bluish-100);
-  --dsw-alias-button-ghost-active-hover: var(--dsw-static-neutral-bluish-150);
+  /* ---- alias layer: light (day) ---------------------------------------- *
+   * Warm paper, umber ink, amber as the light. Contrast measured on the
+   * canvas: primary 14.4:1 · secondary 8.9:1 · tertiary 6.4:1 · caption
+   * 4.7:1 — every tier clears AA at its own size. */
+  --dsw-alias-bg-base: var(--dsw-static-paper-50);
+  --dsw-alias-bg-layer-1: var(--dsw-static-paper-100);
+  --dsw-alias-bg-layer-2: var(--dsw-static-paper-150);
+  --dsw-alias-bg-layer-3: var(--dsw-static-paper-200);
+  --dsw-alias-bg-mask-1: rgb(34 30 23 / 28%);
+  --dsw-alias-bg-mask-2: rgb(34 30 23 / 14%);
+  --dsw-alias-bg-mask-3: rgb(34 30 23 / 46%);
+  --dsw-alias-bg-mask-drop: rgb(252 251 247 / 72%);
+  --dsw-alias-bg-module-platform: var(--dsw-static-paper-100);
+  --dsw-alias-bg-overlay: var(--dsw-static-paper-200);
+  --dsw-alias-bg-skeleton: rgb(34 30 23 / 5%);
+  --dsw-alias-border-l1: rgb(34 30 23 / 6%);
+  --dsw-alias-border-l2: rgb(34 30 23 / 10%);
+  --dsw-alias-border-l3: rgb(34 30 23 / 14%);
+  --dsw-alias-border-l4: rgb(34 30 23 / 18%);
+  --dsw-alias-brand-primary: var(--dsw-static-umber-900);
+  --dsw-alias-brand-text: var(--dsw-static-umber-900);
+  --dsw-alias-button-contrast-fill: var(--dsw-static-umber-700);
+  --dsw-alias-button-elevated-fill: var(--dsw-static-paper-0);
+  --dsw-alias-button-floating-fill: var(--dsw-static-paper-0);
+  --dsw-alias-button-floating-hover: var(--dsw-static-paper-100);
+  --dsw-alias-button-ghost-active-border: var(--dsw-static-umber-400);
+  --dsw-alias-button-ghost-active-fill: var(--dsw-static-paper-200);
+  --dsw-alias-button-ghost-active-hover: var(--dsw-static-paper-150);
   --dsw-alias-button-info-fill: var(--ds-accent);
   --dsw-alias-button-info-hover: var(--ds-accent-hover);
-  --dsw-alias-button-primary-dimmed: var(--dsw-static-neutral-bluish-100);
-  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
-  --dsw-alias-button-primary-hover: var(--dsw-static-neutral-bluish-750);
-  --dsw-alias-interactive-bg-active: rgba(38, 49, 72, 0.1);
-  --dsw-alias-interactive-bg-hover-accent: rgba(38, 49, 72, 0.14);
-  --dsw-alias-interactive-bg-hover-danger: rgba(236, 19, 19, 0.05);
-  --dsw-alias-interactive-bg-hover-solid: var(--dsw-static-neutral-bluish-75);
-  --dsw-alias-interactive-bg-hover: rgba(38, 49, 72, 0.06);
-  /* Light label ladder (measured on the white canvas, AA needs 4.5:1):
-     primary 18.9 · secondary 9.6 · tertiary 5.8 · caption 4.6.
-     The ported values stopped at 3.7 (tertiary) and 2.1 (caption), which is
-     unreadable for 11px CJK metadata; the tiers now each clear the floor. */
-  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-650);
-  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-500) 70%, var(--dsw-static-blue-950));
-  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-deepseek-500) 30%, var(--dsw-static-blue-950));
-  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-200);
-  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-1000);
-  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-750);
-  --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-neutral-1000) 30%, transparent);
-  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-menu-icon: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-link: var(--dsw-static-deepseek-500);
-  --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-100);
-  --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-markdown-inline-code: var(--dsw-static-neutral-50);
-  --dsw-alias-scrollbar-bg-l1: var(--dsw-static-neutral-200);
-  --dsw-alias-scrollbar-hover-l1: var(--dsw-static-neutral-300);
+  --dsw-alias-button-primary-dimmed: color-mix(
+    in srgb,
+    var(--dsw-static-umber-900) 32%,
+    transparent
+  );
+  --dsw-alias-button-primary-fill: var(--dsw-static-umber-900);
+  --dsw-alias-button-primary-hover: var(--dsw-static-umber-800);
+  --dsw-alias-interactive-bg-active: rgb(43 36 24 / 9%);
+  --dsw-alias-interactive-bg-hover-accent: rgb(138 90 18 / 12%);
+  --dsw-alias-interactive-bg-hover-danger: rgb(178 46 36 / 6%);
+  --dsw-alias-interactive-bg-hover-solid: var(--dsw-static-paper-150);
+  --dsw-alias-interactive-bg-hover: rgb(43 36 24 / 5.5%);
+  --dsw-alias-label-caption: var(--dsw-static-umber-500);
+  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--ds-accent) 72%, var(--dsw-static-umber-950));
+  --dsw-alias-label-deep-diving-shimmer: color-mix(
+    in srgb,
+    var(--ds-accent) 32%,
+    var(--dsw-static-umber-500)
+  );
+  --dsw-alias-label-dimmed: var(--dsw-static-umber-300);
+  --dsw-alias-label-primary: var(--dsw-static-umber-900);
+  --dsw-alias-label-primary-foreground: var(--dsw-static-paper-50);
+  --dsw-alias-label-secondary: var(--dsw-static-umber-700);
+  --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-umber-900) 26%, transparent);
+  --dsw-alias-label-tertiary: var(--dsw-static-umber-600);
+  --dsw-alias-menu-icon: var(--dsw-static-umber-700);
+  --dsw-alias-link: var(--dsw-static-sun-800);
+  --dsw-alias-markdown-citation: var(--dsw-static-paper-150);
+  --dsw-alias-markdown-code-block-banner: var(--dsw-static-paper-150);
+  --dsw-alias-markdown-code-block: var(--dsw-static-paper-100);
+  --dsw-alias-markdown-inline-code: var(--dsw-static-paper-150);
+  --dsw-alias-scrollbar-bg-l1: var(--dsw-static-umber-300);
+  --dsw-alias-scrollbar-hover-l1: var(--dsw-static-umber-400);
   --dsw-alias-state-business-primary: var(--ds-accent);
-  --dsw-alias-state-business-tertiary: var(--dsw-static-deepseek-100);
-  --dsw-alias-code-diff-added: var(--dsw-static-green-500-a08);
-  --dsw-alias-code-diff-deleted: var(--dsw-static-red-600-a08);
-  --dsw-alias-file-diff-added-bg: rgb(230, 244, 231);
-  --dsw-alias-file-diff-added-gutter: rgb(237, 247, 237);
-  --dsw-alias-file-diff-added-marker: rgb(1, 162, 65);
-  --dsw-alias-file-diff-deleted-bg: rgb(252, 230, 226);
-  --dsw-alias-file-diff-deleted-gutter: rgb(253, 236, 233);
-  --dsw-alias-file-diff-deleted-marker: rgb(186, 39, 35);
-  --dsw-alias-state-error-primary: var(--dsw-static-red-600);
-  --dsw-alias-state-error-secondary: var(--dsw-static-red-400);
-  --dsw-alias-state-idle-primary: var(--dsw-static-neutral-300);
-  --dsw-alias-state-success-primary: var(--dsw-static-green-500);
-  --dsw-alias-state-success-secondary: var(--dsw-static-green-400);
-  --dsw-alias-state-success-tertiary: var(--dsw-static-green-100);
-  --dsw-alias-state-warn-label: var(--dsw-static-amber-600);
-  --dsw-alias-state-warn-primary: var(--dsw-static-amber-500);
-  --dsw-alias-state-warn-secondary: var(--dsw-static-amber-400);
-  --dsw-alias-state-warn-tertiary: var(--dsw-static-amber-100);
-  --dsw-alias-switch-thumb: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-toast-bg: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-toast-label: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-tooltip-bg: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-state-business-tertiary: var(--dsw-static-sun-100);
+  --dsw-alias-code-diff-added: rgb(31 122 74 / 9%);
+  --dsw-alias-code-diff-deleted: rgb(178 46 36 / 8%);
+  --dsw-alias-file-diff-added-bg: rgb(232, 242, 230);
+  --dsw-alias-file-diff-added-gutter: rgb(225, 238, 223);
+  --dsw-alias-file-diff-added-marker: rgb(38, 122, 74);
+  --dsw-alias-file-diff-deleted-bg: rgb(249, 232, 226);
+  --dsw-alias-file-diff-deleted-gutter: rgb(245, 224, 217);
+  --dsw-alias-file-diff-deleted-marker: rgb(176, 60, 48);
+  --dsw-alias-state-error-primary: rgb(178, 48, 37);
+  --dsw-alias-state-error-secondary: rgb(200, 82, 73);
+  --dsw-alias-state-idle-primary: var(--dsw-static-paper-300);
+  --dsw-alias-state-success-primary: rgb(47, 122, 82);
+  --dsw-alias-state-success-secondary: rgb(63, 149, 102);
+  --dsw-alias-state-success-tertiary: rgb(230, 240, 231);
+  --dsw-alias-state-warn-label: rgb(154, 103, 19);
+  --dsw-alias-state-warn-primary: rgb(184, 123, 24);
+  --dsw-alias-state-warn-secondary: rgb(209, 154, 53);
+  --dsw-alias-state-warn-tertiary: rgb(249, 238, 211);
+  --dsw-alias-switch-thumb: var(--dsw-static-paper-0);
+  --dsw-alias-toast-bg: rgb(42, 37, 29);
+  --dsw-alias-toast-label: var(--dsw-static-paper-50);
+  --dsw-alias-tooltip-bg: rgb(47, 42, 33);
   --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 18%);
   --dsw-alias-turn-trigger-bg: var(--dsw-alias-markdown-code-block);
   --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-hover);
-  --dsw-specific-bubble-highlight: var(--dsw-static-deepseek-200);
-  --dsw-specific-bubble: var(--dsw-static-deepseek-50);
-  --dsw-specific-input-major: var(--dsw-static-neutral-bluish-00);
-  --dsw-menu-surface-fill: rgba(248, 249, 250, 0.58);
-  --dsw-alias-menu-group-header-fill: rgba(248, 249, 250, 0.94);
+  --dsw-specific-bubble-highlight: var(--dsw-static-sun-400);
+  --dsw-specific-bubble: rgb(251, 240, 216);
+  --dsw-specific-input-major: var(--dsw-static-paper-0);
+  --dsw-menu-surface-fill: rgb(252 250 245 / 72%);
+  --dsw-alias-menu-group-header-fill: rgb(250 248 242 / 94%);
   --dsw-specific-menu: var(--dsw-menu-surface-fill);
-  --dsw-specific-selector: var(--dsw-static-neutral-bluish-60);
-  --dsw-specific-sidebar-fill: var(--dsw-static-neutral-bluish-50);
-  --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-neutral-bluish-100);
-  --dsw-specific-sidebar-nav-item-active: var(--dsw-static-neutral-bluish-100);
-  --dsw-specific-sidebar-nav-item-hover: var(--dsw-static-neutral-bluish-75);
-  --dsw-specific-tip: var(--dsw-static-neutral-bluish-60);
+  --dsw-specific-selector: var(--dsw-static-paper-150);
+  --dsw-specific-sidebar-fill: var(--dsw-static-paper-100);
+  --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-paper-200);
+  --dsw-specific-sidebar-nav-item-active: var(--dsw-static-paper-200);
+  --dsw-specific-sidebar-nav-item-hover: var(--dsw-static-paper-150);
+  --dsw-specific-tip: var(--dsw-static-paper-150);
 
   background-color: var(--dsw-alias-bg-base);
 }
 
 body[data-ds-dark-theme] {
-  /* ---- alias layer: dark ----------------------------------------------- */
-  --ds-accent: var(--dsw-static-neutral-bluish-00);
-  --ds-accent-hover: var(--dsw-static-neutral-bluish-100);
-  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-950);
-  --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-875);
-  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-850);
-  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.5);
-  --dsw-alias-bg-mask-2: rgba(0, 0, 0, 0.2);
-  --dsw-alias-bg-mask-3: rgba(0, 0, 0, 0.48);
-  --dsw-alias-bg-mask-drop: rgba(39, 39, 48, 0.7);
-  --dsw-alias-bg-module-platform: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-bg-overlay: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-bg-skeleton: rgba(255, 255, 255, 0.08);
-  --dsw-alias-border-l1: rgba(255, 255, 255, 0.06);
-  --dsw-alias-border-l2: rgba(255, 255, 255, 0.12);
-  --dsw-alias-border-l3: rgba(255, 255, 255, 0.16);
-  --dsw-alias-border-l4: rgba(255, 255, 255, 0.2);
-  --dsw-alias-brand-primary: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-brand-text: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-button-contrast-fill: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-button-elevated-fill: var(--dsw-static-neutral-bluish-750);
-  --dsw-alias-button-floating-fill: var(--dsw-static-neutral-bluish-850);
-  --dsw-alias-button-floating-hover: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-button-ghost-active-border: var(--dsw-static-neutral-bluish-600);
-  --dsw-alias-button-ghost-active-fill: var(--dsw-static-neutral-bluish-750);
-  --dsw-alias-button-ghost-active-hover: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-button-info-fill: var(--ds-accent);
-  --dsw-alias-button-info-hover: var(--ds-accent-hover);
-  --dsw-alias-button-primary-dimmed: var(--dsw-static-neutral-bluish-750);
-  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
-  --dsw-alias-button-primary-hover: var(--dsw-static-neutral-bluish-100);
-  --dsw-alias-interactive-bg-active: rgba(255, 255, 255, 0.14);
-  --dsw-alias-interactive-bg-hover-accent: rgba(255, 255, 255, 0.24);
-  --dsw-alias-interactive-bg-hover-danger: rgba(242, 90, 90, 0.15);
-  --dsw-alias-interactive-bg-hover-solid: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.08);
-  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-600);
-  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-450) 55%, var(--dsw-static-neutral-bluish-400));
-  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-blue-300) 65%, var(--dsw-static-deepseek-400));
-  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-750);
-  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-1000);
-  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-300);
-  --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-neutral-00) 45%, transparent);
-  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-400);
-  --dsw-alias-menu-icon: var(--dsw-alias-label-dimmed);
-  --dsw-alias-link: var(--dsw-static-deepseek-400);
-  --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-850);
-  --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-900);
-  --dsw-alias-markdown-inline-code: var(--dsw-static-neutral-800);
-  --dsw-alias-scrollbar-bg-l1: var(--dsw-static-neutral-700);
-  --dsw-alias-scrollbar-hover-l1: var(--dsw-static-neutral-600);
-  --dsw-alias-state-business-primary: var(--ds-accent);
-  --dsw-alias-state-business-tertiary: var(--dsw-static-deepseek-800);
-  --dsw-alias-code-diff-added: var(--dsw-static-green-500-a12);
-  --dsw-alias-code-diff-deleted: var(--dsw-static-red-400-a12);
-  --dsw-alias-file-diff-added-bg: rgb(31, 49, 36);
-  --dsw-alias-file-diff-added-gutter: rgb(19, 32, 22);
-  --dsw-alias-file-diff-added-marker: rgb(65, 201, 119);
-  --dsw-alias-file-diff-deleted-bg: rgb(60, 31, 27);
-  --dsw-alias-file-diff-deleted-gutter: rgb(40, 19, 14);
-  --dsw-alias-file-diff-deleted-marker: rgb(250, 66, 62);
-  --dsw-alias-state-error-primary: var(--dsw-static-red-400);
-  --dsw-alias-state-error-secondary: var(--dsw-static-red-400);
-  --dsw-alias-state-idle-primary: var(--dsw-static-neutral-600);
-  --dsw-alias-state-success-primary: var(--dsw-static-green-500);
-  --dsw-alias-state-success-secondary: var(--dsw-static-green-400);
-  --dsw-alias-state-success-tertiary: var(--dsw-static-green-900);
-  --dsw-alias-state-warn-label: var(--dsw-static-amber-600);
-  --dsw-alias-state-warn-primary: var(--dsw-static-amber-500);
-  --dsw-alias-state-warn-secondary: var(--dsw-static-amber-400);
-  --dsw-alias-state-warn-tertiary: var(--dsw-static-amber-900);
-  --dsw-alias-switch-thumb: var(--dsw-static-neutral-bluish-400);
-  --dsw-alias-toast-bg: var(--dsw-static-neutral-bluish-750);
-  --dsw-alias-toast-label: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-tooltip-bg: var(--dsw-static-neutral-bluish-750);
+  /* ---- alias layer: night (dark) --------------------------------------- *
+   * Ink glass, moon light. Contrast on the canvas: primary 16.1:1 ·
+   * secondary 10.7:1 · tertiary 7.1:1 · caption 4.9:1. */
+  --ds-accent: var(--dsw-static-moon-500);
+  --ds-accent-hover: var(--dsw-static-moon-400);
+  --dsw-alias-bg-base: rgb(16, 19, 27);
+  --dsw-alias-bg-layer-1: var(--dsw-static-ink-900);
+  --dsw-alias-bg-layer-2: var(--dsw-static-ink-850);
+  --dsw-alias-bg-layer-3: var(--dsw-static-ink-800);
+  --dsw-alias-bg-mask-1: rgb(0 0 0 / 56%);
+  --dsw-alias-bg-mask-2: rgb(0 0 0 / 24%);
+  --dsw-alias-bg-mask-3: rgb(0 0 0 / 50%);
+  --dsw-alias-bg-mask-drop: rgb(10 12 20 / 70%);
+  --dsw-alias-bg-module-platform: var(--dsw-static-ink-900);
+  --dsw-alias-bg-overlay: var(--dsw-static-ink-800);
+  --dsw-alias-bg-skeleton: rgb(255 255 255 / 6%);
+  --dsw-alias-border-l1: rgb(255 255 255 / 5%);
+  --dsw-alias-border-l2: rgb(255 255 255 / 9%);
+  --dsw-alias-border-l3: rgb(255 255 255 / 13%);
+  --dsw-alias-border-l4: rgb(255 255 255 / 18%);
+  --dsw-alias-brand-primary: var(--dsw-static-moon-500);
+  --dsw-alias-brand-text: var(--dsw-static-ink-0);
+  --dsw-alias-button-contrast-fill: var(--dsw-static-ink-100);
+  --dsw-alias-button-elevated-fill: var(--dsw-static-ink-850);
+  --dsw-alias-button-floating-fill: var(--dsw-static-ink-900);
+  --dsw-alias-button-floating-hover: var(--dsw-static-ink-850);
+  --dsw-alias-button-ghost-active-border: var(--dsw-static-ink-600);
+  --dsw-alias-button-ghost-active-fill: var(--dsw-static-ink-800);
+  --dsw-alias-button-ghost-active-hover: var(--dsw-static-ink-700);
+  --dsw-alias-button-info-fill: var(--dsw-static-moon-500);
+  --dsw-alias-button-info-hover: var(--dsw-static-moon-400);
+  --dsw-alias-button-primary-dimmed: color-mix(
+    in srgb,
+    var(--dsw-static-moon-500) 34%,
+    transparent
+  );
+  --dsw-alias-button-primary-fill: var(--dsw-static-moon-500);
+  --dsw-alias-button-primary-hover: var(--dsw-static-moon-400);
+  --dsw-alias-interactive-bg-active: rgb(170 186 255 / 12%);
+  --dsw-alias-interactive-bg-hover-accent: rgb(125 144 255 / 18%);
+  --dsw-alias-interactive-bg-hover-danger: rgb(255 127 141 / 14%);
+  --dsw-alias-interactive-bg-hover-solid: var(--dsw-static-ink-850);
+  --dsw-alias-interactive-bg-hover: rgb(170 186 255 / 7%);
+  /* Caption sits on raised glass as often as on the canvas; the extra half
+     step keeps it at 5.1:1 on a lifted surface without flattening it into the
+     tertiary tier. */
+  --dsw-alias-label-caption: color-mix(
+    in srgb,
+    var(--dsw-static-ink-400) 55%,
+    var(--dsw-static-ink-300)
+  );
+  --dsw-alias-label-deep-diving: color-mix(
+    in srgb,
+    var(--dsw-static-moon-400) 62%,
+    var(--dsw-static-ink-200)
+  );
+  --dsw-alias-label-deep-diving-shimmer: color-mix(
+    in srgb,
+    var(--dsw-static-moon-300) 60%,
+    var(--dsw-static-ink-300)
+  );
+  --dsw-alias-label-dimmed: var(--dsw-static-ink-700);
+  --dsw-alias-label-primary: var(--dsw-static-ink-0);
+  --dsw-alias-label-primary-foreground: var(--dsw-static-ink-1000);
+  --dsw-alias-label-secondary: var(--dsw-static-ink-200);
+  --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-ink-0) 42%, transparent);
+  --dsw-alias-label-tertiary: var(--dsw-static-ink-300);
+  --dsw-alias-menu-icon: var(--dsw-static-ink-300);
+  --dsw-alias-link: var(--dsw-static-moon-400);
+  --dsw-alias-markdown-citation: var(--dsw-static-ink-850);
+  --dsw-alias-markdown-code-block-banner: var(--dsw-static-ink-900);
+  --dsw-alias-markdown-code-block: var(--dsw-static-ink-1000);
+  --dsw-alias-markdown-inline-code: var(--dsw-static-ink-850);
+  --dsw-alias-scrollbar-bg-l1: var(--dsw-static-ink-700);
+  --dsw-alias-scrollbar-hover-l1: var(--dsw-static-ink-600);
+  --dsw-alias-state-business-primary: var(--dsw-static-moon-500);
+  --dsw-alias-state-business-tertiary: color-mix(
+    in srgb,
+    var(--dsw-static-moon-500) 14%,
+    transparent
+  );
+  --dsw-alias-code-diff-added: rgb(95 214 160 / 12%);
+  --dsw-alias-code-diff-deleted: rgb(255 127 141 / 12%);
+  --dsw-alias-file-diff-added-bg: rgb(24, 44, 35);
+  --dsw-alias-file-diff-added-gutter: rgb(17, 33, 26);
+  --dsw-alias-file-diff-added-marker: rgb(95, 214, 160);
+  --dsw-alias-file-diff-deleted-bg: rgb(52, 26, 28);
+  --dsw-alias-file-diff-deleted-gutter: rgb(37, 18, 20);
+  --dsw-alias-file-diff-deleted-marker: rgb(255, 127, 141);
+  --dsw-alias-state-error-primary: rgb(255, 127, 141);
+  --dsw-alias-state-error-secondary: rgb(255, 158, 168);
+  --dsw-alias-state-idle-primary: var(--dsw-static-ink-600);
+  --dsw-alias-state-success-primary: rgb(95, 214, 160);
+  --dsw-alias-state-success-secondary: rgb(127, 227, 182);
+  --dsw-alias-state-success-tertiary: rgb(20, 40, 32);
+  --dsw-alias-state-warn-label: var(--dsw-static-sun-500);
+  --dsw-alias-state-warn-primary: rgb(242, 193, 105);
+  --dsw-alias-state-warn-secondary: var(--dsw-static-sun-400);
+  --dsw-alias-state-warn-tertiary: rgb(44, 37, 22);
+  --dsw-alias-switch-thumb: var(--dsw-static-ink-100);
+  --dsw-alias-toast-bg: var(--dsw-static-ink-800);
+  --dsw-alias-toast-label: var(--dsw-static-ink-0);
+  --dsw-alias-tooltip-bg: var(--dsw-static-ink-850);
   --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 18%);
   --dsw-alias-turn-trigger-bg: var(--dsw-alias-interactive-bg-hover);
   --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-active);
-  --dsw-specific-bubble-highlight: var(--dsw-static-neutral-bluish-750);
-  --dsw-specific-bubble: var(--dsw-static-neutral-bluish-850);
-  --dsw-specific-input-major: var(--dsw-static-neutral-bluish-850);
-  --dsw-menu-surface-fill: rgba(67, 69, 74, 0.45);
-  --dsw-alias-menu-group-header-fill: rgba(48, 49, 54, 0.94);
+  --dsw-specific-bubble-highlight: var(--dsw-static-ink-700);
+  --dsw-specific-bubble: var(--dsw-static-ink-900);
+  --dsw-specific-input-major: var(--dsw-static-ink-900);
+  --dsw-menu-surface-fill: rgb(23 27 39 / 62%);
+  --dsw-alias-menu-group-header-fill: rgb(18 21 31 / 92%);
   --dsw-specific-menu: var(--dsw-menu-surface-fill);
-  --dsw-specific-selector: var(--dsw-static-neutral-bluish-800);
-  --dsw-specific-sidebar-fill: var(--dsw-static-neutral-bluish-900);
-  --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-neutral-bluish-800);
-  --dsw-specific-sidebar-nav-item-active: var(--dsw-static-neutral-bluish-750);
-  --dsw-specific-sidebar-nav-item-hover: var(--dsw-static-neutral-bluish-850);
-  --dsw-specific-tip: var(--dsw-static-neutral-bluish-800);
+  --dsw-specific-selector: var(--dsw-static-ink-850);
+  --dsw-specific-sidebar-fill: var(--dsw-static-ink-1000);
+  --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-ink-800);
+  --dsw-specific-sidebar-nav-item-active: var(--dsw-static-ink-850);
+  --dsw-specific-sidebar-nav-item-hover: var(--dsw-static-ink-900);
+  --dsw-specific-tip: var(--dsw-static-ink-900);
 }
 
 html[data-platform='darwin'] body {
-  --dsw-specific-menu: rgba(248, 249, 250, 0.94);
+  --dsw-specific-menu: rgb(252 250 245 / 92%);
 }
 
 html[data-platform='darwin'] body[data-ds-dark-theme] {
-  --dsw-specific-menu: rgba(48, 49, 54, 0.94);
+  --dsw-specific-menu: rgb(23 27 39 / 88%);
 }
 
 body {
+  /* ---- light source ---------------------------------------------------- *
+   * One token names the light of the current climate. Everything emissive —
+   * blooms, rims, the plate glow, the pixel dial — reads it, so switching
+   * modes re-lights the whole instrument instead of repainting it. */
+  --ds-light: var(--dsw-static-sun-500);
+  /* The in-app mark: the dial is printed in the climate's own ink, with a
+     soft halo of its light behind it. */
+  --ds-mark-ink: var(--dsw-static-umber-800);
+  --ds-mark-halo: color-mix(in srgb, var(--dsw-static-sun-500) 28%, transparent);
+
   /* ---- elevation ------------------------------------------------------- */
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l4);
-  --dsw-menu-backdrop-filter: blur(40px) saturate(150%);
-  --dsw-linear-gradient-think: linear-gradient(180deg, #fff 20.19%, rgba(255, 255, 255, 0) 100%);
+  --dsw-menu-backdrop-filter: blur(32px) saturate(160%);
+  --dsw-linear-gradient-think: linear-gradient(
+    180deg,
+    var(--dsw-alias-bg-base) 20.19%,
+    transparent 100%
+  );
 }
 
 body[data-ds-dark-theme] {
-  --dsw-linear-gradient-think: linear-gradient(180deg, #151517 20.19%, rgba(21, 21, 23, 0) 100%);
+  --ds-light: var(--dsw-static-moon-500);
+  --ds-mark-ink: var(--dsw-static-moon-300);
+  --ds-mark-halo: color-mix(in srgb, var(--dsw-static-moon-500) 24%, transparent);
+  --dsw-linear-gradient-think: linear-gradient(
+    180deg,
+    var(--dsw-alias-bg-base) 20.19%,
+    transparent 100%
+  );
 }
 
 body,
@@ -459,18 +553,29 @@ body * {
 
 body {
   --dsh-content-font-delta: calc(var(--dsh-content-font-size, 14px) - 14px);
-  --dsh-content-font-size-secondary: min(calc(var(--dsh-content-font-size, 14px) - 1px), max(13px, calc(var(--dsh-content-font-size, 14px) - 2px)));
+  --dsh-content-font-size-secondary: min(
+    calc(var(--dsh-content-font-size, 14px) - 1px),
+    max(13px, calc(var(--dsh-content-font-size, 14px) - 2px))
+  );
   --dsh-content-font-delta-secondary: calc(var(--dsh-content-font-size-secondary) - 13px);
   --dsh-code-font-delta: calc(var(--dsh-code-font-size, 12px) - 11px);
 
-  --dsw-font-markdown-h1: 700 calc(21px + var(--dsh-content-font-delta)) / calc(30px + var(--dsh-content-font-delta)) var(--dsw-font-family);
-  --dsw-font-markdown-h2: 700 calc(19px + var(--dsh-content-font-delta)) / calc(28px + var(--dsh-content-font-delta)) var(--dsw-font-family);
-  --dsw-font-markdown-h3: 700 calc(18px + var(--dsh-content-font-delta)) / calc(26px + var(--dsh-content-font-delta)) var(--dsw-font-family);
-  --dsw-font-markdown-h4: 600 var(--dsh-content-font-size, 14px) / calc(24px + var(--dsh-content-font-delta)) var(--dsw-font-family);
-  --dsw-font-markdown-base: var(--dsh-content-font-size, 14px) / calc(24px + var(--dsh-content-font-delta)) var(--dsw-font-family);
-  --dsw-font-markdown-code: calc(12px + var(--dsh-code-font-delta)) / calc(19px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
-  --dsw-font-markdown-code-block: var(--dsh-code-font-size, 12px) / calc(19px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
-  --dsw-font-markdown-code-block-small: var(--dsh-code-font-size, 12px) / calc(16px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
+  --dsw-font-markdown-h1: 700 calc(21px + var(--dsh-content-font-delta)) /
+    calc(30px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-h2: 700 calc(19px + var(--dsh-content-font-delta)) /
+    calc(28px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-h3: 700 calc(18px + var(--dsh-content-font-delta)) /
+    calc(26px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-h4: 600 var(--dsh-content-font-size, 14px) /
+    calc(24px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-base: var(--dsh-content-font-size, 14px) /
+    calc(24px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-code: calc(12px + var(--dsh-code-font-delta)) /
+    calc(19px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: var(--dsh-code-font-size, 12px) /
+    calc(19px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
+  --dsw-font-markdown-code-block-small: var(--dsh-code-font-size, 12px) /
+    calc(16px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
 }
 
 /* ---- chat layout axis --------------------------------------------------- */
@@ -483,62 +588,113 @@ body {
   --dsh-composer-side-clearance: 32px;
 }
 
-/* ---- soft workbench layer ----------------------------------------------- */
+/* ---- soft workbench layer ---------------------------------------------- *
+ * Depth runs track → pane → card → inset, and every step is mixed from the
+ * active palette's aliases, so each named theme and both modes inherit the
+ * layering without restating values. Hover tints are translucent overlays
+ * rather than opaque fills: a sidebar row sits on the track, a menu sits on a
+ * card, and the same tint has to work on both. */
 
-/* Surfaces are mixed from the active palette's own aliases, so every theme
- * and both modes inherit the layering without restating values. Depth runs
- * sidebar → canvas → card → inset, with the raised surface reserved for
- * things that sit on top of a card (composer, menus, nested code). */
 body {
-  --ds-surface-canvas: var(--dsw-alias-bg-base);
-  --ds-surface-sidebar: color-mix(
+  --ds-surface-window: color-mix(
     in srgb,
     var(--dsw-alias-bg-base) 96%,
-    var(--dsw-alias-label-primary)
+    var(--dsw-alias-label-primary) 4%
   );
-  --ds-surface-1: color-mix(in srgb, var(--dsw-alias-bg-base) 95%, var(--dsw-alias-label-primary));
-  --ds-surface-2: color-mix(in srgb, var(--dsw-alias-bg-base) 91%, var(--dsw-alias-label-primary));
-  --ds-surface-3: color-mix(in srgb, var(--dsw-alias-bg-base) 86%, var(--dsw-alias-label-primary));
-  --ds-surface-raised: var(--dsw-alias-bg-base);
+  --ds-surface-canvas: var(--dsw-alias-bg-base);
+  --ds-surface-sidebar: transparent;
+  --ds-surface-1: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  --ds-surface-2: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
+  --ds-surface-3: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  --ds-surface-raised: color-mix(
+    in srgb,
+    var(--dsw-alias-bg-base) 88%,
+    var(--dsw-alias-label-primary-foreground) 12%
+  );
   --ds-surface-inset: color-mix(
     in srgb,
-    var(--dsw-alias-bg-base) 98%,
-    var(--dsw-alias-label-primary)
+    var(--dsw-alias-bg-base) 97%,
+    var(--dsw-alias-label-primary) 3%
   );
   --ds-surface-hover: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
-  --ds-hairline: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
-  --ds-hairline-strong: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
+  --ds-hairline: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  --ds-hairline-strong: color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
+
+  /* Glass: the material the floating surfaces are cut from. It is translucent
+     so the pane's own light shows through, and always comes with a blur. */
+  --ds-glass: color-mix(in srgb, var(--dsw-alias-bg-base) 74%, transparent);
+  --ds-glass-strong: color-mix(in srgb, var(--dsw-alias-bg-base) 88%, transparent);
+  --ds-glass-blur: blur(24px) saturate(150%);
+
+  /* Rim light: the top edge catches the light, the lower edge glows with it.
+     This is the border replacement — an edge you can see is lit, not drawn. */
+  --ds-edge-top: color-mix(
+    in srgb,
+    var(--dsw-alias-label-primary-foreground) 62%,
+    transparent
+  );
+  --ds-edge-bottom: color-mix(in srgb, var(--ds-light) 30%, transparent);
+  --ds-rim: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
+  --ds-rim-strong: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
+  --ds-rim-lit:
+    inset 0 1px 0 var(--ds-edge-top), inset 0 -1px 0 var(--ds-edge-bottom),
+    var(--ds-rim);
+
+  /* Blooms: large, soft, low-opacity washes of the current light. */
+  --ds-bloom-cool: radial-gradient(
+    62% 54% at 26% 112%,
+    color-mix(in srgb, var(--dsw-static-moon-500) 26%, transparent),
+    transparent 72%
+  );
+  --ds-bloom-warm: radial-gradient(
+    56% 48% at 82% -12%,
+    color-mix(in srgb, var(--dsw-static-sun-500) 22%, transparent),
+    transparent 74%
+  );
+  --ds-bloom: var(--ds-bloom-warm);
 
   --ds-tint-accent: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
   --ds-tint-success: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);
   --ds-tint-warn: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, transparent);
   --ds-tint-error: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
 
-  --ds-shadow-soft: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 5%);
-  --ds-shadow-raised: 0 1px 2px rgb(0 0 0 / 6%), 0 10px 32px rgb(0 0 0 / 8%);
-  --ds-shadow-thumb: 0 1px 2px rgb(0 0 0 / 10%), 0 2px 8px rgb(0 0 0 / 6%);
-  --ds-shadow-panel: 0 1px 2px rgb(0 0 0 / 5%), 0 4px 18px rgb(0 0 0 / 9%);
+  /* Depth, rain-soft: a pane floats well above the track, a menu barely above
+     the pane. The light source sits high and to the left in day, low and to
+     the right at night, so the two climates cast in opposite directions. */
+  --ds-shadow-soft: 0 1px 2px rgb(24 18 8 / 5%), 0 8px 22px rgb(24 18 8 / 6%);
+  --ds-shadow-raised: 0 2px 4px rgb(24 18 8 / 7%), 0 14px 36px rgb(24 18 8 / 10%);
+  --ds-shadow-thumb: 0 1px 2px rgb(24 18 8 / 12%), 0 2px 8px rgb(24 18 8 / 7%);
+  --ds-shadow-panel: 0 2px 6px rgb(24 18 8 / 5%), 0 18px 44px rgb(24 18 8 / 10%);
+  --ds-shadow-canvas:
+    0 2px 6px rgb(24 18 8 / 5%), 0 28px 64px -32px rgb(92 74 42 / 42%),
+    var(--ds-rim-lit);
+  --ds-shadow-knob:
+    0 1px 2px rgb(24 18 8 / 6%), 0 18px 40px -18px rgb(92 74 42 / 38%),
+    var(--ds-rim-lit);
 
-  /* One motion ladder. Interaction beats are the three rungs; the two loop
-   * rungs exist because spinners and shimmer sweeps run for seconds, and
-   * stretching the interaction scale to cover them would make every hover feel
-   * sluggish. */
+  /* One motion ladder. Interaction beats are the three rungs; glide is the
+     geometry beat (a panel opening, a row expanding); calm is light — a theme
+     flip, a bloom fading in. Two loop rungs cover spinners and shimmer. */
   --ds-motion-fast: 140ms;
   --ds-motion: 200ms;
   --ds-motion-slow: 320ms;
+  --ds-motion-glide: 520ms;
+  --ds-motion-calm: 860ms;
   --ds-motion-loop: 1100ms;
   --ds-motion-loop-slow: 2600ms;
   /* A hover-intent delay is neither a beat nor a loop: it is how long the
-   * pointer must rest before the chrome answers. Its own rung, so a tooltip and
-   * a transition never borrow each other's timing. */
+     pointer must rest before the chrome answers. */
   --ds-motion-delay-tooltip: 400ms;
   --ds-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ds-ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  /* The switch's own curve, softened: used where geometry should overshoot
+     just enough to feel like a physical part locking into place. */
+  --ds-ease-spring-soft: cubic-bezier(0.34, 1.18, 0.64, 1);
+  --ds-ease-settle: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  /* The pre-ladder names, kept as aliases so ~40 call sites did not have to
-   * move at once. They must live in THIS block: a var() that cannot resolve
-   * invalidates the declaration that uses it, silently, and these point at
-   * tokens defined right here. */
+  /* The pre-ladder names, kept as aliases so the existing call sites did not
+     have to move at once. They must live in THIS block: a var() that cannot
+     resolve invalidates the declaration that uses it. */
   --ds-transition-duration-fast: var(--ds-motion-fast);
   --ds-transition-duration: var(--ds-motion);
   --ds-transition-duration-slow: var(--ds-motion-slow);
@@ -546,8 +702,32 @@ body {
 }
 
 body[data-ds-dark-theme] {
-  --ds-shadow-soft: 0 1px 2px rgb(0 0 0 / 28%), 0 10px 30px rgb(0 0 0 / 24%);
-  --ds-shadow-raised: 0 1px 2px rgb(0 0 0 / 34%), 0 14px 40px rgb(0 0 0 / 32%);
-  --ds-shadow-thumb: 0 1px 2px rgb(0 0 0 / 36%), 0 2px 8px rgb(0 0 0 / 24%);
-  --ds-shadow-panel: 0 1px 2px rgb(0 0 0 / 30%), 0 6px 22px rgb(0 0 0 / 34%);
+  --ds-surface-window: color-mix(
+    in srgb,
+    var(--dsw-alias-bg-base) 42%,
+    var(--dsw-alias-label-primary-foreground) 58%
+  );
+  --ds-surface-raised: color-mix(
+    in srgb,
+    var(--dsw-alias-bg-base) 93%,
+    var(--dsw-alias-label-primary) 7%
+  );
+  --ds-glass: color-mix(in srgb, var(--dsw-alias-bg-base) 66%, transparent);
+  --ds-glass-strong: color-mix(in srgb, var(--dsw-alias-bg-base) 84%, transparent);
+  --ds-edge-top: rgb(255 255 255 / 7%);
+  --ds-edge-bottom: color-mix(in srgb, var(--ds-light) 26%, transparent);
+  --ds-rim: 0 0 0 1px rgb(255 255 255 / 5%);
+  --ds-rim-strong: 0 0 0 1px rgb(255 255 255 / 10%);
+  --ds-bloom: var(--ds-bloom-cool);
+
+  --ds-shadow-soft: 0 1px 2px rgb(0 0 0 / 32%), 0 10px 28px rgb(0 0 0 / 26%);
+  --ds-shadow-raised: 0 2px 5px rgb(0 0 0 / 38%), 0 18px 44px rgb(0 0 0 / 34%);
+  --ds-shadow-thumb: 0 1px 2px rgb(0 0 0 / 40%), 0 2px 8px rgb(0 0 0 / 26%);
+  --ds-shadow-panel: 0 2px 6px rgb(0 0 0 / 34%), 0 22px 52px rgb(0 0 0 / 38%);
+  --ds-shadow-canvas:
+    0 2px 6px rgb(0 0 0 / 40%), 0 36px 84px -30px rgb(0 0 0 / 78%),
+    var(--ds-rim-lit);
+  --ds-shadow-knob:
+    0 1px 2px rgb(0 0 0 / 45%), 0 22px 48px -16px rgb(0 0 0 / 62%),
+    var(--ds-rim-lit);
 }

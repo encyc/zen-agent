@@ -47,17 +47,24 @@ test('every alias resolves to a token that exists with a literal value', () => {
   }
 })
 
-test('the loop rungs exist and the ladder has no fourth duration', () => {
+test('the ladder is closed: every rung names a role', () => {
   const ladder = blockWith('--ds-motion-fast:')
   // The spinners and shimmers run for seconds, not for a UI beat; they get
   // their own two rungs rather than stretching the interaction scale.
   assert.match(ladder, /--ds-motion-loop:\s*1100ms;/)
   assert.match(ladder, /--ds-motion-loop-slow:\s*2600ms;/)
+  // Geometry and light are not interaction beats: a pane sliding open is a
+  // glide, and a theme flip is a dimmer moving — both outlast a hover on
+  // purpose, and both are named so a component cannot invent a fifth value.
+  assert.match(ladder, /--ds-motion-glide:\s*520ms;/)
+  assert.match(ladder, /--ds-motion-calm:\s*860ms;/)
   assert.deepEqual(
     [...ladder.matchAll(/--ds-motion[\w-]*:/g)].map((match) => match[0].slice(0, -1)).sort(),
     [
       '--ds-motion',
       '--ds-motion-fast',
+      '--ds-motion-glide',
+      '--ds-motion-calm',
       '--ds-motion-loop',
       '--ds-motion-loop-slow',
       '--ds-motion-delay-tooltip',
