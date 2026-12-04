@@ -3,6 +3,63 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.18.1 — 2026-12-04
+
+**The 0.18.0 architecture review, closed.** The extension surface's import
+graph loses two long-standing leaks, one table now drives the error codes both
+ends speak, and the architecture gate can no longer be defeated by letting a
+file shrink.
+
+### Fixed
+
+- **Clearing the ask queue did nothing.** The desktop ask store's `clear()`
+  returned a new state object instead of applying it, so queued questions and
+  drafts survived the close. It now resets both.
+- **Twelve server error codes rendered English copy in the Chinese UI.** The
+  client dictionary predated the automations, git, memory, plugin, runs,
+  scheduler, task and terminal codes; each now has zh/en copy, and the locale
+  test iterates the server's generated vocabulary instead of a hand-kept list.
+- **`mode_failed` was dead on both sides** — the server stopped emitting it and
+  the client kept a translation. Removed.
+
+### Changed
+
+- **The tool protocol is imported only from `agent/protocol.py`.** Twenty-five
+  modules took `AgentTool`/`ToolResultAgent`/`ToolContext` from `agent.loop`,
+  so touching the loop fanned out across the extension surface. Layering tests
+  now pin the protocol as the only import target, and that `mcp/` reaches no
+  agent module but it.
+- **`zenagent.cli.tui` and `zenagent.cli.rpc` re-export lazily (PEP 562).**
+  Importing a leaf module — the palette, the wire protocol — no longer pulls in
+  the whole Textual app or the RPC server (the palette probe drops from 202 to
+  33 loaded modules), and a subprocess test guards each package.
+- **One error-code table.** `protocol.ERROR_CODES` is now the single emission
+  vocabulary: `scripts/gen_rpc_ts.py` renders it into the generated wire as an
+  `ErrorCode` union, and the client dictionary is a
+  `Record<ErrorCode, MessageKey>`, so a code without copy fails the build.
+  Contract tests watch both sides.
+- **The architecture budget's allowlist can no longer keep stale headroom.** An
+  entry whose recorded cap sits more than ten lines (or entries) above the
+  measured size fails the gate; `--tighten` rewrites stale caps to measured +
+  slack and drops dead entries without widening what the gate already accepts.
+  `chat.py` (899→883) and `runtime.py` (863→858) were re-recorded, and
+  `limits.py` left the allowlist entirely.
+- **`scripts/import_graph.py --runtime`** reports import-time dependencies only
+  (module-level statements; TYPE_CHECKING and function-local imports excluded)
+  and shows zero cycles today, while the default all-nodes view still shows
+  the deferred-import cycles it always did.
+
+### Architecture diagrams
+
+- No node or edge is added, removed, or re-drawn in `architecture-full.html`.
+  **Changed**: the `protocol` node's claim to be the extension surface's only
+  tool-protocol import target is now true — previously twenty-five modules
+  reached the same three names through `lp` (`agent/loop.py`) — so the hidden
+  static-reference edges from `tools`, `mcp`, `skills` and `exts` re-anchor
+  from `lp` to `protocol`. `tui` and `rpc` keep their edges, but their
+  package-level re-exports are lazy, so importing a leaf no longer pulls the
+  whole front end. The `rpc` node's wire statement (protocol v4) is unchanged.
+
 ## v0.18.0 — 2026-12-04
 
 The surfaces another harness needs to drive ZenAgent: a TUI that says when its
