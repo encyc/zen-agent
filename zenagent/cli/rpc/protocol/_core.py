@@ -25,6 +25,40 @@ STRING_LAX = "string_lax"
 NUMBER_LAX = "number_lax"
 ANY = "any"
 
+#: Every error ``code`` the server may put on the wire. The client dictionary
+#: (desktop/src/i18n/errors.ts) must cover exactly this set, and
+#: scripts/gen_rpc_ts.py emits it as ``ERROR_CODES`` / ``ErrorCode``.
+ERROR_CODES: tuple[str, ...] = (
+    "automations_failed",
+    "automations_refused",
+    "command_failed",
+    "config_failed",
+    "fs_error",
+    "git_failed",
+    "image_read_failed",
+    "limits_failed",
+    "mcp_failed",
+    "memory_failed",
+    "no_project",
+    "plugin_failed",
+    "project_busy",
+    "project_failed",
+    "project_invalid",
+    "project_running",
+    "prompt_failed",
+    "runs_failed",
+    "runs_invalid",
+    "scheduler_inactive",
+    "session_busy",
+    "session_failed",
+    "session_import_missing",
+    "session_invalid",
+    "session_lease_busy",
+    "task_not_found",
+    "terminal_failed",
+    "terminal_invalid",
+)
+
 
 class WireType(NamedTuple):
     """A composite field type: list/record/ref/enum with its item/value/name."""

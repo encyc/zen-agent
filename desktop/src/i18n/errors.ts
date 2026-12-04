@@ -3,26 +3,42 @@
  * codes this build does not know. */
 
 import { translate, type Locale, type MessageKey } from './messages.ts'
+import type { ErrorCode } from '../rpc/wire.gen.ts'
 
-const CODE_KEYS: Record<string, MessageKey> = {
-  'prompt_failed': 'rpc.error.promptFailed',
+/** Exhaustive by construction: a new server code fails `tsc` until a key lands. */
+const CODE_KEYS: Record<ErrorCode, MessageKey> = {
+  'automations_failed': 'rpc.error.automationsFailed',
+  'automations_refused': 'rpc.error.automationsRefused',
+  'command_failed': 'rpc.error.commandFailed',
+  'config_failed': 'rpc.error.configFailed',
   'fs_error': 'rpc.error.fsFailed',
+  'git_failed': 'rpc.error.gitFailed',
+  'image_read_failed': 'rpc.error.imageReadFailed',
+  'limits_failed': 'rpc.error.limitsFailed',
+  'mcp_failed': 'rpc.error.mcpFailed',
+  'memory_failed': 'rpc.error.memoryFailed',
+  'no_project': 'rpc.error.noProject',
+  'plugin_failed': 'rpc.error.pluginFailed',
+  'project_busy': 'rpc.error.projectBusy',
+  'project_failed': 'rpc.error.projectFailed',
+  'project_invalid': 'rpc.error.projectInvalid',
+  'project_running': 'rpc.error.projectRunning',
+  'prompt_failed': 'rpc.error.promptFailed',
+  'runs_failed': 'rpc.error.runsFailed',
+  'runs_invalid': 'rpc.error.runsInvalid',
+  'scheduler_inactive': 'rpc.error.schedulerInactive',
+  'session_busy': 'rpc.error.sessionBusy',
   'session_failed': 'rpc.error.sessionFailed',
   'session_import_missing': 'rpc.error.sessionImportMissing',
-  'session_busy': 'rpc.error.sessionBusy',
-  'session_lease_busy': 'rpc.error.sessionLeaseBusy',
   'session_invalid': 'rpc.error.sessionInvalid',
-  'limits_failed': 'rpc.error.limitsFailed',
-  'config_failed': 'rpc.error.configFailed',
-  'mcp_failed': 'rpc.error.mcpFailed',
-  'mode_failed': 'rpc.error.modeFailed',
-  'project_failed': 'rpc.error.projectFailed',
-  'project_busy': 'rpc.error.projectBusy',
-  'project_running': 'rpc.error.projectRunning',
-  'project_invalid': 'rpc.error.projectInvalid',
-  'command_failed': 'rpc.error.commandFailed',
-  'image_read_failed': 'rpc.error.imageReadFailed',
+  'session_lease_busy': 'rpc.error.sessionLeaseBusy',
+  'task_not_found': 'rpc.error.taskNotFound',
+  'terminal_failed': 'rpc.error.terminalFailed',
+  'terminal_invalid': 'rpc.error.terminalInvalid',
 }
+
+// Unknown codes (an older client, a newer server) still fall back to `message`.
+const LOOKUP: Record<string, MessageKey | undefined> = CODE_KEYS
 
 /** An fs frame names the op and the file's basename; either may be absent
  * (a malformed path, an old server), so each case has its own fallback. */
@@ -44,7 +60,7 @@ export function localizeError(
   locale: Locale = 'en',
 ): string {
   if (frame.code === 'fs_error') return localizeFs(frame, locale)
-  const key = frame.code !== undefined ? CODE_KEYS[frame.code] : undefined
+  const key = frame.code !== undefined ? LOOKUP[frame.code] : undefined
   if (key === undefined) return frame.message ?? ''
   return translate(locale, key, frame.params)
 }
