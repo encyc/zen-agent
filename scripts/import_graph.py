@@ -18,6 +18,7 @@ import ast
 import json
 import sys
 from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -55,7 +56,50 @@ def resolve_import(module: str) -> str | None:
 
 # ----------------------------------------------------------------- parsing ---
 
-def parse_file(mod: str, path: Path) -> list[str]:
+def _is_type_checking(test: ast.expr) -> bool:
+    if isinstance(test, ast.Name):
+        return test.id == "TYPE_CHECKING"
+    return isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+
+
+def iter_import_nodes(tree: ast.Module, *, runtime: bool = False) -> Iterator[ast.AST]:
+    """Yield Import/ImportFrom nodes.
+
+    Default is every node anywhere (callers, class bodies, TYPE_CHECKING).
+    ``runtime=True`` keeps only module-level statements — including ``try`` /
+    ``with`` / non-TYPE_CHECKING ``if`` bodies — because deferred and
+    TYPE_CHECKING imports cannot make a module-level import cycle.
+    """
+    if not runtime:
+        yield from (
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.Import, ast.ImportFrom))
+        )
+        return
+    stack: list[ast.stmt] = list(tree.body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            yield node
+        elif isinstance(node, ast.If):
+            if _is_type_checking(node.test):
+                continue
+            stack.extend(node.body)
+            stack.extend(node.orelse)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        elif isinstance(node, ast.Try):
+            stack.extend(node.body)
+            stack.extend(node.orelse)
+            stack.extend(node.finalbody)
+            for handler in node.handlers:
+                stack.extend(handler.body)
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            stack.extend(node.body)
+
+
+def parse_file(mod: str, path: Path, *, runtime: bool = False) -> list[str]:
     """Return in-package modules imported by ``mod``."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     targets: set[str] = set()
@@ -65,7 +109,7 @@ def parse_file(mod: str, path: Path) -> list[str]:
         if resolved and resolved != mod:
             targets.add(resolved)
 
-    for node in ast.walk(tree):
+    for node in iter_import_nodes(tree, runtime=runtime):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name == PKG or alias.name.startswith(PKG + "."):
@@ -126,13 +170,13 @@ def tarjan_scc(nodes: list[str], adj: dict[str, set[str]]) -> list[list[str]]:
 MODULES: dict[str, Path] = {}
 
 
-def build_graph() -> dict:
+def build_graph(runtime: bool = False) -> dict:
     global MODULES
     MODULES = scan_modules()
     deps: dict[str, list[str]] = {}
     for mod, path in MODULES.items():
         try:
-            deps[mod] = parse_file(mod, path)
+            deps[mod] = parse_file(mod, path, runtime=runtime)
         except SyntaxError as err:
             print(f"warn: skip {mod}: {err}", file=sys.stderr)
             deps[mod] = []
@@ -167,6 +211,7 @@ def build_graph() -> dict:
             "files": len(nodes),
             "edges": len(links),
             "cycle_groups": len(sccs),
+            "runtime": runtime,
             "no_fan_in": sorted(n["id"] for n in nodes if n["fan_in"] == 0),
         },
     }
@@ -478,9 +523,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json", type=Path, help="write the graph JSON here")
     ap.add_argument("--html", type=Path, help="write the interactive HTML view here")
+    ap.add_argument(
+        "--runtime",
+        action="store_true",
+        help="count only import-time edges (skip TYPE_CHECKING and deferred imports)",
+    )
     args = ap.parse_args()
 
-    graph = build_graph()
+    graph = build_graph(runtime=args.runtime)
     s = graph["stats"]
     print(f"files: {s['files']}  edges: {s['edges']}  cycle groups: {s['cycle_groups']}")
     print(f"no fan-in ({len(s['no_fan_in'])}): {', '.join(m.replace('zenagent.', '') for m in s['no_fan_in'][:15])}")
