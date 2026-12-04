@@ -17,6 +17,8 @@ METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
 CONNECTION_CLOSED = -32000
+#: ACP's ResourceNotFound: session/load names a session this agent no longer holds.
+RESOURCE_NOT_FOUND = -32002
 
 
 class RpcError(Exception):

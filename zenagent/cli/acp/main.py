@@ -54,9 +54,9 @@ def _options(args: argparse.Namespace) -> RuntimeOptions:
 async def _run(args: argparse.Namespace, protocol_out) -> int:
     base = _options(args)
 
-    async def factory(cwd: Path):
+    async def factory(cwd: Path, resume: Path | None = None):
         prepared = await prepare(
-            replace(base, root=cwd, resume=None),
+            replace(base, root=cwd, resume=resume),
             assume_yes=args.yes,
             allow_missing_key=True,
         )

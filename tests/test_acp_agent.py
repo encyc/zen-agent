@@ -23,7 +23,7 @@ class FakeConnection:
 
 @pytest.fixture
 async def agent(app_env, tmp_path):
-    async def factory(cwd):
+    async def factory(cwd, resume=None):
         return await prepare(
             RuntimeOptions(
                 root=cwd,
@@ -48,7 +48,7 @@ async def test_initialize_advertises_only_implemented_capabilities(agent):
         },
     )
     assert result["protocolVersion"] == 1
-    assert result["agentCapabilities"]["loadSession"] is False
+    assert result["agentCapabilities"]["loadSession"] is True
     assert result["agentCapabilities"]["promptCapabilities"]["image"] is True
     assert result["agentCapabilities"]["sessionCapabilities"] == {
         "close": {},

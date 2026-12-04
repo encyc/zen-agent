@@ -45,7 +45,7 @@ async def _wait_for(wire: Wire, predicate, timeout: float = 10.0) -> dict:
 
 @pytest.fixture
 async def wire_agent(app_env, tmp_path):
-    async def factory(cwd):
+    async def factory(cwd, resume=None):
         return await prepare(
             RuntimeOptions(
                 root=cwd,
@@ -95,7 +95,7 @@ async def test_full_prompt_with_permission(wire_agent):
         }
     )
     init = await _wait_for(wire, lambda frame: frame.get("id") == 1)
-    assert init["result"]["agentCapabilities"]["loadSession"] is False
+    assert init["result"]["agentCapabilities"]["loadSession"] is True
 
     wire.send(
         {

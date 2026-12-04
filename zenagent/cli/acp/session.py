@@ -64,6 +64,11 @@ class AcpSession:
         self._unsubscribe = self.runtime.agent.subscribe(self._on_event)
         self.broker.set_confirm(self._confirm)
 
+    def emit_replay(self, role: str, text: str) -> None:
+        """Replay one stored message, as ACP's session/load expects before it answers."""
+        kind = "user_message_chunk" if role == "user" else "agent_message_chunk"
+        self._emit({"sessionUpdate": kind, "content": {"type": "text", "text": text}})
+
     # -- prompt lifecycle ---------------------------------------------------
 
     async def prompt(

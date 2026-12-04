@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from zenagent import __version__
 from zenagent.acp.connection import method_not_found
-from zenagent.acp.jsonrpc import INVALID_PARAMS, RpcError
+from zenagent.acp.jsonrpc import RESOURCE_NOT_FOUND, INVALID_PARAMS, RpcError
+from zenagent.app import records
 from zenagent.app.bootstrap import PreparedFrontend
+from zenagent.agent import session as session_store
 from zenagent.cli.acp.session import AcpSession
-from zenagent.types import ImageContent
+from zenagent.types import AssistantMessage, ImageContent, UserMessage
 
-SessionFactory = Callable[[Path], Awaitable[PreparedFrontend]]
+SessionFactory = Callable[[Path, Path | None], Awaitable[PreparedFrontend]]
 
 _MODES = [
     {"id": "plan", "name": "Plan", "description": "Read-only exploration"},
@@ -43,6 +44,8 @@ class AcpAgent:
             return {}
         if method == "session/new":
             return await self._new_session(params)
+        if method == "session/load":
+            return await self._load_session(params)
         if method == "session/prompt":
             return await self._prompt(params)
         if method == "session/set_mode":
@@ -70,7 +73,8 @@ class AcpAgent:
         return {
             "protocolVersion": 1,
             "agentCapabilities": {
-                "loadSession": False,
+                # session/load replays a stored transcript and continues it.
+                "loadSession": True,
                 "promptCapabilities": {"image": True},
                 # `options` is what tells the client that configOptions will be
                 # sent and can be changed; without it a client may not render
@@ -92,10 +96,12 @@ class AcpAgent:
         cwd = Path(raw_cwd).resolve()
         if not cwd.is_dir():
             raise RpcError(INVALID_PARAMS, f"cwd is not a directory: {cwd}")
-        prepared = await self._session_factory(cwd)
+        prepared = await self._session_factory(cwd, None)
         if self._default_mode is not None:
             prepared.runtime.set_mode(self._default_mode)
-        session_id = uuid.uuid4().hex
+        # The transcript's own name is the ACP session id: a later load names it
+        # without a side table, and the terminal surface resumes the same file.
+        session_id = prepared.runtime.session.path.stem
         session = AcpSession(session_id, cwd, prepared, self.connection)
         self.sessions[session_id] = session
         return {
@@ -109,6 +115,29 @@ class AcpAgent:
             # the v1 schema — so omitting this leaves no selector at all.
             "configOptions": session.config_options(),
         }
+
+    async def _load_session(self, params: dict) -> dict:
+        """Reopen a stored transcript, replay it, and continue it in place."""
+        raw_cwd = params.get("cwd")
+        if not isinstance(raw_cwd, str) or not Path(raw_cwd).is_absolute():
+            raise RpcError(INVALID_PARAMS, "cwd must be an absolute path")
+        cwd = Path(raw_cwd).resolve()
+        if not cwd.is_dir():
+            raise RpcError(INVALID_PARAMS, f"cwd is not a directory: {cwd}")
+        session_id = params.get("sessionId")
+        if not isinstance(session_id, str) or not session_id:
+            raise RpcError(INVALID_PARAMS, "sessionId must be a non-empty string")
+        path = find_session_file(cwd, session_id)
+        if path is None:
+            raise RpcError(RESOURCE_NOT_FOUND, f"unknown session: {session_id}")
+        prepared = await self._session_factory(cwd, path)
+        session = AcpSession(session_id, cwd, prepared, self.connection)
+        self.sessions[session_id] = session
+        # ACP replay: the client rebuilds its transcript from these updates before
+        # the load answers; it is not a turn, so no stopReason follows.
+        for role, text in replay_messages(path):
+            session.emit_replay(role, text)
+        return {}
 
     async def _prompt(self, params: dict) -> dict:
         session = self._get_session(params)
@@ -182,6 +211,61 @@ def _convert_prompt(blocks: list) -> tuple[str, list[ImageContent]]:
                 elif isinstance(uri, str):
                     text_parts.append(_resource_text(uri))
     return "\n".join(part for part in text_parts if part), images
+
+
+_SESSION_ID_SAFE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+
+
+def find_session_file(cwd: Path, session_id: str) -> Path | None:
+    """Resolve a session id to its transcript, never outside the session stores.
+
+    Ids are transcript file stems, so the path is derived rather than accepted;
+    the character guard keeps a crafted id from walking out of the store.
+    """
+    if not session_id or any(char not in _SESSION_ID_SAFE for char in session_id):
+        return None
+    name = f"{session_id}.jsonl"
+    # Same resolution the runtime writes with, so a root and a discovered project
+    # can never disagree about which file this chat is.
+    candidate = session_store.sessions_dir(root=cwd) / name
+    if candidate.is_file():
+        return candidate
+    # A chat reopened from another folder still finds its own transcript.
+    for directory in session_store.all_session_dirs():
+        other = directory / name
+        if other.is_file():
+            return other
+    return None
+
+
+def replay_messages(path: Path) -> list[tuple[str, str]]:
+    """The stored conversation as (role, text), skipping tools and system rows."""
+    try:
+        history = records.open_session(path).load()
+    except OSError:
+        return []
+    replayed: list[tuple[str, str]] = []
+    for message in history:
+        if isinstance(message, UserMessage):
+            text = _flatten_text(message.content)
+            if text:
+                replayed.append(("user", text))
+        elif isinstance(message, AssistantMessage):
+            text = _flatten_text(message.content)
+            if text:
+                replayed.append(("assistant", text))
+    return replayed
+
+
+def _flatten_text(content: object) -> str:
+    if isinstance(content, str):
+        return content
+    parts: list[str] = []
+    for block in content or []:  # type: ignore[union-attr]
+        text = getattr(block, "text", None)
+        if isinstance(text, str):
+            parts.append(text)
+    return "\n".join(parts)
 
 
 def _resource_text(uri: str) -> str:
