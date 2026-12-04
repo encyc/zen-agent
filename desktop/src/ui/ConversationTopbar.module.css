@@ -10,7 +10,12 @@
   padding: 0 var(--ds-space-36) 0 var(--ds-space-12);
   flex: none;
   z-index: var(--ds-z-bar);
-  border-bottom: 1px solid var(--ds-hairline);
+  /* No rule under the bar: the transcript's own top air is the divider. */
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--ds-surface-canvas) 92%, transparent),
+    transparent
+  );
   --ct-lead-inset: 12px;
   transition: padding-left var(--ds-transition-duration) var(--ds-ease-in-out);
 }
@@ -71,13 +76,8 @@ html[data-platform='darwin'] .root {
   gap: var(--ds-space-5);
   flex: 0 1 auto;
   min-width: 0;
-  height: 22px;
-  padding: 0 var(--ds-space-8);
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-full);
-  background: var(--ds-surface-1);
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
+  color: var(--dsw-alias-label-caption);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-font-12);
   white-space: nowrap;
 }
@@ -94,7 +94,7 @@ html[data-platform='darwin'] .root {
 
 .sep {
   flex: 0 0 auto;
-  color: var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-dimmed);
   font-size: var(--ds-font-11);
   line-height: var(--ds-font-12);
 }
@@ -106,7 +106,8 @@ html[data-platform='darwin'] .root {
   min-width: 0;
   margin: 0;
   font-size: var(--ds-font-13);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.008em;
   line-height: var(--ds-font-14);
 }
 
@@ -172,7 +173,7 @@ html[data-platform='darwin'] .root {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -182,16 +183,15 @@ html[data-platform='darwin'] .root {
 }
 
 .button:hover {
-  background: var(--ds-surface-1);
+  background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
 }
 
 .originChip {
   padding: var(--ds-space-2) var(--ds-space-8);
   font-size: var(--ds-font-11);
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-raised);
-  color: var(--dsw-alias-label-secondary);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-tint-accent);
+  color: var(--dsw-alias-state-business-primary);
   transition: color var(--ds-motion-fast) var(--ds-ease-out);
 }

@@ -131,11 +131,15 @@ test('collapsing the sidebar gives the conversation the full width', async ({ pa
   assert.ok(open.x > 0, `center starts at ${open.x}`)
 
   await page.getByRole('button', { name: 'toggle sidebar' }).click()
-  await expect.poll(async () => (await center.boundingBox())?.x ?? -1).toBe(0)
+  // The pane floats inside an 8px frame even with no sidebar, so "full width"
+  // now means "the frame is the only thing left", not a flush zero inset.
+  await expect
+    .poll(async () => (await center.boundingBox())?.x ?? -1)
+    .toBeLessThanOrEqual(4)
   const collapsed = await center.boundingBox()
   const viewport = page.viewportSize()
   assert.ok(collapsed !== null && viewport !== null)
-  assert.equal(Math.round(collapsed.width), viewport.width)
+  assert.equal(Math.round(collapsed.width), viewport.width - 10)
 
   await page.keyboard.press(sidebarKey)
   await expect.poll(async () => (await center.boundingBox())?.x ?? -1).toBe(Math.round(open.x))
@@ -502,7 +506,9 @@ test('the session and project sections collapse independently and persist', asyn
     const footer = document.querySelector('[data-sidebar-footer]')!.getBoundingClientRect()
     return Math.round(sidebar.bottom - footer.bottom)
   })
-  expect(Math.abs(bottomGap)).toBeLessThanOrEqual(1)
+  // The footer is a floating bar inside the track: it keeps the frame's own
+  // bottom inset instead of sitting flush on the window edge.
+  expect(Math.abs(bottomGap)).toBeLessThanOrEqual(8)
 
   await page.getByRole('button', { name: '设置' }).click()
   await page.getByRole('button', { name: '返回' }).click()

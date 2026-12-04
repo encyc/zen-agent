@@ -33,16 +33,19 @@ html[data-platform='darwin'] .brand {
   display: none;
 }
 
+/* The brand sits on a tiny lit disc — the switch's knob at rest. */
 .brandMark {
   display: grid;
   place-items: center;
   flex: none;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-raised);
+  width: 26px;
+  height: 26px;
+  border-radius: var(--ds-radius-full);
+  background:
+    radial-gradient(80% 70% at 50% 118%, color-mix(in srgb, var(--ds-light) 24%, transparent), transparent 72%),
+    var(--ds-surface-raised);
   box-shadow: var(--ds-shadow-thumb);
+  color: var(--ds-mark-ink);
 }
 
 .brandMark img,
@@ -119,8 +122,8 @@ html[data-platform='darwin'] .brand {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--ds-font-11);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
 }
@@ -235,7 +238,7 @@ html[data-platform='darwin'] .brand {
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-tertiary);
   font-family: inherit;
   font-size: var(--ds-font-12);
   cursor: pointer;
@@ -266,7 +269,8 @@ html[data-platform='darwin'] .brand {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.005em;
 }
 
 .projectActions {
@@ -323,29 +327,48 @@ html[data-platform='darwin'] .brand {
   color: var(--dsw-alias-label-secondary);
 }
 
+/* A row is a piece of paper laid on the track: it has no outline until it is
+   hovered, and the selected one is lifted rather than filled. */
 .sessionRow {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--ds-space-8);
-  height: 40px;
+  height: 42px;
+  margin-bottom: var(--ds-space-1);
   padding: 0 var(--ds-space-6) 0 var(--ds-space-8);
-  border: 1px solid transparent;
   border-radius: var(--ds-radius-control);
   cursor: pointer;
   color: var(--dsw-alias-label-secondary);
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    border-color var(--ds-motion-fast) var(--ds-ease-out);
+    box-shadow var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .sessionRow:hover {
-  background: var(--ds-surface-1);
+  background: var(--ds-surface-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .sessionRow[data-current] {
-  border-color: var(--ds-hairline);
-  background: var(--ds-surface-2);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
   color: var(--dsw-alias-label-primary);
+}
+
+/* The live row carries the light on its leading edge. */
+.sessionRow[data-current]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2px;
+  height: 16px;
+  transform: translateY(-50%);
+  border-radius: var(--ds-radius-full);
+  background: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 8px var(--dsw-alias-button-primary-dimmed);
 }
 
 .sessionRow[data-blocked] {
@@ -482,12 +505,21 @@ html[data-platform='darwin'] .brand {
   z-index: var(--ds-z-overlay);
   display: flex;
   flex-direction: column;
-  width: 176px;
-  padding: var(--ds-space-5);
-  border: 1px solid var(--ds-hairline);
+  width: 184px;
+  padding: var(--ds-space-6);
   border-radius: var(--ds-radius-card);
-  background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-raised);
+  background: var(--ds-glass-strong);
+  -webkit-backdrop-filter: var(--ds-glass-blur);
+  backdrop-filter: var(--ds-glass-blur);
+  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  animation: rowMenuIn var(--ds-motion-slow) var(--ds-ease-spring-soft) both;
+}
+
+@keyframes rowMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
 }
 
 .menuItem,
@@ -550,11 +582,11 @@ html[data-platform='darwin'] .brand {
   justify-content: space-between;
   gap: var(--ds-space-4);
   /* Pin the icon row when the scrollable project list is folded away. */
-  margin-top: auto;
   flex: none;
   height: var(--ds-sidebar-footer-height);
-  border-top: 1px solid var(--ds-hairline);
-  padding: var(--ds-space-7) var(--ds-space-12) var(--ds-space-2);
+  margin: auto var(--ds-space-10) var(--ds-space-6);
+  border-radius: var(--ds-radius-control);
+  padding: var(--ds-space-4) var(--ds-space-6);
 }
 
 .footerActions {
@@ -581,6 +613,59 @@ html[data-platform='darwin'] .brand {
 .footerButton:hover {
   background: var(--ds-surface-2);
   color: var(--dsw-alias-label-primary);
+}
+
+/* A miniature of the switch this language was drawn after: the knob slides on
+ * a spring, the track stays quiet, and the glyph rides the knob. */
+.themeSwitch {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ds-hairline);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.themeSwitch:hover {
+  background: var(--ds-surface-3);
+  color: var(--dsw-alias-label-primary);
+}
+
+.themeSwitch > svg {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  box-sizing: content-box;
+  width: 20px;
+  height: 20px;
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb), inset 0 1px 0 var(--ds-edge-top);
+  transition: transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+}
+
+.themeSwitch[data-theme='auto'] > svg {
+  transform: translateX(9px);
+}
+
+.themeSwitch[data-theme='dark'] > svg {
+  transform: translateX(18px);
+}
+
+.themeSwitch:focus-visible {
+  outline: 2px solid
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 70%, transparent);
+  outline-offset: 2px;
 }
 
 .version {
@@ -619,12 +704,13 @@ html[data-platform='darwin'] .brand {
   align-items: center;
   gap: var(--ds-space-8);
   width: 100%;
-  padding: var(--ds-space-6) var(--ds-space-10);
+  height: 32px;
+  padding: 0 var(--ds-space-10);
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   text-align: left;
   cursor: pointer;
   transition:
@@ -633,11 +719,13 @@ html[data-platform='darwin'] .brand {
 }
 
 .navRow:hover {
-  background: var(--ds-surface-2);
+  background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
 }
 
 .navRowActive {
-  background: var(--ds-surface-2);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
   color: var(--dsw-alias-label-primary);
+  font-weight: 500;
 }

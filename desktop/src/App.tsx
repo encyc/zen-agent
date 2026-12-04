@@ -34,6 +34,7 @@ import { parseBootOverride } from './state/bootMode'
 import { SessionPanes } from './ui/panes/SessionPanes'
 import { SIDEBAR_DEFAULT, RIGHTBAR_DEFAULT, clampChatWidth } from './ui/columns'
 import { PanelRightIcon } from './ui/icons'
+import { PixelDial } from './ui/PixelDial'
 import css from './App.module.css'
 
 const SIDEBAR_KEY = 'zen.sidebar.width'
@@ -444,7 +445,12 @@ function BootScreen() {
   const t = useT()
   return (
     <div className={css.bootScreen}>
-      <div className={css.bootSpinner} aria-hidden />
+      {/* The one moment the shell is allowed to perform: the dial assembles
+          while the runtime comes up, then the conversation takes the stage. */}
+      <div className={css.bootMark} aria-hidden>
+        <span className={css.bootBloom} />
+        <PixelDial size={64} />
+      </div>
       <span>{t('connection.starting')}</span>
     </div>
   )

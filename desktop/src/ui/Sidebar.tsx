@@ -13,7 +13,7 @@ import {
 } from './icons'
 import { Notifications } from './Notifications'
 import { captureChatState } from './pages/navigation'
-import { AppMark } from './AppMark'
+import { PixelDial } from './PixelDial'
 import { ZenWordmark } from './ZenWordmark'
 import { SidebarCoding } from './SidebarCoding'
 import css from './Sidebar.module.css'
@@ -24,7 +24,7 @@ export function Sidebar(props: { onCollapse(): void }) {
       <div className={css.header} data-tauri-drag-region>
         <div className={css.brand} data-tauri-drag-region>
           <div className={css.brandMark} aria-hidden>
-            <AppMark alt="" draggable={false} />
+            <PixelDial size={18} />
           </div>
           <ZenWordmark height={13} />
         </div>
@@ -109,9 +109,12 @@ function Footer() {
           </button>
         </Tooltip>
         <Tooltip label={`${t('menu.theme')}: ${themeLabel}`}>
+          {/* The shell's own switch, at the smallest size the language allows:
+              the knob sits left in day, centre on auto, right at night. */}
           <button
             type="button"
-            className={css.footerButton}
+            className={css.themeSwitch}
+            data-theme={theme}
             aria-label={`${t('menu.theme')}: ${themeLabel}`}
             onClick={() => setTheme(nextTheme)}
           >
