@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.app.records import drop_orphan_tool_results
 from zenagent.clock import now_ms
 from zenagent.types import Message, TextContent, ToolResultMessage, UserMessage

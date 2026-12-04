@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.agent.subagents_runtime import UnknownTaskError, get_task_manager
 from zenagent.prompts import tool_description
 from zenagent.tools._result import text_result

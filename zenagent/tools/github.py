@@ -22,7 +22,7 @@ import asyncio
 import json
 import shutil
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.tools._result import clip, text_result
 
 __all__ = ["GITHUB", "build_github_tool", "github_available"]

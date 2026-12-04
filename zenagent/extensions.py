@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from zenagent import project
-from zenagent.agent.loop import AgentTool
+from zenagent.agent.protocol import AgentTool
 
 __all__ = [
     "ExtensionAPI",

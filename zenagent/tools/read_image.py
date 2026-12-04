@@ -18,7 +18,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.attachments import MAX_IMAGE_BYTES, read_image_argument
 from zenagent.prompts import tool_description
 from zenagent.tools._result import text_result
