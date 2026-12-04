@@ -54,7 +54,9 @@ def test_allowlisted_file_may_not_grow(tmp_path):
 def test_allowlisted_file_may_shrink(tmp_path):
     pkg = tmp_path / "zenagent"
     pkg.mkdir()
-    (pkg / "legacy.py").write_text("# line\n" * 500)
+    # Within the 10-line slack: the entry still describes the file. Shrinking
+    # further is a stale entry and the gate asks for --tighten instead.
+    (pkg / "legacy.py").write_text("# line\n" * 890)
     (tmp_path / "docs" / "architecture").mkdir(parents=True)
     (tmp_path / "docs" / "architecture" / "allowlist.json").write_text(
         json.dumps({"python": {"zenagent/legacy.py": 900}, "ts": {}})
@@ -130,3 +132,81 @@ def test_stray_top_level_allowlist_keys_are_reported(tmp_path):
     result = run_gate(tmp_path)
     assert result.returncode == 1
     assert "zenagent/app/runtime.py" in result.stdout
+
+
+def _tree(tmp_path, files: dict[str, int], allowlist: dict) -> None:
+    (tmp_path / "zenagent").mkdir()
+    for name, lines in files.items():
+        (tmp_path / "zenagent" / name).write_text("# line\n" * lines)
+    (tmp_path / "docs" / "architecture").mkdir(parents=True)
+    (tmp_path / "docs" / "architecture" / "allowlist.json").write_text(
+        json.dumps(allowlist)
+    )
+
+
+def _tighten(tmp_path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(tmp_path), "--tighten"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_stale_slack_in_an_allowlist_entry_fails(tmp_path):
+    _tree(tmp_path, {"legacy.py": 500}, {"python": {"zenagent/legacy.py": 900}, "ts": {}})
+    result = run_gate(tmp_path)
+    assert result.returncode == 1
+    assert "re-record with --tighten" in result.stdout
+
+
+def test_allowlist_entry_under_the_cap_is_dead_config(tmp_path):
+    _tree(tmp_path, {"legacy.py": 500}, {"python": {"zenagent/legacy.py": 810}, "ts": {}})
+    result = run_gate(tmp_path)
+    assert result.returncode == 1
+    assert "drop the entry" in result.stdout
+
+
+def test_tighten_rewrites_caps_and_drops_dead_entries(tmp_path):
+    _tree(
+        tmp_path,
+        {"legacy.py": 870, "small.py": 500},
+        {"python": {"zenagent/legacy.py": 900, "zenagent/small.py": 810}, "ts": {}},
+    )
+    tighten = _tighten(tmp_path)
+    assert tighten.returncode == 0, tighten.stdout
+    data = json.loads(
+        (tmp_path / "docs" / "architecture" / "allowlist.json").read_text()
+    )
+    assert data["python"] == {"zenagent/legacy.py": 880}
+    assert run_gate(tmp_path).returncode == 0
+
+
+def test_tighten_leaves_a_cap_within_slack_alone(tmp_path):
+    _tree(tmp_path, {"legacy.py": 870}, {"python": {"zenagent/legacy.py": 875}, "ts": {}})
+    assert _tighten(tmp_path).returncode == 0
+    data = json.loads(
+        (tmp_path / "docs" / "architecture" / "allowlist.json").read_text()
+    )
+    assert data["python"] == {"zenagent/legacy.py": 875}
+
+
+def test_tighten_preserves_other_notes(tmp_path):
+    _tree(
+        tmp_path,
+        {"legacy.py": 870, "small.py": 500},
+        {
+            "python": {"zenagent/legacy.py": 900, "zenagent/small.py": 810},
+            "ts": {},
+            "_notes": {
+                "_readme": "keep me",
+                "python": {"zenagent/legacy.py": "payback"},
+            },
+        },
+    )
+    assert _tighten(tmp_path).returncode == 0
+    notes = json.loads(
+        (tmp_path / "docs" / "architecture" / "allowlist.json").read_text()
+    )["_notes"]
+    assert notes["_readme"] == "keep me"
+    assert notes["python"] == {"zenagent/legacy.py": "payback"}
