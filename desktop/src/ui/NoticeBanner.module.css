@@ -9,11 +9,12 @@
   flex: none;
   width: min(100%, var(--ds-chat-content-width));
   margin-inline: auto;
-  padding: var(--ds-space-8) var(--ds-space-12);
-  border: 1px solid var(--ds-hairline);
+  padding: var(--ds-space-10) var(--ds-space-14);
   border-radius: var(--ds-radius-card);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--ds-shadow-raised);
+  background: var(--ds-glass-strong);
+  -webkit-backdrop-filter: var(--ds-glass-blur);
+  backdrop-filter: var(--ds-glass-blur);
+  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-12);
   pointer-events: auto;
@@ -33,7 +34,9 @@
 
 .root[data-kind='error'] {
   background: var(--dsw-alias-interactive-bg-hover-danger);
-  border-color: var(--ds-hairline);
+  box-shadow:
+    var(--ds-shadow-raised),
+    inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-error-primary) 28%, transparent);
   color: var(--dsw-alias-state-error-primary);
 }
 

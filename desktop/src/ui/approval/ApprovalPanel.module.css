@@ -4,8 +4,8 @@
   opacity: 1;
   transform: translateY(0);
   transition:
-    opacity var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-fast) var(--ds-ease-out);
+    opacity var(--ds-motion) var(--ds-ease-out),
+    transform var(--ds-motion) var(--ds-ease-spring-soft);
 }
 
 /* Leaving: the answer is already on the wire (answered ref) and every button is
@@ -17,13 +17,16 @@
   pointer-events: none;
 }
 
+/* Same slab as the composer: this card takes its place above the plate, so it
+   is cut from the same glass and held by the same rim. */
 .card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-composer);
-  background: var(--dsw-specific-input-major);
-  box-shadow: var(--ds-shadow-raised);
+  border-radius: var(--ds-radius-knob);
+  background: var(--ds-glass-strong);
+  -webkit-backdrop-filter: var(--ds-glass-blur);
+  backdrop-filter: var(--ds-glass-blur);
+  box-shadow: var(--ds-shadow-knob);
   overflow: hidden;
 }
 
@@ -66,7 +69,7 @@
   padding: var(--ds-space-8) var(--ds-space-12);
   border-radius: var(--ds-radius-card);
   background: var(--dsw-alias-markdown-code-block);
-  border: 1px solid var(--ds-hairline);
+  box-shadow: var(--ds-rim);
 }
 
 .toolName {

@@ -17,6 +17,9 @@
 
 /* ---- capsule --------------------------------------------------------------- */
 
+/* The composer is the shell's knob: a slab of glass lit from beneath, with a
+   rim that catches the room. Focus does not draw a border — it lifts the slab
+   a hair and lets the light underneath spread. */
 .card {
   position: relative;
   display: flex;
@@ -24,19 +27,35 @@
   gap: var(--ds-space-12);
   width: min(100%, var(--ds-chat-content-width));
   padding-top: var(--ds-space-8);
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-composer);
-  background: var(--dsw-specific-input-major);
-  box-shadow: var(--ds-shadow-raised);
+  border-radius: var(--ds-radius-knob);
+  background:
+    radial-gradient(
+      140% 120% at 50% 150%,
+      color-mix(in srgb, var(--ds-light) 9%, transparent),
+      transparent 70%
+    ),
+    var(--ds-glass-strong);
+  -webkit-backdrop-filter: var(--ds-glass-blur);
+  backdrop-filter: var(--ds-glass-blur);
+  box-shadow:
+    var(--ds-shadow-knob),
+    0 26px 64px -34px color-mix(in srgb, var(--ds-light) 30%, transparent);
   font-size: var(--dsh-content-font-size, 14px);
   line-height: calc(24px + var(--dsh-content-font-delta, 0px));
   transition:
-    border-color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-fast) var(--ds-ease-out);
+    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft),
+    background-color var(--ds-motion-slow) var(--ds-ease-out);
 }
 
 .card:focus-within {
-  border-color: var(--ds-hairline-strong);
+  transform: translateY(-1px);
+  box-shadow:
+    var(--ds-shadow-raised),
+    inset 0 1px 0 var(--ds-edge-top),
+    inset 0 -1px 0 color-mix(in srgb, var(--ds-light) 42%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--ds-light) 22%, transparent),
+    0 30px 72px -34px color-mix(in srgb, var(--ds-light) 40%, transparent);
 }
 
 /* The plate's top edge doubles as a drag grip: pulling up grows the draft
@@ -138,18 +157,26 @@ html[data-composer-resizing] * {
   position: absolute;
   left: 12px;
   right: 12px;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 10px);
   display: flex;
   flex-direction: column;
-  padding: var(--ds-space-5);
-  border: 1px solid var(--ds-hairline);
+  padding: var(--ds-space-6);
   border-radius: var(--ds-radius-card);
-  background: var(--ds-surface-raised);
+  background: var(--ds-glass-strong);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
-  box-shadow: var(--ds-shadow-raised);
+  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
   max-height: 320px;
   overflow-y: auto;
   z-index: var(--ds-z-menu);
+  transform-origin: bottom center;
+  animation: plateMenuIn var(--ds-motion-slow) var(--ds-ease-spring-soft) both;
+}
+
+@keyframes plateMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
 }
 
 .menuItem {
@@ -218,15 +245,21 @@ html[data-composer-resizing] * {
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border: none;
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-button-info-fill);
-  box-shadow: var(--ds-shadow-thumb);
+  box-shadow:
+    var(--ds-shadow-thumb),
+    0 6px 18px -6px color-mix(in srgb, var(--ds-light) 46%, transparent);
   color: var(--dsw-alias-label-primary-foreground);
   cursor: pointer;
-  transition: background-color var(--ds-motion-fast) var(--ds-ease-out), opacity var(--ds-motion-fast) var(--ds-ease-out), transform var(--ds-motion-fast) var(--ds-ease-out);
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    opacity var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-fast) var(--ds-ease-spring-soft),
+    box-shadow var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .primary:hover:not(:disabled) {
@@ -246,11 +279,10 @@ html[data-composer-resizing] * {
   display: inline-flex;
   align-items: center;
   flex: none;
-  height: 24px;
-  padding: 0 var(--ds-space-9);
-  border: 1px solid var(--ds-hairline);
+  height: 26px;
+  padding: 0 var(--ds-space-10);
   border-radius: var(--ds-radius-full);
-  background: var(--ds-surface-1);
+  background: var(--ds-surface-2);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-12);
   line-height: 1;
@@ -259,8 +291,7 @@ html[data-composer-resizing] * {
 }
 
 .secondary:hover:not(:disabled) {
-  background: var(--ds-surface-2);
-  border-color: var(--ds-hairline-strong);
+  background: var(--ds-surface-3);
 }
 
 .secondary:disabled {

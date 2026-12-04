@@ -45,7 +45,9 @@
   flex-direction: column;
   width: min(100%, var(--ds-chat-content-width));
   margin: 0 auto;
-  padding: var(--ds-space-20) var(--ds-space-32) calc(var(--composer-dock-height, 168px) + var(--ds-space-16));
+  /* 22px matches the composer's inner text inset, so prose and prompt share
+     one left edge with the textarea above the fold. */
+  padding: var(--ds-space-20) var(--ds-space-22) calc(var(--composer-dock-height, 168px) + var(--ds-space-16));
   transition: width var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 

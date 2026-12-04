@@ -7,13 +7,16 @@
   width: min(100%, var(--ds-chat-content-width));
 }
 
+/* Same slab as the composer: this card takes its place above the plate, so it
+   is cut from the same glass and held by the same rim. */
 .card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-composer);
-  background: var(--dsw-specific-input-major);
-  box-shadow: var(--ds-shadow-raised);
+  border-radius: var(--ds-radius-knob);
+  background: var(--ds-glass-strong);
+  -webkit-backdrop-filter: var(--ds-glass-blur);
+  backdrop-filter: var(--ds-glass-blur);
+  box-shadow: var(--ds-shadow-knob);
   overflow: hidden;
 }
 

@@ -18,23 +18,32 @@
   font-weight: 700;
 }
 
+/* The attach control is the second knob: a small lit disc beside the slab. */
 .add {
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--ds-hairline);
+  width: 30px;
+  height: 30px;
+  border: none;
   border-radius: var(--ds-radius-full);
-  background: var(--ds-surface-2);
-  color: var(--dsw-alias-label-primary);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
-  transition: background-color var(--ds-motion-fast) var(--ds-ease-out), border-color var(--ds-motion-fast) var(--ds-ease-out), transform var(--ds-motion-fast) var(--ds-ease-out);
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-fast) var(--ds-ease-spring-soft),
+    box-shadow var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .add:hover {
-  background: var(--ds-surface-3);
-  border-color: var(--ds-hairline-strong);
+  color: var(--dsw-alias-label-primary);
+  box-shadow:
+    var(--ds-shadow-raised),
+    var(--ds-rim-strong),
+    0 8px 20px -10px color-mix(in srgb, var(--ds-light) 40%, transparent);
 }
 
 .add:active {
@@ -45,12 +54,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ds-space-5);
-  height: 28px;
+  height: 30px;
   padding: 0 var(--ds-space-9);
   border: none;
   border-radius: var(--ds-radius-full);
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-13);
   line-height: var(--ds-leading-relaxed);
   font-weight: 500;
@@ -80,7 +89,7 @@
   flex: 0 0 auto;
   min-width: 0;
   max-width: 96px;
-  padding: var(--ds-space-1) var(--ds-space-6);
+  padding: var(--ds-space-2) var(--ds-space-7);
   border-radius: var(--ds-radius-full);
   background: var(--ds-surface-2);
   color: var(--dsw-alias-label-tertiary);
