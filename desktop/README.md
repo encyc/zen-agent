@@ -133,7 +133,41 @@ inherit launchd's minimal environment, so the shell spawns `zen rpc` with the
 user's **login-shell environment** merged in (same approach as the dsh
 desktop shell).
 
+## Design language: Lumen
+
+The desktop is one instrument lit from within. **Night is ink glass with a cool
+moon-glow rising through it; day is warm paper with a low sun behind it.** Every
+surface is separated by emitted light — a rim that brightens toward the light
+source and a deep cast shadow — rather than by a border. Geometry moves on a
+spring; light fades slowly. The language is drawn after the theme-switch study
+in `docs/demo/theme-toggle.html`, and the shell's own switch (the pill in the
+sidebar footer) is that study at 44 × 26.
+
+Three tokens carry the idea:
+
+| Token | Role |
+| --- | --- |
+| `--ds-light` | The climate's light (`sun-500` by day, `moon-500` at night). Every emissive surface reads it, so a flip re-lights the app instead of repainting it. |
+| `--ds-rim-lit` | The edge: a top highlight, a lower glow of `--ds-light`, and a 1px ring. Replaces `border: 1px solid`. |
+| `--ds-shadow-canvas` / `--ds-shadow-knob` | The two depths: a floating pane, and a control that sits on one. |
+
+The rest is mixed from the alias layer so the named palettes (VS Code, GitHub,
+Tokyo Night) re-light automatically: `--ds-surface-window/canvas/raised/1…3`,
+`--ds-glass`, `--ds-bloom` and the `--ds-tint-*` washes. A component never names
+a colour; it names the role.
+
+Type is one family: Avenir Next for Latin over the platform CJK face, with a
+short ladder (11 micro · 12 metadata · 13 chrome · 14 body · 16 section ·
+28 page · 32 the conversation opener) on a unitless leading ladder. The code
+face stays separate.
+
+The one ornament is the pixel dial (`src/ui/PixelDial.tsx`): a 15 × 15 field of
+7px rounded cells that resolves into a moon at night and a sun by day. It marks
+the boot and the sidebar brand; the theme flip scatters and reassembles its
+cells on the spring curve.
+
 ## Design tokens and the style guards
+
 
 `src/styles/tokens.css` is the single source of every design value: the static
 palette, the light/dark alias layer, elevation, and six ladders — radius,
@@ -142,11 +176,11 @@ rung; it never writes the number.
 
 | Ladder | Names | Example |
 | --- | --- | --- |
-| radius | `--ds-radius-micro…surface`, `full` | `var(--ds-radius-control)` |
+| radius | `--ds-radius-micro…window`, `full`, plus the `knob`/`composer`/`bubble` intents | `var(--ds-radius-control)` |
 | spacing | `--ds-space-<px>` | `var(--ds-space-8)` |
-| type | `--ds-font-<px>` | `var(--ds-font-12)` |
+| type | `--ds-font-10…32` | `var(--ds-font-12)` |
 | leading | `--ds-leading-compact…loose` (unitless) | `var(--ds-leading-text)` |
-| motion | `--ds-motion-fast/normal/slow`, `--ds-ease-*` | `var(--ds-motion-fast)` |
+| motion | `--ds-motion-fast/normal/slow` (beats), `glide`/`calm` (geometry, light), two loop rungs; `--ds-ease-*` | `var(--ds-motion-fast)` |
 | stacking | `--ds-z-shell…modal` | `var(--ds-z-menu)` |
 
 Five guards enforce this and run in CI (`desktop` job) before the build:
@@ -177,7 +211,10 @@ refactor: the ladders record values the renderer had already earned, so the
 spacing ladder carries 3px and 5px because they were in real use — consolidating
 them changes pixels on every surface at once and belongs in its own pass. And
 one concept gets one name; the retired `--dsw-radius-*` aliases are gone for
-exactly that reason.
+exactly that reason. The motion ladder is closed on purpose: `glide` and `calm`
+exist because a pane opening and a theme flip are not hover beats, and the test
+in `tests/motionTokens.test.ts` fails if a fifth duration appears without a
+role.
 
 ## Known gaps (v1)
 
