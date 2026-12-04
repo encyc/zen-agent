@@ -183,13 +183,16 @@
   gap: var(--ds-space-6);
   height: 32px;
   padding: 0 var(--ds-space-12);
-  border: 1px solid transparent;
-  border-radius: var(--ds-radius-control);
-  background: var(--dsw-alias-label-primary);
+  border-radius: var(--ds-radius-full);
+  border: 0;
+  background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-primary-foreground);
+  box-shadow:
+    var(--ds-shadow-thumb),
+    0 8px 20px -12px color-mix(in srgb, var(--ds-light) 42%, transparent);
+  font-weight: 600;
   font-family: inherit;
   font-size: var(--ds-font-12);
-  font-weight: 500;
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition: background-color var(--ds-motion-fast) var(--ds-ease-out);

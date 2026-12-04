@@ -73,7 +73,7 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/chat/AssistantNodeView.module.css',
-    line: 207,
+    line: 209,
     concern: 'leading',
     value: '19px',
     reason: 'line-height for a code block whose font-size comes from the code context, not this rule',
@@ -101,7 +101,7 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/composer/ComposerPlate.module.css',
-    line: 32,
+    line: 44,
     concern: 'leading',
     value: 'calc(24px + var(--dsh-content-font-delta, 0px))',
     reason:

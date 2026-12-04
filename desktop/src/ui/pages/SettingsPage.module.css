@@ -2,15 +2,31 @@
  * rail (search, grouped directory, pinned back control) and a scrolling
  * content column whose rows are single-decision tiles. */
 
+/* Settings is the same room as the shell: a lit track with a rail on it and
+ * one floating page. Nothing here is a full-bleed band. */
 .shell {
-  --settings-nav-width: 275px;
+  --settings-nav-width: 268px;
   position: relative;
+  isolation: isolate;
   display: flex;
+  gap: var(--ds-space-8);
   width: 100%;
   height: 100%;
   min-height: 0;
-  background: var(--dsw-alias-bg-base);
+  padding: var(--ds-space-8) var(--ds-space-8) var(--ds-space-8) 0;
+  background: var(--ds-surface-window);
   color: var(--dsw-alias-label-primary);
+  transition: background-color var(--ds-motion-calm) var(--ds-ease-out);
+}
+
+.shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--ds-bloom);
+  opacity: 0.7;
+  pointer-events: none;
 }
 
 /* The band starts where the rail ends so the content and its top strip read
@@ -22,18 +38,18 @@
   top: 0;
   z-index: var(--ds-z-sticky);
   height: var(--ds-toolbar-height);
-  background: var(--dsw-alias-bg-base);
 }
 
 /* ---- destination rail ------------------------------------------------------ */
 
 .nav {
+  position: relative;
+  z-index: var(--ds-z-shell);
   display: flex;
   width: var(--settings-nav-width);
   flex: 0 0 var(--settings-nav-width);
   flex-direction: column;
   overflow: hidden;
-  border-right: 1px solid var(--ds-hairline);
   background: var(--ds-surface-sidebar);
 }
 
@@ -63,9 +79,9 @@
   width: 100%;
   height: 32px;
   border: 0;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   background: var(--ds-surface-2);
-  box-shadow: inset 0 0 0 1px var(--ds-hairline);
+  box-shadow: var(--ds-rim);
   color: var(--dsw-alias-label-primary);
   padding: 0 var(--ds-space-12) 0 var(--ds-space-30);
   font-family: inherit;
@@ -108,13 +124,12 @@
 }
 
 .navGroupLabel {
-  padding: 0 var(--ds-space-10) var(--ds-space-6);
-  color: var(--dsw-alias-label-tertiary);
+  padding: var(--ds-space-6) var(--ds-space-10) var(--ds-space-4);
+  color: var(--dsw-alias-label-caption);
   font-size: var(--ds-font-12);
-  font-weight: var(--font-weight-600, 600);
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0;
   line-height: 1.25;
-  text-transform: uppercase;
 }
 
 .navEmpty {
@@ -149,9 +164,10 @@
 }
 
 .navItem[data-active] {
-  background: color-mix(in oklab, var(--ds-accent) 12%, var(--dsw-specific-sidebar-nav-item-active));
-  box-shadow: inset 0 0 0 1px var(--ds-hairline);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
   color: var(--dsw-alias-label-primary);
+  font-weight: 500;
 }
 
 .navIcon {
@@ -214,16 +230,24 @@
 /* ---- content column -------------------------------------------------------- */
 
 .content {
+  position: relative;
+  z-index: var(--ds-z-shell);
   min-width: 0;
   flex: 1;
   overflow: auto;
+  margin-left: 0;
+  border-radius: var(--ds-radius-panel);
   padding: calc(var(--ds-toolbar-height) + var(--ds-space-8)) var(--ds-space-48) var(--ds-space-56) var(--ds-space-40);
-  background: var(--dsw-alias-bg-base);
+  background: var(--ds-surface-canvas);
+  box-shadow: var(--ds-shadow-canvas);
 }
 
+/* One column, never wider than a comfortable form: a settings page that
+ * stretches to a 27" window stops reading as a page. */
 .contentInner {
   width: 100%;
-  margin: 0;
+  max-width: 880px;
+  margin: 0 auto;
 }
 
 /* pi's destination entrance: opacity only, no fill, so it never leaves a
@@ -250,18 +274,17 @@
 
 .pageIcon {
   display: inline-flex;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: var(--ds-radius-card);
-  background: color-mix(
-    in oklab,
-    var(--ds-accent) 14%,
-    color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent)
-  );
-  color: var(--ds-accent);
+  border-radius: var(--ds-radius-full);
+  background:
+    radial-gradient(80% 70% at 50% 118%, color-mix(in srgb, var(--ds-light) 26%, transparent), transparent 72%),
+    var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
+  color: var(--dsw-alias-state-business-primary);
 }
 
 .pageHeading {
@@ -273,8 +296,8 @@
 
 .pageSubtitle {
   margin: 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-14);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-13);
   line-height: 1.45;
 }
 
@@ -285,8 +308,8 @@
   margin: 0;
   color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-28);
-  font-weight: 560;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: -0.024em;
   line-height: 1.15;
 }
 
@@ -297,7 +320,7 @@
 }
 
 .cardBlock {
-  margin-bottom: var(--ds-space-28);
+  margin-bottom: var(--ds-space-24);
 }
 
 /* Heading line plus its optional caption; the gap below the headline belongs
@@ -325,10 +348,14 @@
 }
 
 /* Rows are their own tiles; the 6px gap replaces a dividing hairline. */
+/* One tile per card: the rows inside are lines of it, not cards of their own. */
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-6);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-surface-1);
+  box-shadow: var(--ds-rim);
+  overflow: hidden;
 }
 
 .row {
@@ -336,10 +363,17 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-24);
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-card);
   padding: var(--ds-space-14) var(--ds-space-16);
-  background: var(--ds-surface-1);
+  background: transparent;
+  transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.row:hover {
+  background: var(--ds-surface-hover);
+}
+
+.row + .row {
+  box-shadow: inset 0 1px 0 var(--ds-hairline);
 }
 
 /* A row that exists only because the row above it is on indents one step. */
@@ -393,11 +427,11 @@
   height: 32px;
   align-items: center;
   gap: var(--ds-space-6);
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-control);
-  padding: 0 var(--ds-space-10);
-  background: var(--ds-surface-1);
-  box-shadow: var(--ds-shadow-soft);
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  padding: 0 var(--ds-space-12);
+  background: var(--ds-surface-2);
+  box-shadow: var(--ds-rim);
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
   font-size: var(--ds-font-13);
@@ -408,8 +442,7 @@
 }
 
 .pickerTrigger:hover {
-  background: var(--ds-surface-2);
-  border-color: var(--ds-hairline-strong);
+  background: var(--ds-surface-3);
 }
 
 .pickerTrigger > svg {
@@ -428,7 +461,7 @@
  * frame and the prominent elevation. */
 .pickerMenu {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   right: 0;
   z-index: var(--ds-z-overlay);
   display: flex;
@@ -437,12 +470,20 @@
   flex-direction: column;
   gap: var(--ds-space-2);
   overflow-y: auto;
-  border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-card);
-  padding: var(--ds-space-5);
-  background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-raised);
+  padding: var(--ds-space-6);
+  background: var(--ds-glass-strong);
+  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
+  transform-origin: top right;
+  animation: settingsMenuIn var(--ds-motion-slow) var(--ds-ease-spring-soft) both;
+}
+
+@keyframes settingsMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
 }
 
 .pickerOption {
@@ -475,15 +516,15 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ds-space-2);
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   padding: var(--ds-space-2);
   background: var(--ds-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ds-hairline);
 }
 
 .segmentItem {
   border: 0;
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-full);
   padding: var(--ds-space-6) var(--ds-space-12);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
@@ -504,7 +545,7 @@
 .segmentItem[aria-pressed='true'] {
   background: var(--ds-surface-raised);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--ds-shadow-thumb);
+  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
 }
 
 /* Palette row: stacks the four previews under the copy, full row width. */
@@ -649,9 +690,9 @@
 }
 
 .reset {
-  height: 26px;
+  height: 28px;
   border: 0;
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-full);
   padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
@@ -672,19 +713,20 @@
 
 .switch {
   position: relative;
-  width: 32px;
-  height: 20px;
+  width: 38px;
+  height: 22px;
   flex: 0 0 auto;
   border: 0;
   border-radius: var(--ds-radius-full);
   padding: 0;
-  background: color-mix(in oklab, var(--dsw-alias-label-primary) 10%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
   cursor: pointer;
-  transition: background var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+  transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .switch:hover {
-  background: color-mix(in oklab, var(--dsw-alias-label-primary) 18%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent);
 }
 
 .switch[aria-checked='true'] {
@@ -704,16 +746,16 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: var(--ds-radius-full);
-  background: var(--dsw-alias-switch-thumb);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
-  transition: transform var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb), inset 0 1px 0 var(--ds-edge-top);
+  transition: transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .switch[aria-checked='true'] .switchThumb {
-  transform: translateX(12px);
+  transform: translateX(16px);
 }
 
 /* About opens with pi's centred hero: wordmark over version, no card chrome. */

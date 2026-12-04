@@ -1,20 +1,23 @@
 /* The fixed 50px overview: three lanes, Chrome-Network style. */
 
+/* The overview is a small chart card, not a strip: it floats over the ledger
+ * with the pane's own corner and rim. */
 .root {
   display: grid;
   flex: none;
   grid-template-columns: 44px minmax(0, 1fr);
-  width: 100%;
-  height: 50px;
+  width: auto;
+  height: 56px;
+  margin: var(--ds-space-2) var(--ds-space-14) var(--ds-space-6);
   overflow: hidden;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-surface-1);
+  box-shadow: var(--ds-rim);
   user-select: none;
 }
 
 .labels {
   position: relative;
-  border-right: 0.5px solid var(--dsw-alias-border-l1);
   color: var(--dsw-alias-label-caption);
   font-size: var(--ds-font-10);
   line-height: 1;
@@ -50,11 +53,12 @@
 
 .span {
   position: absolute;
-  height: 8px;
-  min-width: 1px;
-  border-radius: var(--ds-radius-micro);
-  background: var(--dsw-alias-label-caption);
-  opacity: 0.55;
+  height: 7px;
+  min-width: 2px;
+  border-radius: var(--ds-radius-full);
+  background: var(--dsw-alias-label-primary);
+  opacity: 0.4;
+  transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .span[data-lane='0'] {
@@ -63,8 +67,8 @@
 
 .span[data-lane='1'] {
   top: 21px;
-  background: var(--dsw-alias-label-primary);
-  opacity: 0.7;
+  background: var(--ds-accent);
+  opacity: 0.8;
 }
 
 .span[data-lane='2'] {
@@ -72,7 +76,8 @@
 }
 
 .span[data-kind='tool'] {
-  background: var(--dsw-alias-label-primary);
+  background: var(--ds-accent);
+  opacity: 0.55;
 }
 
 .span[data-error] {
@@ -89,9 +94,8 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
-  border-left: 1px solid var(--dsw-alias-label-primary);
-  border-right: 1px solid var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+  box-shadow: inset 1px 0 0 var(--ds-accent), inset -1px 0 0 var(--ds-accent);
   pointer-events: none;
 }
 
