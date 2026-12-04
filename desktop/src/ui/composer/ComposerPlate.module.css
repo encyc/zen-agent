@@ -241,33 +241,67 @@ html[data-composer-resizing] * {
   gap: var(--ds-space-12);
 }
 
+/* The send key: the switch's knob at button size. Press sinks it, release
+   springs it back, hover lets the light beneath it spread. */
 .primary {
+  position: relative;
   display: grid;
   place-items: center;
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border: none;
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-button-info-fill);
-  box-shadow:
-    var(--ds-shadow-thumb),
-    0 6px 18px -6px color-mix(in srgb, var(--ds-light) 46%, transparent);
+  box-shadow: var(--ds-shadow-button);
   color: var(--dsw-alias-label-primary-foreground);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     opacity var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-fast) var(--ds-ease-spring-soft),
-    box-shadow var(--ds-motion-fast) var(--ds-ease-out);
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft),
+    box-shadow var(--ds-motion-slow) var(--ds-ease-out);
+}
+
+/* Pressing releases one ring of light outward, then it is gone. */
+.primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ds-radius-full);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ds-light) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.primary:active:not(:disabled)::before {
+  animation: sendPulse var(--ds-motion-slow) var(--ds-ease-out);
+}
+
+@keyframes sendPulse {
+  0% {
+    opacity: 0.8;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ds-light) 55%, transparent);
+  }
+  55% {
+    opacity: 0.4;
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--ds-light) 28%, transparent);
+  }
+  100% {
+    opacity: 0;
+    box-shadow: 0 0 0 15px color-mix(in srgb, var(--ds-light) 0%, transparent);
+  }
 }
 
 .primary:hover:not(:disabled) {
   background: var(--dsw-alias-button-info-hover);
+  box-shadow: var(--ds-shadow-button-hover);
+  transform: translateY(-1px);
 }
 
 .primary:active:not(:disabled) {
-  transform: scale(0.94);
+  box-shadow: var(--ds-shadow-button-press);
+  transform: translateY(1px) scale(0.94);
 }
 
 .primary:disabled {
@@ -282,16 +316,30 @@ html[data-composer-resizing] * {
   height: 26px;
   padding: 0 var(--ds-space-10);
   border-radius: var(--ds-radius-full);
-  background: var(--ds-surface-2);
+  background: var(--ds-surface-1);
+  box-shadow: var(--ds-shadow-key);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-12);
   line-height: 1;
   cursor: pointer;
-  transition: background-color var(--ds-motion-fast) var(--ds-ease-out), border-color var(--ds-motion-fast) var(--ds-ease-out), opacity var(--ds-motion-fast) var(--ds-ease-out);
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
+    opacity var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .secondary:hover:not(:disabled) {
-  background: var(--ds-surface-3);
+  background: var(--ds-surface-2);
+  box-shadow: var(--ds-shadow-key-hover);
+  color: var(--dsw-alias-label-primary);
+  transform: translateY(-1px);
+}
+
+.secondary:active:not(:disabled) {
+  box-shadow: var(--ds-shadow-key-press);
+  transform: translateY(1px) scale(0.97);
 }
 
 .secondary:disabled {

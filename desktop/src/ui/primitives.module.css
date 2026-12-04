@@ -50,24 +50,36 @@
   }
 }
 
+/* ---- buttons -------------------------------------------------------------- *
+ * A button is a key cut from the same stock as the theme switch: a lit top lip,
+ * a shaded underside, light pooling beneath it. Rest → hover lets the glow
+ * spread and the key lift a hair; press sinks it into the surface on a spring,
+ * which overshoots back on release. One physical gesture, reused everywhere. */
+
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--ds-space-6);
-  height: 28px;
-  padding: 0 var(--ds-space-12);
+  height: 30px;
+  padding: 0 var(--ds-space-14);
   border: none;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   font-size: var(--ds-font-13);
   line-height: var(--ds-leading-relaxed);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.004em;
   cursor: pointer;
-  transition: background-color var(--ds-motion-fast) var(--ds-ease-out), color var(--ds-motion-fast) var(--ds-ease-out), transform var(--ds-motion-fast) var(--ds-ease-out);
+  transform: translateY(0) scale(1);
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .button:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: translateY(1px) scale(0.97);
 }
 
 .button:disabled {
@@ -75,24 +87,49 @@
   cursor: default;
 }
 
+.button:focus-visible {
+  outline: 2px solid
+    color-mix(in srgb, var(--dsw-alias-state-business-primary) 72%, transparent);
+  outline-offset: 2px;
+}
+
+/* The filled key carries the knob's interior light: the shadow tokens supply
+   a cream wash at the bottom edge, and hover lets it rise. */
 .primary {
   background: var(--dsw-alias-button-info-fill);
-  box-shadow: var(--ds-shadow-thumb);
   color: var(--dsw-alias-label-primary-foreground);
+  box-shadow: var(--ds-shadow-button);
 }
 
 .primary:hover:not(:disabled) {
   background: var(--dsw-alias-button-info-hover);
+  box-shadow: var(--ds-shadow-button-hover);
+  transform: translateY(-1px);
 }
 
+.primary:active:not(:disabled) {
+  background: var(--dsw-alias-button-info-fill);
+  box-shadow: var(--ds-shadow-button-press);
+  transform: translateY(1px) scale(0.97);
+}
+
+/* A key sitting on the surface: glass, lit rim, no fill of its own. */
 .outline {
-  background: transparent;
+  background: var(--ds-surface-1);
   color: var(--dsw-alias-label-primary);
-  box-shadow: inset 0 0 0 1px var(--ds-hairline-strong);
+  box-shadow: var(--ds-shadow-key);
 }
 
 .outline:hover:not(:disabled) {
+  background: var(--ds-surface-2);
+  box-shadow: var(--ds-shadow-key-hover);
+  transform: translateY(-1px);
+}
+
+.outline:active:not(:disabled) {
   background: var(--ds-surface-1);
+  box-shadow: var(--ds-shadow-key-press);
+  transform: translateY(1px) scale(0.98);
 }
 
 .ghost {
@@ -103,16 +140,30 @@
 .ghost:hover:not(:disabled) {
   background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
+  box-shadow: inset 0 0 0 1px var(--ds-hairline);
+}
+
+.ghost:active:not(:disabled) {
+  background: var(--ds-surface-2);
 }
 
 .danger {
   background: var(--dsw-alias-interactive-bg-hover-danger);
   color: var(--dsw-alias-state-error-primary);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--dsw-alias-state-error-primary) 26%, transparent);
 }
 
 .danger:hover:not(:disabled) {
   background: var(--dsw-alias-state-error-primary);
   color: var(--dsw-alias-label-primary-foreground);
+  box-shadow: var(--ds-shadow-button);
+  transform: translateY(-1px);
+}
+
+.danger:active:not(:disabled) {
+  box-shadow: var(--ds-shadow-button-press);
+  transform: translateY(1px) scale(0.97);
 }
 
 /* ---- tooltip -------------------------------------------------------------- */

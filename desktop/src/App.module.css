@@ -27,15 +27,23 @@
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .workPanelToggle:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.workPanelToggle:active {
+  transform: scale(0.9);
 }
 
 .workPanelToggle[data-active] {

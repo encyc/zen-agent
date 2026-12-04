@@ -161,6 +161,13 @@ short ladder (11 micro · 12 metadata · 13 chrome · 14 body · 16 section ·
 28 page · 32 the conversation opener) on a unitless leading ladder. The code
 face stays separate.
 
+Buttons are keys cut from the same stock as the switch: a lit top lip, a cream
+wash at the underside (`--ds-btn-inner-light` inside the shadow tokens), and
+light pooling beneath. `--ds-shadow-button` has three states — rest, hover
+(glow spreads, key lifts 1px) and press (sinks into the shade on the spring) —
+so a component picks a state instead of writing a shadow. Icon buttons take the
+same physics plus a faint hover halo.
+
 The one ornament is the pixel dial (`src/ui/PixelDial.tsx`): a 15 × 15 field of
 7px rounded cells that resolves into a moon at night and a sun by day. It marks
 the boot and the sidebar brand; the theme flip scatters and reassembles its

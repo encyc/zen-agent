@@ -672,6 +672,48 @@ body {
     0 1px 2px rgb(24 18 8 / 6%), 0 18px 40px -18px rgb(92 74 42 / 38%),
     var(--ds-rim-lit);
 
+  /* Button material: a key cut from the same stock as the switch. The lip is
+     the lit top edge, the shade is the underside, and the glow is the light
+     pooling beneath it. Pressing sinks into the shade; hovering lets the glow
+     spread. Three shadows, one per state — a component picks a state, not a
+     value. */
+  /* The interior light is a cream wash rising from the bottom edge — the
+     knob's glow, carried by the shadow rather than a layer, so it can animate
+     with the same transition as the elevation. */
+  --ds-btn-inner-light: color-mix(
+    in srgb,
+    var(--dsw-alias-label-primary-foreground) 42%,
+    transparent
+  );
+  --ds-shadow-button:
+    inset 0 1px 0 rgb(255 255 255 / 24%),
+    inset 0 -12px 20px -14px var(--ds-btn-inner-light),
+    inset 0 -1px 0 rgb(0 0 0 / 18%),
+    0 2px 4px rgb(24 18 8 / 10%),
+    0 10px 22px -12px color-mix(in srgb, var(--ds-light) 52%, transparent);
+  --ds-shadow-button-hover:
+    inset 0 1px 0 rgb(255 255 255 / 30%),
+    inset 0 -14px 24px -12px var(--ds-btn-inner-light),
+    inset 0 -1px 0 rgb(0 0 0 / 14%),
+    0 3px 6px rgb(24 18 8 / 12%),
+    0 16px 32px -12px color-mix(in srgb, var(--ds-light) 72%, transparent);
+  --ds-shadow-button-press:
+    inset 0 2px 5px rgb(0 0 0 / 26%),
+    inset 0 -1px 0 rgb(255 255 255 / 10%),
+    0 1px 2px rgb(24 18 8 / 10%);
+  --ds-shadow-key:
+    inset 0 1px 0 var(--ds-edge-top),
+    var(--ds-rim),
+    0 1px 2px rgb(24 18 8 / 8%);
+  --ds-shadow-key-hover:
+    inset 0 1px 0 var(--ds-edge-top),
+    var(--ds-rim-strong),
+    0 2px 6px rgb(24 18 8 / 10%),
+    0 10px 22px -16px color-mix(in srgb, var(--ds-light) 42%, transparent);
+  --ds-shadow-key-press:
+    inset 0 2px 4px color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent),
+    var(--ds-rim);
+
   /* One motion ladder. Interaction beats are the three rungs; glide is the
      geometry beat (a panel opening, a row expanding); calm is light — a theme
      flip, a bloom fading in. Two loop rungs cover spinners and shimmer. */
@@ -730,4 +772,34 @@ body[data-ds-dark-theme] {
   --ds-shadow-knob:
     0 1px 2px rgb(0 0 0 / 45%), 0 22px 48px -16px rgb(0 0 0 / 62%),
     var(--ds-rim-lit);
+
+  --ds-btn-inner-light: rgb(255 255 255 / 30%);
+  --ds-shadow-button:
+    inset 0 1px 0 rgb(255 255 255 / 14%),
+    inset 0 -12px 20px -14px var(--ds-btn-inner-light),
+    inset 0 -1px 0 rgb(0 0 0 / 30%),
+    0 2px 4px rgb(0 0 0 / 30%),
+    0 10px 24px -10px color-mix(in srgb, var(--ds-light) 42%, transparent);
+  --ds-shadow-button-hover:
+    inset 0 1px 0 rgb(255 255 255 / 18%),
+    inset 0 -14px 24px -12px var(--ds-btn-inner-light),
+    inset 0 -1px 0 rgb(0 0 0 / 26%),
+    0 3px 7px rgb(0 0 0 / 34%),
+    0 16px 34px -10px color-mix(in srgb, var(--ds-light) 62%, transparent);
+  --ds-shadow-button-press:
+    inset 0 2px 6px rgb(0 0 0 / 48%),
+    inset 0 -1px 0 rgb(255 255 255 / 6%),
+    0 1px 2px rgb(0 0 0 / 30%);
+  --ds-shadow-key:
+    inset 0 1px 0 var(--ds-edge-top),
+    var(--ds-rim),
+    0 1px 2px rgb(0 0 0 / 26%);
+  --ds-shadow-key-hover:
+    inset 0 1px 0 var(--ds-edge-top),
+    var(--ds-rim-strong),
+    0 2px 6px rgb(0 0 0 / 30%),
+    0 10px 24px -16px color-mix(in srgb, var(--ds-light) 36%, transparent);
+  --ds-shadow-key-press:
+    inset 0 2px 4px rgb(0 0 0 / 38%),
+    var(--ds-rim);
 }

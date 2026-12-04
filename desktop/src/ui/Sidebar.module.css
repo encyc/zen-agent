@@ -62,18 +62,24 @@ html[data-platform='darwin'] .brand {
   height: 28px;
   flex: none;
   border: none;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out);
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .iconButton:hover {
   background: var(--ds-surface-2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ds-light) 9%, transparent);
   color: var(--dsw-alias-label-primary);
+}
+
+.iconButton:active {
+  transform: scale(0.9);
 }
 
 .sectionToolbar {
@@ -141,15 +147,23 @@ html[data-platform='darwin'] .brand {
   width: 22px;
   height: 22px;
   border: none;
-  border-radius: var(--ds-radius-micro);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .toolbarButton:hover {
   background: var(--dsw-specific-sidebar-nav-item-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.toolbarButton:active {
+  transform: scale(0.88);
 }
 
 .pinned {
@@ -601,18 +615,23 @@ html[data-platform='darwin'] .brand {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out);
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .footerButton:hover {
   background: var(--ds-surface-2);
   color: var(--dsw-alias-label-primary);
+}
+
+.footerButton:active {
+  transform: scale(0.9);
 }
 
 /* A miniature of the switch this language was drawn after: the knob slides on
@@ -632,7 +651,12 @@ html[data-platform='darwin'] .brand {
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out);
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+}
+
+.themeSwitch:active {
+  transform: scale(0.97);
 }
 
 .themeSwitch:hover {

@@ -170,15 +170,23 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .tabClose:hover {
   background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.tabClose:active {
+  transform: scale(0.86);
 }
 
 .close {
@@ -188,15 +196,23 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .close:hover {
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-primary);
+}
+
+.close:active {
+  transform: scale(0.9);
 }
 
 .body {
