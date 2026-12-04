@@ -179,13 +179,26 @@
   border: 0;
   background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-primary-foreground);
-  box-shadow:
-    var(--ds-shadow-thumb),
-    0 8px 20px -12px color-mix(in srgb, var(--ds-light) 42%, transparent);
+  box-shadow: var(--ds-shadow-button);
   font-weight: 600;
   font-family: inherit;
   font-size: var(--ds-font-13);
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft),
+    box-shadow var(--ds-motion-slow) var(--ds-ease-out);
   cursor: pointer;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--dsw-alias-button-info-hover);
+  box-shadow: var(--ds-shadow-button-hover);
+  transform: translateY(-1px);
+}
+
+.primary:active:not(:disabled) {
+  box-shadow: var(--ds-shadow-button-press);
+  transform: translateY(1px) scale(0.97);
 }
 
 .primary:disabled {
