@@ -3,6 +3,44 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.18.0 — 2026-12-04
+
+The surfaces another harness needs to drive ZenAgent: a TUI that says when its
+composer can take a paste, extensions that load without editing config, and an
+ACP session that can be reopened and continued.
+
+### Added
+
+- **`~/.zenagent/extensions/*.py` always loads**, in name order, on every
+  frontend (TUI, headless, RPC, ACP) beside the configured `extensions` list.
+  A host program can drop one module there instead of rewriting a config the
+  user owns; two files naming the same path load once, and the reload note now
+  counts the files that actually ran rather than the configured list.
+- **A composer-ready marker for TUI hosts**: the Textual composer repaints on a
+  cursor blink, so output silence never settles. The TUI now writes
+  `OSC 1337;zen-composer-ready` through Textual's writer thread (a raw stdout
+  write can split a frame and corrupt an SGR run) on mount and on each turn's
+  falling edge. Orca scans it between its alt-screen anchors.
+- **ACP `session/load`**: a closed chat reopens, replays its stored transcript as
+  `session/update` frames, and continues in the same session; the capability is
+  advertised (`loadSession: true`) and an unknown or crafted id answers ACP's
+  ResourceNotFound (`-32002`) so a client can start a fresh chat instead.
+- **`--resume` accepts a bare session id**, resolved against the session stores
+  the same way `session/load` resolves it; a path still wins.
+
+### Changed
+
+- **The ACP session id is now the transcript's own name** rather than a random
+  per-process uuid. That is what makes `session/load` work across processes and
+  what lets the terminal surface resume the same file. A client that stored the
+  old uuid for a session started before this release simply gets ResourceNotFound
+  and opens a new chat.
+
+### Fixed
+
+- `load_extensions` ran only when the configured list was non-empty, so a host
+  that dropped a file into `~/.zenagent/extensions` saw nothing load.
+
 ## v0.17.2 — 2026-12-03
 
 ### Changed
