@@ -207,7 +207,9 @@ import zenagent.tools.web.providers  # noqa: F401
 print(f"  ok    kernel imports (zenagent {zenagent.__version__})")
 PY
 
-EXTRA_ERROR="$("$KPY" -c 'import zenagent.cli.tui' 2>&1 || true)"
+# The tui package itself re-exports lazily, so probe the module that actually
+# pulls Textual — otherwise this check would pass with textual bundled in.
+EXTRA_ERROR="$("$KPY" -c 'import zenagent.cli.tui.app' 2>&1 || true)"
 if [[ "$EXTRA_ERROR" != *"No module named 'textual'"* ]]; then
   die "the TUI imported without the [cli] extra (textual leaked into the kernel): $EXTRA_ERROR"
 fi
