@@ -1419,3 +1419,20 @@ def test_list_sessions_root_pins_the_project_not_the_process_cwd(tmp_path):
     from_there = list_sessions(limit=10, root=there)
     assert [info.title for info in from_here] == ["in here"]
     assert [info.title for info in from_there] == ["in there"]
+
+
+def test_resume_reference_names_a_path_or_a_bare_session_id(tmp_path, monkeypatch):
+    from zenagent.agent import session as session_store
+
+    monkeypatch.setattr(session_store, "all_session_dirs", lambda: [tmp_path / "sessions"])
+    store = tmp_path / "sessions"
+    store.mkdir()
+    target = store / "20260101-120000.jsonl"
+    target.write_text('{"type": "session", "id": "20260101-120000"}\n')
+
+    # A real path wins as given, and a bare id resolves inside the store.
+    assert session_store.resolve_session_reference(target) == target
+    assert session_store.resolve_session_reference("20260101-120000") == target
+    # Anything that is neither an existing path nor a safe id resolves to nothing.
+    assert session_store.resolve_session_reference("20260101-999999") is None
+    assert session_store.resolve_session_reference("../escape") is None

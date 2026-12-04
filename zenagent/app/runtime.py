@@ -20,7 +20,12 @@ from zenagent.agent import Agent
 from zenagent.agent.artifacts import build_artifact_sink
 from zenagent.agent.memory_store import MemoryStore
 from zenagent.agent.registry import ToolRegistry
-from zenagent.agent.session import Session, latest_session, unique_session_path
+from zenagent.agent.session import (
+    Session,
+    latest_session,
+    resolve_session_reference,
+    unique_session_path,
+)
 from zenagent.agent.subagents_runtime import SubagentObserver
 from zenagent.app import (
     limits_apply,
@@ -414,7 +419,7 @@ class Runtime:
             path = (
                 latest_session(root=self.root)
                 if resume == "latest"
-                else Path(resume)
+                else resolve_session_reference(resume)
             )
             if path is not None and Path(path).is_file():
                 self._note_session_scope(Path(path))

@@ -16,6 +16,8 @@ line. Unreadable lines are skipped and reported in ``warnings``.
 
 from __future__ import annotations
 
+import re
+
 import asyncio
 import json
 import os
@@ -65,6 +67,7 @@ __all__ = [
     "read_session_archived",
     "read_session_pins",
     "read_session_titles",
+    "resolve_session_reference",
     "session_path",
     "session_title",
     "sessions_dir",
@@ -102,6 +105,30 @@ def sessions_dir(*, root: Path | str | None = None) -> Path:
 def all_session_dirs() -> list[Path]:
     """Legacy directory plus every known project's session directory."""
     return project.all_session_dirs()
+
+
+#: A session id is a transcript file stem; anything else must be a real path.
+_SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def resolve_session_reference(reference: str | Path) -> Path | None:
+    """The transcript a resume reference names: a path as given, or a bare id.
+
+    Ids are unique per project, so an id shared by two projects keeps the first
+    store in ``all_session_dirs`` order; a path always wins.
+    """
+    text = str(reference)
+    direct = Path(text).expanduser()
+    if direct.is_file():
+        return direct
+    if not _SESSION_ID_PATTERN.fullmatch(text):
+        return None
+    name = f"{text}.jsonl"
+    for directory in all_session_dirs():
+        candidate = directory / name
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def session_path(prefix: str = "", *, root: Path | str | None = None) -> Path:
