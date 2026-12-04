@@ -80,7 +80,10 @@ re-export 是懒加载（PEP 562），import 一个叶子模块不会拉起整�
 - 4 个 provider 适配器共用进程级 `httpx.AsyncClient`（`transport.get_shared_async_client`），
   每次流式请求不再重建 TLS 会话；`fs` 大文件读取移出事件循环。
 - `scripts/check_architecture.py` + `docs/architecture/allowlist.json`：源文件 800 行上限，
-  存量大文件登记基线**只许降**；挂在 CI 的 `check.sh` 与 `release-check.sh` 里。
+  存量大文件登记基线**只许降**，且登记值与实测值的余量不得超过 10（行或条目）——否则
+  「先缩 200 行再长回来」会绕过只许降；条目对应文件消失或已回到上限内也算违规。
+  `--tighten` 把过期上限重记为实测 + 10 并删除死条目（只允许收紧，不放宽）。
+  挂在 CI 的 `check.sh` 与 `release-check.sh` 里。
   文案目录（`i18n/{en,zh}.py`、`desktop/src/i18n/messages*.ts`）按**条目数**计量（上限同为 800），
   不按行数——它们的行数只反映语言份数，不反映耦合；条目占比跌破 85% 即退回行数口径，
   防止把逻辑塞进字典绕过上限。口径说明见 `docs/guide/i18n.md`。
