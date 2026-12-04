@@ -32,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.frontmatter import parse_frontmatter
 from zenagent.prompts import tool_description
 from zenagent.prompts.registry import read_block

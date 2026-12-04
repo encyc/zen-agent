@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from zenagent import project
-from zenagent.agent.loop import ToolResultAgent
+from zenagent.agent.protocol import ToolResultAgent
 from zenagent.types import TextContent
 
 __all__ = [

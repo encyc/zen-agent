@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 from zenagent.types import ImageContent, TextContent
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from zenagent.agent.loop import ToolResultAgent
+    from zenagent.agent.protocol import ToolResultAgent
 
 __all__ = [
     "HEAD_BYTES",

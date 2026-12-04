@@ -15,7 +15,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.mcp.client import (
     McpCallResult,
     McpClient,

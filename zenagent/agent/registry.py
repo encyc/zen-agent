@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterable
 
-from zenagent.agent.loop import AgentTool
+from zenagent.agent.protocol import AgentTool
 
 __all__ = ["ToolRegistry", "tool_fingerprint"]
 

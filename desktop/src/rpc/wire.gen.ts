@@ -2152,3 +2152,39 @@ export interface HostRunsGetResult {
 export type HostRunsRequest =
   | HostRunsListRequest
   | HostRunsGetRequest
+
+
+// ---- error codes (server emission vocabulary) -----------------------------
+/** Every code an error frame may carry; the client dictionary must cover it. */
+export const ERROR_CODES = [
+  'automations_failed',
+  'automations_refused',
+  'command_failed',
+  'config_failed',
+  'fs_error',
+  'git_failed',
+  'image_read_failed',
+  'limits_failed',
+  'mcp_failed',
+  'memory_failed',
+  'no_project',
+  'plugin_failed',
+  'project_busy',
+  'project_failed',
+  'project_invalid',
+  'project_running',
+  'prompt_failed',
+  'runs_failed',
+  'runs_invalid',
+  'scheduler_inactive',
+  'session_busy',
+  'session_failed',
+  'session_import_missing',
+  'session_invalid',
+  'session_lease_busy',
+  'task_not_found',
+  'terminal_failed',
+  'terminal_invalid',
+] as const
+
+export type ErrorCode = (typeof ERROR_CODES)[number]

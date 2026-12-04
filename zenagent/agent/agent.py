@@ -34,12 +34,8 @@ from pathlib import Path
 
 from zenagent.agent import active_run
 from zenagent.agent.guard import LOOP_GUARD_THRESHOLD
-from zenagent.agent.loop import (
-    AgentConfig,
-    AgentState,
-    AgentTool,
-    agent_loop,
-)
+from zenagent.agent.loop import AgentConfig, AgentState, agent_loop
+from zenagent.agent.protocol import AgentTool
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
 from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AgentEvent

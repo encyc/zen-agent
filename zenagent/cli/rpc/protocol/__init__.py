@@ -129,6 +129,9 @@ from zenagent.cli.rpc.protocol._core import (
     BOOL_LAX as BOOL_LAX,
 )
 from zenagent.cli.rpc.protocol._core import (
+    ERROR_CODES as ERROR_CODES,
+)
+from zenagent.cli.rpc.protocol._core import (
     FLOAT as FLOAT,
 )
 from zenagent.cli.rpc.protocol._core import (

@@ -51,6 +51,9 @@ from typing import NamedTuple
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_CAP = 800
 CATALOG_CAP = 800
+#: A recorded cap may sit this far above the measured size before it counts as
+#: stale headroom (a shrink is not a real payback until the entry is re-recorded).
+SLACK = 10
 
 #: A file must clear all three to be measured as a catalog: enough entries to
 #: be one at all, and a ratio high enough that its code lines stay bounded.
@@ -165,20 +168,108 @@ def _violations(files: dict[str, Measure], budget: dict[str, int]) -> list[str]:
     return out
 
 
+def _stale_allowlist_entries(
+    files: dict[str, Measure], budget: dict[str, int]
+) -> list[str]:
+    """An entry must describe its file: no dead entries, no stale headroom.
+
+    Without this, a file can shrink 200 lines and later grow most of the way
+    back without the gate noticing — "only shrink" would hold on paper only.
+    """
+    out: list[str] = []
+    for path, cap in sorted(budget.items()):
+        measure = files.get(path)
+        if measure is None:
+            note = "no such file" if not path.startswith("desktop/") else "not scanned"
+            out.append(f"{path}: allowlisted at {cap} but {note}: drop the entry")
+            continue
+        if measure.entries is not None:
+            measured, floor = measure.entries, CATALOG_CAP
+            unit = "entries"
+        else:
+            measured, floor = measure.lines, DEFAULT_CAP
+            unit = "lines"
+        if cap - measured > SLACK:
+            out.append(
+                f"{path}: recorded at {cap} but is {measured} {unit}: "
+                "re-record with --tighten"
+            )
+        if measured <= floor:
+            out.append(f"{path}: allowlisted but under the cap: drop the entry")
+    return out
+
+
 def check(root: Path | None = None) -> list[str]:
     """Return the list of violations (empty = clean)."""
     global REPO
     if root is not None:
         REPO = root
     allowlist = _load_allowlist()
+    python = _scan(PY_ROOTS, (".py",))
+    ts = _scan(TS_ROOTS, (".ts", ".tsx"))
     return [
         *_stray_allowlist_keys(allowlist),
-        *_violations(_scan(PY_ROOTS, (".py",)), allowlist.get("python", {})),
-        *_violations(_scan(TS_ROOTS, (".ts", ".tsx")), allowlist.get("ts", {})),
+        *_violations(python, allowlist.get("python", {})),
+        *_violations(ts, allowlist.get("ts", {})),
+        *_stale_allowlist_entries(python, allowlist.get("python", {})),
+        *_stale_allowlist_entries(ts, allowlist.get("ts", {})),
     ]
 
 
+def tighten() -> int:
+    """Re-record stale caps to measured + SLACK and drop entries that no
+    longer exceed the plain cap. A cap already within SLACK is left alone —
+    tightening must never widen headroom the gate would have accepted."""
+    allowlist = _load_allowlist()
+    scans = {
+        "python": _scan(PY_ROOTS, (".py",)),
+        "ts": _scan(TS_ROOTS, (".ts", ".tsx")),
+    }
+    changes: list[str] = []
+    for section, files in scans.items():
+        kept: dict[str, int] = {}
+        for path, cap in allowlist.get(section, {}).items():
+            measure = files.get(path)
+            if measure is None:
+                changes.append(f"drop {path} (not scanned)")
+                continue
+            if measure.entries is not None:
+                measured, floor = measure.entries, CATALOG_CAP
+                unit = "entries"
+            else:
+                measured, floor = measure.lines, DEFAULT_CAP
+                unit = "lines"
+            if measured <= floor:
+                changes.append(f"drop {path} ({measured} {unit} <= {floor})")
+                continue
+            new_cap = measured + SLACK
+            if measured > cap or cap - measured > SLACK:
+                changes.append(f"{path}: {cap} -> {new_cap}")
+                kept[path] = new_cap
+            else:
+                kept[path] = cap
+        allowlist[section] = kept
+        notes = allowlist.get("_notes")
+        if isinstance(notes, dict) and isinstance(notes.get(section), dict):
+            notes[section] = {
+                path: note for path, note in notes[section].items() if path in kept
+            }
+    target = REPO / "docs" / "architecture" / "allowlist.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps(allowlist, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    if changes:
+        print("tightened the allowlist:")
+        for line in changes:
+            print(f"  {line}")
+    else:
+        print("allowlist already tight")
+    return 0
+
+
 def main() -> int:
+    global REPO
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--root",
@@ -186,8 +277,17 @@ def main() -> int:
         default=None,
         help="scan this tree instead of the repo (for the self-test)",
     )
+    parser.add_argument(
+        "--tighten",
+        action="store_true",
+        help="rewrite the allowlist to real size + slack, dropping dead entries",
+    )
     args = parser.parse_args()
-    violations = check(args.root)
+    if args.root is not None:
+        REPO = args.root
+    if args.tighten:
+        return tighten()
+    violations = check()
     if violations:
         print("architecture budget exceeded:")
         for line in violations:

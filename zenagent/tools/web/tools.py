@@ -7,7 +7,7 @@ import re
 
 import httpx
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.prompts import tool_description
 from zenagent.tools._result import text_result
 from zenagent.tools.web import net

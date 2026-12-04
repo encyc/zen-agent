@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from zenagent.agent.artifacts import ArtifactSink
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.agent.subagents import SubagentLimits, SubagentStore
 from zenagent.agent.subagents_runtime import (
     ObserverSource,

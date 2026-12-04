@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { zh, en, translate, findKey, dataLabel, type T } from '../src/i18n/messages.ts'
 import { localizeError } from '../src/i18n/errors.ts'
+import { ERROR_CODES } from '../src/rpc/wire.gen.ts'
 
 test('the two dictionaries carry the same key set', () => {
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
@@ -77,22 +78,10 @@ test('an fs refusal without a file keeps a readable fallback', () => {
 })
 
 test('every sanitized RPC code renders localized copy in both locales', () => {
-  for (const code of [
-    'session_failed',
-    'session_import_missing',
-    'session_busy',
-    'session_lease_busy',
-    'session_invalid',
-    'limits_failed',
-    'config_failed',
-    'mcp_failed',
-    'mode_failed',
-    'project_failed',
-    'project_busy',
-    'project_invalid',
-    'command_failed',
-    'image_read_failed',
-  ]) {
+  // ERROR_CODES is generated from the server's emission vocabulary, so a new
+  // server code that reaches this dictionary untranslated fails here instead
+  // of shipping English fallbacks to the GUI.
+  for (const code of ERROR_CODES) {
     const en = localizeError({ message: 'server text', code }, 'en')
     const zh = localizeError({ message: 'server text', code }, 'zh')
     assert.notEqual(en, 'server text', `${code} has no en copy`)

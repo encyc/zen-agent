@@ -19,7 +19,7 @@ import difflib
 import re
 from pathlib import Path
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.agent.result_budget import LINE_TRUNCATION_MARKER
 from zenagent.attachments import sniff_image_mime
 from zenagent.prompts import tool_description

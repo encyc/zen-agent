@@ -26,7 +26,7 @@ import contextlib
 import time
 from pathlib import Path
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.events import AbortToken
 from zenagent.prompts import tool_description
 from zenagent.tools._result import text_result

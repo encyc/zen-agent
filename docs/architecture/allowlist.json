@@ -1,12 +1,11 @@
 {
   "python": {
     "zenagent/agent/session.py": 840,
-    "zenagent/app/chat.py": 899,
+    "zenagent/app/chat.py": 883,
     "zenagent/app/commands.py": 920,
-    "zenagent/app/runtime.py": 863,
+    "zenagent/app/runtime.py": 858,
     "zenagent/app/views.py": 829,
-    "zenagent/cli/tui/app.py": 822,
-    "zenagent/limits.py": 963
+    "zenagent/cli/tui/app.py": 822
   },
   "ts": {},
   "_notes": {
@@ -17,8 +16,7 @@
       "zenagent/app/commands.py": "payback 2026-12-31 (TUI panel/command surface; split job subcommands next)",
       "zenagent/app/runtime.py": "payback 2026-12-31 (863: typed runtime slots for py.typed; the audit §6.4 runtime-assembly slice is the payback)",
       "zenagent/app/views.py": "payback 2026-12-31 (829: typed view contracts for the py.typed surface; split tool-card/job views next)",
-      "zenagent/cli/tui/app.py": "payback 2026-12-31 (surface launchers; split pickers/panels next)",
-      "zenagent/limits.py": "payback 2026-12-31 (goal knob registry split; config field refusals)"
+      "zenagent/cli/tui/app.py": "payback 2026-12-31 (surface launchers; split pickers/panels next)"
     },
     "ts": {}
   }

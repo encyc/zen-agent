@@ -7,7 +7,7 @@ style change is one edit, not nine.
 
 from __future__ import annotations
 
-from zenagent.agent.loop import ToolResultAgent
+from zenagent.agent.protocol import ToolResultAgent
 from zenagent.types import TextContent
 
 __all__ = ["clip", "text_result"]

@@ -24,7 +24,7 @@ from collections.abc import Callable, Sequence
 
 from zenagent.agent.agent import Agent
 from zenagent.agent.artifacts import ArtifactSink
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.agent.subagents import SubagentStore
 from zenagent.agent.task_registry import (
     KILL_GRACE_S,

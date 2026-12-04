@@ -501,7 +501,7 @@ export const useAskStore = create<AskState>((set) => ({
     }),
   setDraft: (requestId, draft) =>
     set((state) => ({ drafts: { ...state.drafts, [requestId]: draft } })),
-  clear: () => ({ queue: [], drafts: {} }),
+  clear: () => set({ queue: [], drafts: {} }),
 }))
 
 // ---- composer -----------------------------------------------------------------

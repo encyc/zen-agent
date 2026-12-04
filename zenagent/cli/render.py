@@ -16,8 +16,8 @@ from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.text import Text
 
-from zenagent.agent.loop import ToolResultAgent
 from zenagent.agent.memory_store import split_title_body
+from zenagent.agent.protocol import ToolResultAgent
 from zenagent.agent.session import Session, sessions_dir
 from zenagent.app.modes import describe_modes
 from zenagent.app.views import usage_total

@@ -216,6 +216,13 @@ def generate() -> str:
         if block:
             sections.append(block)
         sections.append(_result_block(f"host_{kind}", spec))
+    codes = ",\n".join(f"  '{code}'" for code in protocol.ERROR_CODES)
+    sections.append(
+        "\n// ---- error codes (server emission vocabulary) -----------------------------\n"
+        "/** Every code an error frame may carry; the client dictionary must cover it. */\n"
+        f"export const ERROR_CODES = [\n{codes},\n] as const\n\n"
+        "export type ErrorCode = (typeof ERROR_CODES)[number]"
+    )
     return "\n\n".join(sections) + "\n"
 
 

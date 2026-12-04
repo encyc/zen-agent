@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.mcp.manager import McpError, McpManager
 from zenagent.prompts import tool_description
 from zenagent.tools._result import clip, text_result

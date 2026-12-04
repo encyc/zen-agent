@@ -25,6 +25,11 @@
 
 **规则**：上面只 import 下面，绝不反向（`tests/test_layering.py` 钉住层序，以及
 「`app/` 不 import `zenagent.cli`、不 import argparse/textual/rich/prompt_toolkit」）。
+工具协议（`AgentTool`/`ToolContext`/`ToolResultAgent`）只从 `agent/protocol.py` 取，
+任何模块都不得再从 `agent/loop.py` import 这三个名字；`cli/tui`、`cli/rpc` 的包级
+re-export 是懒加载（PEP 562），import 一个叶子模块不会拉起整个前端；
+`--runtime` 口径的 import 图（`scripts/import_graph.py --runtime`，只算模块级 import）
+应为 0 个环——TYPE_CHECKING 与函数内延迟 import 不构成 import 期依赖。
 `app/` 是五个前端（REPL、headless `-p`、JSONL RPC、Textual TUI、ACP）共同的装配与状态层：
 `Runtime.bootstrap` 是唯一的装配入口，`ChatController`/`CommandRegistry`/`SessionManager`
 是它们共享的对象。`kernel` 级的 `agent/` 不知道 CLI 存在；`tools/` 不知道
@@ -65,7 +70,7 @@
 
 - Tauri CSP 从 `null` 改为严格策略；`rpc_start` 的登录 shell 环境采集加 3s 超时
   （坏 shell 配置不再挂死每次连接）。
-- RPC 加 `hello` 协议版本握手（当前 `PROTOCOL_VERSION = 3`），版本不符走诊断卡；
+- RPC 加 `hello` 协议版本握手（当前 `PROTOCOL_VERSION = 4`），版本不符走诊断卡；
   `tests/test_rpc_contract.py` 双向钉住 Python 分派与 TS `REQUEST_KINDS`，单边改动直接红。
 - `ToolCallView` 加 `kind` 判别字段，桌面端不再靠 `'kind' in view` 启发式分派。
 - chatStore 流式增量从全量扫描改为尾部定位（长会话不再 O(n)/delta）。
@@ -157,7 +162,7 @@ agent_end 事件
 | `zenagent/tools/` | 内置工具 | `base_tools(ask_tool)` = `read_file`/`write_file`/`edit_file`/`list_dir`/`bash`/`wait`/`ask`/`glob`/`grep`/`web_search`/`fetch`（ask 每 Runtime 一份，handler 挂在 `runtime.ask_handler`）；`Runtime` 另外注入 `todo`/`task`/`memory`/`checkpoint`/`lsp`/`github`/skills/MCP，以及按项目根构造的三个跨会话检索工具 `list_sessions`/`search_sessions`/`read_session`（`base_tools(session_root=runtime.root)`） |
 | `zenagent/app/` | UI 无关的应用层 | `Runtime`、`ChatController`、`CommandRegistry`、`SessionManager`、`PermissionGate`/`PermissionBroker`、`RunStatus`、`records`、`RunLedger`/`run_wiring`（运行账本）、`SessionLease`（单 writer 租约）、`AgentProfile`（运行时装配身份）、`ApprovalRouter`（审批关联）、`SlotRegistry`（常驻槽位的容量/LRU/激活路由/回收）、`automation_schedule`/`automation_store`/`automation_due`（定时任务的定义、存储与到期判定）、`automation_run`（单轮执行与会话）、`automation_migrate`（v1 迁移）、`bootstrap.prepare`（四前端唯一装配序列） |
 | `zenagent/cli/` | 所有交互面 | `main`、`repl`、`rpc`、`tui` |
-| `zenagent/mcp/` | MCP 客户端与生命周期 | `McpClient`、`StdioTransport`、`HttpTransport`、`McpManager` |
+| `zenagent/mcp/` | MCP 客户端与生命周期（不 import `agent` 运行时，只用 `agent.protocol` 的工具词汇） | `McpClient`、`StdioTransport`、`HttpTransport`、`McpManager` |
 | `zenagent/skills.py` / `templates.py` | 文件即扩展 | `discover_skills`、`build_skill_tool`、`expand` |
 | `zenagent/limits.py` | 可调预算的唯一注册表与写盘 | `LIMITS`、`TASK_KNOBS`、`parse_limits`、`write_managed`（`[limits]`/`[task]` 外科手术式重写，唯一写路径） |
 | `zenagent/extensions.py` | Python 扩展 | `ExtensionAPI`、`load_extensions` |

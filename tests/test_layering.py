@@ -8,9 +8,12 @@ as real edges.
 
 import ast
 import importlib
+import subprocess
+import sys
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent / "zenagent" / "app"
+REPO = Path(__file__).resolve().parents[1]
 
 
 def _imported_modules(source: str) -> set[str]:
@@ -98,3 +101,57 @@ def test_acp_core_is_standalone():
             )
         )
         assert not bad, f"{path.name} imports runtime layers: {bad}"
+
+
+def test_tool_protocol_is_never_imported_from_loop():
+    """agent/protocol.py is the extension surface's only import target."""
+    for path in APP_DIR.parent.rglob("*.py"):
+        if path.name == "loop.py" and path.parent.name == "agent":
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom) and node.module == "zenagent.agent.loop":
+                bad = {a.name for a in node.names} & {
+                    "AgentTool",
+                    "ToolContext",
+                    "ToolResultAgent",
+                }
+                assert not bad, f"{path} imports {bad} from agent.loop"
+
+
+def test_mcp_never_imports_upward():
+    """MCP may see the tool protocol, never the agent runtime or the frontends."""
+    for name, src in _py_sources(APP_DIR.parent / "mcp").items():
+        mods = _imported_modules(src)
+        bad = sorted(
+            m
+            for m in mods
+            if m.startswith(("zenagent.app", "zenagent.cli"))
+            or (m.startswith("zenagent.agent") and m != "zenagent.agent.protocol")
+        )
+        assert not bad, f"{name} imports {bad}"
+
+
+def _import_probe(code: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_tui_leaf_import_does_not_pull_the_app():
+    result = _import_probe(
+        "import sys, zenagent.cli.tui.palette;"
+        "assert 'zenagent.cli.tui.app' not in sys.modules, 'app pulled in'"
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_rpc_protocol_import_does_not_pull_the_server():
+    result = _import_probe(
+        "import sys, zenagent.cli.rpc.protocol;"
+        "assert 'zenagent.cli.rpc.server' not in sys.modules, 'server pulled in'"
+    )
+    assert result.returncode == 0, result.stderr

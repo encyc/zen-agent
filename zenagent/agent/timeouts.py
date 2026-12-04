@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from zenagent.agent.loop import AgentTool
+    from zenagent.agent.protocol import AgentTool
 
 __all__ = [
     "MAX_TOOL_TIMEOUT_S",

@@ -13,8 +13,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from zenagent.agent.loop import AgentTool, ToolResultAgent
 from zenagent.agent.memory_store import MemoryStore
+from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.tools._result import clip, text_result
 
 __all__ = ["build_memory_tool", "build_memory_write_tool"]
