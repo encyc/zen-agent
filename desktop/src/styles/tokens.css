@@ -56,8 +56,8 @@
   --ds-radius-bubble: var(--ds-radius-surface);
   --ds-radius-knob: var(--ds-radius-panel);
   --ds-radius-composer: var(--ds-radius-panel);
-  /* The switch's knob is a squircle at the knob's own scale: the rail's control
-     is a card corner, the settings card one step rounder. */
+  /* The switch's knob is a squircle at the knob's own scale: a card corner on a
+     slab this short, in either size. */
   --ds-radius-switch-knob: var(--ds-radius-card);
   /* One spacing ladder. The rungs are the values the renderer settled on —
      2/4/6/8/10/12 dominate, and 3 and 5 carry real work — so the ladder records

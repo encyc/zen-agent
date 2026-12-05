@@ -590,13 +590,11 @@ html[data-platform='darwin'] .brand {
   font-size: var(--ds-font-12);
 }
 
-/* The foot of the rail: settings, the three-stop appearance switch, then
-   notifications, with the version pushed to the far edge. The switch takes the
-   width the two buttons leave it — wide enough to read as the shell's signature
-   control, no wider. */
+/* The foot of the rail: the icon row, with the version pushed to the far edge. */
 .footer {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--ds-space-8);
   /* Pin the foot when the scrollable project list is folded away. */
   flex: none;
@@ -606,9 +604,7 @@ html[data-platform='darwin'] .brand {
 
 .footerActions {
   display: flex;
-  flex: 1;
   align-items: center;
-  min-width: 0;
   gap: var(--ds-space-2);
 }
 

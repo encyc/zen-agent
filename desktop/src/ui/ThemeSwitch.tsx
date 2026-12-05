@@ -26,14 +26,11 @@ export function ThemeSwitch({
   theme,
   onChange,
   size = 'default',
-  fluid = false,
 }: {
   theme: ThemeMode
   onChange(theme: ThemeMode): void
   /** `large` is the settings-page control: same switch, more hand. */
   size?: 'default' | 'large'
-  /** Take the width the parent leaves instead of a fixed track (the footer). */
-  fluid?: boolean
 }) {
   const t = useT()
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -56,7 +53,7 @@ export function ThemeSwitch({
   return (
     <div
       ref={rootRef}
-      className={clsx(css.switch, size === 'large' && css.large, fluid && css.fluid)}
+      className={clsx(css.switch, size === 'large' && css.large)}
       role="radiogroup"
       aria-label={t('menu.theme')}
       style={{ '--switch-index': index } as CSSProperties}

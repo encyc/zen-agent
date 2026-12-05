@@ -3,11 +3,17 @@
 import { useSettingsStore } from '../state/stores'
 import { useT } from '../i18n/locale'
 import { Tooltip } from './primitives'
-import { ActivityIcon, PanelLeftIcon, SettingsIcon } from './icons'
+import {
+  ActivityIcon,
+  MonitorIcon,
+  MoonIcon,
+  PanelLeftIcon,
+  SettingsIcon,
+  SunIcon,
+} from './icons'
 import { Notifications } from './Notifications'
 import { captureChatState } from './pages/navigation'
 import { PixelDial } from './PixelDial'
-import { ThemeSwitch } from './ThemeSwitch'
 import { ZenWordmark } from './ZenWordmark'
 import { SidebarCoding } from './SidebarCoding'
 import css from './Sidebar.module.css'
@@ -77,6 +83,20 @@ function Footer() {
     setView('settings')
   }
 
+  // One compact button that walks the three climates; the settings card owns
+  // the full switch.
+  const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'auto' : 'light'
+  const themeLabel =
+    theme === 'light' ? t('theme.light') : theme === 'dark' ? t('theme.dark') : t('theme.auto')
+  const themeIcon =
+    theme === 'light' ? (
+      <SunIcon size={14} />
+    ) : theme === 'dark' ? (
+      <MoonIcon size={14} />
+    ) : (
+      <MonitorIcon size={14} />
+    )
+
   return (
     <div className={css.footer} data-sidebar-footer>
       <div className={css.footerActions}>
@@ -90,10 +110,16 @@ function Footer() {
             <SettingsIcon size={14} />
           </button>
         </Tooltip>
-        {/* Three stops, one knob, a spring between them — the control the whole
-            palette was drawn after, between the two buttons it has always sat
-            between. */}
-        <ThemeSwitch theme={theme} onChange={setTheme} fluid />
+        <Tooltip label={`${t('menu.theme')}: ${themeLabel}`}>
+          <button
+            type="button"
+            className={css.footerButton}
+            aria-label={`${t('menu.theme')}: ${themeLabel}`}
+            onClick={() => setTheme(nextTheme)}
+          >
+            {themeIcon}
+          </button>
+        </Tooltip>
         <Notifications />
       </div>
       <span className={css.version}>v{__APP_VERSION__}</span>

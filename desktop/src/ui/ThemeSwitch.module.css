@@ -16,8 +16,8 @@
   --switch-pad: 4px;
   --switch-index: 0;
   --switch-pool-bleed: 16px;
-  /* The squircle is a fraction of the knob, so it follows the size: a card
-     corner at control size, a surface corner in the settings card. */
+  /* The squircle is a fraction of the knob, not a fixed corner: a card corner
+     holds the same proportion at control size as at settings size. */
   --ds-radius-switch-knob: var(--ds-radius-card);
   position: relative;
   display: grid;
@@ -35,18 +35,9 @@
 }
 
 .large {
-  --switch-w: 222px;
-  --switch-h: 66px;
+  --switch-w: 176px;
+  --switch-h: 54px;
   --switch-pad: 5px;
-  --ds-radius-switch-knob: var(--ds-radius-surface);
-}
-
-/* The rail's foot: the switch yields to the buttons either side of it and
-   takes whatever width is left. */
-.fluid {
-  width: auto;
-  min-width: 0;
-  flex: 1;
 }
 
 /* ---- the pool of light under the knob ------------------------------------ */

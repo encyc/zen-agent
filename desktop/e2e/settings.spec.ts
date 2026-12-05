@@ -64,7 +64,7 @@ test('settings replaces the shell and returns to chat', async ({ page }) => {
   await boot(page, initialState())
   await page.getByRole('button', { name: '设置' }).click()
   await expect(page.getByRole('heading', { name: '外观' })).toBeVisible()
-  // The appearance row is the same three-stop switch as the rail's foot.
+  // The appearance row is the full three-stop switch.
   await page.getByRole('radio', { name: '深色' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.getByRole('button', { name: '对话' }).click()
@@ -73,11 +73,10 @@ test('settings replaces the shell and returns to chat', async ({ page }) => {
   await page.getByRole('button', { name: '返回' }).click()
   await expect(page.locator('[data-shell-composer]')).toBeVisible()
 
-  // The footer switch holds the choice made in settings, and choosing the
-  // system stop hands the mode back to the OS (light in this harness).
-  await expect(page.getByRole('radio', { name: '深色' })).toBeChecked()
-  await page.getByRole('radio', { name: '跟随系统' }).click()
-  await expect(page.getByRole('radio', { name: '跟随系统' })).toBeChecked()
+  // The footer keeps the previous theme cycle next to the settings cog.
+  await expect(page.getByRole('button', { name: '外观: 深色' })).toBeVisible()
+  await page.getByRole('button', { name: '外观: 深色' }).click()
+  await expect(page.getByRole('button', { name: '外观: 跟随系统' })).toBeVisible()
   await expect(page.locator('body')).not.toHaveAttribute('data-ds-dark-theme', '')
 })
 test('model settings saves a provider key without echoing it', async ({ page }) => {
