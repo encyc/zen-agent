@@ -68,7 +68,7 @@ docs/ 里只有三类东西：**给人读的产品文档**、**给未来的过�
 | [superpowers/specs/](superpowers/specs/) | 每个功能的设计文档 | 查某个决策的原始动机 |
 | `posts/` · `za/`（不入库）· [demo/](demo/) | 对外文章草稿与演示记录 | 写宣传稿时 |
 | [assets/](assets/) | 文档图片 | — |
-| [architecture/](architecture/) | `allowlist.json`：架构行数预算配置，**不是文档** | 改架构预算时 |
+| [architecture/](architecture/) | `budget.json`：架构结构预算配置（类/函数/导出/环基线），**不是文档** | 改架构预算时 |
 
 这些目录的路径被 CHANGELOG 和部分测试引用（如 `docs/research/omp-cli-study/`）：
 **保持路径稳定，不要为了"整齐"搬家。**

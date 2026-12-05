@@ -1,212 +1,247 @@
-"""The LOC budget gate: only-shrink allowlist, 800 cap for new files."""
+"""The architecture shape gate, end to end through the CLI.
+
+Each ruler gets one fail case (spec acceptance §2), plus the spec's
+acceptance pins: the mixin bypass test (§3), the RpcHost false-positive test
+(§4), the deleted-LOC proof (§5) and the catalog-in-entries rule (§6).
+"""
 
 import json
 import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_architecture.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_shape.py"
 
 
-def run_gate(root: Path) -> subprocess.CompletedProcess:
+def run_gate(root: Path, *extra: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--root", str(root)],
+        [sys.executable, str(SCRIPT), "--root", str(root), *extra],
         capture_output=True,
         text=True,
         check=False,
     )
 
+
+def write_budget(root: Path, **sections) -> None:
+    (root / "docs" / "architecture").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "architecture" / "budget.json").write_text(json.dumps(sections))
+
+
+def py_class(root: Path, rel: str, name: str, public: int) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f"class {name}:\n"
+        + "".join(f"    def m{i}(self):\n        pass\n" for i in range(public))
+    )
+
+
+# --------------------------------------------------------------- the rulers ---
 
 def test_small_tree_passes(tmp_path):
     (tmp_path / "zenagent").mkdir()
     (tmp_path / "zenagent" / "tiny.py").write_text("x = 1\n")
-    (tmp_path / "docs").mkdir()
     result = run_gate(tmp_path)
     assert result.returncode == 0, result.stdout
 
 
-def test_oversized_new_file_fails(tmp_path):
-    pkg = tmp_path / "zenagent"
-    pkg.mkdir()
-    (pkg / "big.py").write_text("# line\n" * 801)
-    result = run_gate(tmp_path)
-    assert result.returncode == 1
-    assert "big.py" in result.stdout and "cap 800" in result.stdout
-
-
-def test_allowlisted_file_may_not_grow(tmp_path):
-    pkg = tmp_path / "zenagent"
-    pkg.mkdir()
-    (pkg / "legacy.py").write_text("# line\n" * 900)
-    (tmp_path / "docs" / "architecture").mkdir(parents=True)
-    (tmp_path / "docs" / "architecture" / "allowlist.json").write_text(
-        json.dumps({"python": {"zenagent/legacy.py": 900}, "ts": {}})
-    )
-    # at the recorded size: clean
-    assert run_gate(tmp_path).returncode == 0
-    # one line more: the gate bites
-    (pkg / "legacy.py").write_text("# line\n" * 901)
-    result = run_gate(tmp_path)
-    assert result.returncode == 1
-    assert "allowlisted at 900" in result.stdout
-
-
-def test_allowlisted_file_may_shrink(tmp_path):
-    pkg = tmp_path / "zenagent"
-    pkg.mkdir()
-    # Within the 10-line slack: the entry still describes the file. Shrinking
-    # further is a stale entry and the gate asks for --tighten instead.
-    (pkg / "legacy.py").write_text("# line\n" * 890)
-    (tmp_path / "docs" / "architecture").mkdir(parents=True)
-    (tmp_path / "docs" / "architecture" / "allowlist.json").write_text(
-        json.dumps({"python": {"zenagent/legacy.py": 900}, "ts": {}})
+def test_class_gaining_a_public_method_fails(tmp_path):
+    py_class(tmp_path, "zenagent/c.py", "C", 45)
+    write_budget(
+        tmp_path, classes={"zenagent.c.C": {"public": 45, "attrs": 0, "wmc": 0}}
     )
     assert run_gate(tmp_path).returncode == 0
+    py_class(tmp_path, "zenagent/c.py", "C", 46)
+    result = run_gate(tmp_path)
+    assert result.returncode == 1
+    assert "zenagent.c.C: public 46 > 45" in result.stdout
 
+
+def test_function_gaining_a_branch_fails(tmp_path):
+    (tmp_path / "zenagent").mkdir()
+    (tmp_path / "zenagent" / "f.py").write_text("def f():\n    pass\n")
+    write_budget(tmp_path, functions={"zenagent/f.py::f": {"cx": 0, "lines": 2}})
+    assert run_gate(tmp_path).returncode == 0
+    (tmp_path / "zenagent" / "f.py").write_text(
+        "def f():\n    if x:\n        pass\n"
+    )
+    result = run_gate(tmp_path)
+    assert result.returncode == 1
+    assert "zenagent/f.py::f: cx 1 > 0" in result.stdout
+
+
+def test_module_gaining_an_export_fails(tmp_path):
+    src = tmp_path / "desktop" / "src"
+    src.mkdir(parents=True)
+    (src / "m.ts").write_text("".join(f"export const v{i} = {i}\n" for i in range(26)))
+    write_budget(tmp_path, exports={"desktop/src/m.ts": 26})
+    assert run_gate(tmp_path).returncode == 0
+    (src / "m.ts").write_text(
+        "".join(f"export const v{i} = {i}\n" for i in range(27))
+    )
+    result = run_gate(tmp_path)
+    assert result.returncode == 1
+    assert "desktop/src/m.ts: exports 27 > 26" in result.stdout
+
+
+def test_new_import_cycle_fails(tmp_path):
+    (tmp_path / "zenagent").mkdir()
+    (tmp_path / "zenagent" / "a.py").write_text("import zenagent.b\n")
+    (tmp_path / "zenagent" / "b.py").write_text("import zenagent.a\n")
+    result = run_gate(tmp_path)
+    assert result.returncode == 1
+    assert "new import cycle" in result.stdout and "zenagent.a" in result.stdout
+
+
+# ------------------------------------------------- spec §3: the bypass test ---
+
+def test_moving_public_methods_into_a_mixin_does_not_shrink_the_class(tmp_path):
+    """Splitting a class across files must not read as treating it: the
+    closure counts every in-package base, so the numbers cannot move."""
+    (tmp_path / "zenagent").mkdir()
+    (tmp_path / "zenagent" / "app.py").write_text(
+        "from zenagent.part import Part\n"
+        "class App(Part):\n"
+        + "".join(f"    def m{i}(self):\n        pass\n" for i in range(20))
+    )
+    (tmp_path / "zenagent" / "part.py").write_text(
+        "class Part:\n"
+        + "".join(f"    def p{i}(self):\n        pass\n" for i in range(25))
+    )
+    write_budget(
+        tmp_path, classes={"zenagent.app.App": {"public": 45, "attrs": 0, "wmc": 0}}
+    )
+    assert run_gate(tmp_path).returncode == 0
+    # "fix" it by moving 25 public methods into a brand-new mixin file:
+    (tmp_path / "zenagent" / "more.py").write_text(
+        "class More:\n"
+        + "".join(f"    def q{i}(self):\n        pass\n" for i in range(25))
+    )
+    (tmp_path / "zenagent" / "app.py").write_text(
+        "from zenagent.part import Part\n"
+        "from zenagent.more import More\n"
+        "class App(Part, More):\n"
+        + "".join(f"    def m{i}(self):\n        pass\n" for i in range(20))
+    )
+    result = run_gate(tmp_path)
+    # closure is still 70 public methods (20+25+25); the budget has 45, so the
+    # gate bites exactly as it did before the cosmetic move.
+    assert result.returncode == 1
+    assert "zenagent.app.App: public 70 > 45" in result.stdout
+
+
+# ------------------------------------------- spec §4: the false-positive test --
+
+def test_wide_wmc_dispatch_class_registered_at_measured_passes(tmp_path):
+    """RpcHost's shape: WMC 266 over 4 public methods — complex but narrow.
+    Registered at its measured values it must sit green, with the gate
+    saying nothing about it."""
+    (tmp_path / "zenagent").mkdir()
+    (tmp_path / "zenagent" / "host.py").write_text(
+        "class Host:\n"
+        "    def serve(self):\n"
+        + "".join(
+            f"        if kind == {i!r}:\n            return {i}\n" for i in range(260)
+        )
+        + "        raise ValueError\n"
+        + "    def stop(self):\n        pass\n"
+    )
+    write_budget(
+        tmp_path, classes={"zenagent.host.Host": {"public": 2, "attrs": 0, "wmc": 260}}
+    )
+    result = run_gate(tmp_path)
+    assert result.returncode == 0, result.stdout
+    assert "zenagent.host.Host" not in result.stdout
+
+
+# ------------------------------------------------ spec §5: the LOC gate is gone
+
+def test_an_oversized_plain_file_no_longer_fails(tmp_path):
+    (tmp_path / "zenagent").mkdir()
+    (tmp_path / "zenagent" / "big.py").write_text("# line\n" * 801)
+    result = run_gate(tmp_path)
+    assert result.returncode == 0, result.stdout
+
+
+# ------------------------------------------------ spec §6: catalogs in entries
 
 def _catalog(path: Path, entries: int, code_lines: int = 0) -> None:
-    """Write a `key: value` dictionary with a controlled entry/code mix."""
     body = "".join(f'    "key{i}": "value {i}",\n' for i in range(entries))
-    body += "".join(f"    x{i} = {i}\n" for i in range(code_lines))
-    path.write_text(f"D = {{\n{body}}}\n")
+    code = "".join(f"x{i} = {i}\n" for i in range(code_lines))
+    path.write_text(f"D = {{\n{body}}}\n\n{code}")
 
 
-def test_pure_catalog_is_measured_in_entries_not_lines(tmp_path):
-    """822 lines but only 700 entries: the line cap does not apply."""
-    pkg = tmp_path / "zenagent"
-    pkg.mkdir()
-    _catalog(pkg / "catalog.py", entries=700, code_lines=100)
-    assert len((pkg / "catalog.py").read_text().splitlines()) > 800
+def test_message_dictionaries_are_measured_in_entries(tmp_path):
+    (tmp_path / "zenagent").mkdir()
+    _catalog(tmp_path / "zenagent" / "i18n.py", entries=850)
+    result = run_gate(tmp_path)
+    assert result.returncode == 1
+    assert "850 entries" in result.stdout and "catalog cap 800" in result.stdout
+    write_budget(tmp_path, catalogs={"zenagent/i18n.py": 850})
+    assert run_gate(tmp_path).returncode == 0
+
+
+def test_logic_stuffed_into_a_dictionary_cannot_escape(tmp_path):
+    (tmp_path / "zenagent").mkdir()
+    _catalog(tmp_path / "zenagent" / "sneaky.py", entries=100, code_lines=750)
+    result = run_gate(tmp_path)
+    assert result.returncode == 1
+    assert "dropped out of catalog territory" in result.stdout
+
+
+# ------------------------------------------------------------- discipline -----
+
+def test_stray_top_level_budget_keys_are_reported(tmp_path):
+    (tmp_path / "zenagent").mkdir()
+    (tmp_path / "zenagent" / "tiny.py").write_text("x = 1\n")
+    write_budget(tmp_path, classes={}, zenagent={"zenagent/tiny.py": 999})
+    result = run_gate(tmp_path)
+    assert result.returncode == 1
+    assert 'stray top-level key "zenagent"' in result.stdout
+
+
+def test_new_giant_function_passes_ratchet_only_intended(tmp_path):
+    body = "def f(a):\n" + "".join(
+        f"    if a == {i}:\n        return {i}\n" for i in range(40)
+    )
+    (tmp_path / "zenagent").mkdir()
+    (tmp_path / "zenagent" / "big.py").write_text(body)
     result = run_gate(tmp_path)
     assert result.returncode == 0, result.stdout
 
 
-def test_catalog_over_the_entry_cap_fails(tmp_path):
-    pkg = tmp_path / "zenagent"
-    pkg.mkdir()
-    _catalog(pkg / "catalog.py", entries=900)
-    (tmp_path / "docs" / "architecture").mkdir(parents=True)
-    (tmp_path / "docs" / "architecture" / "allowlist.json").write_text(
-        json.dumps({"python": {"zenagent/catalog.py": 850}, "ts": {}})
-    )
-    result = run_gate(tmp_path)
-    assert result.returncode == 1, result.stdout
-    assert "900 entries" in result.stdout and "allowlisted at 850" in result.stdout
+# ---------------------------------------------------------------- --update ----
 
-
-def test_logic_in_a_catalog_does_not_escape_the_line_cap(tmp_path):
-    """Past the ratio the file is code again — and 900 lines of it still fails."""
-    pkg = tmp_path / "zenagent"
-    pkg.mkdir()
-    # 100 entries + 880 code lines = 10% entries: below the 85% catalog ratio,
-    # so the line cap applies and attributing it to "it's a dictionary" fails.
-    _catalog(pkg / "catalog.py", entries=100, code_lines=880)
-    result = run_gate(tmp_path)
-    assert result.returncode == 1
-    assert "lines" in result.stdout and "new file, cap 800" in result.stdout
-
-
-def test_a_small_dictionary_stays_under_the_line_cap_too(tmp_path):
-    """Below CATALOG_MIN_ENTRIES the ratio is moot; the plain 800 still applies."""
-    pkg = tmp_path / "zenagent"
-    pkg.mkdir()
-    _catalog(pkg / "catalog.py", entries=40, code_lines=800)
-    assert run_gate(tmp_path).returncode == 1
-
-
-def test_stray_top_level_allowlist_keys_are_reported(tmp_path):
-    """Three bare keys drifted to the allowlist's top level and were never read."""
-    pkg = tmp_path / "zenagent"
-    pkg.mkdir()
-    (pkg / "tiny.py").write_text("x = 1\n")
-    (tmp_path / "docs" / "architecture").mkdir(parents=True)
-    (tmp_path / "docs" / "architecture" / "allowlist.json").write_text(
-        json.dumps(
-            {
-                "python": {},
-                "ts": {},
-                "zenagent/app/runtime.py": 1200,
-            }
-        )
-    )
-    result = run_gate(tmp_path)
-    assert result.returncode == 1
-    assert "zenagent/app/runtime.py" in result.stdout
-
-
-def _tree(tmp_path, files: dict[str, int], allowlist: dict) -> None:
-    (tmp_path / "zenagent").mkdir()
-    for name, lines in files.items():
-        (tmp_path / "zenagent" / name).write_text("# line\n" * lines)
-    (tmp_path / "docs" / "architecture").mkdir(parents=True)
-    (tmp_path / "docs" / "architecture" / "allowlist.json").write_text(
-        json.dumps(allowlist)
-    )
-
-
-def _tighten(tmp_path) -> subprocess.CompletedProcess:
+def _tighten(root: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--root", str(tmp_path), "--tighten"],
+        [sys.executable, str(SCRIPT), "--root", str(root), "--update"],
         capture_output=True,
         text=True,
         check=False,
     )
 
 
-def test_stale_slack_in_an_allowlist_entry_fails(tmp_path):
-    _tree(tmp_path, {"legacy.py": 500}, {"python": {"zenagent/legacy.py": 900}, "ts": {}})
-    result = run_gate(tmp_path)
-    assert result.returncode == 1
-    assert "re-record with --tighten" in result.stdout
-
-
-def test_allowlist_entry_under_the_cap_is_dead_config(tmp_path):
-    _tree(tmp_path, {"legacy.py": 500}, {"python": {"zenagent/legacy.py": 810}, "ts": {}})
-    result = run_gate(tmp_path)
-    assert result.returncode == 1
-    assert "drop the entry" in result.stdout
-
-
-def test_tighten_rewrites_caps_and_drops_dead_entries(tmp_path):
-    _tree(
+def test_update_shrinks_caps_drops_dead_entries_and_never_adds(tmp_path):
+    py_class(tmp_path, "zenagent/c.py", "C", 45)             # shrank from 60
+    (tmp_path / "zenagent" / "gone.py").write_text("x = 1\n")
+    py_class(tmp_path, "zenagent/new.py", "N", 50)           # unregistered debt
+    write_budget(
         tmp_path,
-        {"legacy.py": 870, "small.py": 500},
-        {"python": {"zenagent/legacy.py": 900, "zenagent/small.py": 810}, "ts": {}},
+        classes={"zenagent.c.C": {"public": 60, "attrs": 0, "wmc": 0}},
+        functions={"zenagent/gone.py::f": {"cx": 0, "lines": 2}},
+        _notes={"_readme": "keep me", "classes": {"zenagent.c.C": "payback"}},
     )
-    tighten = _tighten(tmp_path)
-    assert tighten.returncode == 0, tighten.stdout
+    result = _tighten(tmp_path)
+    assert result.returncode == 0, result.stdout
     data = json.loads(
-        (tmp_path / "docs" / "architecture" / "allowlist.json").read_text()
+        (tmp_path / "docs" / "architecture" / "budget.json").read_text()
     )
-    assert data["python"] == {"zenagent/legacy.py": 880}
-    assert run_gate(tmp_path).returncode == 0
-
-
-def test_tighten_leaves_a_cap_within_slack_alone(tmp_path):
-    _tree(tmp_path, {"legacy.py": 870}, {"python": {"zenagent/legacy.py": 875}, "ts": {}})
-    assert _tighten(tmp_path).returncode == 0
-    data = json.loads(
-        (tmp_path / "docs" / "architecture" / "allowlist.json").read_text()
-    )
-    assert data["python"] == {"zenagent/legacy.py": 875}
-
-
-def test_tighten_preserves_other_notes(tmp_path):
-    _tree(
-        tmp_path,
-        {"legacy.py": 870, "small.py": 500},
-        {
-            "python": {"zenagent/legacy.py": 900, "zenagent/small.py": 810},
-            "ts": {},
-            "_notes": {
-                "_readme": "keep me",
-                "python": {"zenagent/legacy.py": "payback"},
-            },
-        },
-    )
-    assert _tighten(tmp_path).returncode == 0
-    notes = json.loads(
-        (tmp_path / "docs" / "architecture" / "allowlist.json").read_text()
-    )["_notes"]
-    assert notes["_readme"] == "keep me"
-    assert notes["python"] == {"zenagent/legacy.py": "payback"}
+    assert data["classes"] == {"zenagent.c.C": {"public": 45, "attrs": 0, "wmc": 0}}
+    assert data["functions"] == {}
+    assert data["_notes"]["_readme"] == "keep me"
+    # the kept entry keeps its note; the dropped function had none to prune
+    assert data["_notes"]["classes"] == {"zenagent.c.C": "payback"}
+    assert "drop" in result.stdout and "45" in result.stdout
+    # --update never registers the new debt by itself:
+    assert run_gate(tmp_path).returncode == 1
+    assert "zenagent.new.N" in run_gate(tmp_path).stdout

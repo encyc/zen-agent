@@ -26,8 +26,8 @@ uv run ruff check .
 echo "==> types (mypy ratchet: listed modules frozen, new modules must be clean)"
 uv run mypy zenagent
 
-echo "==> architecture budget"
-python3 scripts/check_architecture.py
+echo "==> architecture shape budget"
+python3 scripts/check_shape.py
 
 echo "==> wire types freshness (rpc registry vs generated TS)"
 uv run python scripts/gen_rpc_ts.py --check

@@ -116,7 +116,6 @@
 - [warn] **长函数** `zenagent/tools/task.py::execute` — 限 ≤80 行（实际 167）（基线 167）
 - [warn] **孤儿** `examples/rpc_client.py` — 限 应接入或豁免（基线 1）
 - [warn] **孤儿** `scripts/build-sidecar.py` — 限 应接入或豁免（基线 1）
-- [warn] **孤儿** `scripts/check_architecture.py` — 限 应接入或豁免（基线 1）
 - [warn] **孤儿** `scripts/demo_age.py` — 限 应接入或豁免（基线 1）
 - [warn] **孤儿** `scripts/import_graph.py` — 限 应接入或豁免（基线 1）
 - [warn] **孤儿** `scripts/sync-desktop-version.py` — 限 应接入或豁免（基线 1）

@@ -97,15 +97,6 @@
    "fan_in": 0,
    "fan_out": 3
   },
-  "scripts.check_architecture": {
-   "path": "scripts/check_architecture.py",
-   "loc": 99,
-   "classes": {},
-   "long_funcs": [],
-   "imports": [],
-   "fan_in": 0,
-   "fan_out": 0
-  },
   "scripts.demo_age": {
    "path": "scripts/demo_age.py",
    "loc": 58,
