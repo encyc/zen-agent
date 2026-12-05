@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 from zenagent.app.projects import trash_project_sessions
 from zenagent.cli.rpc.errors import Refusal
 from zenagent.project import find_project_root, project_key
 
 if TYPE_CHECKING:
-    from zenagent.cli.rpc.host import RpcHost
+    from zenagent.app.slot_registry import SlotRegistry
+
+
+class _ProjectHost(Protocol):
+    slots: SlotRegistry
+    resident: list[dict]
+
+    def _send(self, payload: dict) -> None: ...
 
 __all__ = ["ProjectOps"]
 
@@ -25,7 +32,7 @@ class ProjectOps:
         both resolve to the project that recorded the sessions. A busy slot
         refuses the delete rather than dropping a run.
         """
-        host = cast("RpcHost", self)
+        host = cast("_ProjectHost", self)
         raw = request.get("root")
         if not isinstance(raw, str) or not raw.strip():
             raise Refusal("delete needs root")

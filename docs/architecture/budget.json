@@ -100,14 +100,6 @@
     },
     {
       "members": [
-        "zenagent.agent.session",
-        "zenagent.agent.session_index",
-        "zenagent.agent.session_sidecars"
-      ],
-      "edges": 4
-    },
-    {
-      "members": [
         "zenagent.app.automation_run",
         "zenagent.app.bootstrap",
         "zenagent.app.chat",
@@ -140,20 +132,6 @@
         "zenagent.tools.automations"
       ],
       "edges": 83
-    },
-    {
-      "members": [
-        "zenagent.cli.rpc.host",
-        "zenagent.cli.rpc.ops_project"
-      ],
-      "edges": 2
-    },
-    {
-      "members": [
-        "zenagent.mcp.builtin",
-        "zenagent.mcp.config"
-      ],
-      "edges": 2
     }
   ],
   "catalogs": {},

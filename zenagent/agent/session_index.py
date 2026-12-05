@@ -37,9 +37,10 @@ import contextlib
 import json
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
-from zenagent.agent.session import Session, SessionInfo
+from zenagent.agent.session_info import SessionInfo, read_session_info
 
 __all__ = ["INDEX_FILENAME", "SessionIndex"]
 
@@ -54,9 +55,16 @@ _TEMP_PREFIX = ".tmp-index-"
 class SessionIndex:
     """A per-directory cache of :meth:`Session.read_info` facts."""
 
-    def __init__(self, directory: Path, *, cache: bool = True) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        *,
+        cache: bool = True,
+        reader: Callable[[Path], SessionInfo] | None = None,
+    ) -> None:
         self.directory = Path(directory)
         self.cache = cache
+        self._reader = reader or (lambda path: read_session_info(path, titles={}))
         self._entries: dict | None = None  # lazy: read the sidecar once
 
     def _load(self) -> dict:
@@ -101,7 +109,7 @@ class SessionIndex:
                 started=entry.get("started", False),
             )
         else:
-            info = Session(path).read_info(titles={})
+            info = self._reader(path)
             if self.cache:
                 entries[path.name] = {
                     "size": stat.st_size,

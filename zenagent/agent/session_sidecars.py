@@ -91,9 +91,7 @@ def read_session_titles(directory: Path | None = None) -> dict[str, str]:
     ``directory`` defaults to the current project's sessions directory: each
     directory owns its own sidecar, so names cannot leak between projects.
     """
-    from zenagent.agent.session import sessions_dir
-
-    base = sessions_dir() if directory is None else Path(directory)
+    base = project.project_sessions_dir() if directory is None else Path(directory)
     data = _read_json(base / TITLES_FILENAME)
     if not isinstance(data, dict):
         return {}
@@ -127,9 +125,7 @@ def set_session_title(path: Path, title: str) -> str:
 
 def read_session_pins(directory: Path | None = None) -> set[str]:
     """Pinned session filenames for one sessions directory."""
-    from zenagent.agent.session import sessions_dir
-
-    base = sessions_dir() if directory is None else Path(directory)
+    base = project.project_sessions_dir() if directory is None else Path(directory)
     data = _read_json(base / PINS_FILENAME)
     if not isinstance(data, list):
         return set()
@@ -163,9 +159,7 @@ def read_session_archived(directory: Path | None = None) -> dict[str, float]:
 
     A malformed entry is dropped rather than trusted.
     """
-    from zenagent.agent.session import sessions_dir
-
-    base = sessions_dir() if directory is None else Path(directory)
+    base = project.project_sessions_dir() if directory is None else Path(directory)
     data = _read_json(base / ARCHIVE_FILENAME)
     if not isinstance(data, dict):
         return {}
