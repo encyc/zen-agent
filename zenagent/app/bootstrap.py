@@ -28,6 +28,8 @@ from zenagent.agent import Agent
 from zenagent.agent.subagents import SubagentLimits
 from zenagent.app import (
     automation_run as _automation_run,  # noqa: F401 - register automation runner hooks
+)
+from zenagent.app import (
     memory_switch,
     plugin_wiring,
     records,

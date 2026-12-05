@@ -30,8 +30,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from zenagent import project
-from zenagent.automations.schedule import Schedule
 from zenagent.automations.file_lock import exclusive_lock
+from zenagent.automations.schedule import Schedule
 
 __all__ = [
     "PERMISSIONS",
