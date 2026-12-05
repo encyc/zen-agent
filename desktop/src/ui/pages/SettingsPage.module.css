@@ -463,11 +463,10 @@
 }
 
 /* Matches pi's picker menu: 240px wide, capped by the viewport, a hairline
- * frame and the prominent elevation. */
+ * frame and the prominent elevation. Rendered in a document.body portal with
+ * fixed positioning so `.panel`'s overflow clipping never truncates it. */
 .pickerMenu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
+  position: fixed;
   z-index: var(--ds-z-overlay);
   display: flex;
   width: min(240px, calc(100vw - 48px));
@@ -482,6 +481,10 @@
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   transform-origin: top right;
   animation: settingsMenuIn var(--ds-motion-slow) var(--ds-ease-spring-soft) both;
+}
+
+.pickerMenu[data-placement='top'] {
+  transform-origin: bottom right;
 }
 
 @keyframes settingsMenuIn {

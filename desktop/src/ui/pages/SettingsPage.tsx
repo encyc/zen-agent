@@ -6,13 +6,16 @@
 import {
   Suspense,
   lazy,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
   FONT_SCALE_MAX,
@@ -165,10 +168,58 @@ function Picker<T extends string>(props: {
   onChange(value: T): void
 }) {
   const [open, setOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<{
+    style: CSSProperties
+    placement: 'top' | 'bottom'
+  } | null>(null)
   const root = useRef<HTMLDivElement | null>(null)
+  const menu = useRef<HTMLDivElement | null>(null)
   const selected = props.options.find((option) => option.value === props.value) ?? props.options[0]
 
-  useDismiss({ inside: [root], active: open, onDismiss: () => setOpen(false) })
+  const positionMenu = useCallback(() => {
+    const el = root.current
+    if (el === null) return
+    const rect = el.getBoundingClientRect()
+    const gap = 8
+    const estimated = Math.min(420, props.options.length * 36 + 24)
+    const spaceBelow = window.innerHeight - rect.bottom
+    const openUp = spaceBelow < estimated && rect.top > spaceBelow
+    const right = Math.max(12, window.innerWidth - rect.right)
+    setMenuPos(
+      openUp
+        ? {
+            placement: 'top',
+            style: { bottom: `${Math.round(window.innerHeight - rect.top + gap)}px`, right: `${Math.round(right)}px` },
+          }
+        : {
+            placement: 'bottom',
+            style: { top: `${Math.round(rect.bottom + gap)}px`, right: `${Math.round(right)}px` },
+          },
+    )
+  }, [props.options.length])
+
+  useDismiss({ inside: [root, menu], active: open, onDismiss: () => setOpen(false), captureEscape: true })
+
+  useLayoutEffect(() => {
+    if (!open) return
+    positionMenu()
+  }, [open, positionMenu])
+
+  useEffect(() => {
+    if (!open) return
+    const onScroll = (event: Event) => {
+      if (menu.current !== null && event.target instanceof Node && menu.current.contains(event.target)) {
+        return
+      }
+      positionMenu()
+    }
+    window.addEventListener('resize', positionMenu)
+    document.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('resize', positionMenu)
+      document.removeEventListener('scroll', onScroll, true)
+    }
+  }, [open, positionMenu])
 
   return (
     <div className={css.picker} ref={root}>
@@ -183,26 +234,36 @@ function Picker<T extends string>(props: {
         <span className={css.pickerLabel}>{selected?.label}</span>
         <ChevronDownIcon size={14} />
       </button>
-      {open && (
-        <div className={css.pickerMenu} role="listbox" aria-label={props.label}>
-          {props.options.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="option"
-              aria-selected={option.value === props.value}
-              className={css.pickerOption}
-              onClick={() => {
-                setOpen(false)
-                props.onChange(option.value)
-              }}
-            >
-              <span>{option.label}</span>
-              {option.value === props.value && <CheckIcon size={14} />}
-            </button>
-          ))}
-        </div>
-      )}
+      {open &&
+        menuPos !== null &&
+        createPortal(
+          <div
+            ref={menu}
+            className={css.pickerMenu}
+            data-placement={menuPos.placement}
+            style={menuPos.style}
+            role="listbox"
+            aria-label={props.label}
+          >
+            {props.options.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={option.value === props.value}
+                className={css.pickerOption}
+                onClick={() => {
+                  setOpen(false)
+                  props.onChange(option.value)
+                }}
+              >
+                <span>{option.label}</span>
+                {option.value === props.value && <CheckIcon size={14} />}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
