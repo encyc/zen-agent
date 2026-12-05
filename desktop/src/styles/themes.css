@@ -110,6 +110,11 @@ body[data-ds-theme='tokyonight'][data-ds-dark-theme] {
 body[data-ds-theme='vscode'] {
   --ds-accent: #005fb8;
   --ds-accent-hover: #0258a8;
+  /* The light this palette is lit by, and the ink its shadows are cast in.
+     Without these the instrument keeps the house sun and the palette's own
+     colours read as a tint under it. */
+  --ds-light: #3f93d8;
+  --ds-shadow-ink: rgb(10 18 26);
 
   --dsw-alias-bg-base: #ffffff;
   --dsw-alias-bg-layer-1: #f8f8f8;
@@ -218,6 +223,9 @@ body[data-ds-theme='vscode'] {
 body[data-ds-theme='vscode'][data-ds-dark-theme] {
   --ds-accent: #0078d4;
   --ds-accent-hover: #026ec1;
+  /* Night: the same palette, its light raised to read against the dark. */
+  --ds-light: #4e9ee0;
+  --ds-shadow-ink: rgb(0 0 0);
 
   --dsw-alias-bg-base: #1f1f1f;
   --dsw-alias-bg-layer-1: #262626;
@@ -339,6 +347,11 @@ html[data-platform='darwin'] body[data-ds-theme='vscode'][data-ds-dark-theme] {
 body[data-ds-theme='github'] {
   --ds-accent: #0969da;
   --ds-accent-hover: #0550ae;
+  /* The light this palette is lit by, and the ink its shadows are cast in.
+     Without these the instrument keeps the house sun and the palette's own
+     colours read as a tint under it. */
+  --ds-light: #5fa8f0;
+  --ds-shadow-ink: rgb(18 24 30);
 
   --dsw-alias-bg-base: #ffffff;
   --dsw-alias-bg-layer-1: #f6f8fa;
@@ -447,6 +460,9 @@ body[data-ds-theme='github'] {
 body[data-ds-theme='github'][data-ds-dark-theme] {
   --ds-accent: #1f6feb;
   --ds-accent-hover: #388bfd;
+  /* Night: the same palette, its light raised to read against the dark. */
+  --ds-light: #58a6ff;
+  --ds-shadow-ink: rgb(0 0 0);
 
   --dsw-alias-bg-base: #0d1117;
   --dsw-alias-bg-layer-1: #161b22;
@@ -570,6 +586,11 @@ html[data-platform='darwin'] body[data-ds-theme='github'][data-ds-dark-theme] {
 body[data-ds-theme='tokyonight'] {
   --ds-accent: #2e7de9;
   --ds-accent-hover: #2467c9;
+  /* The light this palette is lit by, and the ink its shadows are cast in.
+     Without these the instrument keeps the house sun and the palette's own
+     colours read as a tint under it. */
+  --ds-light: #3f6fe0;
+  --ds-shadow-ink: rgb(22 26 52);
 
   --dsw-alias-bg-base: #e1e2e7;
   --dsw-alias-bg-layer-1: #e9eaef;
@@ -678,6 +699,9 @@ body[data-ds-theme='tokyonight'] {
 body[data-ds-theme='tokyonight'][data-ds-dark-theme] {
   --ds-accent: #7aa2f7;
   --ds-accent-hover: #8fb1f9;
+  /* Night: the same palette, its light raised to read against the dark. */
+  --ds-light: #7aa2f7;
+  --ds-shadow-ink: rgb(0 0 0);
 
   --dsw-alias-bg-base: #1a1b26;
   --dsw-alias-bg-layer-1: #1e2030;

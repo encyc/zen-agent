@@ -7,18 +7,46 @@
     <title>ZenAgent</title>
     <!-- Painted before the bundle loads: the window is shown only after this,
          and a white canvas under a dark theme reads as a flash. Mirrors the
-         track (--ds-surface-window) for the default (auto) theme: warm paper
-         in day, ink at night. -->
+         palette canvas (--dsw-alias-bg-base), which is the one colour a named
+         palette is defined by; the six values below are that table, not a
+         second opinion on it. -->
     <style>
       html {
-        background-color: rgb(241, 238, 228);
+        background-color: #ffffff;
       }
       @media (prefers-color-scheme: dark) {
         html {
-          background-color: rgb(7, 8, 14);
+          background-color: #10131b;
         }
       }
     </style>
+    <script>
+      // The shell fades its light, but the first frame has to be right: a
+      // palette that is not the house's own would flash paper before painting
+      // itself. Read the stored choice before the bundle can.
+      ;(() => {
+        const canvas = {
+          zen: ['#ffffff', '#10131b'],
+          vscode: ['#ffffff', '#1f1f1f'],
+          github: ['#ffffff', '#0d1117'],
+          tokyonight: ['#e1e2e7', '#1a1b26'],
+        }
+        const read = (key) => {
+          try {
+            return JSON.parse(localStorage.getItem(key))
+          } catch {
+            return null
+          }
+        }
+        const palette = read('zen.themeId')
+        const mode = read('zen.theme')
+        if (!Object.hasOwn(canvas, palette)) return
+        const dark =
+          mode === 'dark' ||
+          (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.style.backgroundColor = canvas[palette][dark ? 1 : 0]
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

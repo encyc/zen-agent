@@ -274,18 +274,20 @@ body {
   --dsw-static-red-900: rgb(87, 12, 12);
 
   /* ---- alias layer: light (day) ---------------------------------------- *
-   * Warm paper, umber ink, amber as the light. Contrast measured on the
-   * canvas: primary 14.4:1 · secondary 8.9:1 · tertiary 6.4:1 · caption
-   * 4.7:1 — every tier clears AA at its own size. */
-  --dsw-alias-bg-base: var(--dsw-static-paper-50);
-  --dsw-alias-bg-layer-1: var(--dsw-static-paper-100);
-  --dsw-alias-bg-layer-2: var(--dsw-static-paper-150);
-  --dsw-alias-bg-layer-3: var(--dsw-static-paper-200);
+   * White paper, umber ink, gold as the light. The warmth of the house
+   * palette lives in the light and the ink, not in the paper: the canvas is
+   * white so a palette that is not the house's own cannot be tinted by it.
+   * Contrast measured on the white canvas: primary 16.6:1 · secondary
+   * 9.8:1 · tertiary 7.1:1 · caption 5.3:1 — every tier clears AA. */
+  --dsw-alias-bg-base: var(--dsw-static-paper-0);
+  --dsw-alias-bg-layer-1: rgb(251 250 248);
+  --dsw-alias-bg-layer-2: rgb(245 243 238);
+  --dsw-alias-bg-layer-3: rgb(236 233 226);
   --dsw-alias-bg-mask-1: rgb(34 30 23 / 28%);
   --dsw-alias-bg-mask-2: rgb(34 30 23 / 14%);
   --dsw-alias-bg-mask-3: rgb(34 30 23 / 46%);
-  --dsw-alias-bg-mask-drop: rgb(252 251 247 / 72%);
-  --dsw-alias-bg-module-platform: var(--dsw-static-paper-100);
+  --dsw-alias-bg-mask-drop: rgb(255 255 255 / 74%);
+  --dsw-alias-bg-module-platform: rgb(251 250 248);
   --dsw-alias-bg-overlay: var(--dsw-static-paper-200);
   --dsw-alias-bg-skeleton: rgb(34 30 23 / 5%);
   --dsw-alias-border-l1: rgb(34 30 23 / 6%);
@@ -364,13 +366,13 @@ body {
   --dsw-alias-turn-trigger-bg: var(--dsw-alias-markdown-code-block);
   --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-hover);
   --dsw-specific-bubble-highlight: var(--dsw-static-sun-400);
-  --dsw-specific-bubble: rgb(251, 240, 216);
+  --dsw-specific-bubble: rgb(249, 246, 238);
   --dsw-specific-input-major: var(--dsw-static-paper-0);
-  --dsw-menu-surface-fill: rgb(252 250 245 / 72%);
-  --dsw-alias-menu-group-header-fill: rgb(250 248 242 / 94%);
+  --dsw-menu-surface-fill: rgb(253 252 250 / 78%);
+  --dsw-alias-menu-group-header-fill: rgb(252 251 248 / 94%);
   --dsw-specific-menu: var(--dsw-menu-surface-fill);
   --dsw-specific-selector: var(--dsw-static-paper-150);
-  --dsw-specific-sidebar-fill: var(--dsw-static-paper-100);
+  --dsw-specific-sidebar-fill: rgb(250 249 246);
   --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-paper-200);
   --dsw-specific-sidebar-nav-item-active: var(--dsw-static-paper-200);
   --dsw-specific-sidebar-nav-item-hover: var(--dsw-static-paper-150);
@@ -389,9 +391,9 @@ body[data-ds-dark-theme] {
   --dsw-alias-bg-layer-1: var(--dsw-static-ink-900);
   --dsw-alias-bg-layer-2: var(--dsw-static-ink-850);
   --dsw-alias-bg-layer-3: var(--dsw-static-ink-800);
-  --dsw-alias-bg-mask-1: rgb(0 0 0 / 56%);
-  --dsw-alias-bg-mask-2: rgb(0 0 0 / 24%);
-  --dsw-alias-bg-mask-3: rgb(0 0 0 / 50%);
+  --dsw-alias-bg-mask-1: color-mix(in srgb, var(--ds-shadow-ink) 56%, transparent);
+  --dsw-alias-bg-mask-2: color-mix(in srgb, var(--ds-shadow-ink) 24%, transparent);
+  --dsw-alias-bg-mask-3: color-mix(in srgb, var(--ds-shadow-ink) 50%, transparent);
   --dsw-alias-bg-mask-drop: rgb(10 12 20 / 70%);
   --dsw-alias-bg-module-platform: var(--dsw-static-ink-900);
   --dsw-alias-bg-overlay: var(--dsw-static-ink-800);
@@ -512,12 +514,20 @@ body {
   /* ---- light source ---------------------------------------------------- *
    * One token names the light of the current climate. Everything emissive —
    * blooms, rims, the plate glow, the pixel dial — reads it, so switching
-   * modes re-lights the whole instrument instead of repainting it. */
+   * modes re-lights the whole instrument instead of repainting it. A named
+   * palette replaces it with a light of its own, so the instrument is re-lit
+   * in that palette's temperature instead of being tinted over. */
   --ds-light: var(--dsw-static-sun-500);
+  /* What a cast shadow is mixed from. It is the climate's own ink, never a
+     fixed brown: a cool palette sitting in a warm shadow is a palette with
+     its colour covered up. The ambient pool under a floating pane is that
+     ink with the room's light in it. */
+  --ds-shadow-ink: var(--dsw-static-umber-950);
+  --ds-shadow-ambient: color-mix(in srgb, var(--ds-shadow-ink) 72%, var(--ds-light));
   /* The in-app mark: the dial is printed in the climate's own ink, with a
      soft halo of its light behind it. */
-  --ds-mark-ink: var(--dsw-static-umber-800);
-  --ds-mark-halo: color-mix(in srgb, var(--dsw-static-sun-500) 28%, transparent);
+  --ds-mark-ink: var(--dsw-alias-label-primary);
+  --ds-mark-halo: color-mix(in srgb, var(--ds-light) 28%, transparent);
 
   /* ---- elevation ------------------------------------------------------- */
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l4);
@@ -531,8 +541,9 @@ body {
 
 body[data-ds-dark-theme] {
   --ds-light: var(--dsw-static-moon-500);
-  --ds-mark-ink: var(--dsw-static-moon-300);
-  --ds-mark-halo: color-mix(in srgb, var(--dsw-static-moon-500) 24%, transparent);
+  --ds-shadow-ink: rgb(0 0 0);
+  --ds-mark-ink: var(--dsw-alias-label-primary);
+  --ds-mark-halo: color-mix(in srgb, var(--ds-light) 24%, transparent);
 
   --dsw-linear-gradient-think: linear-gradient(
     180deg,
@@ -597,10 +608,14 @@ body {
  * card, and the same tint has to work on both. */
 
 body {
+  /* The track is the canvas one step deeper: the pane floats on it, so it has
+     to read below the pane in both climates. It deepens toward the climate's
+     shadow ink, not toward a text colour — a palette whose "label on a filled
+     button" is white would otherwise paint the track white at night. */
   --ds-surface-window: color-mix(
     in srgb,
     var(--dsw-alias-bg-base) 96%,
-    var(--dsw-alias-label-primary) 4%
+    var(--ds-shadow-ink) 4%
   );
   --ds-surface-canvas: var(--dsw-alias-bg-base);
   --ds-surface-sidebar: transparent;
@@ -641,18 +656,21 @@ body {
     inset 0 1px 0 var(--ds-edge-top), inset 0 -1px 0 var(--ds-edge-bottom),
     var(--ds-rim);
 
-  /* Blooms: large, soft, low-opacity washes of the current light. */
-  --ds-bloom-cool: radial-gradient(
-    62% 54% at 26% 112%,
-    color-mix(in srgb, var(--dsw-static-moon-500) 26%, transparent),
-    transparent 72%
-  );
-  --ds-bloom-warm: radial-gradient(
+  /* Blooms: large, soft, low-opacity washes of the current light. Day pools
+     it at the top edge, night beneath the pane; both are the palette's own
+     light, so a cool palette is lit cool. The opacity stays low enough that
+     the accent still reads against it. */
+  --ds-bloom-key: radial-gradient(
     56% 48% at 82% -12%,
-    color-mix(in srgb, var(--dsw-static-sun-500) 22%, transparent),
+    color-mix(in srgb, var(--ds-light) 20%, transparent),
     transparent 74%
   );
-  --ds-bloom: var(--ds-bloom-warm);
+  --ds-bloom-fill: radial-gradient(
+    62% 54% at 26% 112%,
+    color-mix(in srgb, var(--ds-light) 24%, transparent),
+    transparent 72%
+  );
+  --ds-bloom: var(--ds-bloom-key);
 
   --ds-tint-accent: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
   --ds-tint-success: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);
@@ -662,15 +680,25 @@ body {
   /* Depth, rain-soft: a pane floats well above the track, a menu barely above
      the pane. The light source sits high and to the left in day, low and to
      the right at night, so the two climates cast in opposite directions. */
-  --ds-shadow-soft: 0 1px 2px rgb(24 18 8 / 5%), 0 8px 22px rgb(24 18 8 / 6%);
-  --ds-shadow-raised: 0 2px 4px rgb(24 18 8 / 7%), 0 14px 36px rgb(24 18 8 / 10%);
-  --ds-shadow-thumb: 0 1px 2px rgb(24 18 8 / 12%), 0 2px 8px rgb(24 18 8 / 7%);
-  --ds-shadow-panel: 0 2px 6px rgb(24 18 8 / 5%), 0 18px 44px rgb(24 18 8 / 10%);
+  --ds-shadow-soft:
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 5%, transparent),
+    0 8px 22px color-mix(in srgb, var(--ds-shadow-ink) 6%, transparent);
+  --ds-shadow-raised:
+    0 2px 4px color-mix(in srgb, var(--ds-shadow-ink) 7%, transparent),
+    0 14px 36px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent);
+  --ds-shadow-thumb:
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 12%, transparent),
+    0 2px 8px color-mix(in srgb, var(--ds-shadow-ink) 7%, transparent);
+  --ds-shadow-panel:
+    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 5%, transparent),
+    0 18px 44px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent);
   --ds-shadow-canvas:
-    0 2px 6px rgb(24 18 8 / 5%), 0 28px 64px -32px rgb(92 74 42 / 42%),
+    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 5%, transparent),
+    0 28px 64px -32px color-mix(in srgb, var(--ds-shadow-ambient) 42%, transparent),
     var(--ds-rim-lit);
   --ds-shadow-knob:
-    0 1px 2px rgb(24 18 8 / 6%), 0 18px 40px -18px rgb(92 74 42 / 38%),
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 6%, transparent),
+    0 18px 40px -18px color-mix(in srgb, var(--ds-shadow-ambient) 38%, transparent),
     var(--ds-rim-lit);
 
   /* Button material: a key cut from the same stock as the switch. The lip is
@@ -689,27 +717,27 @@ body {
   --ds-shadow-button:
     inset 0 1px 0 rgb(255 255 255 / 24%),
     inset 0 -12px 20px -14px var(--ds-btn-inner-light),
-    inset 0 -1px 0 rgb(0 0 0 / 18%),
-    0 2px 4px rgb(24 18 8 / 10%),
+    inset 0 -1px 0 color-mix(in srgb, var(--ds-shadow-ink) 18%, transparent),
+    0 2px 4px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent),
     0 10px 22px -12px color-mix(in srgb, var(--ds-light) 52%, transparent);
   --ds-shadow-button-hover:
     inset 0 1px 0 rgb(255 255 255 / 30%),
     inset 0 -14px 24px -12px var(--ds-btn-inner-light),
-    inset 0 -1px 0 rgb(0 0 0 / 14%),
-    0 3px 6px rgb(24 18 8 / 12%),
+    inset 0 -1px 0 color-mix(in srgb, var(--ds-shadow-ink) 14%, transparent),
+    0 3px 6px color-mix(in srgb, var(--ds-shadow-ink) 12%, transparent),
     0 16px 32px -12px color-mix(in srgb, var(--ds-light) 72%, transparent);
   --ds-shadow-button-press:
-    inset 0 2px 5px rgb(0 0 0 / 26%),
+    inset 0 2px 5px color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent),
     inset 0 -1px 0 rgb(255 255 255 / 10%),
-    0 1px 2px rgb(24 18 8 / 10%);
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent);
   --ds-shadow-key:
     inset 0 1px 0 var(--ds-edge-top),
     var(--ds-rim),
-    0 1px 2px rgb(24 18 8 / 8%);
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 8%, transparent);
   --ds-shadow-key-hover:
     inset 0 1px 0 var(--ds-edge-top),
     var(--ds-rim-strong),
-    0 2px 6px rgb(24 18 8 / 10%),
+    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent),
     0 10px 22px -16px color-mix(in srgb, var(--ds-light) 42%, transparent);
   --ds-shadow-key-press:
     inset 0 2px 4px color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent),
@@ -747,8 +775,8 @@ body {
 body[data-ds-dark-theme] {
   --ds-surface-window: color-mix(
     in srgb,
-    var(--dsw-alias-bg-base) 42%,
-    var(--dsw-alias-label-primary-foreground) 58%
+    var(--dsw-alias-bg-base) 62%,
+    var(--ds-shadow-ink) 38%
   );
   --ds-surface-raised: color-mix(
     in srgb,
@@ -761,46 +789,56 @@ body[data-ds-dark-theme] {
   --ds-edge-bottom: color-mix(in srgb, var(--ds-light) 26%, transparent);
   --ds-rim: 0 0 0 1px rgb(255 255 255 / 5%);
   --ds-rim-strong: 0 0 0 1px rgb(255 255 255 / 10%);
-  --ds-bloom: var(--ds-bloom-cool);
+  --ds-bloom: var(--ds-bloom-fill);
 
-  --ds-shadow-soft: 0 1px 2px rgb(0 0 0 / 32%), 0 10px 28px rgb(0 0 0 / 26%);
-  --ds-shadow-raised: 0 2px 5px rgb(0 0 0 / 38%), 0 18px 44px rgb(0 0 0 / 34%);
-  --ds-shadow-thumb: 0 1px 2px rgb(0 0 0 / 40%), 0 2px 8px rgb(0 0 0 / 26%);
-  --ds-shadow-panel: 0 2px 6px rgb(0 0 0 / 34%), 0 22px 52px rgb(0 0 0 / 38%);
+  --ds-shadow-soft:
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 32%, transparent),
+    0 10px 28px color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent);
+  --ds-shadow-raised:
+    0 2px 5px color-mix(in srgb, var(--ds-shadow-ink) 38%, transparent),
+    0 18px 44px color-mix(in srgb, var(--ds-shadow-ink) 34%, transparent);
+  --ds-shadow-thumb:
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 40%, transparent),
+    0 2px 8px color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent);
+  --ds-shadow-panel:
+    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 34%, transparent),
+    0 22px 52px color-mix(in srgb, var(--ds-shadow-ink) 38%, transparent);
   --ds-shadow-canvas:
-    0 2px 6px rgb(0 0 0 / 40%), 0 36px 84px -30px rgb(0 0 0 / 78%),
+    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 40%, transparent),
+      0 36px 84px -30px color-mix(in srgb, var(--ds-shadow-ink) 78%, transparent),
     var(--ds-rim-lit);
   --ds-shadow-knob:
-    0 1px 2px rgb(0 0 0 / 45%), 0 22px 48px -16px rgb(0 0 0 / 62%),
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 45%, transparent),
+      0 22px 48px -16px color-mix(in srgb, var(--ds-shadow-ink) 62%, transparent),
     var(--ds-rim-lit);
 
   --ds-btn-inner-light: rgb(255 255 255 / 30%);
   --ds-shadow-button:
     inset 0 1px 0 rgb(255 255 255 / 14%),
     inset 0 -12px 20px -14px var(--ds-btn-inner-light),
-    inset 0 -1px 0 rgb(0 0 0 / 30%),
-    0 2px 4px rgb(0 0 0 / 30%),
+    inset 0 -1px 0 color-mix(in srgb, var(--ds-shadow-ink) 30%, transparent),
+    0 2px 4px color-mix(in srgb, var(--ds-shadow-ink) 30%, transparent),
     0 10px 24px -10px color-mix(in srgb, var(--ds-light) 42%, transparent);
   --ds-shadow-button-hover:
     inset 0 1px 0 rgb(255 255 255 / 18%),
     inset 0 -14px 24px -12px var(--ds-btn-inner-light),
-    inset 0 -1px 0 rgb(0 0 0 / 26%),
-    0 3px 7px rgb(0 0 0 / 34%),
+    inset 0 -1px 0 color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent),
+    0 3px 7px color-mix(in srgb, var(--ds-shadow-ink) 34%, transparent),
     0 16px 34px -10px color-mix(in srgb, var(--ds-light) 62%, transparent);
   --ds-shadow-button-press:
-    inset 0 2px 6px rgb(0 0 0 / 48%),
+    inset 0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 48%, transparent),
     inset 0 -1px 0 rgb(255 255 255 / 6%),
-    0 1px 2px rgb(0 0 0 / 30%);
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 30%, transparent);
   --ds-shadow-key:
     inset 0 1px 0 var(--ds-edge-top),
     var(--ds-rim),
-    0 1px 2px rgb(0 0 0 / 26%);
+    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent);
   --ds-shadow-key-hover:
     inset 0 1px 0 var(--ds-edge-top),
     var(--ds-rim-strong),
-    0 2px 6px rgb(0 0 0 / 30%),
+    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 30%, transparent),
     0 10px 24px -16px color-mix(in srgb, var(--ds-light) 36%, transparent);
   --ds-shadow-key-press:
-    inset 0 2px 4px rgb(0 0 0 / 38%),
+    inset 0 2px 4px color-mix(in srgb, var(--ds-shadow-ink) 38%, transparent),
     var(--ds-rim);
 }

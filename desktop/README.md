@@ -136,24 +136,29 @@ desktop shell).
 ## Design language: Lumen
 
 The desktop is one instrument lit from within. **Night is ink glass with a cool
-moon-glow rising through it; day is warm paper with a low sun behind it.** Every
+moon-glow rising through it; day is white paper with a low sun behind it.** Every
 surface is separated by emitted light — a rim that brightens toward the light
 source and a deep cast shadow — rather than by a border. Geometry moves on a
 spring; light fades slowly. The language is drawn after the theme-switch study
 in `docs/demo/theme-toggle.html`.
 
-Three tokens carry the idea:
+Four tokens carry the idea:
 
 | Token | Role |
 | --- | --- |
-| `--ds-light` | The climate's light (`sun-500` by day, `moon-500` at night). Every emissive surface reads it, so a flip re-lights the app instead of repainting it. |
+| `--ds-light` | The climate's light (`sun-500` by day, `moon-500` at night). Every emissive surface reads it, so a flip re-lights the app instead of repainting it. A named palette brings its own. |
+| `--ds-shadow-ink` | What a cast shadow is mixed from: the climate's ink, never a fixed brown, so a cool palette is not left sitting in a warm shadow. `--ds-shadow-ambient` is that ink with the room's light in it. |
 | `--ds-rim-lit` | The edge: a top highlight, a lower glow of `--ds-light`, and a 1px ring. Replaces `border: 1px solid`. |
 | `--ds-shadow-canvas` / `--ds-shadow-knob` | The two depths: a floating pane, and a control that sits on one. |
 
-The rest is mixed from the alias layer so the named palettes (VS Code, GitHub,
-Tokyo Night) re-light automatically: `--ds-surface-window/canvas/raised/1…3`,
-`--ds-glass`, `--ds-bloom` and the `--ds-tint-*` washes. A component never names
-a colour; it names the role.
+Everything else is mixed from the alias layer, so a named palette (VS Code,
+GitHub, Tokyo Night) replaces the light, the shadow ink and the aliases and the
+whole instrument is re-lit in its temperature rather than tinted over:
+`--ds-surface-window/canvas/raised/1…3`, `--ds-glass`, `--ds-bloom` and the
+`--ds-tint-*` washes. The house palette keeps its warmth in the light and the
+ink — gold light, umber ink — and not in the paper, so the canvas stays white
+and a palette that is not the house's own cannot be tinted by it. A component
+never names a colour; it names the role.
 
 Type is one family: Avenir Next for Latin over the platform CJK face, with a
 short ladder (11 micro · 12 metadata · 13 chrome · 14 body · 16 section ·
