@@ -10,15 +10,18 @@ from pathlib import Path
 
 import pytest
 
+from zenagent import settings
 from zenagent.tools.sandbox import (
     BubblewrapBackend,
     SandboxError,
     SandboxPolicy,
     SeatbeltBackend,
+    configured_sandbox_mode,
     default_policy,
     is_sandbox_denial,
     resolve_active_policy,
     resolve_sandbox_backend,
+    sandbox_status,
 )
 
 HAS_SEATBELT = sys.platform == "darwin" and SeatbeltBackend().is_available()
@@ -49,11 +52,48 @@ async def _run_wrapped(
 # -- Unit tests (portable across all OSes) ------------------------------------
 
 
-def test_resolve_active_policy_defaults_to_off(tmp_path, monkeypatch):
+def test_resolve_active_policy_defaults_to_auto(tmp_path, monkeypatch):
     monkeypatch.delenv("ZENAGENT_SANDBOX", raising=False)
+    monkeypatch.setattr(
+        "zenagent.tools.sandbox.available_backend", lambda: SeatbeltBackend()
+    )
     policy = resolve_active_policy(tmp_path)
-    assert policy.mode == "off"
+    assert policy.mode == "workspace-write"
     assert policy.workspace == tmp_path.resolve()
+
+
+def test_resolve_active_policy_reads_persisted_pref_and_env_overrides(
+    tmp_path, monkeypatch
+):
+    monkeypatch.delenv("ZENAGENT_SANDBOX", raising=False)
+    monkeypatch.setattr(
+        "zenagent.tools.sandbox.available_backend", lambda: SeatbeltBackend()
+    )
+    assert configured_sandbox_mode() == "auto"
+
+    settings.set_pref("sandbox_mode", "read-only")
+    assert resolve_active_policy(tmp_path).mode == "read-only"
+
+    settings.set_pref("sandbox_mode", "off")
+    assert resolve_active_policy(tmp_path).mode == "off"
+
+    # Explicit ZENAGENT_SANDBOX env var takes precedence over persisted pref.
+    monkeypatch.setenv("ZENAGENT_SANDBOX", "workspace-write")
+    assert resolve_active_policy(tmp_path).mode == "workspace-write"
+
+    status = sandbox_status()
+    assert status["sandbox_mode"] == "off"
+    assert status["sandbox_effective"] == "workspace-write"
+    assert status["sandbox_backend"] == "seatbelt"
+    assert status["sandbox_env_override"] == "workspace-write"
+
+
+def test_resolve_active_policy_ignores_corrupt_persisted_pref(tmp_path, monkeypatch):
+    monkeypatch.delenv("ZENAGENT_SANDBOX", raising=False)
+    monkeypatch.setattr("zenagent.tools.sandbox.available_backend", lambda: None)
+    settings.set_pref("sandbox_mode", "not-a-valid-mode")
+    assert configured_sandbox_mode() == "auto"
+    assert resolve_active_policy(tmp_path).mode == "off"
 
 
 def test_resolve_active_policy_rejects_unknown_mode(tmp_path, monkeypatch):

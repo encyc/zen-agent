@@ -19,6 +19,7 @@ import {
   FONT_SCALE_MIN,
   clampFontScale,
   useApprovalStore,
+  useNoticeStore,
   useSettingsStore,
   type Locale,
   type ThemeId,
@@ -386,17 +387,43 @@ export function SettingsPage() {
   const [tab, setTab] = useState<Tab>('appearance')
   const [query, setQuery] = useState('')
   const [goalPauseOnLeave, setGoalPauseOnLeave] = useState(false)
+  const [sandboxMode, setSandboxMode] = useState<'auto' | 'workspace-write' | 'read-only' | 'off'>(
+    'auto',
+  )
+  const [sandboxEffective, setSandboxEffective] = useState<'off' | 'workspace-write' | 'read-only'>(
+    'off',
+  )
+  const [sandboxBackend, setSandboxBackend] = useState('')
+  const [sandboxEnvOverride, setSandboxEnvOverride] = useState<string | null>(null)
+  const sandboxSeq = useRef(0)
+
+  function applyPrefsFrame(frame: unknown) {
+    const data = frame as {
+      prefs?: Record<string, unknown>
+      sandbox_mode?: 'auto' | 'workspace-write' | 'read-only' | 'off'
+      sandbox_effective?: 'off' | 'workspace-write' | 'read-only'
+      sandbox_backend?: string
+      sandbox_env_override?: string | null
+    }
+    if (data.prefs !== undefined) {
+      setGoalPauseOnLeave(Boolean(data.prefs.goal_pause_on_session_switch))
+    }
+    if (data.sandbox_mode !== undefined) setSandboxMode(data.sandbox_mode)
+    if (data.sandbox_effective !== undefined) setSandboxEffective(data.sandbox_effective)
+    if (data.sandbox_backend !== undefined) setSandboxBackend(data.sandbox_backend)
+    if (data.sandbox_env_override !== undefined) setSandboxEnvOverride(data.sandbox_env_override)
+  }
 
   useEffect(() => {
     let cancelled = false
+    const seq = sandboxSeq.current
     void useAppStore
       .getState()
       .client()
       .send({ type: 'prefs' })
       .then((frame) => {
-        if (cancelled) return
-        const prefs = (frame as { prefs?: Record<string, unknown> }).prefs
-        setGoalPauseOnLeave(Boolean(prefs?.goal_pause_on_session_switch))
+        if (cancelled || seq !== sandboxSeq.current) return
+        applyPrefsFrame(frame)
       })
       .catch(() => {})
     return () => {
@@ -422,6 +449,56 @@ export function SettingsPage() {
         value,
       })
   }
+
+  function changeSandboxMode(value: 'auto' | 'workspace-write' | 'read-only' | 'off') {
+    const previous = sandboxMode
+    const seq = ++sandboxSeq.current
+    setSandboxMode(value)
+    void useAppStore
+      .getState()
+      .client()
+      .send({
+        type: 'set_pref',
+        name: 'sandbox_mode',
+        value,
+      })
+      .then((frame) => {
+        if (seq !== sandboxSeq.current) return
+        applyPrefsFrame(frame)
+      })
+      .catch(() => {
+        if (seq !== sandboxSeq.current) return
+        setSandboxMode(previous)
+        useNoticeStore.getState().show({ kind: 'error', text: t('settings.sandboxSaveFailed') })
+      })
+  }
+
+  const sandboxEffectiveLabel =
+    sandboxEffective === 'workspace-write'
+      ? t('settings.sandboxWorkspaceWrite')
+      : sandboxEffective === 'read-only'
+        ? t('settings.sandboxReadOnly')
+        : t('settings.sandboxOff')
+  const sandboxBackendLabel =
+    sandboxBackend === 'seatbelt'
+      ? 'macOS Seatbelt'
+      : sandboxBackend === 'bubblewrap'
+        ? 'Linux Bubblewrap'
+        : sandboxBackend
+  const sandboxDetail =
+    sandboxEnvOverride !== null && sandboxEnvOverride !== ''
+      ? t('settings.sandboxEnvOverride', {
+          value: sandboxEnvOverride,
+          mode: sandboxEffectiveLabel,
+        })
+      : sandboxBackendLabel !== ''
+        ? t('settings.sandboxActive', {
+            mode: sandboxEffectiveLabel,
+            backend: sandboxBackendLabel,
+          })
+        : sandboxMode === 'workspace-write' || sandboxMode === 'read-only'
+          ? t('settings.sandboxFailClosed')
+          : t('settings.sandboxUnavailable')
   // The palette previews follow the resolved side, so track the system half
   // of 'auto' here too.
   const [systemDark, setSystemDark] = useState(
@@ -744,6 +821,24 @@ export function SettingsPage() {
                     checked={goalPauseOnLeave}
                     label={t('settings.goalPauseOnLeave')}
                     onChange={changeGoalPause}
+                  />
+                </Row>
+              </Card>
+              <Card
+                title={t('settings.security')}
+                caption={t('settings.securityCaption')}
+              >
+                <Row title={t('settings.sandbox')} detail={sandboxDetail}>
+                  <Picker
+                    value={sandboxMode}
+                    label={t('settings.sandbox')}
+                    options={[
+                      { value: 'auto', label: t('settings.sandboxAuto') },
+                      { value: 'workspace-write', label: t('settings.sandboxWorkspaceWrite') },
+                      { value: 'read-only', label: t('settings.sandboxReadOnly') },
+                      { value: 'off', label: t('settings.sandboxOff') },
+                    ]}
+                    onChange={changeSandboxMode}
                   />
                 </Row>
               </Card>
