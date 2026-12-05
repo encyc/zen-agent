@@ -28,28 +28,32 @@ EXCLUDE_PARTS = {"__pycache__"}
 
 # ---------------------------------------------------------------- scanning ---
 
-def scan_modules() -> dict[str, Path]:
+def scan_modules(root: Path | None = None) -> dict[str, Path]:
     """Map dotted module name -> file path for every .py under the package."""
     modules: dict[str, Path] = {}
-    root = REPO / PKG
-    for path in sorted(root.rglob("*.py")):
+    base = (root or REPO) / PKG
+    for path in sorted(base.rglob("*.py")):
         if EXCLUDE_PARTS & set(path.parts):
             continue
-        rel = path.relative_to(REPO)
+        rel = path.relative_to(base)
         parts = list(rel.with_suffix("").parts)
         if parts[-1] == "__init__":
             parts = parts[:-1]
-        modules[".".join(parts)] = path
+        modules[".".join([PKG, *parts])] = path
     return modules
 
 
-def resolve_import(module: str) -> str | None:
+def resolve_import(
+    module: str, modules: dict[str, Path] | None = None
+) -> str | None:
     """Resolve a dotted name to a known module, trying package __init__ too."""
-    if module in MODULES:
+    if modules is None:
+        modules = MODULES
+    if module in modules:
         return module
     while "." in module:
         module = module.rsplit(".", 1)[0]
-        if module in MODULES:
+        if module in modules:
             return module
     return None
 
@@ -99,13 +103,19 @@ def iter_import_nodes(tree: ast.Module, *, runtime: bool = False) -> Iterator[as
             stack.extend(node.body)
 
 
-def parse_file(mod: str, path: Path, *, runtime: bool = False) -> list[str]:
+def parse_file(
+    mod: str,
+    path: Path,
+    *,
+    runtime: bool = False,
+    modules: dict[str, Path] | None = None,
+) -> list[str]:
     """Return in-package modules imported by ``mod``."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     targets: set[str] = set()
 
     def add(target: str) -> None:
-        resolved = resolve_import(target)
+        resolved = resolve_import(target, modules)
         if resolved and resolved != mod:
             targets.add(resolved)
 
