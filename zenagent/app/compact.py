@@ -37,6 +37,7 @@ __all__ = [
     "AUTO_COMPACT_THRESHOLD",
     "KEEP_RECENT_TOKENS",
     "compact",
+    "compact_in_run",
     "manual_keep_recent",
     "maybe_auto_compact",
     "should_auto_compact",
@@ -240,12 +241,15 @@ async def compact_in_run(
     threshold: float = AUTO_COMPACT_THRESHOLD,
     keep_recent_tokens: int = KEEP_RECENT_TOKENS,
     stream_fn: StreamFn | None = None,
+    abort: AbortToken | None = None,
 ) -> list[Message] | None:
     """Compact between tool turns inside a long run when prompt usage nears the window.
 
     Returns the compacted ``[summary, *tail]`` view to swap into ``state.messages``
-    or ``None`` when below threshold or nothing compactable exists.
+    or ``None`` when below threshold, aborted, or nothing compactable exists.
     """
+    if abort is not None and abort.aborted:
+        return None
     if not messages or not should_auto_compact(
         usage, agent.model.context_window, threshold
     ):
@@ -270,6 +274,7 @@ async def compact_in_run(
         api_key=agent.api_key,
         thinking=None,
         session_id=agent.session_id,
+        abort=abort,
     )
     fn = stream_fn or agent.stream_fn or stream_fn_for(agent.model)
     summary = ""
@@ -282,9 +287,10 @@ async def compact_in_run(
                 if isinstance(block, TextContent)
             )
             error = event.partial.error_message
-    if error or not summary.strip():
+    if (abort is not None and abort.aborted) or error or not summary.strip():
         return None
-    set_session_title(session.path, session_title(session.path))
+    if session.path.exists():
+        set_session_title(session.path, session_title(session.path))
     session.append_meta(
         records.compaction(tokens_before, reason="auto_mid_run", kept=len(tail))
     )

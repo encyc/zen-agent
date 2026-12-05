@@ -4,10 +4,12 @@ Gives a delegated coding child its own detached linked Git worktree so parallel
 or experimental edits never collide with the parent working tree. When the child
 finishes:
 
-* clean worktree (no modified/untracked files) -> removed automatically;
-* dirty worktree (edits made) -> promoted onto a named review branch
-  ``zenagent/subagent/<label>-<id>`` and preserved with its diff stat so the
-  parent agent or user can inspect and merge it.
+* clean worktree with no new commits (``HEAD == base_sha`` and clean status) ->
+  removed automatically;
+* dirty worktree or new commits created inside the worktree -> promoted onto a
+  named review branch ``zenagent/subagent/<label>-<id>`` and preserved with its
+  diff stat relative to ``base_sha`` so the parent agent or user can inspect
+  and merge it.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ class WorktreeLease:
     repo_root: Path
     label: str
     short_id: str
+    base_sha: str = ""
     branch: str | None = None
     kept: bool = False
     diff_stat: str = ""
@@ -81,7 +84,7 @@ async def create_isolated_worktree(repo_root: Path, *, label: str) -> WorktreeLe
     root = await git_repo_root(repo_root)
     if root is None:
         raise WorktreeError(f"not inside a Git repository: {repo_root}")
-    safe = _SAFE_LABEL.sub("-", label.strip() or "task").strip("-")[:24] or "task"
+    safe = _SAFE_LABEL.sub("-", label.strip() or "task")[:24].strip("-") or "task"
     short_id = uuid.uuid4().hex[:8]
     parent = Path(tempfile.mkdtemp(prefix=f"zenagent-wt-{safe}-{short_id}-"))
     wt_path = parent / "worktree"
@@ -91,40 +94,64 @@ async def create_isolated_worktree(repo_root: Path, *, label: str) -> WorktreeLe
     if rc != 0:
         shutil.rmtree(parent, ignore_errors=True)
         raise WorktreeError(f"git worktree add failed: {err.strip()}")
+    _, head_out, _ = await _run_git(wt_path, "rev-parse", "HEAD")
     return WorktreeLease(
         path=wt_path.resolve(),
         repo_root=root,
         label=safe,
         short_id=short_id,
+        base_sha=head_out.strip(),
     )
 
 
 async def finalize_isolated_worktree(lease: WorktreeLease) -> WorktreeLease:
-    """Drop clean worktrees automatically; branch and keep dirty ones for review."""
+    """Drop clean unchanged worktrees; branch and keep dirty or committed ones."""
     if not lease.path.exists():
         lease.kept = False
         return lease
-    rc, status_out, _ = await _run_git(lease.path, "status", "--porcelain")
-    lines = [line for line in status_out.splitlines() if line.strip()]
-    if rc == 0 and not lines:
-        await _run_git(
+    rc_st, status_out, _ = await _run_git(lease.path, "status", "--porcelain")
+    status_lines = [line for line in status_out.splitlines() if line.strip()]
+    rc_head, cur_head_out, _ = await _run_git(lease.path, "rev-parse", "HEAD")
+    cur_sha = cur_head_out.strip() if rc_head == 0 else ""
+    has_commits = bool(lease.base_sha and cur_sha and cur_sha != lease.base_sha)
+
+    if rc_st == 0 and not status_lines and not has_commits:
+        rc_rm, _, _ = await _run_git(
             lease.repo_root, "worktree", "remove", "--force", str(lease.path)
         )
         shutil.rmtree(lease.path.parent, ignore_errors=True)
+        if rc_rm != 0:
+            await _run_git(lease.repo_root, "worktree", "prune")
         lease.kept = False
         lease.changed_files = []
         lease.diff_stat = ""
         return lease
 
-    # Changes exist: create a named branch so the work is easy to review/merge.
+    # Changes or commits exist: create a named branch so work is never dangling.
     branch = f"zenagent/subagent/{lease.label}-{lease.short_id}"
     rc_br, _, _ = await _run_git(lease.path, "checkout", "-b", branch)
     if rc_br == 0:
         lease.branch = branch
-    lease.changed_files = [
-        line[3:].strip() for line in lines if len(line) > 3 and line[3:].strip()
-    ]
-    _, stat_out, _ = await _run_git(lease.path, "diff", "--stat", "HEAD")
+
+    diff_ref = lease.base_sha or "HEAD"
+    changed: list[str] = []
+    seen: set[str] = set()
+    for line in status_lines:
+        path = line[3:].strip() if len(line) > 3 else ""
+        if path and path not in seen:
+            seen.add(path)
+            changed.append(path)
+    if has_commits:
+        _, names_out, _ = await _run_git(
+            lease.path, "diff", "--name-only", f"{diff_ref}..HEAD"
+        )
+        for name in names_out.splitlines():
+            cleaned = name.strip()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                changed.append(cleaned)
+    lease.changed_files = changed
+    _, stat_out, _ = await _run_git(lease.path, "diff", "--stat", diff_ref)
     lease.diff_stat = stat_out.strip()
     lease.kept = True
     return lease

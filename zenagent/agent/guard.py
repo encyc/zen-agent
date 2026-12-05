@@ -41,12 +41,22 @@ _REASON_ARGS_LIMIT = 120
 #: Number normalization for semantic tool error fingerprints (line numbers, PIDs, timings).
 _ERROR_NUM_RE = re.compile(r"\d+(?:\.\d+)?")
 _ERROR_WS_RE = re.compile(r"\s+")
+#: Generic bash header / summary lines that carry no distinct failure cause.
+_EXIT_CODE_LINE = re.compile(r"^exit code:\s*-?\d+\s*$")
+_SUMMARY_TAIL_LINE = re.compile(
+    r"^(?:=+\s.*=+|Found \d+ errors? in \d+ files?)\s*$", re.IGNORECASE
+)
 #: Minimum number of A<->B alternations before flagging an oscillating loop.
 _MIN_OSCILLATION_ROUNDS = 4
 
 
 def _error_fingerprint(outcomes: list | None) -> tuple[tuple[str, str], ...] | None:
-    """Normalized failure signature for a tool batch, or None when all succeeded."""
+    """Normalized failure signature for a tool batch, or None when all succeeded.
+
+    Strips generic ``exit code: N`` headers and test-runner summary tails so
+    unrelated failing probes (``rg``, different ``pytest`` files) never collide
+    onto the same signature.
+    """
     if not outcomes:
         return None
     failed: list[tuple[str, str]] = []
@@ -65,9 +75,21 @@ def _error_fingerprint(outcomes: list | None) -> tuple[tuple[str, str], ...] | N
         raw = "\n".join(
             getattr(b, "text", "") for b in blocks if getattr(b, "text", "")
         ).strip()
-        lines = [line.strip() for line in raw.splitlines() if line.strip()]
+        meaningful = [
+            line.strip()
+            for line in raw.splitlines()
+            if line.strip()
+            and not _EXIT_CODE_LINE.match(line.strip())
+            and not _SUMMARY_TAIL_LINE.match(line.strip())
+        ]
+        if not meaningful:
+            # Output-less non-zero probes (e.g. `rg`, `test -f`, `diff -q`) are
+            # normal exploration, not identical tool failures.
+            continue
         snippet = (
-            f"{lines[0]} | {lines[-1]}" if len(lines) > 1 else (lines[0] if lines else "")
+            f"{meaningful[0]} | {meaningful[-1]}"
+            if len(meaningful) > 1
+            else meaningful[0]
         )
         norm = _ERROR_WS_RE.sub(" ", _ERROR_NUM_RE.sub("#", snippet))[:180]
         failed.append((call.name, norm))
@@ -121,6 +143,8 @@ class RunawayDetector:
         identical normalized tool failures.
         """
         if all(is_poll_call(call) for call in calls):
+            self._last = None
+            self._prev_sig = None
             self._streak = 0
             self._osc_streak = 0
             self._error_streak = 0
@@ -133,6 +157,7 @@ class RunawayDetector:
         # 1. Exact identical batch repeat.
         if signature == self._last:
             self._streak += 1
+            self._prev_sig = None
             self._osc_streak = 0
         else:
             # 2. Period-2 oscillation (A -> B -> A -> B ...).
@@ -141,7 +166,6 @@ class RunawayDetector:
             else:
                 self._osc_streak = 0
             self._prev_sig = self._last
-            self._prev_desc = desc if self._last is None else self._prev_desc
             self._last = signature
             self._streak = 1
 

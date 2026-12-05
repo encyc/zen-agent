@@ -9,6 +9,7 @@ the session binding.
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import time
 import uuid
@@ -81,7 +82,8 @@ def _env_float(name: str) -> float:
     if not raw:
         return 0.0
     try:
-        return max(0.0, float(raw))
+        value = float(raw)
+        return max(0.0, value) if math.isfinite(value) else 0.0
     except ValueError:
         return 0.0
 
@@ -486,9 +488,12 @@ class GoalController:
         if state.no_progress_turns >= 3:
             return self._finish("blocked", "no progress for 3 goal turns")
 
-        budget_reason = self._budget_exceeded_reason(state)
-        if budget_reason is not None:
-            return self._finish("budget_limited", budget_reason)
+        # Token/wall-clock ceilings stop before invoking a paid verifier;
+        # ``max_turns`` is checked after verification so the final turn can
+        # still complete the objective.
+        pre_budget = self._budget_exceeded_reason(state, include_turns=False)
+        if pre_budget is not None:
+            return self._finish("budget_limited", pre_budget)
 
         verifier = self._check_verifier if state.check else self._verifier
         if verifier is None:
@@ -522,6 +527,9 @@ class GoalController:
                 return self._finish(
                     "blocked", f"verifier failed 3 times: {exc}"
                 )
+            post_err_budget = self._budget_exceeded_reason(state)
+            if post_err_budget is not None:
+                return self._finish("budget_limited", post_err_budget)
             self._persist()
             return GoalDecision(
                 "continue",
@@ -566,6 +574,10 @@ class GoalController:
                     f"check keeps failing identically: {verdict.reason}",
                 )
 
+        budget_reason = self._budget_exceeded_reason(state)
+        if budget_reason is not None:
+            return self._finish("budget_limited", budget_reason)
+
         self._persist()
         return GoalDecision(
             "continue",
@@ -574,9 +586,11 @@ class GoalController:
             reason=verdict.reason,
         )
 
-    def _budget_exceeded_reason(self, state: GoalState) -> str | None:
+    def _budget_exceeded_reason(
+        self, state: GoalState, *, include_turns: bool = True
+    ) -> str | None:
         limits = self._limits
-        if limits.max_turns > 0 and state.turns_used >= limits.max_turns:
+        if include_turns and limits.max_turns > 0 and state.turns_used >= limits.max_turns:
             return f"turn budget reached ({state.turns_used}/{limits.max_turns})"
         if limits.max_tokens > 0 and state.tokens_used >= limits.max_tokens:
             return f"token budget reached ({state.tokens_used}/{limits.max_tokens})"

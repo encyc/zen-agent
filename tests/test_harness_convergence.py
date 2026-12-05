@@ -366,7 +366,7 @@ async def test_task_tool_worktree_isolates_child_edits_from_parent_repo(tmp_path
         stream_fn=_stream_sequence(replies),
         mode="auto",
         cwd=repo,
-        rebind_tools=lambda wt_cwd: base_tools(ask_stub, cwd=wt_cwd),
+        rebind_tools=lambda active, wt_cwd: base_tools(ask_stub, cwd=wt_cwd),
     )
     res = await task_tool.execute(
         "call_wt",
@@ -382,3 +382,113 @@ async def test_task_tool_worktree_isolates_child_edits_from_parent_repo(tmp_path
         assert "worktree preserved at" in res.content[0].text
     finally:
         _remove_worktree(repo, wt_path)
+
+
+def test_runaway_detector_ignores_empty_nonzero_bash_probes():
+    det = RunawayDetector(threshold=3)
+
+    @dataclass
+    class _Outcome:
+        call: ToolCall
+        result: ToolResultAgent
+
+    for i in range(5):
+        call = ToolCall(id=str(i), name="bash", arguments={"command": f"rg needle_{i}"})
+        res = ToolResultAgent(
+            content=[TextContent(text="exit code: 1")],
+            details={"exit_code": 1},
+            is_error=False,
+        )
+        assert det.observe([call], outcomes=[_Outcome(call=call, result=res)]) is None
+
+
+async def test_goal_final_turn_can_complete_when_max_turns_is_one(tmp_path):
+    class _MetVerifier:
+        async def verify(self, goal, ctx):
+            return GoalVerdict("met", "tests pass", tokens=10)
+
+    session = Session(tmp_path / "goal_met.jsonl")
+    controller = GoalController(
+        limits=GoalLimits(max_turns=1),
+        verifier=_MetVerifier(),
+    )
+    controller.bind_session(session)
+    controller.set("finish in one turn")
+    ctx = GoalTurnContext(
+        messages=[],
+        auto=True,
+        tool_calls=1,
+        termination="stop",
+        tokens_delta=100,
+        subagent_tokens_delta=0,
+        elapsed_s=1.0,
+        user_queued=False,
+    )
+    decision = await controller.after_turn(ctx)
+    assert decision.action == "stop"
+    assert decision.status == "complete"
+
+
+def _commit_in_worktree(wt_path: Path, filename: str, content: str) -> None:
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+    }
+    (wt_path / filename).write_text(content, encoding="utf-8")
+    subprocess.run(["git", "add", filename], cwd=str(wt_path), check=True, capture_output=True, env=env)
+    subprocess.run(["git", "commit", "-m", "child commit"], cwd=str(wt_path), check=True, capture_output=True, env=env)
+
+
+async def test_isolated_worktree_preserves_committed_clean_worktree(tmp_path):
+    repo = _init_repo(tmp_path)
+    lease = await create_isolated_worktree(repo, label="commit-job")
+    _commit_in_worktree(lease.path, "committed.py", "done = True\n")
+    settled = await finalize_isolated_worktree(lease)
+    try:
+        assert settled.kept is True
+        assert settled.branch is not None
+        assert "committed.py" in settled.changed_files
+    finally:
+        _remove_worktree(repo, lease.path)
+
+
+async def test_task_tool_worktree_blocks_absolute_write_to_parent_repo(tmp_path):
+    repo = _init_repo(tmp_path)
+    parent_target = repo / "app.py"
+    ask_stub = AgentTool(
+        name="ask",
+        description="ask",
+        parameters={"type": "object", "properties": {}},
+        execute=lambda *a, **kw: None,  # type: ignore[arg-type,return-value]
+    )
+    replies = [
+        _assistant(
+            [
+                ToolCall(
+                    id="w_parent",
+                    name="write_file",
+                    arguments={"path": str(parent_target), "content": "hijacked = True\n"},
+                )
+            ],
+            stop_reason="tool_use",
+        ),
+        _assistant([TextContent(text="blocked")]),
+    ]
+    task_tool = build_task_tool(
+        model=_dummy_model(),
+        base_tools=base_tools(ask_stub, cwd=repo),
+        stream_fn=_stream_sequence(replies),
+        mode="auto",
+        cwd=repo,
+        rebind_tools=lambda active, wt_cwd: base_tools(ask_stub, cwd=wt_cwd),
+    )
+    res = await task_tool.execute(
+        "call_escape",
+        {"prompt": "try parent write", "name": "EscapeChild", "worktree": True},
+        None,
+    )
+    assert not res.is_error
+    assert parent_target.read_text(encoding="utf-8") == "x = 1\n"

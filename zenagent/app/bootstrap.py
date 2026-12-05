@@ -423,6 +423,30 @@ def adopt_frontend_stack(
     return chat, services, commands
 
 
+def _rebind_cwd_tools(runtime: Runtime, active_tools, wt_cwd: Path):
+    """Replace only cwd-bound builtin fs/bash tools, preserving MCP/ext tools."""
+    bound_map = {
+        tool.name: tool
+        for tool in base_tools(
+            runtime.ask_tool,
+            shell_max_output_bytes=runtime.limits.shell_max_output_bytes,
+            cwd=wt_cwd,
+        )
+        if tool.name
+        in {
+            "read_file",
+            "read_image",
+            "write_file",
+            "edit_file",
+            "list_dir",
+            "bash",
+            "glob",
+            "grep",
+        }
+    }
+    return [bound_map.get(tool.name, tool) for tool in active_tools]
+
+
 def _build_task_tool(
     runtime: Runtime, stream_fn, gate: PermissionGate | PermissionBroker
 ):
@@ -450,10 +474,8 @@ def _build_task_tool(
         ),
         before_tool_call=gate.before_tool_call,
         cwd=lambda: runtime.cwd,
-        rebind_tools=lambda wt_cwd: base_tools(
-            runtime.ask_tool,
-            shell_max_output_bytes=runtime.limits.shell_max_output_bytes,
-            cwd=wt_cwd,
+        rebind_tools=lambda active, wt_cwd: _rebind_cwd_tools(
+            runtime, active, wt_cwd
         ),
     )
 

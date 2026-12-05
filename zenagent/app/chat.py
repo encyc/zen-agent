@@ -59,16 +59,32 @@ def _inflight_task_ids() -> set[str]:
 
 
 def attach_mid_run_compactor(runtime: Runtime, agent) -> None:
-    """Wire mid-run turn-boundary compaction onto ``agent``."""
+    """Wire mid-run turn-boundary compaction onto ``agent``.
+
+    Flushes pending transcript appends before writing the compaction boundary
+    and resets ``guard.last_usage`` + ``rewind`` afterwards so the fresh summary
+    is never pruned on the next turn.
+    """
 
     async def _compact_mid_run(messages, usage):
-        return await compact_in_run(
+        if not getattr(runtime, "auto_compact", True):
+            return None
+        if not await runtime._flush_unpersisted(runtime.session):
+            return None
+        run = getattr(agent, "_run", None)
+        abort = run.abort if run is not None else None
+        compacted = await compact_in_run(
             messages,
             usage,
             agent=agent,
             session=runtime.session,
             threshold=runtime.limits.compact_threshold,
+            abort=abort,
         )
+        if compacted is not None:
+            runtime.guard.last_usage = None
+            runtime.rewind.clear()
+        return compacted
 
     agent.compact_context = _compact_mid_run
 

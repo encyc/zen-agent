@@ -148,14 +148,19 @@ _MAX_LENGTH_FAILURES = 2
 
 
 async def _maybe_compact_mid_run(
-    state: AgentState, config: AgentConfig, usage: Usage | None
+    state: AgentState,
+    config: AgentConfig,
+    usage: Usage | None,
+    abort: AbortToken | None,
 ) -> None:
     """Run the optional mid-run compaction hook safely at a turn boundary."""
-    if config.compact_context is None:
+    if config.compact_context is None or (abort is not None and abort.aborted):
         return
     try:
         compacted = await config.compact_context(list(state.messages), usage)
     except Exception:  # noqa: BLE001 - compaction failure must never abort a run
+        return
+    if abort is not None and abort.aborted:
         return
     if compacted is not None:
         state.messages[:] = compacted
@@ -412,7 +417,7 @@ async def agent_loop(
                 detail = runaway
                 break
 
-            await _maybe_compact_mid_run(state, config, final.usage)
+            await _maybe_compact_mid_run(state, config, final.usage, abort)
 
             if config.get_steering_messages is not None:
                 steered = await config.get_steering_messages()
