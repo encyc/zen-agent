@@ -208,9 +208,11 @@ def test_gen_ts_files_are_skipped(tmp_path):
 # ---------------------------------------------------------------- catalogs ---
 
 def _catalog(path: Path, entries: int, code_lines: int = 0) -> None:
+    """Valid Python: entries are the dictionary, code lines follow it (regex
+    classification treats the two identically)."""
     body = "".join(f'    "key{i}": "value {i}",\n' for i in range(entries))
-    body += "".join(f"    x{i} = {i}\n" for i in range(code_lines))
-    path.write_text(f"D = {{\n{body}}}\n")
+    code = "".join(f"x{i} = {i}\n" for i in range(code_lines))
+    path.write_text(f"D = {{\n{body}}}\n\n{code}")
 
 
 def test_catalog_classification_matches_the_old_rules(tmp_path):
@@ -220,7 +222,7 @@ def test_catalog_classification_matches_the_old_rules(tmp_path):
     _catalog(pkg / "mixed.py", entries=60, code_lines=20)   # ratio 75% < 85%
     _catalog(pkg / "small.py", entries=40)                  # below MIN_ENTRIES
     cats = measure_catalogs(tmp_path)
-    assert cats["zenagent/pure.py"] == (62, 60)
+    assert cats["zenagent/pure.py"] == (63, 60)  # D = { + 60 entries + } + blank
     assert cats["zenagent/mixed.py"][1] is None
     assert cats["zenagent/small.py"][1] is None
 
@@ -246,3 +248,243 @@ def test_module_sccs_empty_when_no_cycle(tmp_path):
     (pkg / "a.py").write_text("import zenagent.b\n")
     (pkg / "b.py").write_text("x = 1\n")
     assert module_sccs(tmp_path) == []
+
+
+# ------------------------------------------------------------ budget gate ---
+# Task 2: verdicts over docs/architecture/budget.json. Fixture layout mirrors
+# the real tree: zenagent/ sources + docs/architecture/budget.json.
+
+import json  # noqa: E402
+
+from check_shape import check, load_budget, update_budget  # noqa: E402
+
+
+def _pkg_file(root: Path, name: str, text: str) -> Path:
+    pkg = root / "zenagent"
+    pkg.mkdir(exist_ok=True)
+    path = pkg / name
+    path.write_text(text)
+    return path
+
+
+def _public_class(n: int) -> str:
+    return "class C:\n" + "".join(
+        f"    def m{i}(self):\n        pass\n" for i in range(n)
+    )
+
+
+def _budget(root: Path, **sections) -> None:
+    (root / "docs" / "architecture").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "architecture" / "budget.json").write_text(
+        json.dumps(sections)
+    )
+
+
+def test_load_budget_missing_file_is_an_empty_budget(tmp_path):
+    assert load_budget(tmp_path) == {}
+
+
+def test_clean_tree_passes_with_no_budget(tmp_path):
+    _pkg_file(tmp_path, "a.py", "x = 1\n")
+    assert check(tmp_path) == []
+
+
+def test_class_growing_past_its_registration_fails(tmp_path):
+    # registered entries must sit over a threshold: a 3-public class cannot
+    # be registered at all (dead-config rule, tested separately).
+    _pkg_file(tmp_path, "c.py", _public_class(45))
+    _budget(tmp_path, classes={"zenagent.c.C": {"public": 45, "attrs": 0, "wmc": 0}})
+    assert check(tmp_path) == []
+    path = _pkg_file(tmp_path, "c.py", _public_class(46))
+    out = check(tmp_path)
+    assert any("zenagent.c.C: public 46 > 45" in v for v in out), (path, out)
+
+
+def test_class_over_threshold_without_entry_fails(tmp_path):
+    _pkg_file(tmp_path, "c.py", _public_class(45))
+    out = check(tmp_path)
+    assert any("zenagent.c.C" in v and "not registered" in v for v in out)
+
+
+def test_registered_class_at_measured_values_passes(tmp_path):
+    _pkg_file(tmp_path, "c.py", _public_class(45))
+    _budget(tmp_path, classes={"zenagent.c.C": {"public": 45, "attrs": 0, "wmc": 0}})
+    assert check(tmp_path) == []
+
+
+def test_class_that_dropped_under_every_threshold_is_dead_config(tmp_path):
+    _pkg_file(tmp_path, "c.py", _public_class(2))
+    _budget(tmp_path, classes={"zenagent.c.C": {"public": 45, "attrs": 0, "wmc": 0}})
+    out = check(tmp_path)
+    assert any("zenagent.c.C" in v and "drop the entry" in v for v in out)
+
+
+def test_class_stale_headroom_must_be_rerecorded(tmp_path):
+    _pkg_file(tmp_path, "c.py", _public_class(45))
+    _budget(tmp_path, classes={"zenagent.c.C": {"public": 60, "attrs": 0, "wmc": 0}})
+    out = check(tmp_path)
+    assert any("recorded at 60 but is 45" in v for v in out)
+
+
+def test_function_growth_fails_on_cx_and_lines(tmp_path):
+    body = "def f():\n    pass\n"
+    _pkg_file(tmp_path, "f.py", body)
+    _budget(tmp_path, functions={"zenagent/f.py::f": {"cx": 0, "lines": 2}})
+    assert check(tmp_path) == []
+    _pkg_file(tmp_path, "f.py", "def f():\n    if x:\n        pass\n    return 1\n")
+    out = check(tmp_path)
+    assert any("zenagent/f.py::f: cx 1 > 0" in v for v in out)
+    assert any("zenagent/f.py::f: lines 4 > 2" in v for v in out)
+
+
+def test_new_giant_function_is_not_gated_ratchet_only(tmp_path):
+    """The functions ruler is a ratchet on registered debt (spec §1b): a new
+    cx-100 function gets no entry and no red light — pinning that this is
+    intentional, not a hole someone forgot to close."""
+    body = "def f(a):\n" + "".join(
+        f"    if a == {i}:\n        return {i}\n" for i in range(40)
+    )
+    _pkg_file(tmp_path, "big.py", body)
+    assert check(tmp_path) == []
+
+
+def test_function_entry_for_a_gone_function_is_dead_config(tmp_path):
+    _pkg_file(tmp_path, "f.py", "x = 1\n")
+    _budget(tmp_path, functions={"zenagent/f.py::f": {"cx": 0, "lines": 2}})
+    out = check(tmp_path)
+    assert any("zenagent/f.py::f" in v and "drop the entry" in v for v in out)
+
+
+def _ts_file(root: Path, rel: str, exports: int) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(f"export const v{i} = {i}\n" for i in range(exports)))
+
+
+def test_export_surface_gates_growth_and_unregistered_files(tmp_path):
+    _ts_file(tmp_path, "desktop/src/m.ts", 30)
+    out = check(tmp_path)
+    assert any("desktop/src/m.ts" in v and "not registered" in v for v in out)
+    _budget(tmp_path, exports={"desktop/src/m.ts": 30})
+    assert check(tmp_path) == []
+    _ts_file(tmp_path, "desktop/src/m.ts", 31)
+    assert any("desktop/src/m.ts: exports 31 > 30" in v for v in check(tmp_path))
+
+
+def test_export_entry_under_the_cap_is_dead_config(tmp_path):
+    _ts_file(tmp_path, "desktop/src/m.ts", 20)
+    _budget(tmp_path, exports={"desktop/src/m.ts": 30})
+    out = check(tmp_path)
+    assert any("desktop/src/m.ts" in v and "drop the entry" in v for v in out)
+
+
+def _ring(root: Path, names: list[str]) -> None:
+    for i, n in enumerate(names):
+        _pkg_file(root, f"{n}.py", f"import zenagent.{names[(i + 1) % len(names)]}\n")
+
+
+def test_unregistered_cycle_is_a_new_cycle_violation(tmp_path):
+    _ring(tmp_path, ["a", "b"])
+    out = check(tmp_path)
+    assert any("new import cycle" in v and "zenagent.a" in v for v in out)
+
+
+def test_registered_cycle_passes_at_measured_members_and_edges(tmp_path):
+    _ring(tmp_path, ["a", "b"])
+    _budget(tmp_path, cycles=[{"members": ["zenagent.a", "zenagent.b"], "edges": 2}])
+    assert check(tmp_path) == []
+
+
+def test_cycle_growing_a_member_fails(tmp_path):
+    _ring(tmp_path, ["a", "b"])
+    _budget(tmp_path, cycles=[{"members": ["zenagent.a", "zenagent.b"], "edges": 2}])
+    _pkg_file(tmp_path, "c.py", "import zenagent.a\n")
+    _pkg_file(tmp_path, "b.py", "import zenagent.a\nimport zenagent.c\n")
+    out = check(tmp_path)
+    assert any("cycle grew" in v for v in out)
+
+
+def test_cycle_edge_growth_with_same_members_fails(tmp_path):
+    _ring(tmp_path, ["a", "b", "c"])  # ring: 3 edges
+    _budget(
+        tmp_path,
+        cycles=[{"members": ["zenagent.a", "zenagent.b", "zenagent.c"], "edges": 3}],
+    )
+    assert check(tmp_path) == []
+    _pkg_file(tmp_path, "a.py", "import zenagent.b\nimport zenagent.c\n")  # chord
+    out = check(tmp_path)
+    assert any("cycle edges 4 > 3" in v for v in out)
+
+
+def test_cycle_splitting_is_allowed_shrink(tmp_path):
+    _ring(tmp_path, ["a", "b", "c"])
+    _budget(
+        tmp_path,
+        cycles=[{"members": ["zenagent.a", "zenagent.b", "zenagent.c"], "edges": 3}],
+    )
+    _pkg_file(tmp_path, "c.py", "x = 1\n")  # break c->a: SCC splits
+    assert check(tmp_path) == []
+
+
+def test_malformed_cycle_entry_is_reported(tmp_path):
+    _pkg_file(tmp_path, "a.py", "x = 1\n")
+    _budget(tmp_path, cycles=[["zenagent.a", "zenagent.b"]])
+    out = check(tmp_path)
+    assert any("malformed cycle entry" in v for v in out)
+
+
+def test_catalog_over_the_entry_cap_fails(tmp_path):
+    body = "".join(f'    "k{i}": "v {i}",\n' for i in range(900))
+    _pkg_file(tmp_path, "cat.py", f"D = {{\n{body}}}\n")
+    out = check(tmp_path)
+    assert any("900 entries" in v and "zenagent/cat.py" in v for v in out)
+
+
+def test_registered_catalog_passes_then_growth_fails(tmp_path):
+    body = "".join(f'    "k{i}": "v {i}",\n' for i in range(900))
+    _pkg_file(tmp_path, "cat.py", f"D = {{\n{body}}}\n")
+    _budget(tmp_path, catalogs={"zenagent/cat.py": 900})
+    assert check(tmp_path) == []
+    body = body + '    "kx": "vx",\n'
+    _pkg_file(tmp_path, "cat.py", f"D = {{\n{body}}}\n")
+    assert any("901 entries" in v for v in check(tmp_path))
+
+
+def test_catalog_that_gains_logic_cannot_escape_every_ruler(tmp_path):
+    """Without the LOC cap, a dictionary stuffed with logic used to leave all
+    rulers' scope: ≥50 entries but ratio below 85% and >800 lines must fail."""
+    pkg = tmp_path / "zenagent"
+    pkg.mkdir(exist_ok=True)
+    _catalog(pkg / "sneaky.py", entries=100, code_lines=750)
+    out = check(tmp_path)
+    assert any("dropped out of catalog territory" in v for v in out)
+
+
+def test_stray_top_level_budget_keys_are_reported(tmp_path):
+    _pkg_file(tmp_path, "a.py", "x = 1\n")
+    _budget(tmp_path, classes={}, zenagent={"zenagent/a.py": 999})
+    out = check(tmp_path)
+    assert any('stray top-level key "zenagent"' in v for v in out)
+
+
+def test_update_shrinks_drops_and_never_adds(tmp_path, capsys):
+    _pkg_file(tmp_path, "c.py", _public_class(45))          # shrank from 60
+    _pkg_file(tmp_path, "gone.py", "x = 1\n")               # entry's fn is gone
+    _pkg_file(tmp_path, "new.py", _public_class(50))        # over threshold, unregistered
+    _budget(
+        tmp_path,
+        classes={"zenagent.c.C": {"public": 60, "attrs": 0, "wmc": 0}},
+        functions={"zenagent/gone.py::f": {"cx": 0, "lines": 2}},
+        _notes={"_readme": "keep me"},
+    )
+    assert update_budget(tmp_path) == 0
+    data = json.loads(
+        (tmp_path / "docs" / "architecture" / "budget.json").read_text()
+    )
+    assert data["classes"] == {"zenagent.c.C": {"public": 45, "attrs": 0, "wmc": 0}}
+    assert data["functions"] == {}
+    assert data["_notes"]["_readme"] == "keep me"
+    printed = capsys.readouterr().out
+    assert "45" in printed and "drop" in printed
+    # update must not silence the unregistered over-threshold class:
+    assert any("zenagent.new.C" in v and "not registered" in v for v in check(tmp_path))

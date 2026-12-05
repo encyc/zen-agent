@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import json
 import re
 import sys
 from pathlib import Path
@@ -318,40 +319,50 @@ def count_ts_exports(root: Path) -> dict[str, int]:
 
 # ---------------------------------------------------------------- catalogs ---
 
-def _measure_catalog_file(path: Path) -> tuple[int, int | None]:
-    """(physical lines, entry count when the file qualifies as a catalog).
-
-    Ported verbatim from the deleted LOC gate: ≥ CATALOG_MIN_ENTRIES entries
-    and ≥ CATALOG_ENTRY_RATIO of the counted lines as entries.
-    """
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    entry_re = _PY_ENTRY if path.suffix == ".py" else _TS_ENTRY
-    entries = 0
-    code = 0
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith(_COMMENT_PREFIXES):
-            continue
-        if entry_re.match(line):
-            entries += 1
-        else:
-            code += 1
-    counted = entries + code
-    if entries < CATALOG_MIN_ENTRIES or not counted:
-        return len(lines), None
-    if entries / counted < CATALOG_ENTRY_RATIO:
-        return len(lines), None
-    return len(lines), entries
-
-
 def measure_catalogs(root: Path) -> dict[str, tuple[int, int | None]]:
     """Catalog classification for python + TS files, keyed by relpath."""
-    out: dict[str, tuple[int, int | None]] = {}
+    return {
+        rel: (lines, entries if is_catalog else None)
+        for rel, (lines, entries, _code, is_catalog) in _catalog_stats(root).items()
+    }
+
+
+def _catalog_stats(root: Path) -> dict[str, tuple[int, int, int, bool]]:
+    """relpath -> (lines, raw entries, code lines, qualifies as catalog).
+
+    ``entries`` stays visible even for non-catalogs: the escape guard needs
+    the raw count to catch a dictionary that gained enough logic to drop out
+    of catalog territory.
+    """
+    out: dict[str, tuple[int, int, int, bool]] = {}
     py = {p for pkg in PY_CLASS_ROOTS for p in (root / pkg).rglob("*.py")}
     for path in sorted(py | set(_ts_files(root))):
         if "__pycache__" in path.parts:
             continue
-        out[path.relative_to(root).as_posix()] = _measure_catalog_file(path)
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        entry_re = _PY_ENTRY if path.suffix == ".py" else _TS_ENTRY
+        entries = 0
+        code = 0
+        for line in lines:
+            stripped = line.strip()
+            if not stripped or stripped.startswith(_COMMENT_PREFIXES):
+                continue
+            if entry_re.match(line):
+                entries += 1
+            else:
+                code += 1
+        counted = entries + code
+        is_catalog = (
+            counted > 0
+            and entries >= CATALOG_MIN_ENTRIES
+            and entries / counted >= CATALOG_ENTRY_RATIO
+        )
+        out[path.relative_to(root).as_posix()] = (
+            len(lines),
+            entries,
+            code,
+            is_catalog,
+        )
     return out
 
 
@@ -385,3 +396,474 @@ def scc_edge_count(scc: set[str], root: Path) -> int:
         for dst in targets
         if dst in scc
     )
+
+
+# -------------------------------------------------------------- budget gate ---
+
+#: Top-level budget keys the gate actually reads, plus the note block. A bare
+#: key is dead config — the gate never sees it, which is worse than a
+#: violation (a cap nobody enforces reads like a cap that is holding).
+BUDGET_SECTIONS = ("classes", "functions", "exports", "cycles", "catalogs", "_notes")
+
+BUDGET_PATH = Path("docs") / "architecture" / "budget.json"
+
+_CLASS_THRESHOLD_KEYS = ("public", "attrs", "wmc")
+_FUNCTION_METRIC_KEYS = ("cx", "lines")
+
+
+def _budget_file(root: Path) -> Path:
+    return root / BUDGET_PATH
+
+
+def load_budget(root: Path) -> dict:
+    """The budget document; a missing file is an empty budget."""
+    path = _budget_file(root)
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {}
+
+
+def _dump_budget(root: Path, budget: dict) -> None:
+    path = _budget_file(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(budget, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
+def _stray_keys(budget: dict) -> list[str]:
+    return [
+        f"{BUDGET_PATH.as_posix()}: stray top-level key \"{key}\": {value} "
+        f"(move it under one of {', '.join(BUDGET_SECTIONS)})"
+        for key, value in budget.items()
+        if key not in BUDGET_SECTIONS
+    ]
+
+
+def _registered_metrics(entry) -> dict[str, int] | None:
+    """A classes entry must be a {public, attrs, wmc} dict of ints."""
+    if not isinstance(entry, dict):
+        return None
+    return {
+        key: entry[key]
+        for key in _CLASS_THRESHOLD_KEYS
+        if isinstance(entry.get(key), int)
+    }
+
+
+def _check_classes(budget: dict, measured: dict[str, ClassMetric]) -> list[str]:
+    out: list[str] = []
+    entries = budget.get("classes", {})
+    for name, entry in sorted(entries.items()):
+        metrics = measured.get(name)
+        registered = _registered_metrics(entry)
+        if metrics is None or registered is None or len(registered) != 3:
+            out.append(
+                f"classes {name}: allowlisted but the class or its "
+                "public/attrs/wmc entry is gone: drop the entry"
+            )
+            continue
+        if all(
+            getattr(metrics, key) < CLASS_THRESHOLDS[key]
+            for key in _CLASS_THRESHOLD_KEYS
+        ):
+            out.append(
+                f"classes {name}: allowlisted but under every threshold: "
+                "drop the entry"
+            )
+            continue
+        for key in _CLASS_THRESHOLD_KEYS:
+            cap = registered[key]
+            have = getattr(metrics, key)
+            if have > cap:
+                out.append(f"classes {name}: {key} {have} > {cap}")
+            elif cap - have > SLACK:
+                out.append(
+                    f"classes {name}: {key} recorded at {cap} but is {have}: "
+                    "re-record with --update"
+                )
+    for name, metrics in sorted(measured.items()):
+        over = [
+            f"{key} {getattr(metrics, key)}"
+            for key in _CLASS_THRESHOLD_KEYS
+            if getattr(metrics, key) >= CLASS_THRESHOLDS[key]
+            and name not in entries
+        ]
+        if over:
+            out.append(
+                f"classes {name}: {', '.join(over)} over the registration "
+                "threshold and not registered (add it to budget.json "
+                "classes with a reason in _notes)"
+            )
+    return out
+
+
+def _check_functions(budget: dict, measured: dict[str, FunctionMetric]) -> list[str]:
+    out: list[str] = []
+    entries = budget.get("functions", {})
+    for name, entry in sorted(entries.items()):
+        metrics = measured.get(name)
+        if metrics is None or not isinstance(entry, dict) or not all(
+            isinstance(entry.get(key), int) for key in _FUNCTION_METRIC_KEYS
+        ):
+            out.append(
+                f"functions {name}: allowlisted but the function or its "
+                "cx/lines entry is gone: drop the entry"
+            )
+            continue
+        for key in _FUNCTION_METRIC_KEYS:
+            cap, have = entry[key], getattr(metrics, key)
+            if have > cap:
+                out.append(f"functions {name}: {key} {have} > {cap}")
+            elif cap - have > SLACK:
+                out.append(
+                    f"functions {name}: {key} recorded at {cap} but is {have}: "
+                    "re-record with --update"
+                )
+    return out
+
+
+def _check_exports(budget: dict, measured: dict[str, int]) -> list[str]:
+    out: list[str] = []
+    entries = budget.get("exports", {})
+    for rel, cap in sorted(entries.items()):
+        have = measured.get(rel)
+        if have is None:
+            out.append(
+                f"exports {rel}: allowlisted at {cap} but not scanned: drop the entry"
+            )
+            continue
+        if have > cap:
+            out.append(f"exports {rel}: exports {have} > {cap}")
+        elif have <= EXPORT_CAP:
+            out.append(
+                f"exports {rel}: allowlisted at {cap} but has {have} exports "
+                f"(under the cap {EXPORT_CAP}): drop the entry"
+            )
+        elif cap - have > SLACK:
+            out.append(
+                f"exports {rel}: recorded at {cap} but is {have}: "
+                "re-record with --update"
+            )
+    for rel, have in sorted(measured.items()):
+        if have > EXPORT_CAP and rel not in entries:
+            out.append(
+                f"exports {rel}: {have} exports over the cap {EXPORT_CAP} and "
+                "not registered (add it to budget.json exports with a reason)"
+            )
+    return out
+
+
+def _check_cycles(budget: dict, root: Path) -> list[str]:
+    out: list[str] = []
+    entries = budget.get("cycles", [])
+    baseline: list[dict] = []
+    for i, entry in enumerate(entries):
+        if (
+            isinstance(entry, dict)
+            and isinstance(entry.get("members"), list)
+            and isinstance(entry.get("edges"), int)
+        ):
+            baseline.append({"members": set(entry["members"]), "edges": entry["edges"]})
+        else:
+            out.append(f"cycles: malformed cycle entry #{i} (want {{members, edges}})")
+    current = module_sccs(root)
+    edge_cache: dict[frozenset, int] = {}
+    for scc in sorted(current, key=sorted):
+        covering = [b for b in baseline if b["members"] >= scc]
+        if not covering:
+            grown = [b for b in baseline if b["members"] < scc]
+            members = ", ".join(sorted(scc))
+            if grown:
+                was = ", ".join(sorted(grown[0]["members"]))
+                out.append(
+                    f"cycle grew ({len(scc)} modules, was {len(grown[0]['members'])}: "
+                    f"{was}): {members}"
+                )
+            else:
+                out.append(
+                    f"new import cycle ({len(scc)} modules): {members} "
+                    "(split it or register it in budget.json cycles)"
+                )
+            continue
+        exact = next((b for b in covering if b["members"] == scc), None)
+        if exact is not None:
+            key = frozenset(scc)
+            if key not in edge_cache:
+                edge_cache[key] = scc_edge_count(scc, root)
+            have = edge_cache[key]
+            if have > exact["edges"]:
+                out.append(
+                    f"cycle edges {have} > {exact['edges']} among: "
+                    + ", ".join(sorted(scc))
+                )
+    return out
+
+
+def _check_catalogs(budget: dict, root: Path) -> list[str]:
+    out: list[str] = []
+    entries = budget.get("catalogs", {})
+    stats = _catalog_stats(root)
+    for rel, (lines, entries_n, code, is_catalog) in sorted(stats.items()):
+        cap = entries.get(rel, CATALOG_CAP)
+        if is_catalog and entries_n > cap:
+            note = f"allowlisted at {cap}" if rel in entries else f"catalog cap {cap}"
+            out.append(f"catalogs {rel}: {entries_n} entries ({note})")
+        elif (
+            not is_catalog
+            and entries_n >= CATALOG_MIN_ENTRIES
+            and lines > CATALOG_CAP
+        ):
+            out.append(
+                f"catalogs {rel}: dropped out of catalog territory: {code} code "
+                f"lines among {entries_n} entries, {lines} lines total "
+                "(extract the logic or split the dictionary)"
+            )
+    for rel, cap in sorted(entries.items()):
+        stat = stats.get(rel)
+        if stat is None:
+            out.append(
+                f"catalogs {rel}: allowlisted at {cap} but not scanned: drop the entry"
+            )
+            continue
+        lines, entries_n, _, is_catalog = stat
+        if not is_catalog:
+            out.append(
+                f"catalogs {rel}: allowlisted at {cap} but no longer a catalog: "
+                "drop the entry"
+            )
+        elif cap - entries_n > SLACK:
+            out.append(
+                f"catalogs {rel}: recorded at {cap} but is {entries_n}: "
+                "re-record with --update"
+            )
+    return out
+
+
+def check(root: Path | None = None) -> list[str]:
+    """All violations (empty list = clean), sorted within each ruler."""
+    root = root or REPO
+    budget = load_budget(root)
+    return [
+        *_stray_keys(budget),
+        *_check_classes(budget, measure_python_classes(root)),
+        *_check_functions(budget, measure_python_functions(root)),
+        *_check_exports(budget, count_ts_exports(root)),
+        *_check_cycles(budget, root),
+        *_check_catalogs(budget, root),
+    ]
+
+
+def report(root: Path | None = None) -> str:
+    """What a baseline would register today: every object over a threshold,
+    with its measured value. Registration itself stays a hand-edited commit."""
+    root = root or REPO
+    lines: list[str] = []
+    for name, metrics in sorted(measure_python_classes(root).items()):
+        over = any(
+            getattr(metrics, key) >= CLASS_THRESHOLDS[key]
+            for key in _CLASS_THRESHOLD_KEYS
+        )
+        if over:
+            lines.append(
+                f"classes {name} "
+                + json.dumps(
+                    {k: getattr(metrics, k) for k in _CLASS_THRESHOLD_KEYS}
+                )
+            )
+    for name, metrics in sorted(measure_python_functions(root).items()):
+        if metrics.cx > 30:
+            lines.append(
+                f"functions {name} " + json.dumps({"cx": metrics.cx, "lines": metrics.lines})
+            )
+    for rel, n in sorted(count_ts_exports(root).items()):
+        if n > EXPORT_CAP:
+            lines.append(f"exports {rel} {n}")
+    for scc in sorted(module_sccs(root), key=sorted):
+        lines.append(
+            f"cycles {json.dumps(sorted(scc))} edges={scc_edge_count(scc, root)}"
+        )
+    return "\n".join(lines)
+
+
+def update_budget(root: Path | None = None) -> int:
+    """Shrink every existing entry to its measured value and drop dead ones.
+
+    Never widens (a metric that grew keeps its old cap — the gate stays red)
+    and never adds entries (an over-threshold object stays a violation until
+    a hand-edited commit registers it). Prints every change for review.
+    """
+    root = root or REPO
+    budget = load_budget(root)
+    changes: list[str] = []
+
+    classes = budget.get("classes", {})
+    measured_classes = measure_python_classes(root)
+    kept: dict[str, dict] = {}
+    for name, entry in sorted(classes.items()):
+        metrics = measured_classes.get(name)
+        registered = _registered_metrics(entry)
+        if metrics is None or registered is None or len(registered) != 3:
+            changes.append(f"drop classes {name} (class or entry gone)")
+            continue
+        if all(
+            getattr(metrics, key) < CLASS_THRESHOLDS[key]
+            for key in _CLASS_THRESHOLD_KEYS
+        ):
+            changes.append(f"drop classes {name} (under every threshold)")
+            continue
+        new = {
+            key: min(registered[key], getattr(metrics, key))
+            for key in _CLASS_THRESHOLD_KEYS
+        }
+        if new != registered:
+            changes.append(f"classes {name}: {registered} -> {new}")
+        kept[name] = new
+    budget["classes"] = kept
+
+    functions = budget.get("functions", {})
+    measured_fns = measure_python_functions(root)
+    kept = {}
+    for name, entry in sorted(functions.items()):
+        metrics = measured_fns.get(name)
+        if metrics is None or not isinstance(entry, dict):
+            changes.append(f"drop functions {name} (function or entry gone)")
+            continue
+        new = {
+            key: min(entry[key], getattr(metrics, key))
+            for key in _FUNCTION_METRIC_KEYS
+            if isinstance(entry.get(key), int)
+        }
+        if len(new) != 2:
+            changes.append(f"drop functions {name} (entry gone)")
+            continue
+        if new != {k: entry[k] for k in _FUNCTION_METRIC_KEYS}:
+            changes.append(f"functions {name}: -> {new}")
+        kept[name] = new
+    budget["functions"] = kept
+
+    exports = budget.get("exports", {})
+    measured_exports = count_ts_exports(root)
+    kept = {}
+    for rel, cap in sorted(exports.items()):
+        have = measured_exports.get(rel)
+        if have is None:
+            changes.append(f"drop exports {rel} (not scanned)")
+            continue
+        if have <= EXPORT_CAP:
+            changes.append(f"drop exports {rel} ({have} <= cap {EXPORT_CAP})")
+            continue
+        if have < cap:
+            changes.append(f"exports {rel}: {cap} -> {have}")
+        kept[rel] = min(cap, have)
+    budget["exports"] = kept
+
+    cycles = budget.get("cycles", [])
+    current = module_sccs(root)
+    kept_cycles = []
+    for entry in cycles:
+        if not (
+            isinstance(entry, dict)
+            and isinstance(entry.get("members"), list)
+            and isinstance(entry.get("edges"), int)
+        ):
+            changes.append("drop malformed cycle entry")
+            continue
+        members = set(entry["members"])
+        overlaps = sorted(
+            (scc for scc in current if scc & members),
+            key=lambda scc: len(scc & members),
+            reverse=True,
+        )
+        if not overlaps or len(overlaps[0] & members) < 2:
+            changes.append(f"drop cycle {sorted(members)} (no longer a cycle)")
+            continue
+        scc = overlaps[0]
+        edges = scc_edge_count(scc, root)
+        if scc != members:
+            changes.append(
+                f"cycle {sorted(members)} -> {sorted(scc)} (split or shrink)"
+            )
+        elif edges != entry["edges"]:
+            changes.append(f"cycle edges {entry['edges']} -> {edges}")
+        kept_cycles.append(
+            {"members": sorted(scc), "edges": min(entry["edges"], edges)}
+        )
+    budget["cycles"] = kept_cycles
+
+    catalogs = budget.get("catalogs", {})
+    stats = _catalog_stats(root)
+    kept = {}
+    for rel, cap in sorted(catalogs.items()):
+        stat = stats.get(rel)
+        if stat is None or not stat[3]:
+            changes.append(f"drop catalogs {rel} (no longer a catalog)")
+            continue
+        have = stat[1]
+        if have <= CATALOG_CAP:
+            changes.append(f"drop catalogs {rel} ({have} <= cap {CATALOG_CAP})")
+            continue
+        if have < cap:
+            changes.append(f"catalogs {rel}: {cap} -> {have}")
+        kept[rel] = min(cap, have)
+    budget["catalogs"] = kept
+
+    # prune notes whose subject vanished, keep everything else
+    notes = budget.get("_notes")
+    if isinstance(notes, dict):
+        for section, keys in (
+            ("classes", set(budget["classes"])),
+            ("functions", set(budget["functions"])),
+            ("exports", set(budget["exports"])),
+            ("catalogs", set(budget["catalogs"])),
+        ):
+            block = notes.get(section)
+            if isinstance(block, dict):
+                notes[section] = {k: v for k, v in block.items() if k in keys}
+
+    _dump_budget(root, budget)
+    if changes:
+        print("updated the budget:")
+        for line in changes:
+            print(f"  {line}")
+    else:
+        print("budget already tight")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help="scan this tree instead of the repo (for the self-test)",
+    )
+    parser.add_argument(
+        "--report",
+        action="store_true",
+        help="print the values a baseline would register today, then exit",
+    )
+    parser.add_argument(
+        "--update",
+        action="store_true",
+        help="shrink existing entries to measured values and drop dead ones",
+    )
+    args = parser.parse_args()
+    if args.report:
+        print(report(args.root))
+        return 0
+    if args.update:
+        return update_budget(args.root)
+    violations = check(args.root)
+    if violations:
+        print("architecture shape budget exceeded:")
+        for line in violations:
+            print(f"  {line}")
+        return 1
+    print("architecture shape: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
