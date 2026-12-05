@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { markdownToHtml } from '../src/ui/chat/markdown.ts'
+import { markdownToHtml, markdownToHtmlWithRefs } from '../src/ui/chat/markdown.ts'
 
 const labels = { copy: 'Copy', copied: 'Copied' }
 
@@ -153,4 +153,18 @@ test('line-suffix refs are suppressed by the file path alone', () => {
 
   assert.match(html, /<code>src\/a\.ts:37<\/code>/)
   assert.doesNotMatch(html, /md-file-ref/)
+})
+
+test('markdownToHtmlWithRefs collects deduplicated file refs in a single pass', () => {
+  const { html, fileRefs } = markdownToHtmlWithRefs(
+    'check `src/a.ts:12`, `src/a.ts`, [rpc](zenagent/cli/rpc), and `src/missing.ts`',
+    labels,
+    { fileLinks: true, missingPaths: { 'src/missing.ts': false } },
+  )
+
+  assert.deepEqual(fileRefs, ['src/a.ts', 'zenagent/cli/rpc', 'src/missing.ts'])
+  assert.match(html, /data-file-path="src\/a\.ts"/)
+  assert.match(html, /data-file-path="zenagent\/cli\/rpc"/)
+  assert.match(html, /<code>src\/missing\.ts<\/code>/)
+  assert.doesNotMatch(html, /data-file-path="src\/missing\.ts"/)
 })

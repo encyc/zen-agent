@@ -47,11 +47,17 @@ function fileRefHtml(path: string, label: string): string {
   ].join('')
 }
 
-export function markdownToHtml(
+export interface MarkdownResult {
+  html: string
+  fileRefs: string[]
+}
+
+export function markdownToHtmlWithRefs(
   text: string,
   labels: MarkdownLabels,
   options: MarkdownOptions = {},
-): string {
+): MarkdownResult {
+  const refs = new Set<string>()
   const renderer = new Renderer()
   renderer.code = ({ text: code, lang }) => {
     const language = (lang ?? '').trim().split(/\s+/)[0] || 'text'
@@ -71,7 +77,11 @@ export function markdownToHtml(
   if (options.fileLinks === true) {
     renderer.codespan = ({ text: code }) => {
       const path = parseFileRef(code)
-      if (path === null || isKnownMissing(path, options.missingPaths)) {
+      if (path === null) {
+        return `<code>${escapeHtml(code)}</code>`
+      }
+      refs.add(path)
+      if (isKnownMissing(path, options.missingPaths)) {
         return `<code>${escapeHtml(code)}</code>`
       }
       return fileRefHtml(path, code)
@@ -88,8 +98,11 @@ export function markdownToHtml(
   renderer.link = function (token) {
     const local = parseLinkRef(token.href)
     if (local !== null) {
-      if (!isKnownMissing(local, options.missingPaths) && options.fileLinks === true) {
-        return fileRefHtml(local, this.parser.parseInline(token.tokens))
+      if (options.fileLinks === true) {
+        refs.add(local)
+        if (!isKnownMissing(local, options.missingPaths)) {
+          return fileRefHtml(local, this.parser.parseInline(token.tokens))
+        }
       }
       return this.parser.parseInline(token.tokens)
     }
@@ -97,12 +110,35 @@ export function markdownToHtml(
     if (href === '' || href.startsWith('#')) return defaultLink(token)
     return defaultLink(token).replace('<a ', '<a target="_blank" rel="noreferrer" ')
   }
-  return marked.parse(text, {
+  const html = marked.parse(text, {
     async: false,
     gfm: true,
     breaks: false,
     renderer,
   }) as string
+  return { html, fileRefs: [...refs] }
+}
+
+export function markdownToHtml(
+  text: string,
+  labels: MarkdownLabels,
+  options: MarkdownOptions = {},
+): string {
+  return markdownToHtmlWithRefs(text, labels, options).html
+}
+
+export function renderMarkdownWithRefs(
+  text: string,
+  labels: MarkdownLabels,
+  options: MarkdownOptions = {},
+): MarkdownResult {
+  const { html, fileRefs } = markdownToHtmlWithRefs(text, labels, options)
+  return {
+    html: DOMPurify.sanitize(html, {
+      USE_PROFILES: { html: true },
+    }),
+    fileRefs,
+  }
 }
 
 export function renderMarkdown(
@@ -110,9 +146,25 @@ export function renderMarkdown(
   labels: MarkdownLabels,
   options: MarkdownOptions = {},
 ): string {
-  return DOMPurify.sanitize(markdownToHtml(text, labels, options), {
-    USE_PROFILES: { html: true },
-  })
+  return renderMarkdownWithRefs(text, labels, options).html
+}
+
+export function useMarkdownWithRefs(
+  text: string,
+  labels: MarkdownLabels,
+  options: MarkdownOptions = {},
+): MarkdownResult {
+  const fileLinks = options.fileLinks === true
+  const missingPaths = options.missingPaths
+  return useMemo(
+    () =>
+      renderMarkdownWithRefs(
+        text,
+        { copy: labels.copy, copied: labels.copied },
+        { fileLinks, missingPaths },
+      ),
+    [text, labels.copy, labels.copied, fileLinks, missingPaths],
+  )
 }
 
 export function useMarkdown(
@@ -120,12 +172,6 @@ export function useMarkdown(
   labels: MarkdownLabels,
   options: MarkdownOptions = {},
 ): string {
-  const fileLinks = options.fileLinks === true
-  const missingPaths = options.missingPaths
-  return useMemo(
-    () =>
-      renderMarkdown(text, { copy: labels.copy, copied: labels.copied }, { fileLinks, missingPaths }),
-    [text, labels.copy, labels.copied, fileLinks, missingPaths],
-  )
+  return useMarkdownWithRefs(text, labels, options).html
 }
 

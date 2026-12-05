@@ -20,6 +20,7 @@ import type {
   Usage,
 } from '../rpc/types.ts'
 import { useChatStore } from './chatStore.ts'
+import { createDeltaCoalescer } from './deltaCoalescer.ts'
 import { applySubagentFrame } from './subagentLive.ts'
 import { wireAutomationEvents } from './automationNav.ts'
 import { noteAgentEvent, noteRunSettled } from './sessionActivity.ts'
@@ -63,9 +64,20 @@ export interface PaneSink {
   sessionEnded(): void
 }
 
+const PRIMARY_TARGET = ''
+
 let sink: PaneSink | null = null
 
+const deltaCoalescer = createDeltaCoalescer((target, event) => {
+  if (target === PRIMARY_TARGET) {
+    useChatStore.getState().applyEvent(event)
+    return
+  }
+  sink?.applyEvent(target, event)
+})
+
 export function setPaneSink(next: PaneSink | null): void {
+  deltaCoalescer.flush()
   sink = next
 }
 
@@ -196,7 +208,7 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
     }
     // An open pane streams its own session live, whatever is on screen.
     if (sink !== null && sink.hasPane(session)) {
-      sink.applyEvent(session, event)
+      deltaCoalescer.enqueue(session ?? PRIMARY_TARGET, event)
       if (event.type === 'agent_end' || event.type === 'turn_end') {
         void handling.get().refreshSessions()
       }
@@ -209,7 +221,7 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
       }
       return
     }
-    useChatStore.getState().applyEvent(event)
+    deltaCoalescer.enqueue(PRIMARY_TARGET, event)
     if (event.type === 'agent_end' || event.type === 'turn_end') {
       void handling.get().refreshStatus()
     }
@@ -249,6 +261,7 @@ export function routeReply(frame: Record<string, unknown>, handling: FrameHandli
     )
   }
   if (sink !== null && sink.hasPane(session)) {
+    deltaCoalescer.flush(session ?? PRIMARY_TARGET)
     handlePaneFrame(frame as ServerFrame, session)
     return
   }
@@ -257,6 +270,7 @@ export function routeReply(frame: Record<string, unknown>, handling: FrameHandli
     void handling.get().refreshSessions()
     return
   }
+  deltaCoalescer.flush(PRIMARY_TARGET)
   handleResultFrame(frame, handling)
 }
 

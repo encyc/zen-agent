@@ -52,6 +52,7 @@ test('collectFileRefs skips empty attributes', () => {
 test('settled answers become verdicts, one probe per path', async () => {
   freshStore()
   const { calls, send } = scriptedSender()
+  const initialMissing = useFileExistenceStore.getState().missing
   useFileExistenceStore.getState().ensure(['src/a.ts', 'src/gone.ts'], send)
   await tick()
   assert.deepEqual(
@@ -59,11 +60,17 @@ test('settled answers become verdicts, one probe per path', async () => {
     ['src/a.ts', 'src/gone.ts'],
   )
   calls.find((call) => call.path === 'src/a.ts')?.resolve({ ok: true, exists: true })
+  await tick()
+  // An existing-file verdict must keep `missing` reference-identical.
+  assert.equal(useFileExistenceStore.getState().missing, initialMissing)
   calls.find((call) => call.path === 'src/gone.ts')?.resolve({ ok: true, exists: false })
   await useFileExistenceStore.getState().drain()
 
   assert.deepEqual(useFileExistenceStore.getState().verdicts, {
     'src/a.ts': true,
+    'src/gone.ts': false,
+  })
+  assert.deepEqual(useFileExistenceStore.getState().missing, {
     'src/gone.ts': false,
   })
 

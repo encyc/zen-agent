@@ -3,6 +3,7 @@
 
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -301,10 +302,17 @@ export function ChatView(props: ChatViewProps) {
   const isEmpty = nodes.length === 0
   // Regenerate re-runs the last turn; `/retry` already owns the transcript
   // reset and session refresh, so the action reuses that command.
-  const retryId = retryableNodeId(visible)
+  const retryId = useMemo(() => retryableNodeId(visible), [visible])
   const canRetry = !busy && retryId !== null
-  const onRetry = props.onRetry ?? (() => void useAppStore.getState().runCommand('retry', ''))
-  const turns = groupTurns(visible, busy)
+  const propOnRetry = props.onRetry
+  const onRetry = useCallback(() => {
+    if (propOnRetry !== undefined) {
+      propOnRetry()
+    } else {
+      void useAppStore.getState().runCommand('retry', '')
+    }
+  }, [propOnRetry])
+  const turns = useMemo(() => groupTurns(visible, busy), [visible, busy])
   const liveTurn = turns[turns.length - 1]
   const showRunningRow = busy && (liveTurn === undefined || liveTurn.tools.length === 0)
 
@@ -446,17 +454,38 @@ export function ChatView(props: ChatViewProps) {
   )
 }
 
-function TurnSeat({
-  turn,
-  retryable,
-  retryId,
-  onRetry,
-}: {
+interface TurnSeatProps {
   turn: ChatTurn
   retryable: boolean
   retryId: string | null
   onRetry(): void
-}) {
+}
+
+function sameTurnProps(prev: TurnSeatProps, next: TurnSeatProps): boolean {
+  if (
+    prev.retryable !== next.retryable ||
+    prev.retryId !== next.retryId ||
+    prev.onRetry !== next.onRetry ||
+    prev.turn.id !== next.turn.id ||
+    prev.turn.user !== next.turn.user ||
+    prev.turn.running !== next.turn.running ||
+    prev.turn.durationMs !== next.turn.durationMs ||
+    prev.turn.nodes.length !== next.turn.nodes.length
+  ) {
+    return false
+  }
+  for (let i = 0; i < prev.turn.nodes.length; i += 1) {
+    if (prev.turn.nodes[i] !== next.turn.nodes[i]) return false
+  }
+  return true
+}
+
+const TurnSeat = memo(function TurnSeat({
+  turn,
+  retryable,
+  retryId,
+  onRetry,
+}: TurnSeatProps) {
   const rows: ReactNode[] = []
   let run: ToolNode[] = []
   const flush = () => {
@@ -500,9 +529,9 @@ function TurnSeat({
   }
   flush()
   return <Fragment>{rows}</Fragment>
-}
+}, sameTurnProps)
 
-function NodeSeat({
+const NodeSeat = memo(function NodeSeat({
   node,
   anchor,
   retryable,
@@ -551,7 +580,7 @@ function NodeSeat({
     default:
       return null
   }
-}
+})
 
 function RunningRow() {
   const t = useT()
