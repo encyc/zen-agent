@@ -27,7 +27,7 @@ from zenagent.providers.stream_options import StreamOptions
 from zenagent.types import Message, SystemMessage, TextContent, UserMessage
 
 if TYPE_CHECKING:
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime_types import RuntimeLike as Runtime
 
 __all__ = [
     "AUTO_TITLE_LIMIT",

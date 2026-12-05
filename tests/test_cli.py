@@ -23,7 +23,7 @@ from zenagent.types import AssistantMessage, TextContent, ToolCall, Usage
 def isolate_user_config(monkeypatch):
     """Tests must not read the developer's real ~/.zenagent/config.toml."""
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
     )
 
 
@@ -282,7 +282,7 @@ def test_config_default_model_is_used(monkeypatch):
     from zenagent.config import UserConfig
 
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
         lambda *a, **k: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     captured: dict = {}
@@ -480,7 +480,7 @@ def test_bare_model_flag_is_refused_before_bootstrap(monkeypatch, capsys):
 
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
         lambda *a, **k: UserConfig(default_model="deepseek-flash"),
     )
     captured: dict = {}
@@ -689,7 +689,7 @@ def test_custom_provider_from_config_is_used(monkeypatch, tmp_path):
     )
     monkeypatch.setenv("LOCAL_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
         lambda *a, **k: UserConfig(default_model="local/my-model", custom_providers={"local": provider}),
     )
     captured: dict = {}
@@ -705,12 +705,12 @@ def test_policy_flags_reach_the_permission_gate(monkeypatch):
 
     monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
         lambda *a, **k: UserConfig(tool_allow=["read_*"], tool_deny=["bash"]),
     )
     # prepare() reads the user config for the broker before bootstrap runs.
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
         lambda *a, **k: UserConfig(tool_allow=["read_*"], tool_deny=["bash"]),
     )
     captured: dict = {}
@@ -756,7 +756,7 @@ def _capture_gate_for(monkeypatch, argv):
 
     monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
     )
     captured: dict = {}
     _patch_bootstrap(monkeypatch, fake_stream(), captured)

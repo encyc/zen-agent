@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime_types import RuntimeLike as Runtime
 
 __all__ = ["apply", "copy_onto", "overrides", "reload_into"]
 

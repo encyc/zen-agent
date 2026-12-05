@@ -18,7 +18,7 @@ from zenagent.context_files import discover_context_files, load_context_files
 from zenagent.prompts import PromptContext, RenderedPrompt, compose_system
 
 if TYPE_CHECKING:
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime_types import RuntimeLike as Runtime
 
 
 def build_prompt(runtime: Runtime, tools: list) -> RenderedPrompt:

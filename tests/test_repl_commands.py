@@ -24,7 +24,7 @@ from zenagent.types import AssistantMessage, Cost, TextContent, Usage
 @pytest.fixture(autouse=True)
 def isolate_config(monkeypatch):
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
     )
 
 

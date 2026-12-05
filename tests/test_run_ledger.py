@@ -136,7 +136,7 @@ async def test_prepare_records_a_coding_run(app_env, monkeypatch):
     from zenagent.project import project_dir
 
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     prepared = await prepare(
@@ -329,7 +329,7 @@ async def test_relabel_rewrites_the_terminal_row(app_env, monkeypatch):
     from zenagent.project import project_dir
 
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     prepared = await prepare(
@@ -389,7 +389,7 @@ async def test_relabel_preserves_cost_and_turns(app_env, monkeypatch):
     from zenagent.project import project_dir
 
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     prepared = await prepare(
@@ -436,7 +436,7 @@ async def test_relabel_preserves_the_error_message(app_env, monkeypatch):
     from zenagent.project import project_dir
 
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     prepared = await prepare(

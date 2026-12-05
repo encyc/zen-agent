@@ -21,8 +21,8 @@ from zenagent.app.views import usage_total
 from zenagent.i18n import t
 
 if TYPE_CHECKING:
-    from zenagent.app.chat import ChatController
     from zenagent.app.goal import GoalController
+    from zenagent.app.runtime_types import ChatLike as ChatController
 
 
 def start_goal(

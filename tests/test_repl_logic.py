@@ -30,7 +30,7 @@ from zenagent.types import (
 def isolate_user_config(monkeypatch):
     """Tests must not read the developer's real ~/.zenagent/config.toml."""
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
     )
 
 
@@ -378,7 +378,7 @@ async def test_reload_discovers_skills_added_mid_session(tmp_path, monkeypatch):
     from zenagent.config import UserConfig
 
     monkeypatch.setattr(
-        "zenagent.app.bootstrap.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
     )
     # Discovery also reads ~/.zenagent/skills: point HOME at the tmpdir so the
     # developer's own skill library cannot leak into the count below.

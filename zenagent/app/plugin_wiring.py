@@ -26,7 +26,8 @@ from zenagent.plugins.discovery import discover_plugins
 from zenagent.plugins.state import credentials_for, is_enabled, resolve
 
 if TYPE_CHECKING:
-    from zenagent.app.runtime import Runtime, RuntimeOptions
+    from zenagent.app.runtime_types import RuntimeLike as Runtime
+    from zenagent.app.runtime_types import RuntimeOptions
 
 __all__ = [
     "PluginAssembly",

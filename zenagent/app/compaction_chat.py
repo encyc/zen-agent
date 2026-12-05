@@ -20,7 +20,7 @@ from zenagent.events import Aborted, AbortToken
 from zenagent.i18n import t
 
 if TYPE_CHECKING:
-    from zenagent.app.chat import ChatController
+    from zenagent.app.runtime_types import ChatLike as ChatController
 
 __all__ = ["compact_now"]
 

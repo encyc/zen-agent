@@ -200,35 +200,8 @@ class SessionEntry:
         }
 
 
-#: ``(path, size, mtime_ns)`` → origin. A listing reads every transcript
-#: anyway, but the origin scan runs per row per poll; the stat key makes an
-#: appended claim (or a cleaned-up run session) re-read on the next change.
-_ORIGIN_CACHE: dict[tuple[str, int, int], str] = {}
-
-
-def cached_origin(path: Path) -> str:
-    """``records.session_origin`` behind a stat-keyed cache.
-
-    The claim path (every prompt in a run session) and the listings both ask;
-    a transcript only ever grows, so ``(path, size, mtime_ns)`` is a sound
-    invalidation key and an appended claim re-reads exactly once.
-    """
-    try:
-        stat = path.stat()
-    except OSError:
-        return ""
-    key = (str(path), stat.st_size, stat.st_mtime_ns)
-    hit = _ORIGIN_CACHE.get(key)
-    if hit is not None:
-        return hit
-    origin = records.session_origin(path)
-    if len(_ORIGIN_CACHE) > 4096:
-        _ORIGIN_CACHE.clear()
-    _ORIGIN_CACHE[key] = origin
-    return origin
-
-
-#: Internal alias kept for the listing call sites.
+#: Re-exported from ``app.records`` so listing callers and tests keep the same name.
+cached_origin = records.cached_origin
 _cached_origin = cached_origin
 
 
