@@ -67,7 +67,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import import_graph as ig  # noqa: E402
+import import_graph as ig
 
 REPO = Path(__file__).resolve().parents[1]
 PKG = "zenagent"
@@ -268,7 +268,7 @@ def measure_python_functions(root: Path) -> dict[str, FunctionMetric]:
         for relpath, tree in _iter_py(root, pkg):
             prefix = f"{relpath}::"
 
-            def visit(node: ast.AST, qual: str = "") -> None:
+            def visit(node: ast.AST, qual: str, prefix: str = prefix) -> None:
                 for child in ast.iter_child_nodes(node):
                     if isinstance(child, FUNC_NODES):
                         name = f"{qual}{child.name}"
@@ -276,11 +276,11 @@ def measure_python_functions(root: Path) -> dict[str, FunctionMetric]:
                             cx=_cx(child),
                             lines=child.end_lineno - child.lineno + 1,
                         )
-                        visit(child, f"{name}.")
+                        visit(child, f"{name}.", prefix)
                     elif isinstance(child, ast.ClassDef):
-                        visit(child, f"{child.name}.")
+                        visit(child, f"{child.name}.", prefix)
 
-            visit(tree)
+            visit(tree, "")
     return out
 
 

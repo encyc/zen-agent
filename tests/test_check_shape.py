@@ -5,24 +5,26 @@ and a `desktop/` tree under tmp_path, so the measured keys are the real
 shapes (`zenagent.sub.Sub`, `zenagent/mod.py::C.m`, `desktop/src/...`).
 """
 
+import json
 import sys
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-import check_shape  # noqa: E402
-from check_shape import (  # noqa: E402
-    FunctionMetric,
+from check_shape import (
     ClassMetric,
+    FunctionMetric,
+    check,
     count_ts_exports,
+    load_budget,
     measure_catalogs,
     measure_python_classes,
     measure_python_functions,
     module_sccs,
     scc_edge_count,
+    update_budget,
 )
-
 
 # ----------------------------------------------------------- class closure ---
 
@@ -254,9 +256,6 @@ def test_module_sccs_empty_when_no_cycle(tmp_path):
 # Task 2: verdicts over docs/architecture/budget.json. Fixture layout mirrors
 # the real tree: zenagent/ sources + docs/architecture/budget.json.
 
-import json  # noqa: E402
-
-from check_shape import check, load_budget, update_budget  # noqa: E402
 
 
 def _pkg_file(root: Path, name: str, text: str) -> Path:
