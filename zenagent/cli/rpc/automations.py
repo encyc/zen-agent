@@ -645,10 +645,6 @@ class AutomationScheduler:
                 error=str(exc) or exc.__class__.__name__,
                 ended_at=int(self._clock()),
             )
-        self._live.pop(row.run_id, None)
-        self._live_by_task.pop(row.task_id, None)
-        self._end_tasks.pop(row.run_id, None)
-
         def _finish_disk() -> None:
             self._runs.append(row)
             task = find_task(self._store.load(), row.task_id)
@@ -668,7 +664,12 @@ class AutomationScheduler:
                     if session_origin(Path(gone.session)) == "automation":
                         self._trash_session(Path(gone.session))
 
-        await asyncio.to_thread(_finish_disk)
+        try:
+            await asyncio.to_thread(_finish_disk)
+        finally:
+            self._live.pop(row.run_id, None)
+            self._live_by_task.pop(row.task_id, None)
+            self._end_tasks.pop(row.run_id, None)
         self.notify(
             "run_finished", task_id=row.task_id, run_id=row.run_id, status=row.status
         )
