@@ -11,7 +11,7 @@ from zenagent.i18n import t
 from zenagent.types import AssistantMessage, TextContent, Usage, UserMessage
 
 
-def gated_stream(gate: asyncio.Event):
+def gated_stream(gate: asyncio.Event, started: asyncio.Event | None = None):
     async def stream(model, messages, tools, options):
         partial = AssistantMessage(
             content=[TextContent(text="")],
@@ -22,6 +22,8 @@ def gated_stream(gate: asyncio.Event):
             timestamp=0,
         )
         yield AssistantEvent(type="start", partial=partial)
+        if started is not None:
+            started.set()
         await gate.wait()
         partial.content[0].text = "done"
         partial.stop_reason = "stop"
@@ -35,12 +37,13 @@ def gated_stream(gate: asyncio.Event):
 
 async def test_submit_streams_and_second_submit_queues(runtime_factory):
     gate = asyncio.Event()
-    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    started = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate, started))
     changes: list[int] = []
     chat = ChatController(runtime, on_change=lambda: changes.append(1))
 
     task = asyncio.create_task(chat.submit("hi"))
-    await asyncio.sleep(0.05)
+    await asyncio.wait_for(started.wait(), timeout=5.0)
     assert chat.status.running is True
 
     await chat.submit("follow up")  # running → queued
@@ -48,7 +51,12 @@ async def test_submit_streams_and_second_submit_queues(runtime_factory):
 
     gate.set()
     await task
-    await asyncio.sleep(0.1)  # queued message auto-sent after the first run
+
+    async def _wait_drained() -> None:
+        while chat.status.follow_ups > 0 or chat.status.running:
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(_wait_drained(), timeout=5.0)
 
     assert changes
     assert chat.status.follow_ups == 0
