@@ -79,14 +79,18 @@ re-export 是懒加载（PEP 562），import 一个叶子模块不会拉起整�
 
 - 4 个 provider 适配器共用进程级 `httpx.AsyncClient`（`transport.get_shared_async_client`），
   每次流式请求不再重建 TLS 会话；`fs` 大文件读取移出事件循环。
-- `scripts/check_architecture.py` + `docs/architecture/allowlist.json`：源文件 800 行上限，
-  存量大文件登记基线**只许降**，且登记值与实测值的余量不得超过 10（行或条目）——否则
-  「先缩 200 行再长回来」会绕过只许降；条目对应文件消失或已回到上限内也算违规。
-  `--tighten` 把过期上限重记为实测 + 10 并删除死条目（只允许收紧，不放宽）。
-  挂在 CI 的 `check.sh` 与 `release-check.sh` 里。
-  文案目录（`i18n/{en,zh}.py`、`desktop/src/i18n/messages*.ts`）按**条目数**计量（上限同为 800），
-  不按行数——它们的行数只反映语言份数，不反映耦合；条目占比跌破 85% 即退回行数口径，
-  防止把逻辑塞进字典绕过上限。口径说明见 `docs/guide/i18n.md`。
+- `scripts/check_shape.py` + `docs/architecture/budget.json`：架构门禁量**结构病**本身，四把尺子
+  （2026-12 换尺，取代旧的 800 行上限——行数是耦合的代理，且把最便宜的合规路径训练成改 JSON）：
+  ① 类表面积（闭包口径：本包内基类全部并入，方法去重、attrs 按名并集；阈值 public≥40 / attrs≥40 /
+  wmc≥250，量的是 `ZenAgentApp`/`ChatController`/`RpcServer` 这类对象，拆 mixin 骗不过它）；
+  ② 函数复杂度（`cx` 与物理行数按 `路径::qualname` 登记，只许降；纯棘轮，新巨型函数暂不入约束）；
+  ③ TS 模块导出面（>25 必须登记，只许降）；④ 循环依赖（`import_graph.py` 的 SCC：不许新增环、
+  不许成员变大、不许环内边数增长；拆环允许缩小）。登记值**只许降**，余量不得超过 10，
+  对象消失或跌破阈值即为死条目；`--update` 只缩既有条目并打印 diff，永不新增、永不放宽——
+  新增超阈对象必须手工登记并在 `_notes` 写原因。挂在 CI 的 `check.sh` 与 `release-check.sh` 里。
+  文案目录（`i18n/{en,zh}.py`、`desktop/src/i18n/messages*.ts`）按**条目数**计量（上限 800），
+  不按行数——它们的行数只反映语言份数，不反映耦合；条目占比跌破 85% 且行数超 800 即判
+  「字典里塞逻辑」（旧门禁靠行数上限兜底，新门禁把它显式化为一条违规）。口径说明见 `docs/guide/i18n.md`。
   `crash.py` 的崩溃日志钩子在 CLI 启动接线（此前是死代码）。
 
 ## 一次请求的完整数据流
@@ -178,7 +182,7 @@ agent_end 事件
 - 事件定义：`zenagent/events.py`
 - 前端装配：`zenagent/app/bootstrap.py::prepare`（各前端，含 ACP，唯一入口）
 - 线协议：`zenagent/cli/rpc/`（权威）↔ `desktop/src/rpc/types.ts`（`REQUEST_KINDS`），契约测试 `tests/test_rpc_contract.py` 双向钉住
-- 行数预算：`scripts/check_architecture.py` + `docs/architecture/allowlist.json`（只许降）
+- 结构预算：`scripts/check_shape.py` + `docs/architecture/budget.json`（类/函数/导出/环四把尺子，只许降）
 - 对应测试：`tests/test_loop.py`、`tests/test_agent_class.py`、`tests/test_events.py`
 
 ## 架构图资产（核心资产与治理）
