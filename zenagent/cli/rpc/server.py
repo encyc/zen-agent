@@ -534,11 +534,11 @@ class RpcServer(
         if kind == "command":
             return await self._command_request(request, request_id)
         if kind == "fs_list":
-            return self._fs_request(request, request_id, "list")
+            return await self._fs_request(request, request_id, "list")
         if kind == "fs_read":
-            return self._fs_request(request, request_id, "read")
+            return await self._fs_request(request, request_id, "read")
         if kind == "fs_exists":
-            return self._fs_request(request, request_id, "exists")
+            return await self._fs_request(request, request_id, "exists")
         if kind == "fs_index":
             await self._fs_index(request_id)
             return True
@@ -552,7 +552,7 @@ class RpcServer(
             self._memory_switch(request, request_id, "memory_set")
             return True
         if kind == "git_worktrees":
-            return self._git_worktrees(request_id)
+            return await self._git_worktrees(request_id)
         if kind == "git_changes":
             return await self._git_changes(request, request_id, kind)
         if kind == "git_log":

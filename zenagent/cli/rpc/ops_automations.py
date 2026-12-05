@@ -16,6 +16,7 @@ the loop reacts to an edit within the same second instead of at its next
 
 from __future__ import annotations
 
+import asyncio
 import time
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from zenagent.app.automation_store import (
     PERMISSIONS,
     THINKING_LEVELS,
     RunLog,
+    RunRecord,
     Task,
     TaskStore,
     find_task,
@@ -65,6 +67,27 @@ def _optional_int(request: dict, key: str, *, minimum: int) -> int | None:
     if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
         raise Refusal(f"{key} must be an integer ≥ {minimum}")
     return value
+
+
+def _load_list_state(store: TaskStore) -> tuple[list[Task], dict[str, RunRecord]]:
+    return store.load(), RunLog().load()
+
+
+def _load_task_with_runs(
+    store: TaskStore, task_id: str
+) -> tuple[Task, dict[str, RunRecord]]:
+    found = find_task(store.load(), task_id)
+    if found is None:
+        raise Refusal(f"no automation task {task_id!r}", code="task_not_found")
+    return found, RunLog().load()
+
+
+def _task_history(runs_map: dict[str, RunRecord], task_id: str) -> list[RunRecord]:
+    return sorted(
+        (row for row in runs_map.values() if row.task_id == task_id),
+        key=lambda row: row.started_at,
+        reverse=True,
+    )
 
 
 class AutomationsOps:
@@ -111,9 +134,12 @@ class AutomationsOps:
         scheduler = active_scheduler()
         if op == "list":
             store = TaskStore()
-            tasks = store.load()
+            tasks, runs_map = await asyncio.to_thread(_load_list_state, store)
             return {
-                "tasks": [self._task_view(task, scheduler, store) for task in tasks],
+                "tasks": [
+                    self._task_view(task, scheduler, store, runs_map=runs_map)
+                    for task in tasks
+                ],
                 "warnings": list(store.warnings),
                 "schedulerActive": bool(scheduler is not None and scheduler.active),
             }
@@ -123,26 +149,27 @@ class AutomationsOps:
         if op in ("create", "update", "delete", "set_enabled"):
             store = TaskStore()
             if op == "create":
-                task = self._create(store, request)
+                task = await asyncio.to_thread(self._create, store, request)
             elif op == "update":
-                task = self._update(store, request)
+                task = await asyncio.to_thread(self._update, store, request)
             elif op == "delete":
-                self._delete(store, request)
+                await asyncio.to_thread(self._delete, store, request)
                 self._wake(scheduler)
                 return {"removed": True}
             else:
-                task = self._set_enabled(store, request)
+                task = await asyncio.to_thread(self._set_enabled, store, request)
             self._wake(scheduler)
-            return {"task": self._task_view(task, scheduler, store)}
+            runs_map = await asyncio.to_thread(RunLog().load)
+            return {"task": self._task_view(task, scheduler, store, runs_map=runs_map)}
         if op == "get":
             task_id = str(request.get("task_id") or "")
             store = TaskStore()
-            found = find_task(store.load(), task_id)
-            if found is None:
-                raise Refusal(f"no automation task {task_id!r}", code="task_not_found")
-            history = RunLog().history(found.id)[:_RUN_VIEW_LIMIT]
+            found, runs_map = await asyncio.to_thread(
+                _load_task_with_runs, store, task_id
+            )
+            history = _task_history(runs_map, found.id)[:_RUN_VIEW_LIMIT]
             return {
-                "task": self._task_view(found, scheduler, store),
+                "task": self._task_view(found, scheduler, store, runs_map=runs_map),
                 "runs": [row.to_json() for row in history],
             }
         if op == "run_now":
@@ -154,7 +181,12 @@ class AutomationsOps:
             task, _row, _queued = await scheduler.run_now(
                 str(request.get("task_id") or "")
             )
-            return {"task": self._task_view(task, scheduler, TaskStore())}
+            runs_map = await asyncio.to_thread(RunLog().load)
+            return {
+                "task": self._task_view(
+                    task, scheduler, TaskStore(), runs_map=runs_map
+                )
+            }
         if op == "stop":
             if scheduler is None or not scheduler.active:
                 raise Refusal(
@@ -290,16 +322,23 @@ class AutomationsOps:
 
     # -- reads ---------------------------------------------------------------
 
-    def _task_view(self, task: Task, scheduler, store: TaskStore) -> dict:
+    def _task_view(
+        self,
+        task: Task,
+        scheduler,
+        store: TaskStore,
+        *,
+        runs_map: dict[str, RunRecord] | None = None,
+    ) -> dict:
         """The wire shape of one task: its fields plus the derived trio."""
-        runs = RunLog()
+        loaded_runs = RunLog().load() if runs_map is None else runs_map
         view: dict = task.to_json()
         view["nextDue"] = (
-            task.schedule.next_slot(effective_anchor(task, runs.load()))
+            task.schedule.next_slot(effective_anchor(task, loaded_runs))
             if task.status == "active"
             else None
         )
-        history = runs.history(task.id)
+        history = _task_history(loaded_runs, task.id)
         view["lastRun"] = history[0].to_json() if history else None
         view["current"] = self._current_view(task, scheduler)
         _ = store  # callers pass the store they loaded with; warnings ride on `list`

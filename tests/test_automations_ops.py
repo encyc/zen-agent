@@ -57,6 +57,24 @@ async def test_ops_work_with_no_project_open(tmp_path, monkeypatch, app_env):
     _assert_error(frame)
 
 
+async def test_automations_list_runs_store_load_off_loop(tmp_path, monkeypatch, app_env):
+    import threading
+
+    host, writes, _project = await _host(tmp_path, monkeypatch)
+    seen: list[threading.Thread] = []
+    main_thread = threading.current_thread()
+    real_load = TaskStore.load
+
+    def spy_load(self):
+        seen.append(threading.current_thread())
+        return real_load(self)
+
+    monkeypatch.setattr(TaskStore, "load", spy_load)
+    frame = await _op(host, writes, "list")
+    assert frame["ok"] is True
+    assert seen and all(t is not main_thread for t in seen)
+
+
 async def test_create_validates_the_project_and_unique_title(
     tmp_path, monkeypatch, app_env
 ):

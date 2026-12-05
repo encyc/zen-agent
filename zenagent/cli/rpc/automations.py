@@ -183,6 +183,7 @@ class AutomationScheduler:
         #: Task ids between "popped" and "begin returned" — the begin window
         #: where neither _live_by_task nor the queue knows about them yet.
         self._starting: set[str] = set()
+        self._tick_lock = asyncio.Lock()
         self._errors: list[str] = []
 
     # -- lifecycle -------------------------------------------------------------
@@ -254,7 +255,7 @@ class AutomationScheduler:
                     del self._errors[:-20]
                 if self._stopped:
                     break
-                await self._nap(self._next_wake_s())
+                await self._nap(await self._next_wake_s())
         finally:
             self._release_lock()
 
@@ -271,23 +272,28 @@ class AutomationScheduler:
                     await task
         self._wake_event.clear()  # consume the wake; a stale set must not spin
 
-    def _next_wake_s(self) -> float:
+    async def _next_wake_s(self) -> float:
         now = self._clock()
-        runs = self._runs.load()
-        nearest: float | None = None
-        for task in self._store.load():
-            if task.status != "active":
-                continue
-            slot = task.schedule.next_slot(effective_anchor(task, runs))
-            if slot is None:
-                continue
-            gap = max(0.0, float(slot) - now)
-            nearest = gap if nearest is None else min(nearest, gap)
-        if nearest is None:
-            return WAKE_CAP_S
-        if any(item.reason == "no-slot" for item in self._queue):
+        has_no_slot = any(item.reason == "no-slot" for item in self._queue)
+        if has_no_slot:
             return WAKE_CAP_S  # retrying a busy host every zero seconds helps nobody
-        return min(nearest, WAKE_CAP_S)
+
+        def _compute() -> float:
+            runs = self._runs.load()
+            nearest: float | None = None
+            for task in self._store.load():
+                if task.status != "active":
+                    continue
+                slot = task.schedule.next_slot(effective_anchor(task, runs))
+                if slot is None:
+                    continue
+                gap = max(0.0, float(slot) - now)
+                nearest = gap if nearest is None else min(nearest, gap)
+            if nearest is None:
+                return WAKE_CAP_S
+            return min(nearest, WAKE_CAP_S)
+
+        return await asyncio.to_thread(_compute)
 
     # -- reads -------------------------------------------------------------------
 
@@ -319,17 +325,29 @@ class AutomationScheduler:
 
     async def tick(self, now: float | None = None) -> int:
         """Run what is due now; returns how many rounds this tick started."""
+        async with self._tick_lock:
+            return await self._tick_locked(now=now)
+
+    async def _tick_locked(self, now: float | None = None) -> int:
         moment = self._clock() if now is None else float(now)
-        tasks = self._refresh_tasks()
-        if self._first_tick:
-            self._rewind_interrupted()
-            for stale in expired_once_tasks(tasks, self._runs.load(), moment):
-                with contextlib.suppress(KeyError):
-                    self._store.update(stale.id, status="expired")
-            self._first_tick = False
-            tasks = self._store.load()
-        runs = self._runs.load()
-        for item in due_tasks(tasks, runs, moment):
+
+        def _prepare_tick():
+            tasks, changed = self._refresh_tasks()
+            if self._first_tick:
+                self._rewind_interrupted()
+                for stale in expired_once_tasks(tasks, self._runs.load(), moment):
+                    with contextlib.suppress(KeyError):
+                        self._store.update(stale.id, status="expired")
+                self._first_tick = False
+                tasks = self._store.load()
+            runs = self._runs.load()
+            due = due_tasks(tasks, runs, moment)
+            return changed, runs, due
+
+        changed, runs, due = await asyncio.to_thread(_prepare_tick)
+        if changed:
+            self.notify("tasks_changed")
+        for item in due:
             if (
                 item.task.id in self._live_by_task
                 or item.task.id in self._starting
@@ -337,7 +355,8 @@ class AutomationScheduler:
             ):
                 continue  # already running, starting, or waiting its turn
             if not Path(item.task.project).is_dir():
-                self._record_failure(
+                await asyncio.to_thread(
+                    self._record_failure,
                     item.task,
                     trigger=item.trigger,
                     missed=item.missed,
@@ -375,7 +394,8 @@ class AutomationScheduler:
                     picked.reason = "no-slot"
                     self._queue.insert(0, picked)
                     break  # the host is full; the wake or the cap retries later
-                self._record_failure(
+                await asyncio.to_thread(
+                    self._record_failure,
                     picked.task,
                     trigger=picked.trigger,
                     missed=picked.missed,
@@ -386,7 +406,8 @@ class AutomationScheduler:
                 continue
             except Exception as exc:  # noqa: BLE001 - RunSetupError and friends
                 self._starting.discard(picked.task.id)
-                self._record_failure(
+                await asyncio.to_thread(
+                    self._record_failure,
                     picked.task,
                     trigger=picked.trigger,
                     missed=picked.missed,
@@ -403,7 +424,7 @@ class AutomationScheduler:
             # to `interrupted` and rewinds the anchor from — the missed slot
             # is caught up instead of silently lost (spec §7.4). The terminal
             # row below shares the run_id, so the last line wins.
-            self._runs.append(live.row)
+            await asyncio.to_thread(self._runs.append, live.row)
             self._end_tasks[live.row.run_id] = asyncio.create_task(
                 self._run_to_end(picked, live)
             )
@@ -429,7 +450,9 @@ class AutomationScheduler:
             raise Refusal(
                 "the automation scheduler is not running", code="scheduler_inactive"
             )
-        task = find_task(self._store.load(), key)
+        task = await asyncio.to_thread(
+            lambda: find_task(self._store.load(), key)
+        )
         if task is None:
             raise Refusal(f"no automation task {key!r}", code="task_not_found")
         run_id = self._live_by_task.get(task.id)
@@ -439,24 +462,25 @@ class AutomationScheduler:
             return task, None, True  # a round of this task is mid-begin
         if self._is_queued(task.id):
             return task, None, True
+        now = self._clock()
+        anchor = int(
+            effective_anchor(task, await asyncio.to_thread(self._runs.load))
+        )
         # 串行: a manual ask waits its turn like any due round — a full host
         # never grows a second concurrent full-access run (spec §7.4).
         if len(self._live) + len(self._starting) >= MAX_CONCURRENT_RUNS:
-            now = self._clock()
             self._queue.insert(
                 0,
                 Queued(
                     task=task,
                     trigger="manual",
                     missed=0,
-                    anchor=int(effective_anchor(task, self._runs.load())),
+                    anchor=anchor,
                     slot=now,
                 ),
             )
             self.wake()
             return task, None, True
-        now = self._clock()
-        anchor = int(effective_anchor(task, self._runs.load()))
         item = Queued(task=task, trigger="manual", missed=0, anchor=anchor, slot=now)
         self._starting.add(task.id)
         try:
@@ -475,7 +499,8 @@ class AutomationScheduler:
                 item.reason = "no-slot"
                 self._queue.insert(0, item)
                 return task, None, True
-            row = self._record_failure(
+            row = await asyncio.to_thread(
+                self._record_failure,
                 task,
                 trigger="manual",
                 missed=0,
@@ -486,7 +511,8 @@ class AutomationScheduler:
             return task, row, False
         except Exception as exc:  # noqa: BLE001 - RunSetupError and friends
             self._starting.discard(task.id)
-            row = self._record_failure(
+            row = await asyncio.to_thread(
+                self._record_failure,
                 task,
                 trigger="manual",
                 missed=0,
@@ -498,7 +524,9 @@ class AutomationScheduler:
         self._starting.discard(task.id)
         self._live[live.row.run_id] = live
         self._live_by_task[task.id] = live.row.run_id
-        self._runs.append(live.row)  # same running-row contract as tick()
+        await asyncio.to_thread(
+            self._runs.append, live.row
+        )  # same running-row contract as tick()
         self._end_tasks[live.row.run_id] = asyncio.create_task(
             self._run_to_end(item, live)
         )
@@ -509,7 +537,9 @@ class AutomationScheduler:
 
     async def stop_run(self, key: str) -> bool:
         """Stop this task's live round, or drop it from the queue; ``True`` then."""
-        task = find_task(self._store.load(), key)
+        task = await asyncio.to_thread(
+            lambda: find_task(self._store.load(), key)
+        )
         if task is None:
             return False
         run_id = self._live_by_task.get(task.id)
@@ -524,13 +554,11 @@ class AutomationScheduler:
 
     # -- internals -------------------------------------------------------------
 
-    def _refresh_tasks(self) -> list[Task]:
-        """Re-read ``tasks.json`` when someone else touched it, and say so."""
+    def _refresh_tasks(self) -> tuple[list[Task], bool]:
+        """Re-read ``tasks.json`` when someone else touched it, and report."""
         if self._store.changed_since(self._store.stamp()):
-            tasks = self._store.load()  # load() re-stamps
-            self.notify("tasks_changed")
-            return tasks
-        return self._store.load()
+            return self._store.load(), True  # load() re-stamps
+        return self._store.load(), False
 
     def _is_queued(self, task_id: str) -> bool:
         return any(item.task.id == task_id for item in self._queue)
@@ -595,14 +623,16 @@ class AutomationScheduler:
     async def _run_to_end(self, item: Queued, live: LiveRun) -> None:
         """Settle one round, record it, retire the task if it is finished."""
         row = live.row
+        now_moment = self._clock()
+        keep_warm_s = await asyncio.to_thread(
+            lambda: warm_window(self._store.load(), item.task.project, now_moment)
+        )
         try:
             row = await settle(
                 self._host,
                 live,
                 timeout_s=item.task.timeout_minutes * 60,
-                keep_warm_s=warm_window(
-                    self._store.load(), item.task.project, self._clock()
-                ),
+                keep_warm_s=keep_warm_s,
                 now=self._clock,
                 settle_grace_s=self._settle_grace_s,
             )
@@ -618,23 +648,27 @@ class AutomationScheduler:
         self._live.pop(row.run_id, None)
         self._live_by_task.pop(row.task_id, None)
         self._end_tasks.pop(row.run_id, None)
-        self._runs.append(row)
-        task = find_task(self._store.load(), row.task_id)
-        if task is not None:
-            # Tuple membership, not equality: the wire-contract scanner reads
-            # `kind == "..."` literals in this package as request kinds, and a
-            # schedule kind is not one.
-            finished = row.status == "done" and (
-                task.schedule.kind in ("once",)
-                or (task.max_runs is not None and task.run_count >= task.max_runs)
-            )
-            if finished:
-                self._store.update(task.id, status="completed")
-            for gone in self._runs.prune(task.id, task.keep_runs):
-                # An unclaimed run session is a log nobody ever spoke in; a
-                # claimed one is a conversation and survives the pruning.
-                if session_origin(Path(gone.session)) == "automation":
-                    self._trash_session(Path(gone.session))
+
+        def _finish_disk() -> None:
+            self._runs.append(row)
+            task = find_task(self._store.load(), row.task_id)
+            if task is not None:
+                # Tuple membership, not equality: the wire-contract scanner reads
+                # `kind == "..."` literals in this package as request kinds, and a
+                # schedule kind is not one.
+                finished = row.status == "done" and (
+                    task.schedule.kind in ("once",)
+                    or (task.max_runs is not None and task.run_count >= task.max_runs)
+                )
+                if finished:
+                    self._store.update(task.id, status="completed")
+                for gone in self._runs.prune(task.id, task.keep_runs):
+                    # An unclaimed run session is a log nobody ever spoke in; a
+                    # claimed one is a conversation and survives the pruning.
+                    if session_origin(Path(gone.session)) == "automation":
+                        self._trash_session(Path(gone.session))
+
+        await asyncio.to_thread(_finish_disk)
         self.notify(
             "run_finished", task_id=row.task_id, run_id=row.run_id, status=row.status
         )

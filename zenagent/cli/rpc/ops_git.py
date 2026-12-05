@@ -78,13 +78,14 @@ class GitOps:
         )
         return True
 
-    def _git_worktrees(self: _GitHost, request_id) -> bool:
+    async def _git_worktrees(self: _GitHost, request_id) -> bool:
+        worktree = await asyncio.to_thread(worktree_overview, self.cwd)
         self._send(
             {
                 "type": "result",
                 "id": request_id,
                 "ok": True,
-                "worktree": worktree_overview(self.cwd),
+                "worktree": worktree,
             }
         )
         return True
