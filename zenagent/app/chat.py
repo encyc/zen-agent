@@ -11,7 +11,7 @@ from zenagent.agent.session import Session
 from zenagent.agent.subagents import carry_task_dir
 from zenagent.app import compaction_chat, goal_chat
 from zenagent.app.attachments_state import Attachments
-from zenagent.app.compact import should_auto_compact
+from zenagent.app.compact import compact_in_run, should_auto_compact
 from zenagent.app.context import build_context_report
 from zenagent.app.error_notice import bug_notice, run_error_notice
 from zenagent.app.git import git_status
@@ -56,6 +56,37 @@ def _inflight_task_ids() -> set[str]:
     from zenagent.agent.subagents_runtime import get_task_manager
 
     return get_task_manager().running_call_ids()
+
+
+def attach_mid_run_compactor(runtime: Runtime, agent) -> None:
+    """Wire mid-run turn-boundary compaction onto ``agent``.
+
+    Flushes pending transcript appends before writing the compaction boundary
+    and resets ``guard.last_usage`` + ``rewind`` afterwards so the fresh summary
+    is never pruned on the next turn.
+    """
+
+    async def _compact_mid_run(messages, usage):
+        if not getattr(runtime, "auto_compact", True):
+            return None
+        if not await runtime._flush_unpersisted(runtime.session):
+            return None
+        run = getattr(agent, "_run", None)
+        abort = run.abort if run is not None else None
+        compacted = await compact_in_run(
+            messages,
+            usage,
+            agent=agent,
+            session=runtime.session,
+            threshold=runtime.limits.compact_threshold,
+            abort=abort,
+        )
+        if compacted is not None:
+            runtime.guard.last_usage = None
+            runtime.rewind.clear()
+        return compacted
+
+    agent.compact_context = _compact_mid_run
 
 
 class ChatController:

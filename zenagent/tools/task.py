@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import re
 import time
 from collections.abc import Callable, Sequence
@@ -38,6 +39,12 @@ from zenagent.agent.subagents_runtime import (
     run_child,
 )
 from zenagent.agent.task_registry import envelope_text
+from zenagent.agent.worktree_iso import (
+    WorktreeError,
+    WorktreeLease,
+    create_isolated_worktree,
+    finalize_isolated_worktree,
+)
 from zenagent.config import DEFAULT_TASK_TIMEOUT_S
 from zenagent.prompts import render, tool_description
 from zenagent.prompts.registry import read_block
@@ -64,6 +71,44 @@ class TaskTool(AgentTool):
     bind_session: Callable = _noop_bind
 
 
+def _wrap_worktree_gate(
+    parent_gate: Callable | None, worktree_root: Path
+) -> Callable:
+    """Contain child file writes inside ``worktree_root`` before consulting parent gate."""
+    root = worktree_root.resolve()
+    write_tools = frozenset({"write_file", "edit_file"})
+
+    async def _gate(tool_call, args: dict, tool: AgentTool | None = None):
+        effective_args = args
+        if isinstance(args, dict) and "path" in args and isinstance(args.get("path"), str):
+            raw = args["path"].strip()
+            if raw:
+                candidate = Path(raw).expanduser()
+                resolved = (
+                    candidate.resolve()
+                    if candidate.is_absolute()
+                    else (root / candidate).resolve()
+                )
+                tool_name = getattr(tool_call, "name", "") or (
+                    tool.name if tool is not None else ""
+                )
+                if tool_name in write_tools and not resolved.is_relative_to(root):
+                    return {
+                        "block": True,
+                        "reason": (
+                            f"isolated worktree child cannot write outside "
+                            f"{root}: {resolved}"
+                        ),
+                    }
+                effective_args = {**args, "path": str(resolved)}
+        if parent_gate is None:
+            return None
+        res = parent_gate(tool_call, effective_args, tool)
+        return await res if inspect.isawaitable(res) else res
+
+    return _gate
+
+
 def build_task_tool(
     *,
     model: Model | Callable[[], Model],
@@ -82,6 +127,8 @@ def build_task_tool(
     before_tool_call: Callable | None = None,
     get_observer: ObserverSource | None = None,
     run_sink: object | None = None,
+    cwd: Path | Callable[[], Path] | None = None,
+    rebind_tools: Callable[[Sequence[AgentTool], Path], Sequence[AgentTool]] | None = None,
 ) -> TaskTool:
     """Build the per-run ``task`` tool (the child uses the parent's model).
 
@@ -117,19 +164,46 @@ def build_task_tool(
         session_cell["path"] = path
         store.bind_session(path)
 
-    async def _dispatch_child(**kwargs):
-        """Run one child with an optional start/finish observer."""
+    async def _dispatch_child(*, lease: WorktreeLease | None = None, **kwargs):
+        """Run one child with an optional start/finish observer and worktree."""
         start = getattr(run_sink, "start", None)
         handle = start(kwargs["name"]) if start is not None else None
         details = None
         failure = ""
         try:
             text, details = await run_child(**kwargs)
+            if lease is not None:
+                settled = await finalize_isolated_worktree(lease)
+                if settled.kept:
+                    details = dict(details)
+                    details["worktree_path"] = str(settled.path)
+                    if settled.branch:
+                        details["worktree_branch"] = settled.branch
+                    if settled.changed_files:
+                        details["worktree_files"] = settled.changed_files
+                    if settled.diff_stat:
+                        details["worktree_diff_stat"] = settled.diff_stat
+                    extra = f"\n\n[worktree preserved at {settled.path}"
+                    if settled.branch:
+                        extra += f" (branch {settled.branch})"
+                    extra += "]"
+                    if settled.diff_stat:
+                        extra += f"\n{settled.diff_stat}"
+                    text += extra
+                else:
+                    details = dict(details)
+                    details["worktree_cleaned"] = True
             return text, details
         except asyncio.CancelledError:
+            if lease is not None:
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(finalize_isolated_worktree(lease))
             raise
         except BaseException as exc:
             failure = f"{type(exc).__name__}: {exc}"
+            if lease is not None:
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(finalize_isolated_worktree(lease))
             raise
         finally:
             finish = getattr(run_sink, "finish", None)
@@ -187,32 +261,98 @@ def build_task_tool(
         )
         available = _live(live_tools) if live_tools is not None else base_tools
         auto = (_live(mode) or "") == "auto"
-        child_tools = [tool for tool in available if child_allowed(tool, auto=auto)]
-        child_system_prompt = render(
-            read_block("task_child_system"),
-            {
-                "child_tools": ", ".join(tool.name for tool in child_tools) or "(none)",
-            },
-        )
-
-        if async_flag:
-            if abort is not None and abort.aborted:
+        worktree_flag = bool(args.get("worktree"))
+        lease: WorktreeLease | None = None
+        child_gate = before_tool_call
+        if worktree_flag and auto:
+            repo_cwd = _live(cwd) if cwd is not None else Path.cwd()
+            try:
+                lease = await create_isolated_worktree(Path(repo_cwd), label=name)
+            except WorktreeError as exc:
                 return ToolResultAgent(
-                    content=[TextContent(
-                        text=envelope_text(name, "aborted", 0, 0.0, 0, "", "aborted before start")
-                    )],
+                    content=[TextContent(text=str(exc))],
+                    is_error=True,
+                    error_kind="worktree_error",
+                )
+        handed_off = False
+        try:
+            if lease is not None:
+                if rebind_tools is not None:
+                    available = rebind_tools(available, lease.path)
+                child_gate = _wrap_worktree_gate(before_tool_call, lease.path)
+                prompt_body = (
+                    f"[task: {name} | isolated worktree: {lease.path}]\n"
+                    f"You are running inside an isolated Git worktree at {lease.path}.\n"
+                    f"{prompt}"
+                )
+            child_tools = [tool for tool in available if child_allowed(tool, auto=auto)]
+            child_system_prompt = render(
+                read_block("task_child_system"),
+                {
+                    "child_tools": ", ".join(tool.name for tool in child_tools) or "(none)",
+                },
+            )
+
+            if async_flag:
+                if abort is not None and abort.aborted:
+                    return ToolResultAgent(
+                        content=[TextContent(
+                            text=envelope_text(name, "aborted", 0, 0.0, 0, "", "aborted before start")
+                        )],
+                        details={
+                            "name": name,
+                            "status": "aborted",
+                            "duration_ms": 0,
+                            "cost": 0.0,
+                            "tokens": 0,
+                            "model": live_model.id,
+                        },
+                    )
+                child = construct_child(
+                    model=live_model,
+                    api_key=live_key,
+                    thinking=live_thinking,
+                    stream_fn=stream_fn,
+                    system_prompt=child_system_prompt,
+                    child_tools=child_tools,
+                    artifact_sink=artifact_sink,
+                    before_tool_call=child_gate,
+                    session_id=child_session_id,
+                )
+                run = get_task_manager().start(
+                    tool_call_id,
+                    name,
+                    live_model.id,
+                    lambda run: _dispatch_child(
+                        lease=lease,
+                        child=child,
+                        prompt_body=prompt_body,
+                        name=name,
+                        call_id=tool_call_id,
+                        store=SubagentStore(session_cell["path"], limits),
+                        started=started,
+                        timeout_s=timeout_s,
+                        on_update=on_update,
+                        get_observer=get_observer,
+                        run=run,
+                    ),
+                )
+                handed_off = True
+                text = (
+                    f"task {run.task_id} dispatched ({name}); call wait with "
+                    f'job_id="{run.task_id}" to collect the envelope, or '
+                    f'action="kill" to stop it.'
+                )
+                return ToolResultAgent(
+                    content=[TextContent(text=text)],
                     details={
+                        "task_id": run.task_id,
                         "name": name,
-                        "status": "aborted",
-                        "duration_ms": 0,
-                        "cost": 0.0,
-                        "tokens": 0,
+                        "dispatched": True,
                         "model": live_model.id,
                     },
                 )
-            # The dispatch call returns at once, so its abort token never
-            # binds the child: background runs are session-scoped, like bash
-            # jobs. An already-aborted token refuses the dispatch above.
+
             child = construct_child(
                 model=live_model,
                 api_key=live_key,
@@ -221,95 +361,58 @@ def build_task_tool(
                 system_prompt=child_system_prompt,
                 child_tools=child_tools,
                 artifact_sink=artifact_sink,
-                before_tool_call=before_tool_call,
+                before_tool_call=child_gate,
                 session_id=child_session_id,
             )
-            run = get_task_manager().start(
-                tool_call_id,
-                name,
-                live_model.id,
-                lambda run: _dispatch_child(
+
+            abort_task: asyncio.Task | None = None
+            if abort is not None:
+                if abort.aborted:
+                    return ToolResultAgent(
+                        content=[TextContent(
+                            text=envelope_text(name, "aborted", 0, 0.0, 0, "", "aborted before start")
+                        )],
+                        details={
+                            "name": name,
+                            "status": "aborted",
+                            "duration_ms": 0,
+                            "cost": 0.0,
+                            "tokens": 0,
+                            "model": live_model.id,
+                        },
+                    )
+
+                async def watch_abort() -> None:
+                    await abort.wait()
+                    child.abort()
+
+                abort_task = asyncio.create_task(watch_abort())
+
+            try:
+                handed_off = True
+                text, details = await _dispatch_child(
+                    lease=lease,
                     child=child,
                     prompt_body=prompt_body,
                     name=name,
                     call_id=tool_call_id,
-                    store=SubagentStore(session_cell["path"], limits),
+                    store=store,
                     started=started,
                     timeout_s=timeout_s,
                     on_update=on_update,
                     get_observer=get_observer,
-                    run=run,
-                ),
-            )
-            text = (
-                f"task {run.task_id} dispatched ({name}); call wait with "
-                f'job_id="{run.task_id}" to collect the envelope, or '
-                f'action="kill" to stop it.'
-            )
-            return ToolResultAgent(
-                content=[TextContent(text=text)],
-                details={
-                    "task_id": run.task_id,
-                    "name": name,
-                    "dispatched": True,
-                    "model": live_model.id,
-                },
-            )
-
-        child = construct_child(
-            model=live_model,
-            api_key=live_key,
-            thinking=live_thinking,
-            stream_fn=stream_fn,
-            system_prompt=child_system_prompt,
-            child_tools=child_tools,
-            artifact_sink=artifact_sink,
-            before_tool_call=before_tool_call,
-            session_id=child_session_id,
-        )
-
-        abort_task: asyncio.Task | None = None
-        if abort is not None:
-            if abort.aborted:
-                return ToolResultAgent(
-                    content=[TextContent(
-                        text=envelope_text(name, "aborted", 0, 0.0, 0, "", "aborted before start")
-                    )],
-                    details={
-                        "name": name,
-                        "status": "aborted",
-                        "duration_ms": 0,
-                        "cost": 0.0,
-                        "tokens": 0,
-                        "model": live_model.id,
-                    },
                 )
+            finally:
+                if abort_task is not None:
+                    abort_task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await abort_task
 
-            async def watch_abort() -> None:
-                await abort.wait()
-                child.abort()
-
-            abort_task = asyncio.create_task(watch_abort())
-
-        try:
-            text, details = await _dispatch_child(
-                child=child,
-                prompt_body=prompt_body,
-                name=name,
-                call_id=tool_call_id,
-                store=store,
-                started=started,
-                timeout_s=timeout_s,
-                on_update=on_update,
-                get_observer=get_observer,
-            )
+            return ToolResultAgent(content=[TextContent(text=text)], details=details)
         finally:
-            if abort_task is not None:
-                abort_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await abort_task
-
-        return ToolResultAgent(content=[TextContent(text=text)], details=details)
+            if lease is not None and not handed_off:
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(finalize_isolated_worktree(lease))
 
     return TaskTool(
         name="task",
@@ -338,6 +441,13 @@ def build_task_tool(
                         "Model for this child as provider/model-id (a bare id "
                         "is refused; the error names the close matches); "
                         "omit it to use this session's live model."
+                    ),
+                },
+                "worktree": {
+                    "type": "boolean",
+                    "description": (
+                        "Run this child in an isolated temporary Git worktree so "
+                        "parallel edits do not touch the parent working tree."
                     ),
                 },
             },

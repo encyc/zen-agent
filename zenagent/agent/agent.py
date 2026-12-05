@@ -46,6 +46,7 @@ from zenagent.types import (
     ImageContent,
     Message,
     TextContent,
+    Usage,
     UserMessage,
 )
 
@@ -92,6 +93,10 @@ class Agent:
         retries: int = 0,
         artifact_sink: Callable[[str, str], Path | None] | None = None,
         on_retry: Callable[[AssistantMessage, int, int, float], None] | None = None,
+        compact_context: (
+            Callable[[list[Message], Usage | None], Awaitable[list[Message] | None]]
+            | None
+        ) = None,
     ) -> None:
         self.model = model
         self.system_prompt = system_prompt
@@ -112,6 +117,8 @@ class Agent:
         self.on_retry = on_retry
         #: Oversized tool results spill here (``(tool_name, full_text) -> path``).
         self.artifact_sink = artifact_sink
+        #: Optional mid-run compaction hook invoked at turn boundaries.
+        self.compact_context = compact_context
 
         self._state = AgentState(messages=list(messages or []))
         self._listeners: list[AgentListener] = []
@@ -288,6 +295,7 @@ class Agent:
             retries=self.retries,
             artifact_sink=self.artifact_sink,
             on_retry=self.on_retry,
+            compact_context=self.compact_context,
         )
 
     async def _drain_steering(self) -> list[Message]:
