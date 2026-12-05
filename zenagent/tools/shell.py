@@ -319,9 +319,12 @@ async def spawn_shell_process(
     if policy.mode != "off":
         backend = resolve_sandbox_backend(policy)
         executable, argv = backend.wrap(executable, argv, policy=policy)
+        spawn_env = {**env, "LC_MESSAGES": "C"}
         if policy.temp_dir is not None:
             tmp_str = str(policy.temp_dir)
-            spawn_env = {**env, "TMPDIR": tmp_str, "TEMP": tmp_str, "TMP": tmp_str}
+            spawn_env["TMPDIR"] = tmp_str
+            spawn_env["TEMP"] = tmp_str
+            spawn_env["TMP"] = tmp_str
     return await asyncio.create_subprocess_exec(
         executable,
         *argv,

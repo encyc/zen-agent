@@ -86,7 +86,9 @@ async def _background(
         job = await get_job_manager().start(
             command, cwd=cwd, timeout_s=timeout_s, sandbox=sandbox
         )
-    except (ShellError, SandboxError, JobStartError) as exc:
+    except SandboxError as exc:
+        return text_result(str(exc), is_error=True, error_kind="sandbox_error")
+    except (ShellError, JobStartError) as exc:
         return text_result(str(exc), is_error=True)
     return text_result(
         f"started background job {job.id} (running): {command}",
@@ -114,13 +116,14 @@ async def _bash(
     cwd = resolve_cwd(args.get("cwd"), base_cwd)
     if isinstance(cwd, str):
         return text_result(cwd, is_error=True)
-    # Anchor the sandbox workspace to ``base_cwd`` whenever known so a
-    # model-supplied ``args["cwd"]`` can never widen the writable roots.
-    sandbox_root = base_cwd if base_cwd is not None else cwd
+    # Anchor the sandbox workspace to ``base_cwd`` (or the process cwd when
+    # ``base_cwd`` is unset) so model-supplied ``args["cwd"]`` can never widen
+    # the writable roots.
+    sandbox_root = base_cwd if base_cwd is not None else Path.cwd()
     try:
         policy = resolve_active_policy(sandbox_root)
     except SandboxError as exc:
-        return text_result(str(exc), is_error=True)
+        return text_result(str(exc), is_error=True, error_kind="sandbox_error")
     if is_async:
         return await _background(command, args, cwd, sandbox=policy)
     timeout_s = float(args.get("timeout_s") or 120.0)
@@ -130,7 +133,9 @@ async def _bash(
         proc = await spawn_shell_process(
             command, cwd=cwd, env=command_env(), sandbox=policy
         )
-    except (ShellError, SandboxError) as exc:
+    except SandboxError as exc:
+        return text_result(str(exc), is_error=True, error_kind="sandbox_error")
+    except ShellError as exc:
         return text_result(str(exc), is_error=True)
     except OSError as exc:
         return text_result(f"cannot start command: {exc}", is_error=True)
@@ -207,7 +212,12 @@ async def _bash(
     exit_code = proc.returncode
     body = buffer.text()
 
-    sandbox_denied = policy.mode != "off" and is_sandbox_denial(exit_code, body)
+    sandbox_denied = (
+        policy.mode != "off"
+        and not timed_out
+        and not aborted
+        and is_sandbox_denial(exit_code, body)
+    )
     notes: list[str] = []
     if timed_out:
         notes.append(f"timed out after {timeout_s:g}s; process group killed")
@@ -228,6 +238,7 @@ async def _bash(
 
     return text_result(
         text,
+        error_kind="sandbox_denied" if sandbox_denied else "",
         exit_code=exit_code,
         timed_out=timed_out,
         aborted=aborted,

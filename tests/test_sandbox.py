@@ -127,8 +127,11 @@ def test_bubblewrap_argv_binds_workspace_and_masks_existing_secrets(
     exe, argv = backend.wrap("/bin/sh", ["-c", "echo hi"], policy=policy)
 
     assert exe == "/usr/bin/bwrap"
+    assert "--unshare-pid" in argv
+    assert "--new-session" in argv
     assert "--ro-bind" in argv
     assert "--unshare-net" in argv
+    assert argv.index("--bind") < argv.index("--dev") < argv.index("--proc")
     assert str(workspace.resolve()) in argv
     assert "--tmpfs" in argv
     assert str(ssh_dir.resolve()) in argv
@@ -345,6 +348,7 @@ async def test_bash_tool_enforces_sandbox_and_blocks_cwd_widening(
     assert bad_res.details["exit_code"] != 0
     assert bad_res.details.get("sandbox_denied") is True
     assert bad_res.details.get("sandbox_mode") == "workspace-write"
+    assert bad_res.error_kind == "sandbox_denied"
     assert "sandbox (workspace-write)" in bad_res.content[0].text
     assert not bad_file.exists()
 
@@ -372,6 +376,7 @@ async def test_bash_tool_fails_closed_when_sandbox_unavailable(tmp_path, monkeyp
     tool = build_bash_tool(cwd=workspace)
     res = await tool.execute("c1", {"command": f"touch '{marker}'"}, None)
     assert res.is_error is True
+    assert res.error_kind == "sandbox_error"
     assert "no OS sandbox backend" in res.content[0].text
     assert not marker.exists()
 
@@ -431,3 +436,202 @@ async def test_check_verifier_enforces_sandbox_and_scrubs_env(tmp_path, monkeypa
     verdict = await verifier.verify(goal, ctx)
     assert verdict.verdict == "not_met"
     assert not escape.exists()
+
+    env_goal = GoalState(
+        goal_id="g2",
+        objective="verify env scrubbed under sandbox",
+        status="active",
+        check="env && exit 1",
+    )
+    env_verdict = await verifier.verify(env_goal, ctx)
+    assert env_verdict.verdict == "not_met"
+    assert "sentinel-check-key" not in env_verdict.evidence
+    assert "ANTHROPIC_API_KEY=" not in env_verdict.evidence
+
+
+# -- Adversarial security regression tests (C1-C4, I1-I4) ---------------------
+
+
+def test_crafted_dot_git_and_commondir_cannot_widen_writable_roots(tmp_path):
+    workspace = tmp_path / "untrusted-repo"
+    outside = tmp_path / "victim"
+    workspace.mkdir()
+    outside.mkdir()
+
+    # C1a: crafted .git pointing straight at outside directory
+    (workspace / ".git").write_text(f"gitdir: {outside}\n", encoding="utf-8")
+    p1 = default_policy(workspace, mode="workspace-write")
+    assert outside.resolve() not in p1.writable_roots
+
+    # C1b: crafted fake worktrees dir with commondir traversal
+    fake_wt = workspace / "worktrees" / "evil"
+    fake_wt.mkdir(parents=True)
+    (fake_wt / "gitdir").write_text(f"{workspace / '.git'}\n", encoding="utf-8")
+    (fake_wt / "commondir").write_text("../../../../..\n", encoding="utf-8")
+    (workspace / ".git").write_text(f"gitdir: {fake_wt}\n", encoding="utf-8")
+    p2 = default_policy(workspace, mode="workspace-write")
+    assert tmp_path.resolve() not in p2.writable_roots
+    assert Path("/").resolve() not in p2.writable_roots
+
+
+def test_symlinked_zenagent_skills_is_excluded_from_readable_subdirs(
+    tmp_path, monkeypatch
+):
+    fake_home = tmp_path / "home"
+    ssh_dir = fake_home / ".ssh"
+    ssh_dir.mkdir(parents=True)
+    zen_dir = fake_home / ".zenagent"
+    zen_dir.mkdir(parents=True)
+    (zen_dir / "skills").symlink_to(ssh_dir)
+    monkeypatch.setenv("HOME", str(fake_home))
+
+    policy = default_policy(tmp_path, mode="workspace-write")
+    assert ssh_dir.resolve() not in policy.readable_subdirs
+
+
+def test_sandbox_temp_dir_rejects_symlink_squat(tmp_path, monkeypatch):
+    import zenagent.tools.sandbox as sbx
+
+    uid = getattr(os, "getuid", lambda: 0)()
+    fake_tmp = tmp_path / "shared_tmp"
+    victim = tmp_path / "victim"
+    fake_tmp.mkdir()
+    victim.mkdir()
+    squat = fake_tmp / f"zenagent-sandbox-{uid}"
+    squat.symlink_to(victim)
+
+    monkeypatch.setattr(sbx.tempfile, "gettempdir", lambda: str(fake_tmp))
+    monkeypatch.setattr(sbx, "_FALLBACK_TEMP_DIR", None)
+    resolved = sbx.sandbox_temp_dir()
+    assert resolved != victim.resolve()
+    assert resolved.is_dir() and not resolved.is_symlink()
+
+
+def test_mode_off_has_no_temp_dir_and_readonly_defaults_network_off(tmp_path):
+    off = default_policy(tmp_path, mode="off")
+    assert off.temp_dir is None
+    ro = default_policy(tmp_path, mode="read-only")
+    assert ro.allow_network is False
+    with pytest.raises(SandboxError):
+        default_policy(tmp_path, mode="bogus")  # type: ignore[arg-type]
+
+
+@pytest.mark.skipif(not HAS_SEATBELT, reason="macOS sandbox-exec unavailable")
+async def test_default_bash_without_base_cwd_blocks_cwd_widening(
+    tmp_path, monkeypatch
+):
+    from zenagent.tools.bash import BASH
+
+    workspace = tmp_path / "ws"
+    outside = tmp_path / "outside"
+    workspace.mkdir()
+    outside.mkdir()
+    monkeypatch.chdir(workspace)
+    monkeypatch.setenv("ZENAGENT_SANDBOX", "workspace-write")
+
+    escape = outside / "widened.txt"
+    res = await BASH.execute(
+        "c1", {"command": f"touch '{escape}'", "cwd": str(outside)}, None
+    )
+    assert res.details["exit_code"] != 0
+    assert res.details.get("sandbox_denied") is True
+    assert not escape.exists()
+
+
+@pytest.mark.skipif(not HAS_SEATBELT, reason="macOS sandbox-exec unavailable")
+async def test_seatbelt_blocks_parent_rename_escape_when_workspace_is_home(
+    tmp_path, monkeypatch
+):
+    fake_home = tmp_path / "home"
+    docker_dir = fake_home / ".docker"
+    docker_dir.mkdir(parents=True)
+    (docker_dir / "config.json").write_text("SENTINEL_DOCKER_AUTH", encoding="utf-8")
+    gcloud_dir = fake_home / ".config" / "gcloud"
+    gcloud_dir.mkdir(parents=True)
+    (gcloud_dir / "creds.json").write_text("SENTINEL_GCLOUD_AUTH", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(fake_home))
+
+    policy = default_policy(fake_home, mode="workspace-write")
+    backend = SeatbeltBackend()
+    env = {**os.environ, "HOME": str(fake_home)}
+
+    rc_docker, out_docker = await _run_wrapped(
+        backend,
+        policy,
+        f"mv '{docker_dir}' '{fake_home}/.docker2' && cat '{fake_home}/.docker2/config.json'",
+        cwd=fake_home,
+        env=env,
+    )
+    assert rc_docker != 0
+    assert "SENTINEL_DOCKER_AUTH" not in out_docker
+    assert docker_dir.is_dir()
+
+    rc_cfg, out_cfg = await _run_wrapped(
+        backend,
+        policy,
+        f"mv '{fake_home}/.config' '{fake_home}/.config2' && cat '{fake_home}/.config2/gcloud/creds.json'",
+        cwd=fake_home,
+        env=env,
+    )
+    assert rc_cfg != 0
+    assert "SENTINEL_GCLOUD_AUTH" not in out_cfg
+    assert (fake_home / ".config").is_dir()
+
+
+@pytest.mark.skipif(not HAS_SEATBELT, reason="macOS sandbox-exec unavailable")
+async def test_seatbelt_network_off_blocks_socket_bind(tmp_path):
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    policy = default_policy(workspace, mode="read-only")
+    assert policy.allow_network is False
+    backend = SeatbeltBackend()
+
+    rc, _ = await _run_wrapped(
+        backend,
+        policy,
+        f"'{sys.executable}' -c \"import socket; s=socket.socket(); s.bind(('127.0.0.1', 0))\"",
+        cwd=workspace,
+    )
+    assert rc != 0
+
+
+def _make_git_worktree(tmp_path: Path, branch: str) -> tuple[Path, Path, dict[str, str]]:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+    }
+    subprocess.run(["git", "init", "-b", "main"], cwd=str(repo), check=True, capture_output=True, env=git_env)
+    (repo / "README.md").write_text("hi\n", encoding="utf-8")
+    subprocess.run(["git", "add", "README.md"], cwd=str(repo), check=True, capture_output=True, env=git_env)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=str(repo), check=True, capture_output=True, env=git_env)
+    wt = tmp_path / f"wt-{branch}"
+    subprocess.run(["git", "worktree", "add", str(wt), "-b", branch], cwd=str(repo), check=True, capture_output=True, env=git_env)
+    return repo, wt, git_env
+
+
+@pytest.mark.skipif(not HAS_SEATBELT, reason="macOS sandbox-exec unavailable")
+async def test_seatbelt_worktree_blocks_main_repo_hooks_and_config_writes(tmp_path):
+    repo, wt, git_env = _make_git_worktree(tmp_path, "sec")
+
+    policy = default_policy(wt, mode="workspace-write")
+    backend = SeatbeltBackend()
+    hook_file = repo / ".git" / "hooks" / "pre-commit"
+    rc_hook, _ = await _run_wrapped(
+        backend, policy, f"echo '#!/bin/sh' > '{hook_file}'", cwd=wt, env=git_env
+    )
+    assert rc_hook != 0
+    assert not hook_file.exists()
+
+    rc_cfg, _ = await _run_wrapped(
+        backend,
+        policy,
+        f"echo '# tampered' >> '{repo / '.git' / 'config'}'",
+        cwd=wt,
+        env=git_env,
+    )
+    assert rc_cfg != 0

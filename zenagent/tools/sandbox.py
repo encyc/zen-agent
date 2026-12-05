@@ -7,11 +7,13 @@ Two native backends are provided:
 
 * :class:`SeatbeltBackend` (macOS): wraps commands with ``/usr/bin/sandbox-exec``
   and a generated SBPL profile using last-match-wins ordering (allow workspace
-  writes, then deny protected credential reads/writes, then carve out read-only
-  authored ``~/.zenagent`` subdirs).
-* :class:`BubblewrapBackend` (Linux): wraps commands with ``bwrap`` using a
-  read-only root bind, explicit workspace binds, and ``--tmpfs`` / ``/dev/null``
-  overlays over existing protected credential paths.
+  writes, lock intermediate ancestor directories against rename escapes, deny
+  protected credential reads/writes, and carve out verified read-only authored
+  ``~/.zenagent`` subdirs).
+* :class:`BubblewrapBackend` (Linux): wraps commands with ``bwrap`` using
+  ``--unshare-pid --new-session``, a read-only root bind, explicit workspace
+  binds, ``--dev /dev --proc /proc``, and ``--tmpfs`` / ``/dev/null`` overlays
+  over existing protected credential paths.
 
 Explicit sandbox modes (``workspace-write`` and ``read-only``) fail closed with
 :class:`SandboxError` when no OS backend is available on the host.
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -45,6 +48,7 @@ __all__ = [
 ]
 
 SandboxMode = Literal["off", "read-only", "workspace-write"]
+_VALID_MODES: frozenset[str] = frozenset({"off", "read-only", "workspace-write"})
 
 #: Protected directories under ``$HOME`` (mirrors ``zenagent.app.safety``).
 _PROTECTED_HOME_DIRS: tuple[str, ...] = (
@@ -80,6 +84,7 @@ _DENIAL_MARKERS: tuple[str, ...] = (
 )
 
 _BWRAP_PROBED: dict[str, bool] = {}
+_FALLBACK_TEMP_DIR: Path | None = None
 
 
 class SandboxError(RuntimeError):
@@ -95,6 +100,8 @@ class SandboxPolicy:
     writable_roots: tuple[Path, ...] = ()
     denied_read_dirs: tuple[Path, ...] = ()
     denied_read_files: tuple[Path, ...] = ()
+    denied_write_dirs: tuple[Path, ...] = ()
+    denied_write_files: tuple[Path, ...] = ()
     readable_subdirs: tuple[Path, ...] = ()
     temp_dir: Path | None = None
     allow_network: bool = True
@@ -116,52 +123,149 @@ class SandboxBackend(Protocol):
     ) -> tuple[str, list[str]]: ...
 
 
-def sandbox_temp_dir() -> Path:
-    """Return a user-private temp directory dedicated to sandboxed child processes."""
-    uid = getattr(os, "getuid", lambda: 0)()
-    path = Path(tempfile.gettempdir()) / f"zenagent-sandbox-{uid}"
+def _is_owned_private_dir(path: Path, uid: int) -> bool:
+    """Return True iff ``path`` is a real (non-symlink) dir owned by ``uid``."""
     try:
-        path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.chmod(path, 0o700)
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if not stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode):
+        return False
+    return not (hasattr(os, "getuid") and st.st_uid != uid)
+
+
+def sandbox_temp_dir() -> Path:
+    """Return a verified user-private temp dir dedicated to sandboxed children.
+
+    Rejects symlink-squatted or foreign-owned directories in shared ``/tmp`` by
+    falling back to an atomically created ``mkdtemp`` directory (mode 0700).
+    """
+    global _FALLBACK_TEMP_DIR
+    uid = getattr(os, "getuid", lambda: 0)()
+    preferred = Path(tempfile.gettempdir()) / f"zenagent-sandbox-{uid}"
+    try:
+        if not preferred.exists() and not preferred.is_symlink():
+            preferred.mkdir(mode=0o700, parents=False, exist_ok=True)
+        if _is_owned_private_dir(preferred, uid):
+            os.chmod(preferred, 0o700)
+            return preferred.resolve()
     except OSError:
         pass
-    return path.resolve()
+    if _FALLBACK_TEMP_DIR is not None and _is_owned_private_dir(
+        _FALLBACK_TEMP_DIR, uid
+    ):
+        return _FALLBACK_TEMP_DIR
+    created = Path(tempfile.mkdtemp(prefix=f"zenagent-sandbox-{uid}-")).resolve()
+    os.chmod(created, 0o700)
+    _FALLBACK_TEMP_DIR = created
+    return created
 
 
-def _linked_git_writable_roots(workspace: Path) -> tuple[Path, ...]:
-    """Resolve linked worktree git metadata dirs so ``git add/commit`` works."""
+def _is_forbidden_writable_root(
+    candidate: Path, *, home: Path, denied_dirs: Iterable[Path]
+) -> bool:
+    """Reject roots that would expose the filesystem root, HOME, or secrets."""
+    if candidate == candidate.parent or candidate == home:
+        return True
+    for protected in denied_dirs:
+        if candidate == protected or candidate.is_relative_to(protected):
+            return True
+        if protected.is_relative_to(candidate):
+            return True
+    return False
+
+
+def _linked_git_writable_roots(
+    workspace: Path, *, home: Path, denied_dirs: Iterable[Path]
+) -> tuple[tuple[Path, ...], tuple[Path, ...], tuple[Path, ...]]:
+    """Verify and resolve linked worktree git dirs so ``git add/commit`` works.
+
+    Returns ``(writable_roots, denied_write_dirs, denied_write_files)``.
+
+    Hardened against crafted ``.git`` / ``commondir`` pointers:
+    * ``workspace/.git`` must be a regular non-symlink file;
+    * ``gitdir`` must be a real non-symlink directory whose parent is named
+      ``worktrees``;
+    * ``<gitdir>/gitdir`` must exist as a regular non-symlink file pointing
+      back to ``workspace/.git`` (bidirectional proof an unprivileged sandboxed
+      process cannot forge outside the workspace);
+    * ``commondir`` must resolve strictly to ``gitdir.parent.parent`` and look
+      like a real Git repo metadata dir (``HEAD`` + ``objects/`` + ``refs/``);
+    * ``commondir/hooks`` and ``commondir/config`` stay write-denied so a
+      sandboxed process cannot plant persistent host Git hooks or fsmonitor.
+    """
     dot_git = workspace / ".git"
-    if not dot_git.is_file():
-        return ()
+    if dot_git.is_symlink() or not dot_git.is_file():
+        return (), (), ()
     try:
         first_line = dot_git.read_text(encoding="utf-8", errors="replace").splitlines()[0]
     except (OSError, IndexError):
-        return ()
+        return (), (), ()
     prefix = "gitdir:"
     if not first_line.lower().startswith(prefix):
-        return ()
+        return (), (), ()
     raw = first_line[len(prefix) :].strip()
     if not raw:
-        return ()
-    gitdir = Path(raw)
-    if not gitdir.is_absolute():
-        gitdir = workspace / gitdir
-    gitdir = gitdir.resolve()
+        return (), (), ()
+    gitdir_raw = Path(raw)
+    if not gitdir_raw.is_absolute():
+        gitdir_raw = workspace / gitdir_raw
+    if gitdir_raw.is_symlink() or not gitdir_raw.is_dir():
+        return (), (), ()
+    gitdir = gitdir_raw.resolve()
+    if gitdir.parent.name != "worktrees":
+        return (), (), ()
+
+    # Bidirectional check: <gitdir>/gitdir must point right back at workspace/.git.
+    back_file = gitdir / "gitdir"
+    if back_file.is_symlink() or not back_file.is_file():
+        return (), (), ()
+    try:
+        back_raw = back_file.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip()
+    except (OSError, IndexError):
+        return (), (), ()
+    if not back_raw:
+        return (), (), ()
+    back_path = Path(back_raw)
+    if not back_path.is_absolute():
+        back_path = gitdir / back_path
+    if back_path.resolve() != dot_git.resolve():
+        return (), (), ()
+
+    if _is_forbidden_writable_root(gitdir, home=home, denied_dirs=denied_dirs):
+        return (), (), ()
+
     roots: list[Path] = [gitdir]
+    denied_w_dirs: list[Path] = []
+    denied_w_files: list[Path] = []
+
     commondir_file = gitdir / "commondir"
-    if commondir_file.is_file():
+    if not commondir_file.is_symlink() and commondir_file.is_file():
         try:
             common_raw = commondir_file.read_text(encoding="utf-8", errors="replace").strip()
         except OSError:
             common_raw = ""
         if common_raw:
-            common = Path(common_raw)
-            if not common.is_absolute():
-                common = gitdir / common
-            common_resolved = common.resolve()
-            if common_resolved not in roots:
+            common_candidate = Path(common_raw)
+            if not common_candidate.is_absolute():
+                common_candidate = gitdir / common_candidate
+            common_resolved = common_candidate.resolve()
+            expected_common = gitdir.parent.parent.resolve()
+            is_valid_git_common = (
+                common_resolved == expected_common
+                and (common_resolved / "HEAD").is_file()
+                and (common_resolved / "objects").is_dir()
+                and (common_resolved / "refs").is_dir()
+                and not _is_forbidden_writable_root(
+                    common_resolved, home=home, denied_dirs=denied_dirs
+                )
+            )
+            if is_valid_git_common:
                 roots.append(common_resolved)
-    return tuple(roots)
+                denied_w_dirs.append(common_resolved / "hooks")
+                denied_w_files.append(common_resolved / "config")
+
+    return tuple(roots), tuple(denied_w_dirs), tuple(denied_w_files)
 
 
 def _dedupe_paths(paths: Iterable[Path]) -> tuple[Path, ...]:
@@ -175,28 +279,84 @@ def _dedupe_paths(paths: Iterable[Path]) -> tuple[Path, ...]:
     return tuple(ordered)
 
 
+def _logical_and_resolved(paths: Iterable[Path]) -> tuple[Path, ...]:
+    """Keep both parent-resolved logical paths and fully-resolved targets.
+
+    Protects symlinked credential files (e.g. ``~/.netrc -> ~/dotfiles/netrc``)
+    from both target reads and symlink replacement inside ``$HOME``.
+    """
+    seen: set[Path] = set()
+    ordered: list[Path] = []
+    for raw in paths:
+        expanded = raw.expanduser()
+        logical = expanded.parent.resolve() / expanded.name
+        resolved = expanded.resolve()
+        for item in (logical, resolved):
+            if item not in seen:
+                seen.add(item)
+                ordered.append(item)
+    return tuple(ordered)
+
+
+def _safe_readable_subdirs(zen_home: Path, denied_others: Iterable[Path]) -> tuple[Path, ...]:
+    """Return non-symlink authored subdirs strictly contained inside ``zen_home``."""
+    zen_resolved = zen_home.resolve()
+    other_denied = tuple(d for d in denied_others if d != zen_resolved)
+    safe: list[Path] = []
+    for sub in _READABLE_ZENAGENT_SUBDIRS:
+        candidate = zen_home / sub
+        if candidate.is_symlink():
+            continue
+        resolved = candidate.resolve()
+        if resolved == zen_resolved or not resolved.is_relative_to(zen_resolved):
+            continue
+        if any(
+            resolved == d or resolved.is_relative_to(d) or d.is_relative_to(resolved)
+            for d in other_denied
+        ):
+            continue
+        safe.append(resolved)
+    return tuple(safe)
+
+
 def default_policy(
     workspace: Path,
     *,
     mode: SandboxMode = "workspace-write",
-    allow_network: bool = True,
+    allow_network: bool | None = None,
     extra_writable: Iterable[Path] = (),
 ) -> SandboxPolicy:
     """Build a :class:`SandboxPolicy` anchored at ``workspace``."""
+    if mode not in _VALID_MODES:
+        raise SandboxError(
+            f"unknown sandbox mode {mode!r}: expected off, workspace-write, or read-only"
+        )
     ws = workspace.expanduser().resolve()
+    effective_network = (mode != "read-only") if allow_network is None else allow_network
+    if mode == "off":
+        return SandboxPolicy(mode="off", workspace=ws, allow_network=effective_network)
+
     home = Path.home().expanduser().resolve()
     tmp = sandbox_temp_dir()
+
+    denied_dirs = _logical_and_resolved(home / rel for rel in _PROTECTED_HOME_DIRS)
+    denied_files = _logical_and_resolved(home / rel for rel in _PROTECTED_HOME_FILES)
+    zen_home = home / ".zenagent"
+    readable = _safe_readable_subdirs(zen_home, denied_dirs)
+
     writable: list[Path] = []
+    denied_w_dirs: list[Path] = []
+    denied_w_files: list[Path] = []
     if mode == "workspace-write":
         writable.append(ws)
-        writable.extend(_linked_git_writable_roots(ws))
+        git_roots, git_dw_dirs, git_dw_files = _linked_git_writable_roots(
+            ws, home=home, denied_dirs=denied_dirs
+        )
+        writable.extend(git_roots)
+        denied_w_dirs.extend(git_dw_dirs)
+        denied_w_files.extend(git_dw_files)
         writable.extend(extra_writable)
     writable.append(tmp)
-
-    denied_dirs = _dedupe_paths(home / rel for rel in _PROTECTED_HOME_DIRS)
-    denied_files = _dedupe_paths(home / rel for rel in _PROTECTED_HOME_FILES)
-    zen_home = home / ".zenagent"
-    readable = _dedupe_paths(zen_home / sub for sub in _READABLE_ZENAGENT_SUBDIRS)
 
     return SandboxPolicy(
         mode=mode,
@@ -204,17 +364,44 @@ def default_policy(
         writable_roots=_dedupe_paths(writable),
         denied_read_dirs=denied_dirs,
         denied_read_files=denied_files,
+        denied_write_dirs=_dedupe_paths(denied_w_dirs),
+        denied_write_files=_dedupe_paths(denied_w_files),
         readable_subdirs=readable,
         temp_dir=tmp,
-        allow_network=allow_network,
+        allow_network=effective_network,
     )
 
 
 def _sbpl_quote(path: Path) -> str:
-    text = str(path.expanduser().resolve())
+    text = str(path.expanduser())
     if any(ch in text for ch in ("\x00", "\n", "\r")):
         raise SandboxError(f"path contains unsupported control character: {text!r}")
     return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _protected_rename_ancestors(policy: SandboxPolicy) -> tuple[Path, ...]:
+    """Intermediate directories between any writable root and a denied target.
+
+    Denying ``file-write-unlink`` on these literals prevents ``mv ~/.docker ~/.docker2``
+    from moving a protected subtree out from under its SBPL path rule when the
+    workspace is ``$HOME`` or an ancestor of a protected path.
+    """
+    ancestors: list[Path] = []
+    seen: set[Path] = set()
+    protected_targets = (*policy.denied_read_dirs, *policy.denied_read_files)
+    for target in protected_targets:
+        for root in policy.writable_roots:
+            if target == root or not target.is_relative_to(root):
+                continue
+            cur = target.parent
+            while cur != root and cur.is_relative_to(root):
+                if cur not in seen:
+                    seen.add(cur)
+                    ancestors.append(cur)
+                if cur == cur.parent:
+                    break
+                cur = cur.parent
+    return tuple(ancestors)
 
 
 class SeatbeltBackend:
@@ -243,7 +430,18 @@ class SeatbeltBackend:
         for root in policy.writable_roots:
             lines.append(f'(allow file-write* (subpath "{_sbpl_quote(root)}"))')
 
-        # Denies MUST appear after allows because Seatbelt is last-match wins.
+        # Lock intermediate ancestors (e.g. ~/.config, ~/.docker) against rename
+        # escapes while keeping sibling writes inside those directories working.
+        for anc in _protected_rename_ancestors(policy):
+            lines.append(f'(deny file-write-unlink (literal "{_sbpl_quote(anc)}"))')
+
+        # Write-only denies (e.g. main repo .git/hooks and .git/config).
+        for d in policy.denied_write_dirs:
+            lines.append(f'(deny file-write* (subpath "{_sbpl_quote(d)}"))')
+        for f in policy.denied_write_files:
+            lines.append(f'(deny file-write* (literal "{_sbpl_quote(f)}"))')
+
+        # Credential denies MUST appear after allows because Seatbelt is last-match wins.
         for d in policy.denied_read_dirs:
             quoted = _sbpl_quote(d)
             lines.append(f'(deny file-write* (subpath "{quoted}"))')
@@ -253,12 +451,14 @@ class SeatbeltBackend:
             lines.append(f'(deny file-write* (literal "{quoted}"))')
             lines.append(f'(deny file-read-data (literal "{quoted}"))')
 
-        # Re-open read-only access for authored ~/.zenagent subdirs (writes stay denied).
+        # Re-open read-only access for verified authored ~/.zenagent subdirs.
         for sub in policy.readable_subdirs:
             lines.append(f'(allow file-read-data (subpath "{_sbpl_quote(sub)}"))')
 
         if not policy.allow_network:
             lines.append("(deny network-outbound (remote ip))")
+            lines.append("(deny network-inbound (local ip))")
+            lines.append("(deny network-bind (local ip))")
 
         return "\n".join(lines) + "\n"
 
@@ -295,9 +495,24 @@ class BubblewrapBackend:
         cached = _BWRAP_PROBED.get(exe)
         if cached is not None:
             return cached
+        probe_bin = shutil.which("true")
+        probe_cmd = [probe_bin] if probe_bin else ["/bin/sh", "-c", "exit 0"]
         try:
             proc = subprocess.run(
-                [exe, "--ro-bind", "/", "/", "--", "/bin/true"],
+                [
+                    exe,
+                    "--unshare-pid",
+                    "--new-session",
+                    "--ro-bind",
+                    "/",
+                    "/",
+                    "--dev",
+                    "/dev",
+                    "--proc",
+                    "/proc",
+                    "--",
+                    *probe_cmd,
+                ],
                 capture_output=True,
                 timeout=5.0,
                 check=False,
@@ -320,32 +535,51 @@ class BubblewrapBackend:
             raise SandboxError("bwrap executable not found")
         args: list[str] = [
             "--die-with-parent",
+            "--unshare-pid",
+            "--new-session",
             "--ro-bind",
             "/",
             "/",
-            "--dev",
-            "/dev",
-            "--proc",
-            "/proc",
         ]
         for root in policy.writable_roots:
-            if root.exists():
-                resolved = str(root.resolve())
-                args.extend(["--bind", resolved, resolved])
+            resolved = root.resolve()
+            if resolved == resolved.parent:
+                continue  # never bind host root '/' writable
+            if resolved.exists():
+                resolved_str = str(resolved)
+                args.extend(["--bind", resolved_str, resolved_str])
+
+        # Mount /dev and /proc after writable binds so they are never shadowed.
+        args.extend(["--dev", "/dev", "--proc", "/proc"])
+
+        # Re-lock write-only protected paths (e.g. main repo .git/hooks & config).
+        for d in policy.denied_write_dirs:
+            if d.is_dir():
+                s = str(d.resolve())
+                args.extend(["--ro-bind", s, s])
+        for f in policy.denied_write_files:
+            if f.is_file():
+                s = str(f.resolve())
+                args.extend(["--ro-bind", s, s])
 
         # Mask existing credential directories/files after workspace binds.
+        seen_masked: set[str] = set()
         for d in policy.denied_read_dirs:
             if d.is_dir():
-                resolved = str(d.resolve())
-                args.extend(["--tmpfs", resolved])
+                s = str(d)
+                if s not in seen_masked:
+                    seen_masked.add(s)
+                    args.extend(["--tmpfs", s])
         for f in policy.denied_read_files:
             if f.is_file():
-                resolved = str(f.resolve())
-                args.extend(["--ro-bind", "/dev/null", resolved])
+                s = str(f)
+                if s not in seen_masked:
+                    seen_masked.add(s)
+                    args.extend(["--ro-bind", "/dev/null", s])
         for sub in policy.readable_subdirs:
             if sub.is_dir():
-                resolved = str(sub.resolve())
-                args.extend(["--ro-bind", resolved, resolved])
+                s = str(sub.resolve())
+                args.extend(["--ro-bind", s, s])
 
         if not policy.allow_network:
             args.append("--unshare-net")
@@ -378,7 +612,7 @@ def resolve_active_policy(
     workspace: Path,
     *,
     mode: SandboxMode | None = None,
-    allow_network: bool = True,
+    allow_network: bool | None = None,
 ) -> SandboxPolicy:
     """Resolve the effective :class:`SandboxPolicy` from explicit arg or env."""
     if mode is not None:
