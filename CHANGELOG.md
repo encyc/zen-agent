@@ -3,6 +3,62 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.19.0 — 2026-12-05
+
+**The desktop is one instrument.** The shell was rebuilt around a single idea:
+surfaces are separated by emitted light rather than by borders. Panes float on a
+track that owns the climate, buttons became keys with press physics, and the one
+ornament — the pixel dial — prints in the climate's own ink. The four named
+palettes each bring a light of their own, so choosing one re-lights the app
+instead of tinting it.
+
+### Changed
+
+- **The Lumen shell.** The window is a track carrying floating panes; each pane
+  is a solid cut out of it, lit along the top edge and glowing underneath, with
+  no divider rule anywhere in the frame. The conversation, composer, overlays,
+  sidebar, settings, automations and trace all draw from the same materials, and
+  `desktop/README.md` now writes the language down.
+- **Buttons are keys.** `--ds-shadow-button` has three states — rest, hover
+  (the glow spreads, the key lifts a pixel) and press (it sinks into the shade
+  on the spring) — so a component picks a state instead of writing a shadow.
+  Icon buttons take the same physics with a faint hover halo.
+- **One ladder per axis.** Colour is a five-layer stack (static palette → alias
+  layer → climate light → derived surfaces → shadows), plus single ladders for
+  radius (micro → full), spacing, type (11 … 32 on a unitless leading scale) and
+  motion (fast · base · slow · glide · calm). Five guards now run over the
+  component stylesheets: raw colour, raw duration, raw radius, a `var()` that
+  resolves to nothing, and off-ladder spacing, font size, line height or
+  z-index. Each reports the file and line, so a literal cannot quietly re-enter
+  the renderer.
+- **A palette brings its own light.** `--ds-light` and `--ds-shadow-ink` are
+  palette primitives: every bloom, rim, focus halo and cast shadow reads them,
+  so VS Code, GitHub and Tokyo Night are lit and shaded in their own temperature
+  instead of sitting under the house's amber light and warm brown shadow.
+- **The personality of the house palette lives in its light and ink, not its
+  paper.** Zen's day canvas is white; the low gold sun and umber ink carry the
+  warmth. Layer, menu, sidebar and bubble surfaces follow the white ground, and
+  the terminal theme follows the canvas.
+- **Overlays fade instead of popping.** The leaving window for popovers and
+  inline cards was 120ms against a 200ms exit beat, so a node could unmount
+  mid-transition. `PRESENCE_LEAVE_MS` now matches the beat.
+
+### Fixed
+
+- **The night track turned white under two palettes.** `--ds-surface-window`
+  mixed the canvas with `--dsw-alias-label-primary-foreground`, which the VS
+  Code and GitHub palettes set to white for their buttons: their sidebar sat
+  under a 58% white veil after dark. The track deepens toward the shadow ink for
+  every palette instead of toward a text colour.
+- **A palette that is not the house's own flashed paper on launch.** The boot
+  paint in `index.html` was a fixed cream; it now reads the stored palette and
+  mode before the first frame.
+
+### Architecture diagrams
+
+- Nothing in the graph changes. The release is the desktop shell, its token
+  layer and its tests; no Python module gains or loses a node or an edge.
+
 ## v0.18.2 — 2026-12-04
 
 **The desktop installers ship again.** v0.18.1's lazy RPC re-exports are
