@@ -16,10 +16,15 @@ __all__ = ["clip", "text_result"]
 TRUNCATION_NOTICE = "\n… (truncated)"
 
 
-def text_result(text: str, *, is_error: bool = False, **details) -> ToolResultAgent:
+def text_result(
+    text: str, *, is_error: bool = False, error_kind: str = "", **details
+) -> ToolResultAgent:
     """One tool result: ``text`` is all the model sees, ``details`` is UI-only."""
     return ToolResultAgent(
-        content=[TextContent(text=text)], details=details, is_error=is_error
+        content=[TextContent(text=text)],
+        details=details,
+        is_error=is_error,
+        error_kind=error_kind,
     )
 
 

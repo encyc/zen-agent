@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import signal
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -28,7 +27,13 @@ from zenagent.app.goal import (
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn, safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
-from zenagent.tools.shell import command_env
+from zenagent.tools.sandbox import SandboxError
+from zenagent.tools.shell import (
+    ShellError,
+    command_env,
+    kill_process_group,
+    spawn_shell_process,
+)
 from zenagent.types import (
     AssistantMessage,
     Message,
@@ -68,41 +73,31 @@ class CheckVerifier:
             return GoalVerdict("not_met", "no check command")
         try:
             with tempfile.TemporaryFile() as output:
-                if os.name != "nt":
-                    process = await asyncio.create_subprocess_shell(
-                        command,
-                        cwd=str(self._cwd),
-                        env=command_env(),
-                        stdout=output,
-                        stderr=asyncio.subprocess.STDOUT,
-                        start_new_session=True,
-                    )
-                else:
-                    process = await asyncio.create_subprocess_shell(
-                        command,
-                        cwd=str(self._cwd),
-                        env=command_env(),
-                        stdout=output,
-                        stderr=asyncio.subprocess.STDOUT,
-                    )
+                process = await spawn_shell_process(
+                    command,
+                    cwd=self._cwd,
+                    env=command_env(),
+                    stdout=output,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
                 try:
                     await asyncio.wait_for(
                         process.wait(), timeout=self._timeout_s
                     )
                 except TimeoutError:
-                    await _kill(process)
+                    await kill_process_group(process)
                     return GoalVerdict(
                         "not_met",
                         f"check timed out after {self._timeout_s:g}s",
                     )
                 except asyncio.CancelledError:
-                    await _kill(process)
+                    await kill_process_group(process)
                     raise
                 output.seek(0, os.SEEK_END)
                 size = output.tell()
                 output.seek(max(0, size - 8192))
                 decoded = output.read().decode("utf-8", "replace")
-        except OSError as exc:
+        except (OSError, ShellError, SandboxError) as exc:
             return GoalVerdict("not_met", f"check failed to start: {exc}")
         evidence = decoded[-_OUTPUT_TAIL:]
         if process.returncode == 0:
@@ -190,22 +185,6 @@ class ModelVerifier:
             if isinstance(block, TextContent)
         )
         return text, goal_tokens(last.usage, model.api)
-
-
-async def _kill(process: asyncio.subprocess.Process) -> None:
-    if process.returncode is not None:
-        return
-    try:
-        if os.name != "nt":
-            os.killpg(process.pid, signal.SIGKILL)
-        else:
-            process.kill()
-    except (ProcessLookupError, PermissionError):
-        process.kill()
-    try:
-        await process.wait()
-    except ProcessLookupError:
-        pass
 
 
 def _user_prompt(goal: GoalState, ctx: GoalTurnContext) -> str:
