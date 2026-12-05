@@ -20,11 +20,15 @@ export function TurnProcess({ tools, durationMs, running }: TurnProcessProps) {
   const t = useT()
   const [open, setOpen] = useState(true)
 
+  // One step is not "1 steps": the noun is a second catalog entry, so the
+  // count can pick it without the sentence knowing the language's plural rule.
+  const count = tools.length
+  const unit = count === 1 ? t('turn.stepOne') : t('turn.stepOther')
   const label = running
-    ? t('turn.running', { steps: tools.length })
+    ? t('turn.running', { steps: count, unit })
     : durationMs === null
-      ? t('turn.processedShort', { steps: tools.length })
-      : t('turn.processed', { duration: formatDuration(durationMs), steps: tools.length })
+      ? t('turn.processedShort', { steps: count, unit })
+      : t('turn.processed', { duration: formatDuration(durationMs), steps: count, unit })
 
   return (
     <div className={css.root} data-turn-process data-running={running || undefined}>

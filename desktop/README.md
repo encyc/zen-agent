@@ -133,7 +133,19 @@ inherit launchd's minimal environment, so the shell spawns `zen rpc` with the
 user's **login-shell environment** merged in (same approach as the dsh
 desktop shell).
 
+The screenshots both READMEs embed are fixtures, not a live runtime: each scene
+is a `BridgeState` (the same sessions, diffs and automations the e2e suite
+drives) shot at 2× through the browser build.
+
+```bash
+pnpm dev --host 127.0.0.1 --port 5173   # in one shell
+node scripts/screenshots.mjs            # -> ../assets/screenshots/*.png
+node scripts/screenshots.mjs --only review
+```
+
 ## Design language: Lumen
+
+![The same session at night: ink glass, and a moon-glow rising under the panes](../assets/screenshots/desktop-dark.png)
 
 The desktop is one instrument lit from within. **Night is ink glass with a cool
 moon-glow rising through it; day is white paper with a low sun behind it.** Every
