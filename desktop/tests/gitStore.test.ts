@@ -428,3 +428,40 @@ test('tool_execution_end from primary session or split pane refreshes git change
     mock.timers.reset()
   }
 })
+
+test('stageFile, unstageFile, discardFile, and commitStaged send RPCs and refresh', async () => {
+  const sent: Record<string, unknown>[] = []
+  const client = {
+    async send(payload: Record<string, unknown>) {
+      sent.push(payload)
+      if (payload.type === 'git_changes') return changesFrame
+      if (payload.type === 'git_log') return logPage1
+      if (payload.type === 'git_commit') {
+        return { type: 'result', id: '', ok: true, hash: 'abc1234', subject: 'feat: test' }
+      }
+      return { type: 'result', id: '', ok: true }
+    },
+  }
+  useAppStore.setState({ client: () => client as unknown as RpcClient })
+
+  assert.equal(await useGitStore.getState().stageFile('b.txt'), true)
+  assert.equal(await useGitStore.getState().unstageFile('a.txt'), true)
+  assert.equal(await useGitStore.getState().discardFile('new.txt', true), true)
+  const committed = await useGitStore.getState().commitStaged('feat: test')
+  assert.deepEqual(committed, { hash: 'abc1234', subject: 'feat: test' })
+
+  assert.deepEqual(
+    sent.filter((p) => ['git_stage', 'git_unstage', 'git_discard', 'git_commit'].includes(String(p.type))),
+    [
+      { type: 'git_stage', path: 'b.txt' },
+      { type: 'git_unstage', path: 'a.txt' },
+      { type: 'git_discard', path: 'new.txt', untracked: true },
+      { type: 'git_commit', message: 'feat: test' },
+    ],
+  )
+
+  // Read-only worktree preview scope rejects all write mutations.
+  useGitStore.setState({ scope: { path: '/work/wt', branch: 'feat' } })
+  assert.equal(await useGitStore.getState().stageFile('b.txt'), false)
+  assert.equal(await useGitStore.getState().commitStaged('nope'), null)
+})

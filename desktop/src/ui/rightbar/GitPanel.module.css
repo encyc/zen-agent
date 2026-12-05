@@ -424,10 +424,19 @@
   white-space: nowrap;
 }
 
+.detailActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-4);
+  margin-left: auto;
+}
+
+.actionButton,
+.dangerButton,
 .openInFiles {
   flex: none;
   height: 22px;
-  margin-left: auto;
   padding: 0 var(--ds-space-8);
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: var(--ds-radius-small);
@@ -440,9 +449,63 @@
     color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
+.actionButton:hover:not(:disabled),
 .openInFiles:hover {
   background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.dangerButton:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.actionButton:disabled,
+.dangerButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.commitBar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-6);
+  padding: var(--ds-space-6) var(--ds-space-8);
+  border-bottom: 1px solid var(--ds-hairline);
+}
+
+.commitInput {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 var(--ds-space-8);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-surface-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-11);
+}
+
+.commitInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.commitButton {
+  flex: none;
+  height: 26px;
+  padding: 0 var(--ds-space-10);
+  border: none;
+  border-radius: var(--ds-radius-small);
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--ds-surface-1);
+  font-size: var(--ds-font-11);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.commitButton:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .detailBody {

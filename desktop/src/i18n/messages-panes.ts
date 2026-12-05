@@ -16,6 +16,8 @@ export const panesZh = {
   'panes.detachFailed': '独立窗口只能在桌面应用中打开。',
   'panes.split': '分屏',
   'panes.currentOnScreen': '当前会话已在主视图；选择其他会话即可并排查看。',
+  'panes.needsApproval': '待批准',
+  'panes.needsAnswer': '待回复',
 }
 
 export const panesEn = {
@@ -32,4 +34,6 @@ export const panesEn = {
   'panes.detachFailed': 'Detached windows only work in the desktop app.',
   'panes.split': 'Split',
   'panes.currentOnScreen': 'This session is already on screen; pick another one to view it side by side.',
+  'panes.needsApproval': 'Needs approval',
+  'panes.needsAnswer': 'Needs answer',
 }

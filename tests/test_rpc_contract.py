@@ -321,6 +321,65 @@ async def test_git_diff_bad_path_is_a_plain_error(runtime_factory, tmp_path):
     assert "path" in frame["message"]
 
 
+async def test_git_write_ops_roundtrip(runtime_factory, tmp_path):
+    from test_git_review import _git, make_repo, write
+
+    repo = make_repo(tmp_path)
+    write(repo / "b.txt", "x\n")
+    _git(repo, "add", "b.txt")
+    _git(repo, "commit", "-m", "base")
+    write(repo / "b.txt", "x\ny\n")
+    write(repo / "scratch.txt", "tmp\n")
+
+    server, writes = await _git_rpc_pair(runtime_factory, root=repo)
+
+    # Stage & unstage
+    assert await server._handle_line(
+        json.dumps({"type": "git_stage", "id": "gw1", "path": "b.txt"})
+    )
+    assert json.loads(writes[-1]) == {"type": "result", "id": "gw1", "ok": True}
+
+    assert await server._handle_line(
+        json.dumps({"type": "git_unstage", "id": "gw2", "path": "b.txt"})
+    )
+    assert json.loads(writes[-1]) == {"type": "result", "id": "gw2", "ok": True}
+
+    # Discard untracked
+    assert await server._handle_line(
+        json.dumps(
+            {
+                "type": "git_discard",
+                "id": "gw3",
+                "path": "scratch.txt",
+                "untracked": True,
+            }
+        )
+    )
+    assert json.loads(writes[-1]) == {"type": "result", "id": "gw3", "ok": True}
+    assert not (repo / "scratch.txt").exists()
+
+    # Stage & commit
+    assert await server._handle_line(
+        json.dumps({"type": "git_stage", "id": "gw4", "path": "b.txt"})
+    )
+    assert await server._handle_line(
+        json.dumps(
+            {"type": "git_commit", "id": "gw5", "message": "chore: update b"}
+        )
+    )
+    commit_frame = json.loads(writes[-1])
+    assert commit_frame["type"] == "result" and commit_frame["ok"] is True
+    assert commit_frame["subject"] == "chore: update b"
+    assert commit_frame["hash"] != ""
+
+    # Path traversal rejected with plain error frame
+    assert await server._handle_line(
+        json.dumps({"type": "git_stage", "id": "gw6", "path": "../evil.txt"})
+    )
+    err_frame = json.loads(writes[-1])
+    assert err_frame["type"] == "error" and err_frame["id"] == "gw6"
+
+
 
 async def test_git_changes_previews_a_linked_worktree(runtime_factory, tmp_path):
     from test_git_review import _git, make_repo, write

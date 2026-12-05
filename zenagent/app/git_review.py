@@ -1,10 +1,11 @@
-"""Read-only git facts for the desktop review panel.
+"""Git facts and desktop review-rail actions (stage/unstage/discard/commit).
 
-Everything here backs the Git tab's changes list and diff detail: one shell-out
-per fact, best-effort, no writes and no model-facing surface. Like ``app/git``
-everything degrades to an empty payload rather than raising — the panel shows
-a placeholder, never a traceback. Commands run with ``--no-renames`` so a path
-is one stable key across status, numstat and diff.
+Read queries (changes/diff/log/show) stay best-effort and degrade to empty
+payloads rather than raising so the panel never shows a traceback. Write
+actions (stage/unstage/discard/commit) validate paths strictly inside the
+repository root and raise ``ValueError`` / ``RuntimeError`` on refusal.
+Commands run with ``--no-renames`` so a path is one stable key across
+status, numstat and diff.
 """
 
 from __future__ import annotations
@@ -13,7 +14,18 @@ import shutil
 import subprocess
 from pathlib import Path
 
-__all__ = ["DIFF_LINE_LIMIT", "UNTRACKED_LIMIT", "changes", "diff", "log"]
+__all__ = [
+    "DIFF_LINE_LIMIT",
+    "UNTRACKED_LIMIT",
+    "changes",
+    "commit",
+    "diff",
+    "discard",
+    "log",
+    "show",
+    "stage",
+    "unstage",
+]
 
 #: Hard cap on every git child; a huge repo must not stall a panel refresh.
 _TIMEOUT_S = 5.0
@@ -296,3 +308,91 @@ def _path_of_show_chunk(chunk: str) -> str:
     if len(parts) == 2 and parts[1] != "":
         return parts[1].strip('"')
     return first
+
+
+# -- Write operations (desktop Review-First closed loop) ----------------------
+
+
+def _safe_rel_path(cwd: Path | str, raw_path: str) -> tuple[Path, str]:
+    """Validate ``raw_path`` as a relative path strictly inside ``cwd``."""
+    root = Path(cwd).expanduser().resolve()
+    cleaned = raw_path.strip()
+    if (
+        not cleaned
+        or cleaned.startswith("/")
+        or "\\" in cleaned
+        or "\x00" in cleaned
+    ):
+        raise ValueError(f"invalid relative path: {raw_path!r}")
+    rel = Path(cleaned)
+    if (
+        rel.is_absolute()
+        or ".." in rel.parts
+        or any(part.lower() == ".git" for part in rel.parts)
+    ):
+        raise ValueError(f"path escapes repository root: {raw_path!r}")
+    candidate = (root / rel).resolve()
+    if not candidate.is_relative_to(root) or candidate == root:
+        raise ValueError(f"path escapes repository root: {raw_path!r}")
+    return root, rel.as_posix()
+
+
+def _require_git_ok(
+    completed: subprocess.CompletedProcess[str] | None, action: str
+) -> str:
+    if completed is None:
+        raise RuntimeError(f"git {action} failed: git executable unavailable")
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout).strip() or f"exit {completed.returncode}"
+        raise RuntimeError(f"git {action} failed: {detail}")
+    return completed.stdout
+
+
+def stage(cwd: Path | str, path: str) -> None:
+    """Stage one working-tree path (tracked or untracked)."""
+    root, rel = _safe_rel_path(cwd, path)
+    _require_git_ok(_run_git(root, "add", "--", rel), "add")
+
+
+def unstage(cwd: Path | str, path: str) -> None:
+    """Unstage one index path, handling both normal and unborn HEAD repos."""
+    root, rel = _safe_rel_path(cwd, path)
+    head = _run_git(root, "rev-parse", "--verify", "HEAD")
+    if head is not None and head.returncode == 0:
+        _require_git_ok(_run_git(root, "reset", "HEAD", "--", rel), "reset")
+    else:
+        _require_git_ok(_run_git(root, "rm", "--cached", "-r", "--", rel), "rm --cached")
+
+
+def discard(cwd: Path | str, path: str, *, untracked: bool = False) -> None:
+    """Discard unstaged edits for a tracked file or remove a verified untracked file."""
+    root, rel = _safe_rel_path(cwd, path)
+    if untracked:
+        listed = _run_git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", rel)
+        entries = (
+            [entry for entry in listed.stdout.split("\x00") if entry]
+            if listed is not None and listed.returncode == 0
+            else []
+        )
+        if rel not in entries:
+            raise ValueError(f"not an untracked file: {rel}")
+        target = root / rel
+        if target.is_dir() and not target.is_symlink():
+            raise ValueError(f"refusing to remove directory: {rel}")
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        return
+    _require_git_ok(_run_git(root, "checkout", "--", rel), "checkout")
+
+
+def commit(cwd: Path | str, message: str) -> dict:
+    """Commit currently staged changes with a non-empty commit message."""
+    root = Path(cwd).expanduser().resolve()
+    msg = message.strip()
+    if not msg:
+        raise ValueError("commit message must not be empty")
+    _require_git_ok(_run_git(root, "commit", "-m", msg), "commit")
+    rev = _run_git(root, "rev-parse", "--short", "HEAD")
+    short_hash = rev.stdout.strip() if rev is not None and rev.returncode == 0 else ""
+    subject = msg.splitlines()[0]
+    return {"hash": short_hash, "subject": subject}

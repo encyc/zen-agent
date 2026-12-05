@@ -73,6 +73,10 @@ interface GitState {
   loadMoreLog(): Promise<void>
   openFile(path: string, staged: boolean): Promise<void>
   openCommit(hash: string): Promise<void>
+  stageFile(path: string): Promise<boolean>
+  unstageFile(path: string): Promise<boolean>
+  discardFile(path: string, untracked: boolean): Promise<boolean>
+  commitStaged(message: string): Promise<{ hash: string; subject: string } | null>
   diffFor(key: string): GitDiffPayload | null
   showFor(hash: string): GitShowPayload | null
   clear(): void
@@ -242,6 +246,71 @@ export const useGitStore = create<GitState>((set, get) => ({
   },
 
   diffFor: (key) => diffCache.get(key) ?? null,
+
+  stageFile: async (path) => {
+    if (get().scope !== null) return false
+    try {
+      const result = await useAppStore
+        .getState()
+        .client()
+        .send<{ ok?: boolean }>({ type: 'git_stage', path }, REQUEST_TIMEOUT_MS)
+      if (result.ok !== true) return false
+      await get().loadChanges()
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  unstageFile: async (path) => {
+    if (get().scope !== null) return false
+    try {
+      const result = await useAppStore
+        .getState()
+        .client()
+        .send<{ ok?: boolean }>({ type: 'git_unstage', path }, REQUEST_TIMEOUT_MS)
+      if (result.ok !== true) return false
+      await get().loadChanges()
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  discardFile: async (path, untracked) => {
+    if (get().scope !== null) return false
+    try {
+      const result = await useAppStore
+        .getState()
+        .client()
+        .send<{ ok?: boolean }>({ type: 'git_discard', path, untracked }, REQUEST_TIMEOUT_MS)
+      if (result.ok !== true) return false
+      await get().loadChanges()
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  commitStaged: async (message) => {
+    if (get().scope !== null) return null
+    const trimmed = message.trim()
+    if (trimmed === '') return null
+    try {
+      const result = await useAppStore
+        .getState()
+        .client()
+        .send<{ ok?: boolean; hash?: string; subject?: string }>(
+          { type: 'git_commit', message: trimmed },
+          REQUEST_TIMEOUT_MS,
+        )
+      if (result.ok !== true) return null
+      await Promise.all([get().loadChanges(), get().loadLog()])
+      return { hash: result.hash ?? '', subject: result.subject ?? trimmed.split('\n')[0] }
+    } catch {
+      return null
+    }
+  },
 
   clear: () => {
     if (refreshTimer !== null) {

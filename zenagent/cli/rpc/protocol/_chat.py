@@ -68,6 +68,21 @@ class GitDiffRequest(WireRequest):
     }
 
 
+class GitPathRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"path": Field(STRING, required=True)}
+
+
+class GitDiscardRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "path": Field(STRING, required=True),
+        "untracked": Field(BOOL_LAX),
+    }
+
+
+class GitCommitRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"message": Field(STRING, required=True)}
+
+
 class FsPathRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"path": Field(STRING)}
 
@@ -339,6 +354,14 @@ OPS: dict[str, OpSpec] = {
     "git_log": OpSpec("git_log", GitLogRequest, {"log": Field(ref("CommitPage"))}),
     "git_show": OpSpec("git_show", GitShowRequest, {"show": Field(ref("CommitDetail"))}),
     "git_diff": OpSpec("git_diff", GitDiffRequest, {"diff": Field(ref("DiffPayload"))}),
+    "git_stage": OpSpec("git_stage", GitPathRequest, {}),
+    "git_unstage": OpSpec("git_unstage", GitPathRequest, {}),
+    "git_discard": OpSpec("git_discard", GitDiscardRequest, {}),
+    "git_commit": OpSpec(
+        "git_commit",
+        GitCommitRequest,
+        {"hash": Field(STRING), "subject": Field(STRING)},
+    ),
     "memory": OpSpec("memory", NoFields, {}, subs={
 "list": OpSpec("memory", NoFields, {"entries": Field(list_of(ref("MemoryEntry")))}),
 "create": OpSpec("memory", MemoryCreateRequest, {"entry": Field(ref("MemoryEntry"))}),

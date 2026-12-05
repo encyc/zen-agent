@@ -8,20 +8,26 @@ import { useState, type DragEvent } from 'react'
 import { useAppStore } from '../../state/appStore'
 import { usePanesStore, type SessionPane } from '../../state/sessionPanes'
 import { detachSession, outsideDrop, windowBounds } from '../../state/detachWindow'
-import { useSessionStore, useSettingsStore } from '../../state/stores'
+import { useApprovalStore, useAskStore, useSessionStore, useSettingsStore } from '../../state/stores'
+import { pendingForProject } from '../../state/pendingProject'
 import { useT } from '../../i18n/locale'
 import { useViewModeStore } from '../../state/viewMode'
 import { SessionView } from '../trace/SessionView'
 import { NoticeBanner } from '../NoticeBanner'
 import { InputBar } from '../composer/InputBar'
 import { StopIcon, XIcon } from '../icons'
-import { Tooltip } from '../primitives'
+import { StateDot, Tooltip } from '../primitives'
 import { PaneComposer } from './PaneComposer'
 import css from './panes.module.css'
 
 export function PaneView({ pane }: { pane: SessionPane }) {
   const t = useT()
   const isCurrent = useSessionStore((state) => state.currentPath === pane.path)
+  const project = useAppStore((state) => state.project)
+  const approvalQueue = useApprovalStore((state) => state.queue)
+  const askQueue = useAskStore((state) => state.queue)
+  const pendingApproval = !isCurrent && pendingForProject(approvalQueue, project, pane.path).length > 0
+  const pendingAsk = !isCurrent && pendingForProject(askQueue, project, pane.path).length > 0
   const locale = useSettingsStore((state) => state.locale)
   const composable = useViewModeStore((state) => state.composable(pane.path))
   const [dragging, setDragging] = useState(false)
@@ -101,6 +107,28 @@ export function PaneView({ pane }: { pane: SessionPane }) {
         >
           {pane.title}
         </button>
+        {pendingApproval && (
+          <button
+            type="button"
+            className={css.attentionBadge}
+            data-pane-approval-badge
+            onClick={focus}
+          >
+            <StateDot state="warning" />
+            <span>{t('panes.needsApproval')}</span>
+          </button>
+        )}
+        {!pendingApproval && pendingAsk && (
+          <button
+            type="button"
+            className={css.attentionBadge}
+            data-pane-ask-badge
+            onClick={focus}
+          >
+            <StateDot state="warning" />
+            <span>{t('panes.needsAnswer')}</span>
+          </button>
+        )}
         {pane.busy && (
           <span className={css.running} data-pane-running title={t('session.running')} />
         )}

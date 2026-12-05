@@ -549,6 +549,23 @@ export interface GitDiffRequest {
   worktree?: string
 }
 
+export interface GitStageRequest {
+  path: string
+}
+
+export interface GitUnstageRequest {
+  path: string
+}
+
+export interface GitDiscardRequest {
+  path: string
+  untracked?: boolean /** junk tolerated server-side (treated as false). */
+}
+
+export interface GitCommitRequest {
+  message: string
+}
+
 export interface MemoryStateRequest {
   project?: string
 }
@@ -709,6 +726,35 @@ export interface GitDiffResult {
   id: string
   ok: true
   diff: GitDiffPayload
+}
+
+export interface GitStageResult {
+  type: 'result'
+  id: string
+  ok: true
+
+}
+
+export interface GitUnstageResult {
+  type: 'result'
+  id: string
+  ok: true
+
+}
+
+export interface GitDiscardResult {
+  type: 'result'
+  id: string
+  ok: true
+
+}
+
+export interface GitCommitResult {
+  type: 'result'
+  id: string
+  ok: true
+  hash: string
+  subject: string
 }
 
 export interface MemoryStateResult {
