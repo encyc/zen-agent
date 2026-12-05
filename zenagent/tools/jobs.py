@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from zenagent.tools.sandbox import SandboxError, SandboxPolicy
 from zenagent.tools.shell import (
     DRAIN_TIMEOUT_S,
     READ_CHUNK,
@@ -148,12 +149,13 @@ class JobManager:
         *,
         cwd: str | Path | None = None,
         timeout_s: float = DEFAULT_JOB_TIMEOUT_S,
+        sandbox: SandboxPolicy | None = None,
     ) -> Job:
         """Start ``command`` in the background and return its ``Job``.
 
         The process is spawned (not merely scheduled) before returning, so a
         bad cwd or an unknown shell fails this call instead of a later wait.
-        Raises :class:`ShellError`, :class:`JobStartError`.
+        Raises :class:`ShellError`, :class:`SandboxError`, :class:`JobStartError`.
         """
         self._loop = asyncio.get_running_loop()
         target = resolve_cwd(cwd)
@@ -167,9 +169,9 @@ class JobManager:
         )
         try:
             proc = await spawn_shell_process(
-                command, cwd=target, env=command_env()
+                command, cwd=target, env=command_env(), sandbox=sandbox
             )
-        except ShellError:
+        except (ShellError, SandboxError):
             raise
         except OSError as exc:
             raise JobStartError(f"cannot start command: {exc}") from exc

@@ -316,3 +316,118 @@ async def test_seatbelt_allows_normal_python_and_linked_git_worktree_commit(tmp_
     )
     assert rc_esc != 0
     assert not escape.exists()
+
+
+# -- End-to-end tool & verifier wiring tests ----------------------------------
+
+
+@pytest.mark.skipif(not HAS_SEATBELT, reason="macOS sandbox-exec unavailable")
+async def test_bash_tool_enforces_sandbox_and_blocks_cwd_widening(
+    tmp_path, monkeypatch
+):
+    from zenagent.tools.bash import build_bash_tool
+
+    workspace = tmp_path / "ws"
+    outside = tmp_path / "outside"
+    workspace.mkdir()
+    outside.mkdir()
+    monkeypatch.setenv("ZENAGENT_SANDBOX", "workspace-write")
+
+    tool = build_bash_tool(cwd=workspace)
+
+    ok_res = await tool.execute("c1", {"command": "touch ok.txt"}, None)
+    assert not ok_res.is_error
+    assert ok_res.details["exit_code"] == 0
+    assert (workspace / "ok.txt").is_file()
+
+    bad_file = outside / "escape.txt"
+    bad_res = await tool.execute("c2", {"command": f"touch '{bad_file}'"}, None)
+    assert bad_res.details["exit_code"] != 0
+    assert bad_res.details.get("sandbox_denied") is True
+    assert bad_res.details.get("sandbox_mode") == "workspace-write"
+    assert "sandbox (workspace-write)" in bad_res.content[0].text
+    assert not bad_file.exists()
+
+    # Passing args["cwd"] = outside must NOT widen the sandbox workspace root.
+    tricky = outside / "tricky.txt"
+    wide_res = await tool.execute(
+        "c3",
+        {"command": f"touch '{tricky}'", "cwd": str(outside)},
+        None,
+    )
+    assert wide_res.details["exit_code"] != 0
+    assert wide_res.details.get("sandbox_denied") is True
+    assert not tricky.exists()
+
+
+async def test_bash_tool_fails_closed_when_sandbox_unavailable(tmp_path, monkeypatch):
+    from zenagent.tools.bash import build_bash_tool
+
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    marker = workspace / "should-not-exist.txt"
+    monkeypatch.setenv("ZENAGENT_SANDBOX", "workspace-write")
+    monkeypatch.setattr("zenagent.tools.sandbox.available_backend", lambda: None)
+
+    tool = build_bash_tool(cwd=workspace)
+    res = await tool.execute("c1", {"command": f"touch '{marker}'"}, None)
+    assert res.is_error is True
+    assert "no OS sandbox backend" in res.content[0].text
+    assert not marker.exists()
+
+
+@pytest.mark.skipif(not HAS_SEATBELT, reason="macOS sandbox-exec unavailable")
+async def test_job_manager_enforces_sandbox_for_background_jobs(tmp_path, monkeypatch):
+    from zenagent.tools.jobs import JobManager
+
+    workspace = tmp_path / "ws"
+    outside = tmp_path / "outside"
+    workspace.mkdir()
+    outside.mkdir()
+    monkeypatch.setenv("ZENAGENT_SANDBOX", "workspace-write")
+
+    mgr = JobManager()
+    try:
+        escape = outside / "bg-escape.txt"
+        job = await mgr.start(f"touch '{escape}'", cwd=workspace, timeout_s=10.0)
+        done = await mgr.wait(job.id, timeout_s=10.0)
+        assert done is not None
+        assert done.exit_code != 0
+        assert not escape.exists()
+    finally:
+        await mgr.close()
+
+
+@pytest.mark.skipif(not HAS_SEATBELT, reason="macOS sandbox-exec unavailable")
+async def test_check_verifier_enforces_sandbox_and_scrubs_env(tmp_path, monkeypatch):
+    from zenagent.app.goal import GoalState, GoalTurnContext
+    from zenagent.app.goal_verifier import CheckVerifier
+
+    workspace = tmp_path / "ws"
+    outside = tmp_path / "outside"
+    workspace.mkdir()
+    outside.mkdir()
+    monkeypatch.setenv("ZENAGENT_SANDBOX", "workspace-write")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sentinel-check-key")
+
+    escape = outside / "check-escape.txt"
+    verifier = CheckVerifier(timeout_s=10.0, cwd=workspace)
+    goal = GoalState(
+        goal_id="g1",
+        objective="verify sandbox",
+        status="active",
+        check=f"touch '{escape}'",
+    )
+    ctx = GoalTurnContext(
+        messages=[],
+        auto=True,
+        tool_calls=0,
+        termination=None,
+        tokens_delta=0,
+        subagent_tokens_delta=0,
+        elapsed_s=0.1,
+        user_queued=False,
+    )
+    verdict = await verifier.verify(goal, ctx)
+    assert verdict.verdict == "not_met"
+    assert not escape.exists()

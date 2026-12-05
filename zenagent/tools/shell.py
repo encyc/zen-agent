@@ -26,6 +26,13 @@ import signal
 import subprocess
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
+
+from zenagent.tools.sandbox import (
+    SandboxPolicy,
+    resolve_active_policy,
+    resolve_sandbox_backend,
+)
 
 __all__ = [
     "DRAIN_TIMEOUT_S",
@@ -287,22 +294,42 @@ def spawn_group_kwargs() -> dict:
 
 
 async def spawn_shell_process(
-    command: str, *, cwd: Path, env: dict[str, str]
+    command: str,
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    sandbox: SandboxPolicy | None = None,
+    stdout: Any = asyncio.subprocess.PIPE,
+    stderr: Any = asyncio.subprocess.STDOUT,
 ) -> asyncio.subprocess.Process:
     """Spawn one shell command line in its own process group.
 
-    Raises :class:`ShellError` for an unknown shell and ``OSError`` when the
-    executable cannot be started; callers turn both into tool errors.
+    When an active :class:`SandboxPolicy` is supplied (or resolved from
+    ``ZENAGENT_SANDBOX``), wraps ``(executable, argv)`` through the host OS
+    sandbox backend and directs ``TMPDIR``/``TEMP``/``TMP`` to the dedicated
+    sandbox temp directory.
+
+    Raises :class:`ShellError` for an unknown shell, :class:`SandboxError` when
+    the requested sandbox is invalid or unavailable, and ``OSError`` when the
+    executable cannot be started; callers turn these into tool errors.
     """
     executable, argv = resolve_shell(command)
+    policy = resolve_active_policy(cwd) if sandbox is None else sandbox
+    spawn_env = env
+    if policy.mode != "off":
+        backend = resolve_sandbox_backend(policy)
+        executable, argv = backend.wrap(executable, argv, policy=policy)
+        if policy.temp_dir is not None:
+            tmp_str = str(policy.temp_dir)
+            spawn_env = {**env, "TMPDIR": tmp_str, "TEMP": tmp_str, "TMP": tmp_str}
     return await asyncio.create_subprocess_exec(
         executable,
         *argv,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
+        stdout=stdout,
+        stderr=stderr,
         stdin=asyncio.subprocess.DEVNULL,
         cwd=str(cwd),
-        env=env,
+        env=spawn_env,
         **spawn_group_kwargs(),
     )
 

@@ -37,6 +37,12 @@ from zenagent.tools.jobs import (
     JobStartError,
     get_job_manager,
 )
+from zenagent.tools.sandbox import (
+    SandboxError,
+    SandboxPolicy,
+    is_sandbox_denial,
+    resolve_active_policy,
+)
 from zenagent.tools.shell import (
     DRAIN_TIMEOUT_S,
     MAX_OUTPUT_BYTES,
@@ -60,7 +66,13 @@ _UPDATE_BYTES = 4096
 _UPDATE_INTERVAL_S = 0.5
 
 
-async def _background(command: str, args: dict, cwd: Path) -> ToolResultAgent:
+async def _background(
+    command: str,
+    args: dict,
+    cwd: Path,
+    *,
+    sandbox: SandboxPolicy | None = None,
+) -> ToolResultAgent:
     """Start ``command`` as a background job and report its id immediately."""
     raw_timeout = args.get("timeout_s")
     try:
@@ -71,8 +83,10 @@ async def _background(command: str, args: dict, cwd: Path) -> ToolResultAgent:
         )
     timeout_s = min(max(timeout_s, MIN_JOB_TIMEOUT_S), MAX_JOB_TIMEOUT_S)
     try:
-        job = await get_job_manager().start(command, cwd=cwd, timeout_s=timeout_s)
-    except (ShellError, JobStartError) as exc:
+        job = await get_job_manager().start(
+            command, cwd=cwd, timeout_s=timeout_s, sandbox=sandbox
+        )
+    except (ShellError, SandboxError, JobStartError) as exc:
         return text_result(str(exc), is_error=True)
     return text_result(
         f"started background job {job.id} (running): {command}",
@@ -100,14 +114,23 @@ async def _bash(
     cwd = resolve_cwd(args.get("cwd"), base_cwd)
     if isinstance(cwd, str):
         return text_result(cwd, is_error=True)
+    # Anchor the sandbox workspace to ``base_cwd`` whenever known so a
+    # model-supplied ``args["cwd"]`` can never widen the writable roots.
+    sandbox_root = base_cwd if base_cwd is not None else cwd
+    try:
+        policy = resolve_active_policy(sandbox_root)
+    except SandboxError as exc:
+        return text_result(str(exc), is_error=True)
     if is_async:
-        return await _background(command, args, cwd)
+        return await _background(command, args, cwd, sandbox=policy)
     timeout_s = float(args.get("timeout_s") or 120.0)
     started = time.monotonic()
 
     try:
-        proc = await spawn_shell_process(command, cwd=cwd, env=command_env())
-    except ShellError as exc:
+        proc = await spawn_shell_process(
+            command, cwd=cwd, env=command_env(), sandbox=policy
+        )
+    except (ShellError, SandboxError) as exc:
         return text_result(str(exc), is_error=True)
     except OSError as exc:
         return text_result(f"cannot start command: {exc}", is_error=True)
@@ -184,15 +207,24 @@ async def _bash(
     exit_code = proc.returncode
     body = buffer.text()
 
+    sandbox_denied = policy.mode != "off" and is_sandbox_denial(exit_code, body)
     notes: list[str] = []
     if timed_out:
         notes.append(f"timed out after {timeout_s:g}s; process group killed")
     if aborted:
         notes.append("aborted; process group killed")
+    if sandbox_denied:
+        notes.append(f"sandbox ({policy.mode}) blocked this operation")
     header = f"exit code: {exit_code}"
     text = header + ("\n" + body if body else "")
     if notes:
         text += "\n[" + "; ".join(notes) + "]"
+
+    extra_details: dict[str, object] = {}
+    if policy.mode != "off":
+        extra_details["sandbox_mode"] = policy.mode
+        if sandbox_denied:
+            extra_details["sandbox_denied"] = True
 
     return text_result(
         text,
@@ -202,6 +234,7 @@ async def _bash(
         truncated=buffer.truncated,
         duration_ms=duration_ms,
         cwd=str(cwd),
+        **extra_details,
     )
 
 
