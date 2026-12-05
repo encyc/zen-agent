@@ -35,6 +35,8 @@ from zenagent.agent.session_info import (
     summarize_session_info,
     title_from_messages,
 )
+
+_title_from_messages = title_from_messages
 from zenagent.agent.session_refs import resolve_session_reference
 from zenagent.agent.session_sidecars import (
     ARCHIVE_FILENAME,
