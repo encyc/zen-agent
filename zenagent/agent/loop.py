@@ -55,6 +55,7 @@ from zenagent.types import (
     ToolCall,
     ToolDef,
     ToolResultMessage,
+    Usage,
     UserMessage,
 )
 
@@ -120,6 +121,12 @@ class AgentConfig:
     #: ``sink(tool_name, full_text)`` and returns the saved path (or None when
     #: spilling failed). None keeps the plain truncation behavior.
     artifact_sink: Callable[[str, str], Path | None] | None = None
+    #: Optional mid-run compaction hook: consulted at turn boundaries after tool
+    #: results land. Receives ``(messages, last_usage)`` and returns a compacted
+    #: message list to swap into ``state.messages`` in place, or ``None``.
+    compact_context: (
+        Callable[[list[Message], Usage | None], Awaitable[list[Message] | None]] | None
+    ) = None
 
 
 @dataclass
@@ -138,6 +145,20 @@ class AgentState:
 
 #: How many consecutive length-truncated turns we re-issue before giving up.
 _MAX_LENGTH_FAILURES = 2
+
+
+async def _maybe_compact_mid_run(
+    state: AgentState, config: AgentConfig, usage: Usage | None
+) -> None:
+    """Run the optional mid-run compaction hook safely at a turn boundary."""
+    if config.compact_context is None:
+        return
+    try:
+        compacted = await config.compact_context(list(state.messages), usage)
+    except Exception:  # noqa: BLE001 - compaction failure must never abort a run
+        return
+    if compacted is not None:
+        state.messages[:] = compacted
 
 
 
@@ -383,15 +404,15 @@ async def agent_loop(
                 termination = "length"
                 break
 
-            # A batch identical to the previous one asks the world for the same
-            # thing again: a streak of them is a run that cannot make progress.
-            # The detector reports it and the loop stops; nothing is written
-            # into the transcript to say so.
-            runaway = detector.observe(calls)
+            # A batch identical to the previous one (or oscillating / repeating
+            # the same failure) asks the world for the same thing again.
+            runaway = detector.observe(calls, outcomes=outcomes)
             if runaway is not None:
                 termination = "loop_detected"
                 detail = runaway
                 break
+
+            await _maybe_compact_mid_run(state, config, final.usage)
 
             if config.get_steering_messages is not None:
                 steered = await config.get_steering_messages()

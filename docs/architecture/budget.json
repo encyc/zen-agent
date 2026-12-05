@@ -32,8 +32,8 @@
       "lines": 270
     },
     "zenagent/app/bootstrap.py::assemble": {
-      "cx": 37,
-      "lines": 312
+      "cx": 36,
+      "lines": 286
     },
     "zenagent/cli/main.py::main": {
       "cx": 57,

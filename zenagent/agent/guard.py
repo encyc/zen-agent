@@ -38,6 +38,40 @@ POLL_COMMAND = re.compile(r"^\s*(sleep|wait|tail|ps|pgrep|top|jobs)\b")
 
 #: Longest argument rendering quoted in a run's stopping reason.
 _REASON_ARGS_LIMIT = 120
+#: Number normalization for semantic tool error fingerprints (line numbers, PIDs, timings).
+_ERROR_NUM_RE = re.compile(r"\d+(?:\.\d+)?")
+_ERROR_WS_RE = re.compile(r"\s+")
+#: Minimum number of A<->B alternations before flagging an oscillating loop.
+_MIN_OSCILLATION_ROUNDS = 4
+
+
+def _error_fingerprint(outcomes: list | None) -> tuple[tuple[str, str], ...] | None:
+    """Normalized failure signature for a tool batch, or None when all succeeded."""
+    if not outcomes:
+        return None
+    failed: list[tuple[str, str]] = []
+    for outcome in outcomes:
+        result = getattr(outcome, "result", None)
+        call = getattr(outcome, "call", None)
+        if result is None or call is None:
+            continue
+        exit_code = (getattr(result, "details", None) or {}).get("exit_code")
+        is_failed = bool(getattr(result, "is_error", False)) or (
+            isinstance(exit_code, int) and exit_code != 0
+        )
+        if not is_failed:
+            continue
+        blocks = getattr(result, "content", ()) or ()
+        raw = "\n".join(
+            getattr(b, "text", "") for b in blocks if getattr(b, "text", "")
+        ).strip()
+        lines = [line.strip() for line in raw.splitlines() if line.strip()]
+        snippet = (
+            f"{lines[0]} | {lines[-1]}" if len(lines) > 1 else (lines[0] if lines else "")
+        )
+        norm = _ERROR_WS_RE.sub(" ", _ERROR_NUM_RE.sub("#", snippet))[:180]
+        failed.append((call.name, norm))
+    return tuple(sorted(failed)) if failed else None
 
 
 def is_poll_call(call: ToolCall) -> bool:
@@ -61,7 +95,7 @@ def calls_signature(calls: list[ToolCall]) -> tuple:
 
 
 class RunawayDetector:
-    """Per-run repeat counter: one batch signature, one streak.
+    """Per-run repeat counter: identical batches, period-2 oscillations, and repeated errors.
 
     Per run, not per session: a fresh instruction may legitimately ask for the
     same call the previous run made.
@@ -71,25 +105,71 @@ class RunawayDetector:
         self.threshold = max(int(threshold), 1)
         self._last: tuple | None = None
         self._streak = 0
+        self._prev_sig: tuple | None = None
+        self._prev_desc: str = ""
+        self._osc_streak = 0
+        self._last_error_sig: tuple[tuple[str, str], ...] | None = None
+        self._error_streak = 0
 
-    def observe(self, calls: list[ToolCall]) -> str | None:
+    def observe(
+        self, calls: list[ToolCall], *, outcomes: list | None = None
+    ) -> str | None:
         """Record one tool batch; return the reason when it is a runaway.
 
         ``None`` means "keep going". A non-empty string is the run's stopping
-        detail: how many identical batches, and what the first call was.
+        detail: identical repeats, A<->B oscillating batches, or consecutive
+        identical normalized tool failures.
         """
         if all(is_poll_call(call) for call in calls):
             self._streak = 0
+            self._osc_streak = 0
+            self._error_streak = 0
+            self._last_error_sig = None
             return None
+
         signature = calls_signature(calls)
+        desc = _describe(calls)
+
+        # 1. Exact identical batch repeat.
         if signature == self._last:
             self._streak += 1
+            self._osc_streak = 0
         else:
+            # 2. Period-2 oscillation (A -> B -> A -> B ...).
+            if self._prev_sig is not None and signature == self._prev_sig:
+                self._osc_streak += 1
+            else:
+                self._osc_streak = 0
+            self._prev_sig = self._last
+            self._prev_desc = desc if self._last is None else self._prev_desc
             self._last = signature
             self._streak = 1
-        if self._streak < self.threshold:
-            return None
-        return f"{self._streak}x {_describe(calls)}"
+
+        if self._streak >= self.threshold:
+            return f"{self._streak}x {desc}"
+
+        osc_limit = max(self.threshold, _MIN_OSCILLATION_ROUNDS)
+        if self._osc_streak >= osc_limit:
+            return f"oscillating loop ({self._osc_streak} alternations): {self._prev_desc} <-> {desc}"
+
+        self._prev_desc = desc
+
+        # 3. Repeated identical normalized tool error across consecutive batches.
+        err_sig = _error_fingerprint(outcomes)
+        if err_sig is not None:
+            if err_sig == self._last_error_sig:
+                self._error_streak += 1
+            else:
+                self._last_error_sig = err_sig
+                self._error_streak = 1
+            if self._error_streak >= self.threshold:
+                first_tool, first_msg = err_sig[0]
+                return f"{self._error_streak}x repeated error in {first_tool}: {first_msg}"
+        else:
+            self._last_error_sig = None
+            self._error_streak = 0
+
+        return None
 
 
 def _describe(calls: list[ToolCall]) -> str:

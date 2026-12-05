@@ -135,8 +135,25 @@ def _previous_summary(messages: list[Message]) -> str | None:
     return None
 
 
+_TOOL_ERROR_SUMMARY_CHARS = 600
+_TOOL_OK_SUMMARY_CHARS = 240
+
+
+def _clip_tool_text(text: str, limit: int) -> str:
+    cleaned = text.strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    head = limit // 2
+    tail = limit - head
+    return f"{cleaned[:head]}\n… [clipped] …\n{cleaned[-tail:]}"
+
+
 def _render_transcript(messages) -> str:
-    """Flatten messages into role-tagged text for the summarizer."""
+    """Flatten messages into role-tagged text for the summarizer.
+
+    Preserves clipped ``toolResult`` excerpts (larger budget for errors so
+    stack traces, compiler errors, and file paths survive compaction).
+    """
     lines: list[str] = []
     for message in messages:
         role = message.to_json().get("role", "unknown")
@@ -156,7 +173,15 @@ def _render_transcript(messages) -> str:
                     parts.append("[image]")
             text = "\n".join(parts)
         if role == "toolResult":
-            continue  # tool output is summarized by the assistant's own text
+            tool_name = getattr(message, "tool_name", "tool")
+            is_err = bool(getattr(message, "is_error", False))
+            limit = _TOOL_ERROR_SUMMARY_CHARS if is_err else _TOOL_OK_SUMMARY_CHARS
+            excerpt = _clip_tool_text(text, limit)
+            if not excerpt:
+                continue
+            tag = "tool_error" if is_err else "tool_result"
+            lines.append(f"## {tag} ({tool_name})\n{excerpt}")
+            continue
         lines.append(f"## {role}\n{text}")
     return "\n\n".join(lines)
 
@@ -204,6 +229,73 @@ async def maybe_auto_compact(
         return None
     print_fn("context compacted")
     return path
+
+
+async def compact_in_run(
+    messages: list[Message],
+    usage: Usage | None,
+    *,
+    agent: Agent,
+    session: Session,
+    threshold: float = AUTO_COMPACT_THRESHOLD,
+    keep_recent_tokens: int = KEEP_RECENT_TOKENS,
+    stream_fn: StreamFn | None = None,
+) -> list[Message] | None:
+    """Compact between tool turns inside a long run when prompt usage nears the window.
+
+    Returns the compacted ``[summary, *tail]`` view to swap into ``state.messages``
+    or ``None`` when below threshold or nothing compactable exists.
+    """
+    if not messages or not should_auto_compact(
+        usage, agent.model.context_window, threshold
+    ):
+        return None
+    tokens_before = (usage.input + usage.cache_read) if usage is not None else 0
+    previous = _previous_summary(messages)
+    cut = _choose_cut(messages, keep_recent_tokens, floor=2 if previous else 1)
+    head, tail = messages[:cut], messages[cut:]
+    summarize_source = head[1:] if previous is not None else head
+    if not summarize_source:
+        return None
+    transcript = _render_transcript(summarize_source)
+    now = now_ms()
+    system_prompt, user_prompt = compose_compact(
+        transcript, previous_summary=previous
+    )
+    request: list[Message] = [
+        SystemMessage(content=system_prompt, timestamp=now),
+        UserMessage(content=user_prompt, timestamp=now),
+    ]
+    options = StreamOptions(
+        api_key=agent.api_key,
+        thinking=None,
+        session_id=agent.session_id,
+    )
+    fn = stream_fn or agent.stream_fn or stream_fn_for(agent.model)
+    summary = ""
+    error: str | None = None
+    async for event in safe_stream(fn, agent.model, request, [], options):
+        if event.type in ("done", "error"):
+            summary = "".join(
+                block.text
+                for block in event.partial.content
+                if isinstance(block, TextContent)
+            )
+            error = event.partial.error_message
+    if error or not summary.strip():
+        return None
+    set_session_title(session.path, session_title(session.path))
+    session.append_meta(
+        records.compaction(tokens_before, reason="auto_mid_run", kept=len(tail))
+    )
+    summary_msg = UserMessage(
+        content=compact_result(summary.strip()), timestamp=now_ms()
+    )
+    await session.append(summary_msg)
+    for kept_message in tail:
+        await session.append(kept_message)
+    session.load()
+    return [summary_msg, *tail]
 
 
 async def compact(

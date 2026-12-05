@@ -36,7 +36,7 @@ from zenagent.app import (
     skills_recompose,
     subagent_runs,
 )
-from zenagent.app.chat import ChatController
+from zenagent.app.chat import ChatController, attach_mid_run_compactor
 from zenagent.app.commands import AppServices, CommandRegistry, build_default_commands
 from zenagent.app.embedding import attach_session
 from zenagent.app.goal import GoalLimits
@@ -266,34 +266,7 @@ async def assemble(
         # subagent is its own session, and opencode-go refuses requests
         # without one.
         if scaffold:
-            runtime.task_tool = build_task_tool(
-                model=lambda: runtime.agent.model,
-                base_tools=base_tools(
-                    runtime.ask_tool, cwd=runtime.cwd, session_root=runtime.root
-                ),
-                get_observer=lambda: runtime.subagent_observer,
-                run_sink=subagent_runs.SubagentRunSink(runtime),
-                api_key=lambda: runtime.agent.api_key,
-                stream_fn=stream_fn,
-                thinking=lambda: runtime.agent.thinking,
-                live_tools=lambda: runtime.tool_registry.active(),
-                mode=lambda: runtime.mode,
-                resolve_model=lambda raw: resolve_task_model(runtime.catalog, raw),
-                session_id_for=session_id_for,
-                # [task]: the child's watchdog and transcript retention caps.
-                timeout_s=runtime.user_config.task_timeout_s,
-                limits=SubagentLimits.from_user_config(runtime.user_config),
-                session_path=runtime.session.path,
-                artifact_sink=lambda tool_name, text: (
-                    runtime.artifact_sink(tool_name, text)
-                    if runtime.artifact_sink is not None
-                    else None
-                ),
-                # The child is not a second user: its tool calls go through the
-                # same gate as the parent's, so deny/catastrophic-command policy
-                # holds inside subagents.
-                before_tool_call=gate.before_tool_call,
-            )
+            runtime.task_tool = _build_task_tool(runtime, stream_fn, gate)
         runtime._recompose()
         prompt = runtime._prompt_with_mode()
 
@@ -312,6 +285,7 @@ async def assemble(
             retries=options.retries,
             artifact_sink=runtime.artifact_sink,
         )
+        attach_mid_run_compactor(runtime, agent)
         agent.subscribe(runtime.guard.on_event)
         runtime.agent = agent
         # MCP connections run behind the boot. If they already finished while
@@ -447,6 +421,41 @@ def adopt_frontend_stack(
     if commands is None:
         commands = build_default_commands(services)
     return chat, services, commands
+
+
+def _build_task_tool(
+    runtime: Runtime, stream_fn, gate: PermissionGate | PermissionBroker
+):
+    return build_task_tool(
+        model=lambda: runtime.agent.model,
+        base_tools=base_tools(
+            runtime.ask_tool, cwd=runtime.cwd, session_root=runtime.root
+        ),
+        get_observer=lambda: runtime.subagent_observer,
+        run_sink=subagent_runs.SubagentRunSink(runtime),
+        api_key=lambda: runtime.agent.api_key,
+        stream_fn=stream_fn,
+        thinking=lambda: runtime.agent.thinking,
+        live_tools=lambda: runtime.tool_registry.active(),
+        mode=lambda: runtime.mode,
+        resolve_model=lambda raw: resolve_task_model(runtime.catalog, raw),
+        session_id_for=session_id_for,
+        timeout_s=runtime.user_config.task_timeout_s,
+        limits=SubagentLimits.from_user_config(runtime.user_config),
+        session_path=runtime.session.path,
+        artifact_sink=lambda tool_name, text: (
+            runtime.artifact_sink(tool_name, text)
+            if runtime.artifact_sink is not None
+            else None
+        ),
+        before_tool_call=gate.before_tool_call,
+        cwd=lambda: runtime.cwd,
+        rebind_tools=lambda wt_cwd: base_tools(
+            runtime.ask_tool,
+            shell_max_output_bytes=runtime.limits.shell_max_output_bytes,
+            cwd=wt_cwd,
+        ),
+    )
 
 
 async def prepare(

@@ -9,6 +9,7 @@ the session binding.
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 import uuid
 from collections.abc import Callable
@@ -65,22 +66,49 @@ _LIFECYCLE: dict[str, GoalAction] = {
 _NO_LIMIT = 0
 
 
+def _env_int(name: str) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return 0
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 0
+
+
+def _env_float(name: str) -> float:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return 0.0
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return 0.0
+
+
 @dataclass(frozen=True)
 class GoalLimits:
     """Defaults applied when a new goal is created.
 
-    A goal has no turn, token or wall-clock ceiling: it stops on a verdict, a
-    blocker, the user, or a run the harness had to interrupt.
+    Interactive runs leave every ceiling at ``0`` (unbounded); headless or
+    automation runs may set hard ceilings via ``max_turns``, ``max_tokens``,
+    ``max_wall_seconds`` or ``ZENAGENT_GOAL_MAX_*`` env vars.
     """
 
     check_timeout_s: int = 300
     verifier_max_tokens: int = 512
+    max_turns: int = _NO_LIMIT
+    max_tokens: int = _NO_LIMIT
+    max_wall_seconds: float = 0.0
 
     @classmethod
     def from_limits(cls, limits: Limits) -> GoalLimits:
         return cls(
             check_timeout_s=limits.goal_check_timeout_s,
             verifier_max_tokens=limits.goal_verifier_max_tokens,
+            max_turns=_env_int("ZENAGENT_GOAL_MAX_TURNS"),
+            max_tokens=_env_int("ZENAGENT_GOAL_MAX_TOKENS"),
+            max_wall_seconds=_env_float("ZENAGENT_GOAL_MAX_WALL_S"),
         )
 
 
@@ -458,6 +486,10 @@ class GoalController:
         if state.no_progress_turns >= 3:
             return self._finish("blocked", "no progress for 3 goal turns")
 
+        budget_reason = self._budget_exceeded_reason(state)
+        if budget_reason is not None:
+            return self._finish("budget_limited", budget_reason)
+
         verifier = self._check_verifier if state.check else self._verifier
         if verifier is None:
             return self._finish("blocked", "no verifier available")
@@ -541,6 +573,19 @@ class GoalController:
             prompt=render_goal_prompt(state),
             reason=verdict.reason,
         )
+
+    def _budget_exceeded_reason(self, state: GoalState) -> str | None:
+        limits = self._limits
+        if limits.max_turns > 0 and state.turns_used >= limits.max_turns:
+            return f"turn budget reached ({state.turns_used}/{limits.max_turns})"
+        if limits.max_tokens > 0 and state.tokens_used >= limits.max_tokens:
+            return f"token budget reached ({state.tokens_used}/{limits.max_tokens})"
+        if limits.max_wall_seconds > 0 and state.wall_seconds_used >= limits.max_wall_seconds:
+            return (
+                f"wall-clock budget reached "
+                f"({state.wall_seconds_used:.1f}s/{limits.max_wall_seconds:.1f}s)"
+            )
+        return None
 
     def _finish(self, status: GoalStatus, reason: str) -> GoalDecision:
         state = self._state

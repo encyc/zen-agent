@@ -11,7 +11,7 @@ from zenagent.agent.session import Session
 from zenagent.agent.subagents import carry_task_dir
 from zenagent.app import compaction_chat, goal_chat
 from zenagent.app.attachments_state import Attachments
-from zenagent.app.compact import should_auto_compact
+from zenagent.app.compact import compact_in_run, should_auto_compact
 from zenagent.app.context import build_context_report
 from zenagent.app.error_notice import bug_notice, run_error_notice
 from zenagent.app.git import git_status
@@ -56,6 +56,21 @@ def _inflight_task_ids() -> set[str]:
     from zenagent.agent.subagents_runtime import get_task_manager
 
     return get_task_manager().running_call_ids()
+
+
+def attach_mid_run_compactor(runtime: Runtime, agent) -> None:
+    """Wire mid-run turn-boundary compaction onto ``agent``."""
+
+    async def _compact_mid_run(messages, usage):
+        return await compact_in_run(
+            messages,
+            usage,
+            agent=agent,
+            session=runtime.session,
+            threshold=runtime.limits.compact_threshold,
+        )
+
+    agent.compact_context = _compact_mid_run
 
 
 class ChatController:

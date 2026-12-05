@@ -38,6 +38,12 @@ from zenagent.agent.subagents_runtime import (
     run_child,
 )
 from zenagent.agent.task_registry import envelope_text
+from zenagent.agent.worktree_iso import (
+    WorktreeError,
+    WorktreeLease,
+    create_isolated_worktree,
+    finalize_isolated_worktree,
+)
 from zenagent.config import DEFAULT_TASK_TIMEOUT_S
 from zenagent.prompts import render, tool_description
 from zenagent.prompts.registry import read_block
@@ -82,6 +88,8 @@ def build_task_tool(
     before_tool_call: Callable | None = None,
     get_observer: ObserverSource | None = None,
     run_sink: object | None = None,
+    cwd: Path | Callable[[], Path] | None = None,
+    rebind_tools: Callable[[Path], Sequence[AgentTool]] | None = None,
 ) -> TaskTool:
     """Build the per-run ``task`` tool (the child uses the parent's model).
 
@@ -117,19 +125,46 @@ def build_task_tool(
         session_cell["path"] = path
         store.bind_session(path)
 
-    async def _dispatch_child(**kwargs):
-        """Run one child with an optional start/finish observer."""
+    async def _dispatch_child(*, lease: WorktreeLease | None = None, **kwargs):
+        """Run one child with an optional start/finish observer and worktree."""
         start = getattr(run_sink, "start", None)
         handle = start(kwargs["name"]) if start is not None else None
         details = None
         failure = ""
         try:
             text, details = await run_child(**kwargs)
+            if lease is not None:
+                settled = await finalize_isolated_worktree(lease)
+                if settled.kept:
+                    details = dict(details)
+                    details["worktree_path"] = str(settled.path)
+                    if settled.branch:
+                        details["worktree_branch"] = settled.branch
+                    if settled.changed_files:
+                        details["worktree_files"] = settled.changed_files
+                    if settled.diff_stat:
+                        details["worktree_diff_stat"] = settled.diff_stat
+                    extra = f"\n\n[worktree preserved at {settled.path}"
+                    if settled.branch:
+                        extra += f" (branch {settled.branch})"
+                    extra += "]"
+                    if settled.diff_stat:
+                        extra += f"\n{settled.diff_stat}"
+                    text += extra
+                else:
+                    details = dict(details)
+                    details["worktree_cleaned"] = True
             return text, details
         except asyncio.CancelledError:
+            if lease is not None:
+                with contextlib.suppress(Exception):
+                    await finalize_isolated_worktree(lease)
             raise
         except BaseException as exc:
             failure = f"{type(exc).__name__}: {exc}"
+            if lease is not None:
+                with contextlib.suppress(Exception):
+                    await finalize_isolated_worktree(lease)
             raise
         finally:
             finish = getattr(run_sink, "finish", None)
@@ -187,6 +222,25 @@ def build_task_tool(
         )
         available = _live(live_tools) if live_tools is not None else base_tools
         auto = (_live(mode) or "") == "auto"
+        worktree_flag = bool(args.get("worktree"))
+        lease: WorktreeLease | None = None
+        if worktree_flag:
+            repo_cwd = _live(cwd) if cwd is not None else Path.cwd()
+            try:
+                lease = await create_isolated_worktree(Path(repo_cwd), label=name)
+            except WorktreeError as exc:
+                return ToolResultAgent(
+                    content=[TextContent(text=str(exc))],
+                    is_error=True,
+                    error_kind="worktree_error",
+                )
+            if rebind_tools is not None:
+                available = rebind_tools(lease.path)
+            prompt_body = (
+                f"[task: {name} | isolated worktree: {lease.path}]\n"
+                f"You are running inside an isolated Git worktree at {lease.path}.\n"
+                f"{prompt}"
+            )
         child_tools = [tool for tool in available if child_allowed(tool, auto=auto)]
         child_system_prompt = render(
             read_block("task_child_system"),
@@ -197,6 +251,9 @@ def build_task_tool(
 
         if async_flag:
             if abort is not None and abort.aborted:
+                if lease is not None:
+                    with contextlib.suppress(Exception):
+                        await finalize_isolated_worktree(lease)
                 return ToolResultAgent(
                     content=[TextContent(
                         text=envelope_text(name, "aborted", 0, 0.0, 0, "", "aborted before start")
@@ -229,6 +286,7 @@ def build_task_tool(
                 name,
                 live_model.id,
                 lambda run: _dispatch_child(
+                    lease=lease,
                     child=child,
                     prompt_body=prompt_body,
                     name=name,
@@ -271,6 +329,9 @@ def build_task_tool(
         abort_task: asyncio.Task | None = None
         if abort is not None:
             if abort.aborted:
+                if lease is not None:
+                    with contextlib.suppress(Exception):
+                        await finalize_isolated_worktree(lease)
                 return ToolResultAgent(
                     content=[TextContent(
                         text=envelope_text(name, "aborted", 0, 0.0, 0, "", "aborted before start")
@@ -293,6 +354,7 @@ def build_task_tool(
 
         try:
             text, details = await _dispatch_child(
+                lease=lease,
                 child=child,
                 prompt_body=prompt_body,
                 name=name,
@@ -338,6 +400,13 @@ def build_task_tool(
                         "Model for this child as provider/model-id (a bare id "
                         "is refused; the error names the close matches); "
                         "omit it to use this session's live model."
+                    ),
+                },
+                "worktree": {
+                    "type": "boolean",
+                    "description": (
+                        "Run this child in an isolated temporary Git worktree so "
+                        "parallel edits do not touch the parent working tree."
                     ),
                 },
             },
