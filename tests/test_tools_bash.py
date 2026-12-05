@@ -379,3 +379,68 @@ async def test_windows_default_falls_back_to_cmd(monkeypatch):
     monkeypatch.setattr(shell_module.os, "name", "nt")
     monkeypatch.setattr(shell_module.shutil, "which", lambda name: None)
     assert shell_module.resolve_shell("echo hi") == ("cmd.exe", ["/c", "echo hi"])
+
+
+def test_command_env_strips_sensitive_credentials_and_keeps_dev_vars(monkeypatch):
+    from zenagent.tools.shell import command_env
+
+    monkeypatch.delenv("ZENAGENT_PASSTHROUGH_ENV", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-secret")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-secret")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek-secret")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "aws-secret")
+    monkeypatch.setenv("GH_TOKEN", "ghp-secret")
+    monkeypatch.setenv("CUSTOM_SERVICE_API_KEY", "custom-secret")
+    monkeypatch.setenv("custom_private_key", "lower-secret")
+    monkeypatch.setenv("ZEN_TEST_ORDINARY", "keep-me")
+    monkeypatch.setenv("DATABASE_URL", "postgres://localhost/dev")
+
+    env = command_env()
+    for secret in (
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "AWS_SECRET_ACCESS_KEY",
+        "GH_TOKEN",
+        "CUSTOM_SERVICE_API_KEY",
+        "custom_private_key",
+    ):
+        assert secret not in env, f"{secret} leaked into command_env"
+    assert env["ZEN_TEST_ORDINARY"] == "keep-me"
+    assert env["DATABASE_URL"] == "postgres://localhost/dev"
+    assert "PATH" in env
+
+
+def test_command_env_honors_passthrough_env_and_argument(monkeypatch):
+    from zenagent.tools.shell import command_env
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-allowed")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-blocked")
+    monkeypatch.setenv("CUSTOM_API_TOKEN", "tok-arg-allowed")
+    monkeypatch.setenv("ZENAGENT_PASSTHROUGH_ENV", "OPENAI_API_KEY,  UNUSED_KEY ")
+
+    env = command_env(passthrough=("CUSTOM_API_TOKEN",))
+    assert env["OPENAI_API_KEY"] == "sk-openai-allowed"
+    assert env["CUSTOM_API_TOKEN"] == "tok-arg-allowed"
+    assert "ANTHROPIC_API_KEY" not in env
+
+
+def test_is_sensitive_env_key_matches_case_insensitively():
+    from zenagent.tools.shell import is_sensitive_env_key
+
+    assert is_sensitive_env_key("ANTHROPIC_API_KEY") is True
+    assert is_sensitive_env_key("anthropic_api_key") is True
+    assert is_sensitive_env_key("MY_APP_SECRET_KEY") is True
+    assert is_sensitive_env_key("GITHUB_TOKEN") is True
+    assert is_sensitive_env_key("PATH") is False
+    assert is_sensitive_env_key("VIRTUAL_ENV") is False
+
+
+async def test_bash_subprocess_does_not_leak_sentinel_api_key(monkeypatch):
+    sentinel = "sentinel-anthropic-secret-999"
+    monkeypatch.delenv("ZENAGENT_PASSTHROUGH_ENV", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", sentinel)
+    result = await call(command="env")
+    assert not result.is_error
+    assert sentinel not in result.content[0].text
+    assert "ANTHROPIC_API_KEY=" not in result.content[0].text
