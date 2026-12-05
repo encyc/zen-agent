@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Theme Toggle</title>
+<style>
+  :root {
+    --track-w: 560px;
+    --track-h: 310px;
+    --knob-w: 290px;
+    --knob-h: 258px;
+    --inset-x: 44px;
+    --inset-y: 26px;
+    --travel: calc(var(--track-w) - var(--knob-w) - var(--inset-x) * 2);
+    --ease-spring: cubic-bezier(.34, 1.28, .64, 1);
+    --ease-soft: cubic-bezier(.4, 0, .2, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+
+  body {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: #0d0f14;
+    transition: background-color .9s var(--ease-soft);
+  }
+  body[data-state="light"] { background: #f4f3f0; }
+
+  /* 环境光：跟随滑块的冷/暖色大范围漫射 */
+  .ambient {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: 900px;
+    height: 700px;
+    border-radius: 50%;
+    filter: blur(50px);
+    transition: opacity .9s var(--ease-soft), transform .9s var(--ease-soft);
+    pointer-events: none;
+  }
+  .ambient.cool {
+    background: radial-gradient(closest-side, rgba(72, 96, 255, .22), transparent);
+    transform: translate(-62%, -42%);
+  }
+  .ambient.warm {
+    background: radial-gradient(closest-side, rgba(255, 196, 72, .34), transparent);
+    opacity: 0;
+    transform: translate(-34%, -66%);
+  }
+  body[data-state="light"] .ambient.cool { opacity: 0; }
+  body[data-state="light"] .ambient.warm { opacity: 1; }
+
+  .switch {
+    position: relative;
+    width: var(--track-w);
+    height: var(--track-h);
+    border: 0;
+    padding: 0;
+    background: none;
+    border-radius: 84px;
+    cursor: pointer;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .switch:focus-visible .track {
+    outline: 2px solid rgba(130, 160, 255, .85);
+    outline-offset: 10px;
+  }
+
+  /* 轨道 */
+  .track {
+    position: absolute;
+    inset: 0;
+    border-radius: 84px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, .04),
+      inset 0 2px 6px rgba(255, 255, 255, .03),
+      inset 0 -22px 32px -18px rgba(0, 0, 0, .9),
+      0 50px 90px -40px rgba(0, 0, 0, .9);
+    transition: box-shadow .9s var(--ease-soft);
+  }
+  body[data-state="light"] .track {
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, .06),
+      inset 0 2px 6px rgba(255, 255, 255, .95),
+      inset 0 -26px 34px -20px rgba(0, 0, 0, .22),
+      0 44px 76px -30px rgba(120, 108, 86, .55);
+  }
+  .track::before,
+  .track::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transition: opacity .9s var(--ease-soft);
+  }
+  .track::before { background: linear-gradient(180deg, #0a0b10, #050608); }
+  .track::after { background: linear-gradient(180deg, #fbfbf9, #eeede8); opacity: 0; }
+  body[data-state="light"] .track::before { opacity: 0; }
+  body[data-state="light"] .track::after { opacity: 1; }
+
+  /* 与滑块同步位移的光晕层，被轨道圆角裁切 */
+  .mover {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    transition: transform .8s var(--ease-spring);
+  }
+  body[data-state="light"] .mover { transform: translateX(var(--travel)); }
+
+  .glow {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(26px);
+    transition: opacity .7s var(--ease-soft);
+  }
+  .glow.cool {
+    left: calc(var(--inset-x) - 34px);
+    top: calc(var(--inset-y) + var(--knob-h) - 74px);
+    width: calc(var(--knob-w) + 68px);
+    height: 152px;
+    background: radial-gradient(closest-side, rgba(120, 150, 255, 1), rgba(80, 108, 255, .5) 60%, transparent);
+  }
+  .glow.warm {
+    left: calc(var(--inset-x) + var(--knob-w) - 170px);
+    top: calc(var(--inset-y) - 100px);
+    width: 320px;
+    height: 190px;
+    opacity: 0;
+    background: radial-gradient(closest-side, rgba(255, 204, 80, 1), rgba(255, 180, 44, .45) 58%, transparent);
+  }
+  body[data-state="light"] .glow.cool { opacity: 0; }
+  body[data-state="light"] .glow.warm { opacity: 1; }
+
+  /* 滑块 */
+  .knob {
+    position: absolute;
+    left: var(--inset-x);
+    top: var(--inset-y);
+    width: var(--knob-w);
+    height: var(--knob-h);
+    transition: transform .8s var(--ease-spring);
+    will-change: transform;
+  }
+  body[data-state="light"] .knob { transform: translateX(var(--travel)); }
+
+  .body {
+    position: absolute;
+    inset: 0;
+    border-radius: 92px;
+    overflow: hidden;
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, .30),
+      inset 0 -1px 1px rgba(255, 255, 255, .08),
+      0 20px 42px -20px rgba(0, 0, 0, .75);
+    transition: box-shadow .8s var(--ease-soft);
+  }
+  body[data-state="light"] .body {
+    box-shadow:
+      inset 0 1px 2px rgba(255, 255, 255, 1),
+      inset 0 -1px 1px rgba(0, 0, 0, .05),
+      0 24px 42px -22px rgba(120, 98, 58, .55);
+  }
+  .body::before,
+  .body::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transition: opacity .8s var(--ease-soft);
+  }
+  .body::before {
+    background: linear-gradient(155deg, rgba(214, 220, 236, .30) 0%, rgba(122, 132, 160, .18) 38%, rgba(56, 66, 112, .36) 100%);
+  }
+  .body::after {
+    background: linear-gradient(155deg, #ffffff 0%, #fdfaf2 55%, #f5edda 100%);
+    opacity: 0;
+  }
+  body[data-state="light"] .body::before { opacity: 0; }
+  body[data-state="light"] .body::after { opacity: 1; }
+
+  /* 滑块内部的光 */
+  .inner {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    transition: opacity .8s var(--ease-soft);
+  }
+  .inner.cool {
+    background: radial-gradient(120% 82% at 50% 120%, rgba(116, 146, 255, .9), rgba(92, 122, 255, .26) 46%, transparent 72%);
+  }
+  .inner.warm {
+    opacity: 0;
+    background: radial-gradient(78% 62% at 100% -12%, rgba(255, 210, 96, .78), rgba(255, 196, 70, .2) 52%, transparent 74%);
+  }
+  body[data-state="light"] .inner.cool { opacity: 0; }
+  body[data-state="light"] .inner.warm { opacity: 1; }
+
+  /* 发光描边：只在受光一侧亮起 */
+  .rim {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    padding: 3px;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    transition: opacity .7s var(--ease-soft);
+  }
+  .rim.cool {
+    background: linear-gradient(to top, rgba(196, 214, 255, 1) 0%, rgba(124, 152, 255, .78) 26%, transparent 62%);
+  }
+  .rim.warm {
+    opacity: 0;
+    background: linear-gradient(to top right, transparent 44%, rgba(255, 214, 92, .8) 74%, rgba(255, 246, 190, 1) 100%);
+  }
+  body[data-state="light"] .rim.cool { opacity: 0; }
+  body[data-state="light"] .rim.warm { opacity: 1; }
+
+  /* 像素图标：月亮 <-> 太阳 */
+  .icon {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 3;
+    width: 133px;
+    height: 133px;
+    transform: translate(-50%, -50%);
+    overflow: visible;
+    color: #f3f5fa;
+    transition: color .7s var(--ease-soft);
+  }
+  body[data-state="light"] .icon { color: #6d5c49; }
+
+  .cell {
+    fill: currentColor;
+    transform-box: fill-box;
+    transform-origin: center;
+    transition:
+      transform .75s cubic-bezier(.2, .7, .2, 1),
+      opacity .5s ease;
+    transition-delay: var(--d, 0s);
+  }
+  body[data-state="dark"] .cell.moon-only { opacity: var(--mo, 1); }
+  body[data-state="light"] .cell.moon-only,
+  body[data-state="dark"] .cell.sun-only {
+    transform: translate(var(--dx), var(--dy)) scale(.15);
+    opacity: 0;
+  }
+  body[data-state="light"] .cell.sun-only { transform: none; opacity: 1; }
+  body[data-state="dark"] .cell.both { opacity: var(--mo, 1); }
+  body[data-state="light"] .cell.both { opacity: 1; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body data-state="dark">
+  <div class="ambient cool"></div>
+  <div class="ambient warm"></div>
+
+  <button class="switch" id="switch" type="button" role="switch" aria-checked="false" aria-label="切换深色 / 浅色主题">
+    <span class="track">
+      <span class="mover">
+        <span class="glow cool"></span>
+        <span class="glow warm"></span>
+      </span>
+    </span>
+    <span class="knob">
+      <span class="body">
+        <span class="inner cool"></span>
+        <span class="inner warm"></span>
+        <span class="rim cool"></span>
+        <span class="rim warm"></span>
+        <svg class="icon" id="icon" viewBox="0 0 133 133" aria-hidden="true"></svg>
+      </span>
+    </span>
+  </button>
+
+<script>
+  const N = 15, C = 7, PITCH = 9, SIZE = 7;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const moon = new Map();   // "r,c" -> 月亮态不透明度
+  const sun = new Set();
+
+  const inDisc = (r, c, cr, cc, rad) => Math.hypot(r - cr, c - cc) <= rad;
+
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const key = `${r},${c}`;
+      const dr = r - C, dc = c - C;
+
+      // 月亮：圆盘减去右上方偏移的圆，缺口部分用棋盘格暗格表现体积
+      if (inDisc(r, c, C, C, 5.4)) {
+        const shaded = inDisc(r, c, C - 2.4, C + 2.4, 4.7);
+        moon.set(key, shaded ? ((r + c) % 2 ? 0.42 : 0.24) : 1);
+      }
+
+      // 太阳：中心圆盘 + 八向光芒
+      if (Math.hypot(dr, dc) <= 3.5) sun.add(key);
+      if (dr === 0 && Math.abs(dc) >= 5 && Math.abs(dc) <= 7) sun.add(key);
+      if (dc === 0 && Math.abs(dr) >= 5 && Math.abs(dr) <= 7) sun.add(key);
+      if (Math.abs(dr) === Math.abs(dc) && Math.abs(dr) >= 4 && Math.abs(dr) <= 5) sun.add(key);
+    }
+  }
+
+  // 月亮右上角的星点
+  for (const [r, c, o] of [[0, 12, 1], [1, 11, 1], [1, 12, 1], [1, 13, 1], [2, 12, 1], [1, 8, .7], [3, 13, .7]]) {
+    moon.set(`${r},${c}`, o);
+  }
+
+  const icon = document.getElementById('icon');
+  const rand = (() => { let s = 20261204; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; })();
+
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const key = `${r},${c}`;
+      const inMoon = moon.has(key), inSun = sun.has(key);
+      if (!inMoon && !inSun) continue;
+
+      const rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('x', c * PITCH);
+      rect.setAttribute('y', r * PITCH);
+      rect.setAttribute('width', SIZE);
+      rect.setAttribute('height', SIZE);
+      rect.setAttribute('rx', 1.6);
+
+      if (inMoon && inSun) {
+        rect.setAttribute('class', 'cell both');
+        rect.style.setProperty('--mo', moon.get(key));
+      } else {
+        const len = Math.hypot(r - C, c - C) || 1;
+        const ang = len === 1 ? rand() * Math.PI * 2 : Math.atan2(r - C, c - C) + (rand() - .5) * .5;
+        const dist = 46 + rand() * 54;
+        rect.setAttribute('class', `cell ${inMoon ? 'moon-only' : 'sun-only'}`);
+        rect.style.setProperty('--dx', `${(Math.cos(ang) * dist).toFixed(1)}px`);
+        rect.style.setProperty('--dy', `${(Math.sin(ang) * dist).toFixed(1)}px`);
+        rect.style.setProperty('--d', `${(rand() * .16).toFixed(3)}s`);
+        if (inMoon) rect.style.setProperty('--mo', moon.get(key));
+      }
+      icon.appendChild(rect);
+    }
+  }
+
+  const root = document.body;
+  const sw = document.getElementById('switch');
+  sw.addEventListener('click', () => {
+    const light = root.dataset.state !== 'light';
+    root.dataset.state = light ? 'light' : 'dark';
+    sw.setAttribute('aria-checked', String(light));
+  });
+</script>
+</body>
+</html>
