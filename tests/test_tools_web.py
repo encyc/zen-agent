@@ -419,3 +419,89 @@ async def test_fetch_prefers_the_real_content_over_a_teaser_card(monkeypatch):
     text = result.content[0].text
     assert "real body of the page" in text
     assert "Read more" not in text
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1:8080/health",
+        "http://[::1]:8080/",
+        "http://[::ffff:127.0.0.1]/admin",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.1/internal",
+        "http://192.168.1.1/",
+        "http://0.0.0.0:3000/",
+    ],
+)
+async def test_fetch_blocks_non_public_ips(url):
+    result = await call(FETCH, url=url)
+    assert result.is_error is True
+    assert "blocked" in result.content[0].text.lower()
+
+
+async def test_net_get_blocks_dns_resolving_to_private_ip(monkeypatch):
+    import socket
+
+    class FakeLoop:
+        async def getaddrinfo(self, host, port, *, type=0, proto=0, flags=0):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 0))]
+
+    real_loop = __import__("asyncio").get_running_loop()
+    monkeypatch.setattr(real_loop, "getaddrinfo", FakeLoop().getaddrinfo)
+    with pytest.raises(net.SSRFBlockedError):
+        await net.get("https://rebind.example/secret")
+
+
+async def test_net_get_blocks_redirect_into_loopback(monkeypatch):
+    import socket
+
+    async def fake_getaddrinfo(host, port, *, type=0, proto=0, flags=0):
+        ip = "93.184.216.34" if host == "public.example" else "127.0.0.1"
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))]
+
+    real_loop = __import__("asyncio").get_running_loop()
+    monkeypatch.setattr(real_loop, "getaddrinfo", fake_getaddrinfo)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "public.example":
+            return httpx.Response(
+                302,
+                headers={"Location": "http://127.0.0.1:9000/secret"},
+                request=request,
+            )
+        raise AssertionError("redirect to loopback must never be requested")
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        net,
+        "async_client",
+        lambda **kwargs: httpx.AsyncClient(transport=transport, **kwargs),
+    )
+    with pytest.raises(net.SSRFBlockedError):
+        await net.get("https://public.example/start")
+
+
+async def test_net_reuses_shared_client_within_same_event_loop(monkeypatch):
+    created = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="ok", request=request)
+
+    transport = httpx.MockTransport(handler)
+    real_async_client = net.async_client
+
+    def counting_client(**kwargs):
+        nonlocal created
+        created += 1
+        return httpx.AsyncClient(transport=transport, **kwargs)
+
+    monkeypatch.setattr(net, "async_client", counting_client)
+    net.clear_shared_clients()
+    try:
+        r1 = await net.get("https://93.184.216.34/a")
+        r2 = await net.get("https://93.184.216.34/b")
+        assert r1.status_code == 200 and r2.status_code == 200
+        assert created == 1
+    finally:
+        net.clear_shared_clients()
+        monkeypatch.setattr(net, "async_client", real_async_client)

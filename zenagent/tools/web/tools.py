@@ -159,7 +159,7 @@ async def _fetch(tool_call_id: str, args: dict, abort, on_update=None) -> ToolRe
     try:
         response = await net.get(url, max_bytes=MAX_FETCH_BYTES, **kwargs)
         response.raise_for_status()
-    except (httpx.HTTPError, OSError, UnicodeDecodeError) as exc:
+    except (httpx.HTTPError, OSError, UnicodeDecodeError, ValueError) as exc:
         return text_result(f"fetch failed: {exc}", is_error=True)
 
     content_type = response.headers.get("content-type", "")
