@@ -56,6 +56,9 @@
   --ds-radius-bubble: var(--ds-radius-surface);
   --ds-radius-knob: var(--ds-radius-panel);
   --ds-radius-composer: var(--ds-radius-panel);
+  /* The switch's knob is a squircle at the knob's own scale: the rail's control
+     is a card corner, the settings card one step rounder. */
+  --ds-radius-switch-knob: var(--ds-radius-card);
   /* One spacing ladder. The rungs are the values the renderer settled on —
      2/4/6/8/10/12 dominate, and 3 and 5 carry real work — so the ladder records
      them instead of rounding them away. */
@@ -519,6 +522,49 @@ body {
   --ds-mark-ink: var(--dsw-static-umber-800);
   --ds-mark-halo: color-mix(in srgb, var(--dsw-static-sun-500) 28%, transparent);
 
+  /* ---- the appearance switch ------------------------------------------- *
+   * Values transcribed from docs/demo/theme-toggle.html and scaled to the
+   * rail: the track is cut in (lit top edge, shaded bed), the knob is a warm
+   * glass slab with a masked rim light on its lit side and a sun pooled
+   * underneath it. The literals live here, not in the component. */
+  --ds-switch-track-bg: linear-gradient(180deg, rgb(242 239 231), rgb(231 227 215));
+  --ds-switch-knob-bg: linear-gradient(155deg, rgb(255 255 252) 0%, rgb(253 249 238) 55%, rgb(246 235 208) 100%);
+  --ds-switch-rim: linear-gradient(
+    to top right,
+    transparent 44%,
+    rgb(255 205 92 / 55%) 74%,
+    rgb(255 243 196) 100%
+  );
+  --ds-switch-glow: radial-gradient(
+    78% 62% at 100% -12%,
+    rgb(255 205 92 / 50%),
+    rgb(255 196 70 / 14%) 52%,
+    transparent 74%
+  );
+  --ds-switch-pool: radial-gradient(
+    closest-side,
+    rgb(255 190 58 / 52%),
+    transparent 72%
+  );
+  /* The pool sits toward the light: sun up and right, moon down. */
+  --ds-switch-pool-shift-x: 12%;
+  --ds-switch-pool-shift-y: -52%;
+  --ds-switch-track-shadow:
+    inset 0 2px 6px rgb(255 255 255 / 88%),
+    inset 0 -26px 34px -20px rgb(40 30 10 / 24%),
+    0 0 0 1px rgb(80 64 32 / 9%),
+    0 22px 38px -26px rgb(92 74 42 / 52%),
+    0 -18px 56px -14px rgb(255 190 58 / 26%);
+  --ds-switch-knob-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 100%),
+    inset 0 -1px 1px rgb(0 0 0 / 5%),
+    0 16px 26px -14px rgb(120 98 58 / 54%);
+  --ds-switch-icon: rgb(109 92 73);
+  --ds-switch-icon-dim: rgb(109 92 73 / 42%);
+  /* How far the knob's glyph field staggers its cells, as a window the glide
+     leaves room for. */
+  --ds-switch-morph-stagger: 170ms;
+
   /* ---- elevation ------------------------------------------------------- */
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l4);
   --dsw-menu-backdrop-filter: blur(32px) saturate(160%);
@@ -533,6 +579,40 @@ body[data-ds-dark-theme] {
   --ds-light: var(--dsw-static-moon-500);
   --ds-mark-ink: var(--dsw-static-moon-300);
   --ds-mark-halo: color-mix(in srgb, var(--dsw-static-moon-500) 24%, transparent);
+
+  --ds-switch-track-bg: linear-gradient(180deg, rgb(11 13 19), rgb(5 6 9));
+  --ds-switch-knob-bg: linear-gradient(180deg, rgb(62 67 82) 0%, rgb(30 34 45) 52%, rgb(12 14 20) 100%);
+  --ds-switch-rim: linear-gradient(
+    to top,
+    rgb(196 214 255) 0%,
+    rgb(124 152 255 / 72%) 26%,
+    transparent 62%
+  );
+  --ds-switch-glow: radial-gradient(
+    120% 82% at 50% 120%,
+    rgb(116 146 255 / 75%),
+    rgb(92 122 255 / 20%) 46%,
+    transparent 72%
+  );
+  --ds-switch-pool: radial-gradient(
+    closest-side,
+    rgb(96 128 255 / 72%),
+    transparent 72%
+  );
+  --ds-switch-pool-shift-x: 0;
+  --ds-switch-pool-shift-y: 30%;
+  --ds-switch-track-shadow:
+    inset 0 2px 6px rgb(255 255 255 / 4%),
+    inset 0 -22px 32px -18px rgb(0 0 0 / 90%),
+    0 0 0 1px rgb(255 255 255 / 5%),
+    0 40px 70px -40px rgb(0 0 0 / 90%),
+    0 24px 60px -14px rgb(84 116 255 / 30%);
+  --ds-switch-knob-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 30%),
+    inset 0 -1px 1px rgb(255 255 255 / 8%),
+    0 20px 36px -20px rgb(0 0 0 / 80%);
+  --ds-switch-icon: rgb(240 243 252);
+  --ds-switch-icon-dim: rgb(240 243 252 / 45%);
   --dsw-linear-gradient-think: linear-gradient(
     180deg,
     var(--dsw-alias-bg-base) 20.19%,

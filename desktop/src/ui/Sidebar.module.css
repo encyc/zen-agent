@@ -590,22 +590,25 @@ html[data-platform='darwin'] .brand {
   font-size: var(--ds-font-12);
 }
 
+/* The foot of the rail: settings, the three-stop appearance switch, then
+   notifications, with the version pushed to the far edge. The switch takes the
+   width the two buttons leave it — wide enough to read as the shell's signature
+   control, no wider. */
 .footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-4);
-  /* Pin the icon row when the scrollable project list is folded away. */
+  gap: var(--ds-space-8);
+  /* Pin the foot when the scrollable project list is folded away. */
   flex: none;
-  height: var(--ds-sidebar-footer-height);
-  margin: auto var(--ds-space-10) var(--ds-space-6);
-  border-radius: var(--ds-radius-control);
-  padding: var(--ds-space-4) var(--ds-space-6);
+  margin: auto var(--ds-space-10) var(--ds-space-8);
+  padding: var(--ds-space-8) var(--ds-space-6) var(--ds-space-6);
 }
 
 .footerActions {
   display: flex;
+  flex: 1;
   align-items: center;
+  min-width: 0;
   gap: var(--ds-space-2);
 }
 
@@ -632,64 +635,6 @@ html[data-platform='darwin'] .brand {
 
 .footerButton:active {
   transform: scale(0.9);
-}
-
-/* A miniature of the switch this language was drawn after: the knob slides on
- * a spring, the track stays quiet, and the glyph rides the knob. */
-.themeSwitch {
-  position: relative;
-  display: block;
-  flex: none;
-  width: 44px;
-  height: 26px;
-  padding: 0;
-  border: none;
-  border-radius: var(--ds-radius-full);
-  background: var(--ds-surface-2);
-  box-shadow: inset 0 0 0 1px var(--ds-hairline);
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-  transition:
-    background-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
-}
-
-.themeSwitch:active {
-  transform: scale(0.97);
-}
-
-.themeSwitch:hover {
-  background: var(--ds-surface-3);
-  color: var(--dsw-alias-label-primary);
-}
-
-.themeSwitch > svg {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  box-sizing: content-box;
-  width: 20px;
-  height: 20px;
-  padding: var(--ds-space-3);
-  border-radius: var(--ds-radius-full);
-  background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb), inset 0 1px 0 var(--ds-edge-top);
-  transition: transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
-}
-
-.themeSwitch[data-theme='auto'] > svg {
-  transform: translateX(9px);
-}
-
-.themeSwitch[data-theme='dark'] > svg {
-  transform: translateX(18px);
-}
-
-.themeSwitch:focus-visible {
-  outline: 2px solid
-    color-mix(in srgb, var(--dsw-alias-state-business-primary) 70%, transparent);
-  outline-offset: 2px;
 }
 
 .version {

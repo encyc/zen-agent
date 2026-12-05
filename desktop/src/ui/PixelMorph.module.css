@@ -1,0 +1,39 @@
+/* The knob's glyph field. Cells absent from the active shape park at the far
+   end of their bearing, so leaving and entering cells share one away state. */
+
+.morph {
+  position: relative;
+  z-index: var(--ds-z-float);
+  display: block;
+  overflow: visible;
+}
+
+.cell {
+  fill: currentColor;
+  opacity: 0;
+  transform: translate(var(--dx, 0), var(--dy, 0)) scale(0.4);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform var(--ds-motion-glide) var(--ds-ease-settle),
+    opacity var(--ds-motion-slow) var(--ds-ease-out);
+  transition-delay: calc(var(--i, 0) * var(--ds-switch-morph-stagger));
+}
+
+.morph[data-shape='display'] .cell.inDisplay,
+.morph[data-shape='moon'] .cell.inMoon,
+.morph[data-shape='sun'] .cell.inSun {
+  opacity: 1;
+  transform: none;
+}
+
+.morph[data-shape='moon'] .cell.inMoon.shade {
+  opacity: 0.32;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+}

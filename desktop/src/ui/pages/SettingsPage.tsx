@@ -29,6 +29,7 @@ import { useT } from '../../i18n/locale'
 import { compareVersions } from '../../state/update'
 import { ensureRunNotificationPermission } from '../../state/runNotifier'
 import { useUpdateStore } from '../../state/updateStore'
+import { ThemeSwitch } from '../ThemeSwitch'
 import {
   CHAT_WIDTH_DEFAULT,
   CHAT_WIDTH_MAX,
@@ -63,11 +64,6 @@ const ProjectSettings = lazy(() =>
   import('./ProjectSettings').then((module) => ({ default: module.ProjectSettings })),
 )
 
-const THEMES: { value: ThemeMode; labelKey: MessageKey }[] = [
-  { value: 'auto', labelKey: 'theme.auto' },
-  { value: 'light', labelKey: 'theme.light' },
-  { value: 'dark', labelKey: 'theme.dark' },
-]
 
 /** One preview triple per palette side; the picker shows the side that the
  * current mode setting resolves to, so cards read as they would render. */
@@ -549,15 +545,10 @@ export function SettingsPage() {
                   />
                 </Row>
                 <Row title={t('settings.theme')} detail={t('settings.themeHint')}>
-                  <Picker
-                    value={theme}
-                    label={t('settings.theme')}
-                    options={THEMES.map((option) => ({
-                      value: option.value,
-                      label: t(option.labelKey),
-                    }))}
-                    onChange={setTheme}
-                  />
+                  {/* The same three-stop switch as the sidebar, at a size that
+                      belongs in a form: system · dark · light, thumb on a
+                      spring between them. */}
+                  <ThemeSwitch theme={theme} onChange={setTheme} size="large" />
                 </Row>
                 <Row title={t('settings.language')} detail={t('settings.languageHint')}>
                   <Picker

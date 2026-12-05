@@ -540,7 +540,7 @@ test('the topbar terminal opens a shell in the work panel', async ({ page }) => 
   const legacyColor = () =>
     legacyViewport.evaluate((node) => getComputedStyle(node).backgroundColor)
   await expect.poll(legacyColor).toBe('rgb(252, 251, 247)')
-  await page.getByRole('button', { name: '外观: 浅色' }).click()
+  await page.getByRole('radio', { name: '深色' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await expect.poll(viewportColor).toBe('rgb(16, 19, 27)')
   await expect.poll(legacyColor).toBe('rgb(16, 19, 27)')
