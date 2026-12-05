@@ -140,8 +140,7 @@ moon-glow rising through it; day is warm paper with a low sun behind it.** Every
 surface is separated by emitted light — a rim that brightens toward the light
 source and a deep cast shadow — rather than by a border. Geometry moves on a
 spring; light fades slowly. The language is drawn after the theme-switch study
-in `docs/demo/theme-toggle.html`, and the shell's own switch (the pill in the
-sidebar footer) is that study at 44 × 26.
+in `docs/demo/theme-toggle.html`.
 
 Three tokens carry the idea:
 
@@ -161,7 +160,7 @@ short ladder (11 micro · 12 metadata · 13 chrome · 14 body · 16 section ·
 28 page · 32 the conversation opener) on a unitless leading ladder. The code
 face stays separate.
 
-Buttons are keys cut from the same stock as the switch: a lit top lip, a cream
+Buttons are keys cut from the same stock: a lit top lip, a cream
 wash at the underside (`--ds-btn-inner-light` inside the shadow tokens), and
 light pooling beneath. `--ds-shadow-button` has three states — rest, hover
 (glow spreads, key lifts 1px) and press (sinks into the shade on the spring) —

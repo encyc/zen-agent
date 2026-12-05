@@ -64,8 +64,8 @@ test('settings replaces the shell and returns to chat', async ({ page }) => {
   await boot(page, initialState())
   await page.getByRole('button', { name: '设置' }).click()
   await expect(page.getByRole('heading', { name: '外观' })).toBeVisible()
-  // The appearance row is the full three-stop switch.
-  await page.getByRole('radio', { name: '深色' }).click()
+  await page.getByRole('button', { name: '主题' }).click()
+  await page.getByRole('option', { name: '深色' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
   await page.getByRole('button', { name: '对话' }).click()
   await expect(page.getByRole('heading', { name: '对话', exact: true })).toBeVisible()
