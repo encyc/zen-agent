@@ -439,6 +439,7 @@ def _run_now(store: TaskStore, args) -> int:
         return 1
 
     async def _go():
+        from zenagent.app import bootstrap as _bootstrap  # noqa: F401
         from zenagent.app.automation_run import dispatch_run
 
         return await dispatch_run(task)

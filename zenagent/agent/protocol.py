@@ -12,6 +12,8 @@ from __future__ import annotations
 import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
 
 from zenagent.events import AbortToken
 from zenagent.types import ImageContent, TextContent
@@ -19,6 +21,7 @@ from zenagent.types import ImageContent, TextContent
 __all__ = [
     "AgentTool",
     "ToolContext",
+    "ToolExecConfig",
     "ToolResultAgent",
 ]
 
@@ -110,6 +113,20 @@ class ToolContext:
     cwd: str
     approval: str
     timeout_s: float | None
+
+
+class ToolExecConfig(Protocol):
+    """Minimal slice of ``AgentConfig`` consumed by ``agent.tool_exec``.
+
+    Keeping this structural protocol in ``agent.protocol`` breaks the last
+    import cycle inside the kernel (``agent.loop <-> agent.tool_exec``).
+    """
+
+    tools: list[AgentTool]
+    before_tool_call: Callable | None
+    after_tool_call: Callable | None
+    max_result_bytes: int
+    artifact_sink: Callable[[str, str], Path | None] | None
 
 
 def _error_result(text: str, *, kind: str = "tool_error") -> ToolResultAgent:

@@ -18,7 +18,7 @@
     "zenagent.cli.rpc.server.RpcServer": {
       "public": 10,
       "attrs": 22,
-      "wmc": 550
+      "wmc": 549
     },
     "zenagent.cli.tui.app.ZenAgentApp": {
       "public": 80,
@@ -30,10 +30,6 @@
     "zenagent/agent/loop.py::agent_loop": {
       "cx": 42,
       "lines": 270
-    },
-    "zenagent/app/bootstrap.py::assemble": {
-      "cx": 36,
-      "lines": 286
     },
     "zenagent/cli/main.py::main": {
       "cx": 57,
@@ -56,8 +52,8 @@
       "lines": 175
     },
     "zenagent/cli/rpc/server.py::RpcServer._handle_line": {
-      "cx": 52,
-      "lines": 188
+      "cx": 51,
+      "lines": 186
     },
     "zenagent/cli/tui/widgets/tool_card.py::ToolCard._family_detail": {
       "cx": 63,
@@ -90,47 +86,7 @@
     "desktop/src/state/stores.ts": 39,
     "desktop/src/ui/icons.tsx": 42
   },
-  "cycles": [
-    {
-      "members": [
-        "zenagent.agent.loop",
-        "zenagent.agent.tool_exec"
-      ],
-      "edges": 2
-    },
-    {
-      "members": [
-        "zenagent.app.automation_run",
-        "zenagent.app.bootstrap",
-        "zenagent.app.chat",
-        "zenagent.app.commands",
-        "zenagent.app.compact",
-        "zenagent.app.compaction_chat",
-        "zenagent.app.desktop_commands",
-        "zenagent.app.embedding",
-        "zenagent.app.goal",
-        "zenagent.app.goal_chat",
-        "zenagent.app.goal_commands",
-        "zenagent.app.goal_verifier",
-        "zenagent.app.limits_apply",
-        "zenagent.app.models",
-        "zenagent.app.pending",
-        "zenagent.app.plugin_wiring",
-        "zenagent.app.records",
-        "zenagent.app.retry",
-        "zenagent.app.rewind",
-        "zenagent.app.runtime",
-        "zenagent.app.session_meta",
-        "zenagent.app.sessions",
-        "zenagent.app.shake",
-        "zenagent.app.skills_recompose",
-        "zenagent.app.subagent_tracker",
-        "zenagent.app.title",
-        "zenagent.app.views"
-      ],
-      "edges": 76
-    }
-  ],
+  "cycles": [],
   "catalogs": {},
   "_notes": {
     "_readme": "架构结构预算基线（2026-12-05 换尺时登记，取代 allowlist.json 的行数口径）。只许降：任一登记值被实测超过即红；登记值与实测差 >10 是过期余量，--update 重记并打印 diff；对象消失或跌破阈值即删条目。--update 永不新增、永不放宽；新增超阈对象必须手工加条目并在这里写原因。条目 28 > 设计预期的 25：app 巨环涨到 30 模块、RpcServer 冒头、Runtime 经修正的 attrs 口径回表，均为真实债务增长，非口径误报。 2026-12-05 裁定：条目数 28>25 如实保留（逐条核实为真实债务，非口径误报，砍列表凑数即「便宜合规」）；ZenAgentApp 以棘轮登记、不强制红（80 公开方法被钉死不得再涨，实际拆分与 app 巨环同为独立后续工程）。",
@@ -143,7 +99,6 @@
     },
     "functions": {
       "zenagent/agent/loop.py::agent_loop": "核心循环，cx 42",
-      "zenagent/app/bootstrap.py::assemble": "装配面 312 行",
       "zenagent/cli/main.py::main": "CLI 分发 cx 57",
       "zenagent/cli/render.py::render_command_result": "渲染分发 cx 32",
       "zenagent/cli/repl.py::repl": "全仓最大函数：cx 132 / 599 行",
@@ -163,6 +118,6 @@
       "desktop/src/state/stores.ts": "全局 store 导出面",
       "desktop/src/ui/icons.tsx": "图标表（纯数据导出，观察后如需可给 catalog 式豁免）"
     },
-    "cycles": "2 组存量环只禁新增/变大：app 巨环 27 模块（原 30 模块经 tools/llm_hints 剥离后仅余 app 内部装配面，拆环独立工程）、loop↔tool_exec"
+    "cycles": "全仓 0 循环依赖（原 app 27 模块巨环与 loop↔tool_exec 均已解耦清零），禁止任何新增循环"
   }
 }

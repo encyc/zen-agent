@@ -13,12 +13,12 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from zenagent.agent.protocol import (
     _MAX_ERROR_TEXT,
     AgentTool,
     ToolContext,
+    ToolExecConfig,
     ToolResultAgent,
     _error_result,
     _hook_accepts,
@@ -29,9 +29,6 @@ from zenagent.agent.timeouts import effective_timeout
 from zenagent.agent.validate import validate_arguments
 from zenagent.events import AbortToken, AgentEvent
 from zenagent.types import ToolCall
-
-if TYPE_CHECKING:
-    from zenagent.agent.loop import AgentConfig
 
 
 @dataclass
@@ -94,7 +91,7 @@ async def run_tool(
 
 async def execute_tool(
     call: ToolCall,
-    config: AgentConfig,
+    config: ToolExecConfig,
     abort: AbortToken | None,
     on_update: Callable[[ToolResultAgent], None] | None = None,
 ) -> ToolOutcome:
@@ -230,7 +227,7 @@ def is_exclusive(tool: AgentTool | None) -> bool:
 
 async def run_tool_batch(
     calls: list[ToolCall],
-    config: AgentConfig,
+    config: ToolExecConfig,
     abort: AbortToken | None,
     emit_update: Callable[[AgentEvent], None] | None = None,
 ) -> list[ToolOutcome]:

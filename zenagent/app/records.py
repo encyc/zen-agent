@@ -219,18 +219,44 @@ def session_origin(path: Path) -> str:
     return automation_origin(marks)
 
 
+#: ``(path, size, mtime_ns)`` → origin. A listing reads every transcript
+#: anyway, but the origin scan runs per row per poll; the stat key makes an
+#: appended claim (or a cleaned-up run session) re-read on the next change.
+_ORIGIN_CACHE: dict[tuple[str, int, int], str] = {}
+
+
+def cached_origin(path: Path) -> str:
+    """``session_origin`` behind a stat-keyed cache.
+
+    The claim path (every prompt in a run session) and the listings both ask;
+    a transcript only ever grows, so ``(path, size, mtime_ns)`` is a sound
+    invalidation key and an appended claim re-reads exactly once.
+    """
+    try:
+        stat = path.stat()
+    except OSError:
+        return ""
+    key = (str(path), stat.st_size, stat.st_mtime_ns)
+    hit = _ORIGIN_CACHE.get(key)
+    if hit is not None:
+        return hit
+    origin = session_origin(path)
+    if len(_ORIGIN_CACHE) > 4096:
+        _ORIGIN_CACHE.clear()
+    _ORIGIN_CACHE[key] = origin
+    return origin
+
+
 def claim_if_automation(session: Session) -> bool:
     """Append the claim record on an unclaimed run session; ``True`` then.
 
     Called from the prompt path before the first submit lands, so the claim
     is on disk before any conversation follows it. The disk is the
     authority: a session object that has not hydrated its records yet must
-    still claim correctly. The read goes through the listings' stat-keyed
+    still claim correctly. The read goes through the stat-keyed origin
     cache — this runs on EVERY prompt, and a transcript only grows, so the
     cache is sound and the hot path costs one stat.
     """
-    from zenagent.app.sessions import cached_origin
-
     if cached_origin(session.path) != "automation":
         return False
     session.append_meta(automation_claim(at=int(time.time())))

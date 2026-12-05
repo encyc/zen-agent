@@ -32,7 +32,7 @@ from zenagent.tools.lsp import build_lsp_tool
 from zenagent.tools.memory import build_memory_tool, build_memory_write_tool
 
 if TYPE_CHECKING:
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime_types import RuntimeLike as Runtime
 
 __all__ = [
     "active_skills",

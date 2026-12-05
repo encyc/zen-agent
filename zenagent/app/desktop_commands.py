@@ -16,6 +16,7 @@ Three verbs, on purpose:
 
 from __future__ import annotations
 
+from zenagent.app.command_types import CommandResult
 from zenagent.i18n import t
 from zenagent.mcp import builtin
 
@@ -57,11 +58,8 @@ def desktop_mcp_line(runtime) -> str | None:
     )
 
 
-async def desktop_command(services, argument: str):
+async def desktop_command(services, argument: str) -> CommandResult:
     """The handler body; ``commands.py`` registers it under ``/desktop``."""
-    # Imported here: ``commands`` imports this module at import time.
-    from zenagent.app.commands import CommandResult
-
     parts = argument.split()
     verb = parts[0].lower() if parts else ""
     server = builtin.BUILTIN_SERVERS[_SERVER_ID]

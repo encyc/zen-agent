@@ -11,7 +11,6 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -45,6 +44,7 @@ from zenagent.app.modes import (
 )
 from zenagent.app.permissions import PermissionBroker, PermissionGate
 from zenagent.app.rewind import RewindState
+from zenagent.app.runtime_types import RuntimeOptions
 from zenagent.app.session_meta import (
     mode_record,
 )
@@ -103,62 +103,6 @@ def _split_system(messages: list) -> tuple[SystemMessage | None, list]:
     if messages and isinstance(messages[0], SystemMessage):
         return messages[0], list(messages[1:])
     return None, list(messages)
-
-
-@dataclass
-class RuntimeOptions:
-    """Everything bootstrap needs; plain values so any frontend can build it."""
-
-    #: Working/project directory this runtime is scoped to. ``None`` keeps the
-    #: historical behaviour: discover from the process cwd.
-    root: Path | str | None = None
-    model_id: str | None = None
-    thinking: str | None = None
-    resume: Path | str | None = None
-    #: Role-side assembly: identity and capability policy. Generic run knobs
-    #: stay on this dataclass; the profile owns what used to be role flags.
-    profile: AgentProfile = field(default_factory=AgentProfile)
-    mcp_file: Path | None = None
-    mcp_servers: list[str] | None = None
-    extension_paths: list[str] = field(default_factory=list)
-    read_only: bool = False
-    allow_dangerous: bool = False
-    allow_outside: list[str] = field(default_factory=list)
-    allow_destructive: bool = False
-    allow_protected: bool = False
-    mode: str | None = None
-    retries: int = 0
-    #: Explicit key override (REPL/SDK embedders); skips the catalog lookup.
-    api_key: str | None = None
-    #: JSONL trace of turns/tool calls (``--trace``).
-    trace: Path | str | None = None
-    #: Per-run metrics JSONL (``--metrics``).
-    metrics: Path | None = None
-    #: Automatic compaction toggle (``--no-auto-compact``).
-    auto_compact: bool = True
-    #: Explicit tool list (embedding/test seam); ``None`` = compose the default.
-    tools: list | None = None
-    #: Retry cadence for late MCP servers.
-    mcp_retry_interval_s: float = 10.0
-    #: Host-supplied system prompt: replaces the base blocks entirely
-    #: (``AgentProfile.extra_prompt`` still appends). ``None`` keeps the
-    #: coding-agent prompt.
-    system_prompt: str | None = None
-    #: Project memory for this run. ``None`` defers to the pref / project
-    #: config chain (``zenagent.app.memory_switch``); the resolved value and
-    #: its provenance land on the Runtime so the tool list and the prompt
-    #: cannot disagree about whether memory is on.
-    memory: bool | None = None
-    #: Host-pinned session file. Existing → resume; missing → a lazy new
-    #: session at this path (a leading ``~`` expands). Mutually exclusive
-    #: with ``resume``.
-    session_path: Path | str | None = None
-    #: ``False`` skips the coding-agent scaffolding an unattended host never
-    #: uses: journal backups, the task tool and the auto-titler/skill-hint
-    #: caches. The refcounted job manager and LSP clients stay acquired — the
-    #: bash/lsp tools create them lazily, so skipping the acquire would leave
-    #: them unreleased.
-    coding_scaffolding: bool = True
 
 
 class Runtime:
@@ -399,9 +343,7 @@ class Runtime:
         gate: PermissionGate | PermissionBroker | None = None,
         allow_missing_key: bool = False,
     ) -> Runtime:
-        from zenagent.app.bootstrap import (
-            assemble,  # 循环回避：bootstrap 顶层 import 本模块
-        )
+        from zenagent.app.runtime_assembly import assemble
 
         runtime = cls()
         await assemble(

@@ -153,15 +153,24 @@ def classify_outcome(
 # -- the headless round ------------------------------------------------------
 
 
+_headless_preparer = None
+
+
+def register_headless_preparer(fn) -> None:
+    """Register the ``bootstrap.prepare`` entry point without importing bootstrap."""
+    global _headless_preparer
+    _headless_preparer = fn
+
+
 #: Import seam for tests (they drive the real bootstrap off a fake stream).
 async def _prepare_headless(options):
     # ``views=True``: a round is *driven* — it submits through a ChatController
     # and waits on its idle edge — so the frontend stack is a dependency, not
     # GUI decoration. ``views=False`` returns a frontend with ``chat=None`` and
     # the round dies on its first line.
-    from zenagent.app.bootstrap import prepare
-
-    return await prepare(options, assume_yes=True)
+    if _headless_preparer is None:
+        raise RunSetupError("automation headless preparer is not configured")
+    return await _headless_preparer(options, assume_yes=True)
 
 
 #: How long an abort may take to land before the idle wait is cut (same
@@ -205,7 +214,7 @@ async def run_headless(
     log.append(row)
     TaskStore().update(task.id, run_count=row.run_number, anchor_at=int(moment))
 
-    from zenagent.app.runtime import RuntimeOptions
+    from zenagent.app.runtime_types import RuntimeOptions
 
     options = RuntimeOptions(
         root=Path(task.project),

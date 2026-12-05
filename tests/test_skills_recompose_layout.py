@@ -52,10 +52,11 @@ def test_signature_and_change_note_helpers_left_runtime():
 def test_bootstrap_assembly_lives_in_the_bootstrap_module():
     import inspect
 
-    from zenagent.app import bootstrap
+    from zenagent.app import bootstrap, runtime_assembly
 
     assert callable(bootstrap.assemble)
+    assert bootstrap.assemble is runtime_assembly.assemble
     source = inspect.getsource(runtime_module.Runtime.bootstrap)
-    assert "zenagent.app.bootstrap" in source and "assemble" in source
+    assert "zenagent.app.runtime_assembly" in source and "assemble" in source
     # 回滚留在 assemble 里，委托不得吞掉失败语义
     assert "except BaseException" not in source
