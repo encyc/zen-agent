@@ -20,12 +20,12 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from zenagent import project
 from zenagent.mcp.builtin import builtin_configs
 from zenagent.mcp.client import HttpTransport, StdioTransport, Transport
+from zenagent.mcp.schema import McpServerConfig
 from zenagent.project import project_dir
 
 __all__ = [
@@ -40,21 +40,6 @@ __all__ = [
     "save_mcp_server",
     "save_server",
 ]
-
-
-@dataclass
-class McpServerConfig:
-    """One configured server: either a command (stdio) or a URL (HTTP)."""
-
-    name: str
-    command: list[str] | None = None
-    env: dict[str, str] = field(default_factory=dict)
-    url: str | None = None
-    headers: dict[str, str] = field(default_factory=dict)
-
-    @property
-    def transport_kind(self) -> str:
-        return "http" if self.url else "stdio"
 
 
 def config_path() -> Path:

@@ -155,3 +155,20 @@ def test_rpc_protocol_import_does_not_pull_the_server():
         "assert 'zenagent.cli.rpc.server' not in sys.modules, 'server pulled in'"
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_tools_never_import_app_or_cli():
+    tools_dir = APP_DIR.parent / "tools"
+    for path in sorted(tools_dir.rglob("*.py")):
+        mods = _imported_modules(path.read_text())
+        bad = sorted(m for m in mods if m.startswith(("zenagent.app", "zenagent.cli")))
+        assert not bad, (
+            f"{path.relative_to(REPO)} violates tools-only-downward invariant: {bad}"
+        )
+
+
+def test_app_never_imports_cli():
+    for path in sorted(APP_DIR.rglob("*.py")):
+        mods = _imported_modules(path.read_text())
+        bad = sorted(m for m in mods if m.startswith("zenagent.cli"))
+        assert not bad, f"{path.relative_to(REPO)} imports cli layer: {bad}"

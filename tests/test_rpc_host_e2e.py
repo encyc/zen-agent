@@ -234,3 +234,51 @@ async def test_transcript_of_an_unserved_session_reads_its_file(host):
     )
     assert gone["type"] == "error"
     assert gone["code"] == "session_invalid"
+
+
+async def test_disk_transcript_rejects_outside_session_dir(tmp_path):
+    from zenagent.cli.rpc.host import RpcHost
+
+    outside = tmp_path / "outside.jsonl"
+    outside.write_text('{"role": "user", "content": "secret", "timestamp": 1}\n')
+
+    async def read_line():
+        return None
+
+    writes: list[dict] = []
+
+    def write_line(line: str) -> None:
+        writes.append(json.loads(line))
+
+    alpha = tmp_path / "alpha"
+    alpha.mkdir()
+    host = RpcHost(
+        initial=None,
+        options=RuntimeOptions(root=alpha),
+        read_line=read_line,
+        write_line=write_line,
+    )
+    try:
+        assert await host._handle_line(
+            json.dumps({"type": "transcript", "id": "tr_bad", "session": str(outside)})
+        )
+        assert writes[-1]["type"] == "error"
+        assert writes[-1]["code"] == "session_invalid"
+
+        forged = tmp_path / "forged" / "sessions" / "evil.jsonl"
+        forged.parent.mkdir(parents=True)
+        forged.write_text('{"role": "user", "content": "secret", "timestamp": 1}\n')
+        assert await host._handle_line(
+            json.dumps(
+                {
+                    "type": "transcript",
+                    "id": "tr_forged",
+                    "project": str(tmp_path / "forged"),
+                    "session": str(forged),
+                }
+            )
+        )
+        assert writes[-1]["type"] == "error"
+        assert writes[-1]["code"] == "session_invalid"
+    finally:
+        await host.close()

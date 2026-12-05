@@ -28,18 +28,33 @@ from pathlib import Path
 from zenagent import __version__, project
 from zenagent.agent.blob_store import BlobStore, blob_root_for
 from zenagent.agent.jsonl import append_line, dump_line
+from zenagent.agent.session_info import (
+    SessionInfo,
+    brief,
+    goal_objective,
+    summarize_session_info,
+    title_from_messages,
+)
+
+_title_from_messages = title_from_messages
 from zenagent.agent.session_refs import resolve_session_reference
 from zenagent.agent.session_sidecars import (
     ARCHIVE_FILENAME,
     PINS_FILENAME,
     TITLE_LIMIT,
     TITLES_FILENAME,
-    read_session_archived,
-    read_session_pins,
-    read_session_titles,
     set_session_archived,
     set_session_pin,
     set_session_title,
+)
+from zenagent.agent.session_sidecars import (
+    read_session_archived as _read_session_archived,
+)
+from zenagent.agent.session_sidecars import (
+    read_session_pins as _read_session_pins,
+)
+from zenagent.agent.session_sidecars import (
+    read_session_titles as _read_session_titles,
 )
 from zenagent.clock import now_ms
 from zenagent.i18n import t
@@ -101,6 +116,21 @@ def sessions_dir(*, root: Path | str | None = None) -> Path:
     return project.project_sessions_dir(root=root)
 
 
+def read_session_titles(directory: Path | None = None) -> dict[str, str]:
+    """Stored display names by session filename, resolving ``sessions_dir``."""
+    return _read_session_titles(sessions_dir() if directory is None else directory)
+
+
+def read_session_pins(directory: Path | None = None) -> set[str]:
+    """Pinned session filenames, resolving ``sessions_dir`` when omitted."""
+    return _read_session_pins(sessions_dir() if directory is None else directory)
+
+
+def read_session_archived(directory: Path | None = None) -> dict[str, float]:
+    """Archived timestamps by session filename, resolving ``sessions_dir``."""
+    return _read_session_archived(sessions_dir() if directory is None else directory)
+
+
 def all_session_dirs() -> list[Path]:
     """Legacy directory plus every known project's session directory."""
     return project.all_session_dirs()
@@ -136,49 +166,13 @@ def unique_session_path(prefix: str = "", *, root: Path | str | None = None) -> 
     return path
 
 
-def _clean_title_line(line: str) -> str:
-    """Flatten one line and drop leading Markdown punctuation."""
-    flat = " ".join(line.split())
-    return flat.lstrip(_MARKDOWN_PREFIX_CHARS + " ").strip()
-
-
-def brief(text: str, *, limit: int = 40) -> str:
-    """First readable line of ``text``, flattened and shortened for display.
-
-    Leading Markdown markers (``#``, ``>``, ``-``, ``*``, ``+``, backticks) are
-    dropped, blank lines skipped, whitespace collapsed, and text beyond
-    ``limit`` characters cut with an ellipsis. Text with nothing readable
-    becomes ``"(empty)"`` so callers never special-case the empty string.
-    """
-    cleaned = ""
-    for line in text.splitlines():
-        cleaned = _clean_title_line(line)
-        if cleaned:
-            break
-    if not cleaned:
-        return "(empty)"
-    if limit <= 0:
-        return ""
-    if len(cleaned) <= limit:
-        return cleaned
-    return cleaned[: limit - 1].rstrip() + "…"
-
-
-def _titles_path(directory: Path) -> Path:
-    return Path(directory) / TITLES_FILENAME
-
-
 def _project_key_for_directory(directory: Path) -> str | None:
     """Project key owning ``directory``, or ``None`` for anything else."""
     return project.project_key_for_session(Path(directory) / "session.jsonl")
 
 
 def _project_label(directory: Path) -> str:
-    """Display label for a sessions directory; empty for the legacy directory.
-
-    Uses the project's recorded name (``meta.json``) when available and falls
-    back to the key, so a listing never shows a blank project for a real one.
-    """
+    """Display label for a sessions directory; empty for the legacy directory."""
     base = Path(directory)
     try:
         if base.resolve() == project.legacy_sessions_dir().resolve():
@@ -198,75 +192,13 @@ def _project_label(directory: Path) -> str:
     return name if isinstance(name, str) and name else key
 
 
-def goal_objective(text: str) -> str:
-    """The ``<objective>`` body of a goal turn; ``""`` when there is none."""
-    start = text.find("<objective>")
-    if start < 0:
-        return ""
-    start += len("<objective>")
-    end = text.find("</objective>", start)
-    return text[start:end].strip() if end >= 0 else text[start:].strip()
-
-
-#: Side-channel records a lazy session writes before it has a conversation.
-#: The kernel only knows its own envelope (the header); every other kind is
-#: vocabulary it deliberately does not name.
-_ENVELOPE_RECORD_TYPES = frozenset({HEADER_TYPE})
-
-
-def _goal_record_objective(records: list[dict]) -> str:
-    """The newest goal record's objective; empty when the file has no goal.
-
-    The message that starts a goal turn is only written at ``agent_end``, so a
-    session whose goal is already running has no message to derive a title
-    from. The goal record itself carries the objective the person typed.
-    """
-    for record in reversed(records):
-        if record.get("type") != "goal":
-            continue
-        goal = record.get("goal")
-        if isinstance(goal, dict):
-            objective = goal.get("objective")
-            if isinstance(objective, str) and objective.strip():
-                return objective.strip()
-    return ""
-
-
-def _session_started(records: list[dict]) -> bool:
-    """True once the file records more than its envelope (the header).
-
-    New sessions are lazy and the transcript is written at ``agent_end``, so a
-    session with a run in progress -- or a goal already set -- has no message
-    lines yet. Those are live conversations, not header-only leftovers, and
-    the listing must keep them.
-    """
-    return any(record.get("type") not in _ENVELOPE_RECORD_TYPES for record in records)
-
-
-def _title_from_messages(messages: list[Message]) -> str:
-    """Brief of the first text user message; a goal turn uses its objective."""
-    first_goal = ""
-    for message in messages:
-        if isinstance(message, UserMessage) and isinstance(message.content, str):
-            if message.goal:
-                if not first_goal:
-                    first_goal = message.content
-                continue
-            return brief(message.content)
-    if first_goal:
-        objective = goal_objective(first_goal)
-        if objective:
-            return brief(objective)
-    return "(empty)"
-
-
 def _derive_title(path: Path) -> str:
     """Brief of the first text user message; ``"(empty)"`` when there is none."""
     try:
         messages = Session(path).load()
     except OSError:
         return "(empty)"
-    return _title_from_messages(messages)
+    return title_from_messages(messages)
 
 
 def session_title(path: Path) -> str:
@@ -276,31 +208,6 @@ def session_title(path: Path) -> str:
     if override:
         return override
     return _derive_title(session_file)
-
-
-@dataclass
-class SessionInfo:
-    """Cheap description of a saved session for listings."""
-
-    path: Path
-    mtime: float
-    messages: int
-    title: str
-    project: str = ""
-    #: Header ``createdAt``, or mtime for legacy files without a header.
-    created_at: float = 0.0
-    #: Provider model id of the last assistant message; empty when none.
-    model: str = ""
-    #: Header ``derivedFrom``; empty for an original session.
-    derived_from: str = ""
-    #: True when the file holds more than its envelope (the header): a run
-    #: in progress, a goal, or a stored conversation.
-    started: bool = False
-    #: True when the archive sidecar puts this session away; filled by
-    #: :func:`list_sessions` (the index cache does not know the sidecar).
-    archived: bool = False
-    #: When the session was archived (epoch seconds); 0.0 when it was not.
-    archived_at: float = 0.0
 
 
 @dataclass
@@ -569,41 +476,8 @@ class Session:
         if not messages and self.warnings:
             raise ValueError(f"{self.path.name} is unreadable")
         overrides = read_session_titles(self.path.parent) if titles is None else titles
-        mtime = self.path.stat().st_mtime
-        created_at = mtime
-        if self.header is not None:
-            raw = self.header.get("createdAt")
-            if isinstance(raw, (int, float)):
-                created_at = float(raw)
-        model = next(
-            (
-                message.model
-                for message in reversed(messages)
-                if isinstance(message, AssistantMessage)
-            ),
-            "",
-        )
-        derived_from = ""
-        if self.header is not None:
-            raw = self.header.get("derivedFrom")
-            if isinstance(raw, str):
-                derived_from = raw
-        title = overrides.get(self.path.name) or _title_from_messages(messages)
-        if title == "(empty)":
-            # A goal that is already running names the session before its
-            # first turn has written a message line.
-            objective = _goal_record_objective(self.records)
-            if objective:
-                title = brief(objective)
-        return SessionInfo(
-            path=self.path,
-            mtime=mtime,
-            messages=len(messages),
-            title=title,
-            created_at=created_at,
-            model=model,
-            derived_from=derived_from,
-            started=_session_started(self.records),
+        return summarize_session_info(
+            self.path, messages, self.records, self.header, titles=overrides
         )
 
     def fork_at(
@@ -763,7 +637,11 @@ def list_sessions(
         pins = read_session_pins(directory)
         archived_stamps = read_session_archived(directory)
         label = _project_label(directory)
-        index = SessionIndex(directory, cache=cache)
+        index = SessionIndex(
+            directory,
+            cache=cache,
+            reader=lambda session_file: Session(session_file).read_info(titles={}),
+        )
         for path in directory.glob("*.jsonl"):
             # Archive wins over every keep-alive: an archived session is put
             # away on purpose, so it is filtered before the intentional-empty

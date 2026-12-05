@@ -228,9 +228,13 @@ async def test_a_compaction_in_one_session_does_not_block_viewing_another(
     for root in (alpha, beta):
         (root / ".git").mkdir(parents=True)
 
+    from zenagent import project as project_paths
+
     # A real session file for the session being *viewed*, so the host can
     # answer without a slot (the desktop's click path).
-    other = Session(beta / "sessions" / "other.jsonl")
+    sessions_dir = project_paths.project_sessions_dir(root=beta)
+    sessions_dir.mkdir(parents=True, exist_ok=True)
+    other = Session(sessions_dir / "other.jsonl")
     await other.append(UserMessage(content="另一个会话", timestamp=1))
 
     entered, gate = asyncio.Event(), asyncio.Event()

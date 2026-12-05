@@ -13,6 +13,7 @@ server.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import Callable
@@ -37,7 +38,7 @@ from zenagent.cli.rpc.ops_session import (
 )
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.cli.rpc.terminal import TerminalError, TerminalSession, clamp_dim
-from zenagent.project import find_project_root, project_key
+from zenagent.project import all_session_dirs, find_project_root, project_key
 
 if TYPE_CHECKING:
     from zenagent.app.runtime import RuntimeOptions
@@ -50,6 +51,23 @@ SESSION_ADDRESSED_KINDS = frozenset(
     {"prompt", "steer", "follow_up", "cancel", "command",
      "transcript", "status", "usage", "model", "mode"}
 )
+
+
+def _session_file_readable(path: Path) -> bool:
+    """True only when ``path`` exists inside a known session directory."""
+    if path.suffix != ".jsonl":
+        return False
+    try:
+        resolved = path.resolve()
+    except OSError:
+        return False
+    for directory in all_session_dirs():
+        try:
+            if resolved.parent == directory.resolve():
+                return path.exists()
+        except OSError:
+            continue
+    return False
 
 
 class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
@@ -178,7 +196,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                 self._send({"type": "result", "id": request.get("id"), "ok": True})
                 return True
         if kind == "transcript" and self._session_unserved(request, kind):
-            self._disk_transcript(request, request_id)
+            await self._disk_transcript(request, request_id)
             return True
         if self._session_unserved(request, kind):
             self._send(
@@ -376,7 +394,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             return project.strip()
         return None
 
-    def _disk_transcript(self, request: dict, request_id) -> None:
+    async def _disk_transcript(self, request: dict, request_id) -> None:
         """Answer ``transcript`` for a session no slot holds, from its file.
 
         A side pane may show any session of the project without making it the
@@ -385,7 +403,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         """
         raw = request.get("session")
         path = Path(str(raw or "")).expanduser()
-        if not path.exists():
+        if not _session_file_readable(path):
             self._send(
                 error_frame(
                     request_id,
@@ -395,7 +413,8 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             )
             return
         try:
-            payload = disk_transcript(
+            payload = await asyncio.to_thread(
+                disk_transcript,
                 path,
                 limit=_optional_count(request.get("limit"), minimum=1),
                 before=_optional_count(request.get("before"), minimum=0),

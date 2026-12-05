@@ -111,10 +111,10 @@ def test_the_row_carries_no_command_line(no_layers):
     assert "command" not in row
 
 
-def test_inline_import_keeps_config_and_builtin_acyclic():
-    """``config`` imports ``builtin``; the reverse must stay function-local."""
+def test_config_and_builtin_are_acyclic():
+    """``config`` imports ``builtin``; ``builtin`` must never import ``config``."""
     source = (
         Path(__file__).resolve().parents[1] / "zenagent" / "mcp" / "builtin.py"
     ).read_text()
-    assert "from zenagent.mcp.config import" in source
-    assert "\nfrom zenagent.mcp.config import" not in source.split("def config")[0]
+    assert "zenagent.mcp.config" not in source
+    assert "from zenagent.mcp.schema import McpServerConfig" in source

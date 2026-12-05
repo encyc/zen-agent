@@ -29,7 +29,7 @@ import json
 import logging
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from zenagent.clock import now_ms
 from zenagent.prompts import compose_skill_hint
@@ -38,8 +38,10 @@ from zenagent.providers.stream_options import StreamOptions
 from zenagent.skills import Skill, routing_hint
 from zenagent.types import Message, SystemMessage, TextContent, UserMessage
 
-if TYPE_CHECKING:
-    from zenagent.app.runtime import Runtime
+
+class _AgentHost(Protocol):
+    @property
+    def agent(self): ...
 
 _log = logging.getLogger(__name__)
 
@@ -191,7 +193,7 @@ class HintCache:
 
     # -- background fill ----------------------------------------------------
 
-    def schedule(self, runtime: Runtime, skills: list[Skill], limit: int) -> int:
+    def schedule(self, runtime: _AgentHost, skills: list[Skill], limit: int) -> int:
         """Start compression for the skills that need one; returns the count.
 
         Only skills with no cached hint *and* no failed attempt are scheduled, so
@@ -239,7 +241,7 @@ class HintCache:
         await asyncio.gather(*pending, return_exceptions=True)
 
     async def _run(
-        self, runtime: Runtime, skills: list[Skill], limit: int, keys: set[str]
+        self, runtime: _AgentHost, skills: list[Skill], limit: int, keys: set[str]
     ) -> None:
         try:
             for skill in skills:
@@ -261,7 +263,7 @@ class HintCache:
         finally:
             self._inflight -= keys
 
-    async def _compress(self, runtime: Runtime, skill: Skill, limit: int) -> str:
+    async def _compress(self, runtime: _AgentHost, skill: Skill, limit: int) -> str:
         agent = runtime.agent
         system, user = compose_skill_hint(
             skill.name, skill.description[:_DESCRIPTION_LIMIT]

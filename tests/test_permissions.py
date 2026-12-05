@@ -698,3 +698,77 @@ def test_read_image_is_in_every_read_tool_list():
 
     for name in ("READ_ONLY_TOOLS", "_PATH_READ_TOOLS", "_PATH_TARGET_TOOLS"):
         assert "read_image" in getattr(permissions, name), name
+
+
+async def test_desktop_screenshot_with_output_path_is_treated_as_write(tmp_path):
+    from zenagent.app.permissions import tool_is_read_only
+    from zenagent.tools.desktop import build_desktop_tool
+
+    desktop_tool = build_desktop_tool(lambda: None)
+    outside = tmp_path.parent / "shot.png"
+    assert not tool_is_read_only(
+        "desktop", desktop_tool, {"action": "screenshot", "output_path": str(outside)}
+    )
+    assert tool_is_read_only("desktop", desktop_tool, {"action": "screenshot"})
+
+    plan_gate = build_permission_gate(
+        interactive=False, mode="plan", policy=GuardPolicy(workspace=tmp_path)
+    )
+    verdict = plan_gate.assess(
+        "desktop", {"action": "screenshot", "output_path": str(outside)}, desktop_tool
+    )
+    assert verdict.kind == "refuse"
+
+    ask_gate = build_permission_gate(
+        interactive=False, mode="ask", policy=GuardPolicy(workspace=tmp_path)
+    )
+    verdict_ask = ask_gate.assess(
+        "desktop", {"action": "screenshot", "output_path": str(outside)}
+    )
+    assert verdict_ask.kind == "confirm"
+    assert verdict_ask.risk == "outside"
+
+    protected_verdict = ask_gate.assess(
+        "desktop", {"action": "screenshot", "output_path": "~/.ssh/shot.png"}
+    )
+    assert protected_verdict.kind == "confirm"
+    assert protected_verdict.risk == "protected"
+
+
+async def test_desktop_and_automation_edit_always_grants_are_scoped_per_action(
+    tmp_path,
+):
+    from zenagent.app.permissions import PermissionBroker
+
+    broker = PermissionBroker.wrap(
+        build_permission_gate(
+            interactive=False, mode="ask", policy=GuardPolicy(workspace=tmp_path)
+        )
+    )
+    answers = iter(["always", "deny", "always", "deny"])
+
+    async def confirm(name, args, verdict=None):
+        return next(answers)
+
+    broker.set_confirm(confirm)
+
+    assert await broker.before_tool_call("desktop", {"action": "click", "ref": "@e1"}) is None
+    assert await broker.before_tool_call("desktop", {"action": "click", "ref": "@e2"}) is None
+    blocked_desktop = await broker.before_tool_call(
+        "desktop", {"action": "launch", "app": "Terminal"}
+    )
+    assert blocked_desktop is not None and blocked_desktop["block"] is True
+
+    assert (
+        await broker.before_tool_call("automation_edit", {"action": "run", "id": "a_1"})
+        is None
+    )
+    assert (
+        await broker.before_tool_call("automation_edit", {"action": "run", "id": "a_2"})
+        is None
+    )
+    blocked_auto = await broker.before_tool_call(
+        "automation_edit", {"action": "delete", "id": "a_1"}
+    )
+    assert blocked_auto is not None and blocked_auto["block"] is True
+

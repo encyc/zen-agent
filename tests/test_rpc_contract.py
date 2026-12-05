@@ -411,6 +411,43 @@ async def test_git_ops_run_off_loop(runtime_factory, tmp_path, monkeypatch):
     assert seen["thread"] is not threading.current_thread()
 
 
+async def test_fs_and_worktree_ops_run_off_loop(runtime_factory, tmp_path, monkeypatch):
+    """fs_list/fs_read/git_worktrees must not block the RPC event loop."""
+    import threading
+
+    from zenagent.cli.rpc import ops_files, ops_git
+
+    seen: dict[str, threading.Thread] = {}
+    main_thread = threading.current_thread()
+
+    def fake_list(cwd, path):
+        seen["fs_list"] = threading.current_thread()
+        return {"path": "", "entries": [], "truncated": False}
+
+    def fake_read(cwd, path):
+        seen["fs_read"] = threading.current_thread()
+        return {"path": path, "kind": "text", "size": 2, "text": "ok", "total_lines": 1, "truncated": False}
+
+    def fake_worktrees(cwd):
+        seen["git_worktrees"] = threading.current_thread()
+        return {"is_repo": False, "main": str(cwd), "worktrees": []}
+
+    monkeypatch.setattr(ops_files, "list_directory", fake_list)
+    monkeypatch.setattr(ops_files, "read_file", fake_read)
+    monkeypatch.setattr(ops_git, "worktree_overview", fake_worktrees)
+
+    server, writes = await _git_rpc_pair(runtime_factory, root=tmp_path)
+    assert await server._handle_line('{"type":"fs_list","id":"f1","path":""}')
+    assert json.loads(writes[-1])["ok"] is True
+    assert await server._handle_line('{"type":"fs_read","id":"f2","path":"a.txt"}')
+    assert json.loads(writes[-1])["ok"] is True
+    assert await server._handle_line('{"type":"git_worktrees","id":"w1"}')
+    assert json.loads(writes[-1])["ok"] is True
+
+    for op in ("fs_list", "fs_read", "git_worktrees"):
+        assert seen[op] is not main_thread, op
+
+
 async def test_git_log_roundtrip(runtime_factory, tmp_path):
     from test_git_review import _history_repo
 

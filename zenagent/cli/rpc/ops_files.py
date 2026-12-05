@@ -33,7 +33,7 @@ def _fs_error(request_id, op: str, exc: BaseException, path: str) -> dict:
 class FilesOps:
     """Mixin: see server.py for the composed RpcServer."""
 
-    def _fs_request(self, request: dict, request_id, op: str) -> bool:
+    async def _fs_request(self, request: dict, request_id, op: str) -> bool:
         try:
             req = protocol.FsPathRequest.from_payload(request)
         except protocol.WireError:
@@ -54,11 +54,11 @@ class FilesOps:
             return True
         try:
             if op == "list":
-                payload = list_directory(self.cwd, path)
+                payload = await asyncio.to_thread(list_directory, self.cwd, path)
             elif op == "exists":
-                payload = path_exists(self.cwd, path)
+                payload = await asyncio.to_thread(path_exists, self.cwd, path)
             else:
-                payload = {"file": read_file(self.cwd, path)}
+                payload = {"file": await asyncio.to_thread(read_file, self.cwd, path)}
         except (OSError, ValueError) as exc:
             self._send(_fs_error(request_id, op, exc, path))
             return True

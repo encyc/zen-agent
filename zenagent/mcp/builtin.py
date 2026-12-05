@@ -18,12 +18,9 @@ which is the one property this layer exists to guarantee.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from zenagent import settings
-
-if TYPE_CHECKING:
-    from zenagent.mcp.config import McpServerConfig
+from zenagent.mcp.schema import McpServerConfig
 
 __all__ = [
     "BUILTIN_SERVERS",
@@ -65,11 +62,7 @@ class BuiltinServer:
     proxy_tool: str | None = None
 
     def config(self) -> McpServerConfig:
-        # Imported here: ``config`` imports this module for its lowest layer,
-        # so a module-level import would close the cycle.
-        from zenagent.mcp.config import McpServerConfig as _Config
-
-        return _Config(name=self.id, command=list(self.command))
+        return McpServerConfig(name=self.id, command=list(self.command))
 
 
 BUILTIN_SERVERS: dict[str, BuiltinServer] = {

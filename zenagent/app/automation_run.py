@@ -24,22 +24,28 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
 
 from zenagent.agent.session import set_session_title, unique_session_path
 from zenagent.agent.subagents import trash_task_dir
-from zenagent.app.automation_store import (
+from zenagent.app.records import automation_start, session_origin
+from zenagent.app.run_wiring import terminal_error, update_run_scope
+from zenagent.app.runs import status_for_termination
+from zenagent.automations.runner import (
+    RunSetupError,
+    dispatch_run,
+    live_runner,
+    register_automation_hooks,
+    set_live_runner,
+)
+from zenagent.automations.store import (
     RunLog,
     RunRecord,
     Task,
     TaskStore,
     new_run_id,
 )
-from zenagent.app.records import automation_start, session_origin
-from zenagent.app.run_wiring import terminal_error, update_run_scope
-from zenagent.app.runs import status_for_termination
 
 __all__ = [
     "RunSetupError",
@@ -49,16 +55,9 @@ __all__ = [
     "prepare_run_session",
     "run_headless",
     "set_live_runner",
+    "trash_run_sessions",
     "wrap_prompt",
 ]
-
-
-class RunSetupError(Exception):
-    """The round cannot even start (no project, unwritable directory, bad model)."""
-
-    def __init__(self, error: str) -> None:
-        super().__init__(error)
-        self.error = error
 
 
 def prepare_run_session(task: Task, run_number: int, now: float) -> Path:
@@ -294,59 +293,6 @@ async def _sleep_then_abort(chat, seconds: float) -> None:
     chat.abort()
 
 
-# -- the live-runner handoff ---------------------------------------------------
-
-#: Set by the desktop backend's ``attach``: rounds go to the in-host
-#: scheduler (visible live in the UI) instead of a second headless Runtime.
-_live_runner: Callable[[Task], Awaitable[RunRecord | None]] | None = None
-
-
-def set_live_runner(hook: Callable[[Task], Awaitable[RunRecord | None]] | None) -> None:
-    global _live_runner
-    _live_runner = hook
-
-
-def live_runner() -> Callable[[Task], Awaitable[RunRecord | None]] | None:
-    return _live_runner
-
-
-async def dispatch_run(task: Task) -> RunRecord:
-    """Run this task now: the live runner when one is attached, else headless.
-
-    A hook that answers ``None`` took the ask (the scheduler queued it behind
-    a busy host) and has no finished row yet; the caller reports the ask as
-    accepted rather than running a second, racing round of its own.
-    """
-    hook = _live_runner
-    if hook is not None:
-        row = await hook(task)
-        if row is None:
-            return replace(
-                _empty_row(task),
-                status="running",
-                started_at=int(time.time()),
-            )
-        return row
-    return await run_headless(task)
-
-
-def _empty_row(task: Task) -> RunRecord:
-    """The placeholder skeleton for an ask the live runner only queued."""
-    return RunRecord(
-        run_id="",
-        task_id=task.id,
-        title=task.title,
-        project=task.project,
-        session="",
-        run_number=task.run_count + 1,
-        trigger="manual",
-        missed=0,
-        anchor=0,
-        started_at=0,
-        status="running",
-    )
-
-
 def trash_run_sessions(task_id: str) -> list[str]:
     """Move this task's unclaimed run sessions to their `.trash`.
 
@@ -374,3 +320,6 @@ def trash_run_sessions(task_id: str) -> list[str]:
         except OSError:
             continue  # a session we cannot move survives, visibly
     return trashed
+
+
+register_automation_hooks(headless=run_headless, trash=trash_run_sessions)

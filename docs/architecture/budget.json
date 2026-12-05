@@ -100,14 +100,6 @@
     },
     {
       "members": [
-        "zenagent.agent.session",
-        "zenagent.agent.session_index",
-        "zenagent.agent.session_sidecars"
-      ],
-      "edges": 4
-    },
-    {
-      "members": [
         "zenagent.app.automation_run",
         "zenagent.app.bootstrap",
         "zenagent.app.chat",
@@ -134,26 +126,9 @@
         "zenagent.app.skills_recompose",
         "zenagent.app.subagent_tracker",
         "zenagent.app.title",
-        "zenagent.app.views",
-        "zenagent.llm_hints",
-        "zenagent.tools",
-        "zenagent.tools.automations"
+        "zenagent.app.views"
       ],
-      "edges": 83
-    },
-    {
-      "members": [
-        "zenagent.cli.rpc.host",
-        "zenagent.cli.rpc.ops_project"
-      ],
-      "edges": 2
-    },
-    {
-      "members": [
-        "zenagent.mcp.builtin",
-        "zenagent.mcp.config"
-      ],
-      "edges": 2
+      "edges": 76
     }
   ],
   "catalogs": {},
@@ -188,6 +163,6 @@
       "desktop/src/state/stores.ts": "全局 store 导出面",
       "desktop/src/ui/icons.tsx": "图标表（纯数据导出，观察后如需可给 catalog 式豁免）"
     },
-    "cycles": "5 组存量环只禁新增/变大：app 巨环 30 模块（bootstrap 装配面，拆环独立工程）、session 三件套、loop↔tool_exec、rpc.host↔ops_project、mcp.builtin↔mcp.config"
+    "cycles": "2 组存量环只禁新增/变大：app 巨环 27 模块（原 30 模块经 tools/llm_hints 剥离后仅余 app 内部装配面，拆环独立工程）、loop↔tool_exec"
   }
 }
