@@ -548,3 +548,130 @@ def test_ambiguous_closure_is_not_payable_headroom(tmp_path):
         (tmp_path / "docs" / "architecture" / "budget.json").read_text()
     )
     assert data["classes"]["zenagent.app.App"]["public"] == 45
+
+
+# --------------------------------------------------------- minors fix pass ---
+
+def test_trystar_and_match_case_count_as_branches(tmp_path):
+    """`except*` scores TryStar + one per handler; `match` scores one per
+    case (both were invisible before the minors pass; the repo uses neither
+    today, so baselines are unaffected)."""
+    _pkg_file(
+        tmp_path,
+        "m.py",
+        "def f(v):\n"
+        "    match v:\n"
+        "        case 1:\n"
+        "            return 1\n"
+        "        case _:\n"
+        "            return 2\n"
+        "\n"
+        "def g():\n"
+        "    try:\n"
+        "        pass\n"
+        "    except* ValueError:\n"
+        "        pass\n",
+    )
+    fns = measure_python_functions(tmp_path)
+    assert fns["zenagent/m.py::f"].cx == 2
+    assert fns["zenagent/m.py::g"].cx == 2
+
+
+def test_functions_wrapped_in_compound_statements_are_measured(tmp_path):
+    """A def under a module-level if/try used to be invisible to every
+    ruler; the walker now descends (classes stay top-level by design:
+    TYPE_CHECKING stubs must not join the closure table)."""
+    _pkg_file(
+        tmp_path,
+        "w.py",
+        "if True:\n"
+        "    def wrapped(a):\n"
+        "        if a:\n"
+        "            return 1\n"
+        "        return 2\n"
+        "\n"
+        "try:\n"
+        "    def tucked():\n"
+        "        pass\n"
+        "except OSError:\n"
+        "    pass\n",
+    )
+    fns = measure_python_functions(tmp_path)
+    assert fns["zenagent/w.py::wrapped"] == FunctionMetric(cx=1, lines=4)
+    assert "zenagent/w.py::tucked" in fns
+
+
+def test_malformed_budget_json_is_a_violation_not_a_traceback(tmp_path):
+    _pkg_file(tmp_path, "a.py", "x = 1\n")
+    (tmp_path / "docs" / "architecture").mkdir(parents=True)
+    (tmp_path / "docs" / "architecture" / "budget.json").write_text("{oops")
+    out = check(tmp_path)
+    assert any("not valid JSON" in v for v in out)
+
+
+def test_malformed_budget_sections_are_violations_not_crashes(tmp_path):
+    _pkg_file(tmp_path, "a.py", "x = 1\n")
+    _ts_file(tmp_path, "desktop/src/m.ts", 30)
+    _budget(tmp_path, classes=[1, 2], exports={"desktop/src/m.ts": "many"})
+    out = check(tmp_path)
+    assert any("classes" in v and "must be an object" in v for v in out), out
+    assert any("exports" in v and "integer" in v for v in out), out
+
+
+def test_update_survives_malformed_sections(tmp_path):
+    _pkg_file(tmp_path, "a.py", "x = 1\n")
+    _ts_file(tmp_path, "desktop/src/m.ts", 30)
+    _budget(tmp_path, exports={"desktop/src/m.ts": "many"})
+    assert update_budget(tmp_path) == 0
+    data = json.loads(
+        (tmp_path / "docs" / "architecture" / "budget.json").read_text()
+    )
+    assert data["exports"] == {}
+
+
+def test_update_leaves_a_tight_budget_file_untouched(tmp_path):
+    _pkg_file(tmp_path, "c.py", _public_class(45))
+    (tmp_path / "docs" / "architecture").mkdir(parents=True)
+    path = tmp_path / "docs" / "architecture" / "budget.json"
+    path.write_text(
+        json.dumps(
+            {"classes": {"zenagent.c.C": {"public": 45, "attrs": 0, "wmc": 0}}},
+            indent=4,
+        )
+    )
+    before = path.read_bytes()
+    assert update_budget(tmp_path) == 0
+    assert path.read_bytes() == before
+
+
+def test_registered_catalog_that_gained_logic_is_not_told_to_drop(tmp_path):
+    """Dropping the entry would leave the mixed file under ratchet-only
+    rulers; the honest advice is extract-the-logic, not drop-the-entry."""
+    pkg = tmp_path / "zenagent"
+    pkg.mkdir()
+    _catalog(pkg / "sneaky.py", entries=100, code_lines=750)
+    _budget(tmp_path, catalogs={"zenagent/sneaky.py": 100})
+    out = check(tmp_path)
+    hits = [v for v in out if "zenagent/sneaky.py" in v]
+    assert hits, out
+    assert any("extract the logic or split" in v for v in hits)
+    assert not any("drop the entry" in v for v in hits)
+
+
+def test_a_fixed_cycle_is_reported_without_failing(tmp_path):
+    """Splitting a registered cycle must be celebrated where the operator
+    looks (gate stdout) without turning the gate red."""
+    import subprocess
+
+    _ring(tmp_path, ["a", "b"])
+    _budget(tmp_path, cycles=[{"members": ["zenagent.a", "zenagent.b"], "edges": 2}])
+    _pkg_file(tmp_path, "a.py", "x = 1\n")
+    _pkg_file(tmp_path, "b.py", "x = 1\n")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "check_shape.py"), "--root", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout
+    assert "cycle" in result.stdout and "--update" in result.stdout

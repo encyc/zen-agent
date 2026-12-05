@@ -12,12 +12,16 @@ values are only meaningful against exactly these definitions):
 
 * Branch nodes — ``if`` / ``for`` / ``async for`` / ``while`` / ``ifexp`` /
   ``except handler`` / ``with`` / ``async with`` / ``assert`` / ``BoolOp`` /
-  ``comprehension`` / ``try``. Each counts 1; a ``try`` counts 1 plus 1 per
-  handler; a ``BoolOp`` counts 1 regardless of operand count; a comprehension
-  counts 1 (its ``ifs`` are part of the comprehension node). Function
-  complexity (``cx``) and per-class WMC both use this list.
+  ``comprehension`` / ``try`` (``try`` and ``try/except*`` alike) /
+  ``match case``. Each counts 1; a ``try`` counts 1 plus 1 per handler; a
+  ``BoolOp`` counts 1 regardless of operand count; a comprehension counts 1
+  (its ``ifs`` are part of the comprehension node). Function complexity
+  (``cx``) and per-class WMC both use this list.
 * ``lines`` — ``end_lineno - lineno + 1`` (physical lines, comments included:
   a reader of a too-long function faces physical lines).
+* Function scope — every function under ``zenagent/`` and ``tests/``,
+  including defs nested under compound statements; classes contribute their
+  body methods (``Class.method``), nested defs get dotted qualnames.
 * Class surface — per class: ``public`` = methods (class-body
   ``FunctionDef``/``AsyncFunctionDef``) whose name does not start with ``_``;
   ``attrs`` = the union of attribute names written as ``self.X = ...`` or
@@ -106,6 +110,24 @@ BRANCH_NODES = (
     ast.BoolOp,
     ast.comprehension,
     ast.Try,
+    ast.TryStar,
+    ast.match_case,
+)
+
+#: Compound statements whose bodies the function walker descends into, so a
+#: def tucked under a module-level ``if``/``try`` stays measured. Classes are
+#: deliberately NOT collected this way: a class under ``if TYPE_CHECKING:``
+#: is a type-only stub that must not join the closure table.
+COMPOUND_STMTS = (
+    ast.If,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.With,
+    ast.AsyncWith,
+    ast.Try,
+    ast.TryStar,
+    ast.Match,
 )
 
 FUNC_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -294,6 +316,9 @@ def measure_python_functions(root: Path) -> dict[str, FunctionMetric]:
                         visit(child, f"{name}.", prefix)
                     elif isinstance(child, ast.ClassDef):
                         visit(child, f"{child.name}.", prefix)
+                    elif isinstance(child, COMPOUND_STMTS):
+                        # a def under if/try/with is still a def worth seeing
+                        visit(child, qual, prefix)
 
             visit(tree, "")
     return out
@@ -384,6 +409,11 @@ def _catalog_stats(root: Path) -> dict[str, tuple[int, int, int, bool]]:
 # ------------------------------------------------------------------ cycles ---
 
 def _deps(root: Path) -> tuple[dict[str, Path], dict[str, list[str]]]:
+    """Module map + import edges. Parsing all of ``zenagent`` is the gate's
+    priciest step, so callers parse once and thread the result through
+    ``module_sccs(root, deps)`` / ``scc_edge_count(scc, root, deps)`` instead
+    of letting each ruler re-parse. No hidden caching: the same root may be
+    re-checked after edits within one process (the tests do exactly that)."""
     modules = ig.scan_modules(root)
     deps = {
         mod: ig.parse_file(mod, path, modules=modules)
@@ -392,18 +422,22 @@ def _deps(root: Path) -> tuple[dict[str, Path], dict[str, list[str]]]:
     return modules, deps
 
 
-def module_sccs(root: Path) -> list[set[str]]:
+def module_sccs(root: Path, deps: dict[str, list[str]] | None = None) -> list[set[str]]:
     """Import-cycle SCCs (len > 1) in the package, as member sets."""
-    modules, deps = _deps(root)
+    if deps is None:
+        _, deps = _deps(root)
     sccs = ig.tarjan_scc(
-        sorted(modules), {m: set(t) for m, t in deps.items()}
+        sorted(deps), {m: set(t) for m, t in deps.items()}
     )
     return [set(c) for c in sccs if len(c) > 1]
 
 
-def scc_edge_count(scc: set[str], root: Path) -> int:
+def scc_edge_count(
+    scc: set[str], root: Path, deps: dict[str, list[str]] | None = None
+) -> int:
     """Import edges whose two endpoints are both inside the SCC."""
-    _, deps = _deps(root)
+    if deps is None:
+        _, deps = _deps(root)
     return sum(
         1
         for src, targets in deps.items()
@@ -472,6 +506,8 @@ def _check_classes(
 ) -> list[str]:
     out: list[str] = []
     entries = budget.get("classes", {})
+    if not isinstance(entries, dict):
+        return [f"classes: budget section must be an object, got {type(entries).__name__}"]
     for name, entry in sorted(entries.items()):
         detail = measured.get(name)
         registered = _registered_metrics(entry)
@@ -557,7 +593,12 @@ def _check_functions(budget: dict, measured: dict[str, FunctionMetric]) -> list[
 def _check_exports(budget: dict, measured: dict[str, int]) -> list[str]:
     out: list[str] = []
     entries = budget.get("exports", {})
+    if not isinstance(entries, dict):
+        return [f"exports: budget section must be an object, got {type(entries).__name__}"]
     for rel, cap in sorted(entries.items()):
+        if not isinstance(cap, int):
+            out.append(f"exports {rel}: cap must be an integer, got {cap!r}")
+            continue
         have = measured.get(rel)
         if have is None:
             out.append(
@@ -588,6 +629,7 @@ def _check_exports(budget: dict, measured: dict[str, int]) -> list[str]:
 def _check_cycles(budget: dict, root: Path) -> list[str]:
     out: list[str] = []
     entries = budget.get("cycles", [])
+    deps = _deps(root)[1]
     baseline: list[dict] = []
     for i, entry in enumerate(entries):
         if (
@@ -598,7 +640,7 @@ def _check_cycles(budget: dict, root: Path) -> list[str]:
             baseline.append({"members": set(entry["members"]), "edges": entry["edges"]})
         else:
             out.append(f"cycles: malformed cycle entry #{i} (want {{members, edges}})")
-    current = module_sccs(root)
+    current = module_sccs(root, deps)
     edge_cache: dict[frozenset, int] = {}
     for scc in sorted(current, key=sorted):
         covering = [b for b in baseline if b["members"] >= scc]
@@ -621,7 +663,7 @@ def _check_cycles(budget: dict, root: Path) -> list[str]:
         if exact is not None:
             key = frozenset(scc)
             if key not in edge_cache:
-                edge_cache[key] = scc_edge_count(scc, root)
+                edge_cache[key] = scc_edge_count(scc, root, deps)
             have = edge_cache[key]
             if have > exact["edges"]:
                 out.append(
@@ -634,10 +676,12 @@ def _check_cycles(budget: dict, root: Path) -> list[str]:
 def _check_catalogs(budget: dict, root: Path) -> list[str]:
     out: list[str] = []
     entries = budget.get("catalogs", {})
+    if not isinstance(entries, dict):
+        return [f"catalogs: budget section must be an object, got {type(entries).__name__}"]
     stats = _catalog_stats(root)
     for rel, (lines, entries_n, code, is_catalog) in sorted(stats.items()):
         cap = entries.get(rel, CATALOG_CAP)
-        if is_catalog and entries_n > cap:
+        if is_catalog and isinstance(cap, int) and entries_n > cap:
             note = f"allowlisted at {cap}" if rel in entries else f"catalog cap {cap}"
             out.append(f"catalogs {rel}: {entries_n} entries ({note})")
         elif (
@@ -658,7 +702,15 @@ def _check_catalogs(budget: dict, root: Path) -> list[str]:
             )
             continue
         lines, entries_n, _, is_catalog = stat
-        if not is_catalog:
+        if not is_catalog and entries_n >= CATALOG_MIN_ENTRIES:
+            # the ratio broke, not the file: dropping the entry would leave a
+            # logic-heavy dictionary under ratchet-only rulers
+            out.append(
+                f"catalogs {rel}: allowlisted at {cap} but no longer a catalog "
+                f"({entries_n} entries, {lines} lines): extract the logic or "
+                "split the dictionary"
+            )
+        elif not is_catalog:
             out.append(
                 f"catalogs {rel}: allowlisted at {cap} but no longer a catalog: "
                 "drop the entry"
@@ -674,7 +726,12 @@ def _check_catalogs(budget: dict, root: Path) -> list[str]:
 def check(root: Path | None = None) -> list[str]:
     """All violations (empty list = clean), sorted within each ruler."""
     root = root or REPO
-    budget = load_budget(root)
+    try:
+        budget = load_budget(root)
+    except json.JSONDecodeError as err:
+        return [f"{BUDGET_PATH.as_posix()} is not valid JSON: {err}"]
+    if not isinstance(budget, dict):
+        return [f"{BUDGET_PATH.as_posix()}: top level must be an object"]
     return [
         *_stray_keys(budget),
         *_check_classes(budget, _class_metrics_detail(root)),
@@ -710,9 +767,10 @@ def report(root: Path | None = None) -> str:
     for rel, n in sorted(count_ts_exports(root).items()):
         if n > EXPORT_CAP:
             lines.append(f"exports {rel} {n}")
-    for scc in sorted(module_sccs(root), key=sorted):
+    cycle_deps = _deps(root)[1]
+    for scc in sorted(module_sccs(root, cycle_deps), key=sorted):
         lines.append(
-            f"cycles {json.dumps(sorted(scc))} edges={scc_edge_count(scc, root)}"
+            f"cycles {json.dumps(sorted(scc))} edges={scc_edge_count(scc, root, cycle_deps)}"
         )
     return "\n".join(lines)
 
@@ -785,9 +843,15 @@ def update_budget(root: Path | None = None) -> int:
     budget["functions"] = kept
 
     exports = budget.get("exports", {})
+    if not isinstance(exports, dict):
+        changes.append("drop exports section (must be an object)")
+        exports = {}
     measured_exports = count_ts_exports(root)
     kept = {}
     for rel, cap in sorted(exports.items()):
+        if not isinstance(cap, int):
+            changes.append(f"drop exports {rel} (malformed entry)")
+            continue
         have = measured_exports.get(rel)
         if have is None:
             changes.append(f"drop exports {rel} (not scanned)")
@@ -801,7 +865,8 @@ def update_budget(root: Path | None = None) -> int:
     budget["exports"] = kept
 
     cycles = budget.get("cycles", [])
-    current = module_sccs(root)
+    cycle_deps = _deps(root)[1]
+    current = module_sccs(root, cycle_deps)
     kept_cycles = []
     for entry in cycles:
         if not (
@@ -832,7 +897,7 @@ def update_budget(root: Path | None = None) -> int:
                 {"members": sorted(members), "edges": entry["edges"]}
             )
             continue
-        edges = scc_edge_count(scc, root)
+        edges = scc_edge_count(scc, root, cycle_deps)
         if scc != members:
             changes.append(
                 f"cycle {sorted(members)} -> {sorted(scc)} (split or shrink)"
@@ -845,9 +910,15 @@ def update_budget(root: Path | None = None) -> int:
     budget["cycles"] = kept_cycles
 
     catalogs = budget.get("catalogs", {})
+    if not isinstance(catalogs, dict):
+        changes.append("drop catalogs section (must be an object)")
+        catalogs = {}
     stats = _catalog_stats(root)
     kept = {}
     for rel, cap in sorted(catalogs.items()):
+        if not isinstance(cap, int):
+            changes.append(f"drop catalogs {rel} (malformed entry)")
+            continue
         stat = stats.get(rel)
         if stat is None or not stat[3]:
             changes.append(f"drop catalogs {rel} (no longer a catalog)")
@@ -874,13 +945,14 @@ def update_budget(root: Path | None = None) -> int:
             if isinstance(block, dict):
                 notes[section] = {k: v for k, v in block.items() if k in keys}
 
-    _dump_budget(root, budget)
-    if changes:
-        print("updated the budget:")
-        for line in changes:
-            print(f"  {line}")
-    else:
+    if not changes:
+        # a tight budget must not be rewritten into the dumper's formatting
         print("budget already tight")
+        return 0
+    _dump_budget(root, budget)
+    print("updated the budget:")
+    for line in changes:
+        print(f"  {line}")
     return 0
 
 
@@ -903,6 +975,7 @@ def main() -> int:
         help="shrink existing entries to measured values and drop dead ones",
     )
     args = parser.parse_args()
+    root = args.root or REPO
     if args.report:
         print(report(args.root))
         return 0
@@ -915,6 +988,17 @@ def main() -> int:
             print(f"  {line}")
         return 1
     print("architecture shape: ok")
+    # a registered cycle that vanished is a win worth seeing, but it must not
+    # fail the gate; --update records the shrink on the operator's next pass
+    budget = load_budget(root)
+    current = module_sccs(root, _deps(root)[1])
+    for entry in budget.get("cycles", []):
+        members = set(entry.get("members", [])) if isinstance(entry, dict) else set()
+        if members and not any(scc & members for scc in current):
+            print(
+                f"note: cycle {sorted(members)} is fixed — "
+                "run --update to record the shrink"
+            )
     return 0
 
 
