@@ -3,6 +3,90 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.19.1 — 2026-12-05
+
+**A hardened coding harness, end to end.** Shell tools now run inside an OS
+execution sandbox by default on macOS and Linux, long agent runs converge on
+their own with semantic loop detection, mid-run compaction, goal hard budgets
+and Git-worktree subagent isolation, the desktop turns into a Review-First
+workbench with inline approval diffs and a full Git staging/commit loop, and
+every remaining backend import cycle (29 modules, 78 edges) is gone.
+
+### Added
+
+- **OS execution sandbox (`zenagent/tools/sandbox.py`), enabled automatically.**
+  Pure-stdlib wrappers for macOS Seatbelt (`/usr/bin/sandbox-exec`) and Linux
+  bubblewrap (`bwrap`) isolate `bash`, background `jobs` and goal check
+  verifiers to the active workspace, block writes outside the workspace and
+  protect `~/.ssh`, `~/.aws`, `~/.kube`, `~/.docker/config.json`,
+  `~/.git-credentials` and host `.git/hooks` / `.git/config`. Persisted in
+  `~/.zenagent/settings.json` (`prefs.sandbox_mode`, default `auto`, overridable
+  via `ZENAGENT_SANDBOX`) and configurable in **Settings → Conversation →
+  Security & execution sandbox** (`Auto`, `Workspace write`, `Read-only`, `Off`).
+- **Harness convergence and isolated subagents.**
+  - Semantic loop guard (`zenagent/agent/guard.py`) catches period-2 tool
+    oscillations and normalized repeated tool errors.
+  - Mid-run turn-boundary compaction (`compact_in_run`) flushes pending
+    transcript writes, compacts oversized runs in place with clipped
+    tool-result/error excerpts, and resets `guard.last_usage` and `rewind`.
+  - Goal loops support optional hard budgets (`max_turns`, `max_tokens`,
+    `max_wall_seconds` and `ZENAGENT_GOAL_MAX_*`).
+  - `task(worktree=True)` (`zenagent/agent/worktree_iso.py`) runs subagents in
+    an isolated Git worktree with write-boundary enforcement and preserves
+    committed work on `zenagent/subagent/<label>-<id>`.
+- **Desktop Review-First workbench.**
+  - Approval cards (`ApprovalPanel`) render inline unified diffs for
+    `edit_file` (with balanced removed/added preview budgets and `replace_all`
+    tags) and `write_file`, show `cwd` for `bash`, offer a toggleable raw JSON
+    view, keep truncation/risk warnings pinned above the action row, and prevent
+    `Enter` on focused buttons from approving unexpectedly.
+  - Background split panes and non-chat views surface clickable **Needs
+    approval** / **Needs answer** badges that focus the pane and switch back to
+    chat.
+  - The Git panel gains a complete Stage / Unstage / two-click armed Discard /
+    Commit write loop backed by `git_stage`, `git_unstage`, `git_discard` and
+    `git_commit` RPC ops using `--literal-pathspecs`, `-c core.quotePath=false`,
+    `stdin=DEVNULL` and strict repository/symlink containment.
+- **Unified desktop CI gate (`scripts/check-desktop.sh`).** Runs all five style
+  guards, ESLint (`--max-warnings=0`), Node unit tests, `tsc && vite build`, and
+  optional Rust `cargo check` / `cargo test` checks locally and in CI.
+
+### Changed
+
+- **Streaming and diff performance in the desktop renderer.** Incoming
+  assistant/thinking deltas coalesce per animation frame (`deltaCoalescer.ts`),
+  Markdown rendering and file-reference extraction run in a single pass,
+  transcript turns are memoized, folded thinking blocks stay lazy, and
+  `gitStore` invalidates diffs per scope with monotonic sequence/generation
+  guards (`diffGeneration`, `changesSeq`).
+- **Subprocess environment scrubbing.** `command_env()` strips sensitive API
+  keys and tokens from spawned shell/verifier subprocesses by default
+  (opt-in via `ZENAGENT_PASSTHROUGH_ENV`).
+- **Zero backend import cycles.** Split `RuntimeOptions` / structural protocols
+  into `zenagent/app/runtime_types.py`, `assemble()` into
+  `zenagent/app/runtime_assembly.py`, `CommandResult` into
+  `zenagent/app/command_types.py`, and `ToolExecConfig` into
+  `zenagent/agent/protocol.py`, eliminating both remaining cycle groups and
+  graduating `bootstrap.py::assemble` off the complexity allowlist.
+
+### Fixed
+
+- **Windows `open_external` shell injection surface.** Replaced `cmd /C start`
+  in `desktop/src-tauri/src/rpc.rs` with zero-dependency `ShellExecuteW` FFI and
+  strict HTTP(S) URL validation.
+- **Automation stop race.** `zenagent/cli/rpc/automations.py` now persists the
+  terminal run row before clearing `_live` in `finally`.
+- **Settings dropdown clipping.** `SettingsPage` `Picker` menus now render in a
+  `document.body` portal with `position: fixed` and automatic upward flipping so
+  card `overflow: hidden` and viewport bottoms never clip options.
+
+### Architecture diagrams
+
+- **Import cycles drop from 2 groups (29 modules, 78 edges) to 0.** Both the
+  27-module `zenagent.app` cycle and `zenagent.agent.loop <-> agent.tool_exec`
+  are resolved; `docs/architecture/budget.json` now enforces `"cycles": []`
+  across all 307 Python modules and the desktop TypeScript graph.
+
 ## v0.19.0 — 2026-12-05
 
 **The desktop is one instrument.** The shell was rebuilt around a single idea:
