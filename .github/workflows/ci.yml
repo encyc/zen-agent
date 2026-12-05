@@ -43,15 +43,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: desktop/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      # The token guards run nowhere else; without these steps they can rot.
-      - run: pnpm lint:tokens
-      - run: pnpm lint:motion
-      - run: pnpm lint:radius
-      - run: pnpm lint:refs
-      - run: pnpm lint:scales
-      - run: pnpm lint
-      - run: pnpm test
-      - run: pnpm build
+      # Single gate shared with local development (`scripts/check-desktop.sh`).
+      - run: bash ../scripts/check-desktop.sh
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
 
