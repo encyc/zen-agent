@@ -4,9 +4,10 @@
 import { beforeEach, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { diffKey, useGitStore } from '../src/state/gitStore.ts'
+import { handleFrame, setPaneSink, type FrameHandling, type PaneSink } from '../src/state/frameRouter.ts'
 import { useAppStore } from '../src/state/appStore.ts'
 import { useChatStore } from '../src/state/chatStore.ts'
-import { useWorkPanelStore } from '../src/state/stores.ts'
+import { useSessionStore, useWorkPanelStore } from '../src/state/stores.ts'
 import type { RpcClient } from '../src/rpc/client.ts'
 import type { ChatNode } from '../src/state/chatStore.ts'
 import type { GitChangesResult, GitDiffResult } from '../src/rpc/types.ts'
@@ -266,4 +267,96 @@ test('openCommit caches the show payload by hash', async () => {
   const selected = useGitStore.getState().selected
   assert.deepEqual(selected, { kind: 'commit', hash: 'c' })
   assert.equal(useGitStore.getState().showFor('c')?.subject, 'third')
+})
+
+test('loadChanges invalidates cached diffs for the active scope and reloads the selected file', async () => {
+  let version = 1
+  const calls: string[] = []
+  const client = {
+    async send(payload: { type: string }) {
+      calls.push(payload.type)
+      if (payload.type === 'git_changes') return changesFrame
+      if (payload.type === 'git_diff') {
+        return {
+          ...diffFrame,
+          diff: { ...diffFrame.diff, text: `@@ v${version} @@\n+line ${version}\n` },
+        }
+      }
+      throw new Error(`unexpected request: ${payload.type}`)
+    },
+  }
+  useAppStore.setState({ client: () => client as unknown as RpcClient })
+
+  await useGitStore.getState().loadChanges()
+  await useGitStore.getState().openFile('b.txt', false)
+  assert.equal(useGitStore.getState().diffFor(diffKey(null, 'b.txt', false))?.text, '@@ v1 @@\n+line 1\n')
+
+  version = 2
+  await useGitStore.getState().loadChanges()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  // loadChanges invalidated the stale v1 entry and refreshed the open selection.
+  assert.equal(useGitStore.getState().diffFor(diffKey(null, 'b.txt', false))?.text, '@@ v2 @@\n+line 2\n')
+  assert.equal(calls.filter((kind) => kind === 'git_diff').length, 2)
+})
+
+test('tool_execution_end from primary session or split pane refreshes git changes', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const calls = stubClient({ git_changes: changesFrame })
+    useWorkPanelStore.setState({ open: true })
+    useSessionStore.getState().setCurrent('/work/p/sessions/main.jsonl')
+
+    const paneSession = '/work/p/sessions/pane.jsonl'
+    const sink: PaneSink = {
+      hasPane: (session) => session === paneSession,
+      applyEvent: () => {},
+      applyUsage: () => {},
+      paneFailure: () => {},
+      sessionEnded: () => {},
+    }
+    setPaneSink(sink)
+    const handling: FrameHandling = {
+      get: () => ({
+        project: '/work/p',
+        refreshStatus: async () => {},
+        refreshSessions: async () => {},
+      }),
+      set: () => {},
+    }
+
+    // Tool finishing in a split pane does not grow primary useChatStore.nodes,
+    // yet must still trigger a debounced git_changes refresh.
+    handleFrame(
+      {
+        type: 'event',
+        project: '/work/p',
+        session: paneSession,
+        event: { type: 'tool_execution_end', tool_call_id: 'c1', tool_name: 'edit_file' },
+      },
+      handling,
+    )
+    mock.timers.tick(500)
+    await Promise.resolve()
+    await Promise.resolve()
+    assert.equal(calls.filter((kind) => kind === 'git_changes').length, 1)
+
+    // Tool finishing in the primary session also refreshes even without node count growth.
+    handleFrame(
+      {
+        type: 'event',
+        project: '/work/p',
+        session: '/work/p/sessions/main.jsonl',
+        event: { type: 'tool_execution_end', tool_call_id: 'c2', tool_name: 'edit_file' },
+      },
+      handling,
+    )
+    mock.timers.tick(500)
+    await Promise.resolve()
+    await Promise.resolve()
+    assert.equal(calls.filter((kind) => kind === 'git_changes').length, 2)
+  } finally {
+    setPaneSink(null)
+    mock.timers.reset()
+  }
 })

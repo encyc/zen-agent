@@ -73,6 +73,17 @@ export function getPaneSink(): PaneSink | null {
   return sink
 }
 
+const toolEndListeners = new Set<() => void>()
+
+/** Subscribe to completed tool executions for the active project across both
+ * the primary session and any open split panes. */
+export function onToolExecutionEnd(listener: () => void): () => void {
+  toolEndListeners.add(listener)
+  return () => {
+    toolEndListeners.delete(listener)
+  }
+}
+
 /** Last seen cumulative usage per session, for computing a turn's delta row.
  * Sessions of one project run in parallel, so one global baseline would read
  * the other session's totals. */
@@ -180,6 +191,9 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
     // Chat events from a background slot or session belong to its own pane,
     // which is refreshed from its snapshot when the person switches back.
     if (!frameBelongsTo(frame, handling.get().project)) return
+    if (event.type === 'tool_execution_end') {
+      for (const listener of toolEndListeners) listener()
+    }
     // An open pane streams its own session live, whatever is on screen.
     if (sink !== null && sink.hasPane(session)) {
       sink.applyEvent(session, event)
