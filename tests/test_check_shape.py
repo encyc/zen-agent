@@ -487,3 +487,64 @@ def test_update_shrinks_drops_and_never_adds(tmp_path, capsys):
     assert "45" in printed and "drop" in printed
     # update must not silence the unregistered over-threshold class:
     assert any("zenagent.new.C" in v and "not registered" in v for v in check(tmp_path))
+
+
+# ------------------------------------------------- final-review fix pass -----
+
+def test_update_never_widens_a_grown_cycle(tmp_path):
+    _ring(tmp_path, ["a", "b"])
+    _budget(tmp_path, cycles=[{"members": ["zenagent.a", "zenagent.b"], "edges": 2}])
+    # grow the SCC to three modules — a violation the gate reports
+    _pkg_file(tmp_path, "c.py", "import zenagent.a\n")
+    _pkg_file(tmp_path, "b.py", "import zenagent.a\nimport zenagent.c\n")
+    assert any("cycle grew" in v for v in check(tmp_path))
+    update_budget(tmp_path)
+    data = json.loads(
+        (tmp_path / "docs" / "architecture" / "budget.json").read_text()
+    )
+    assert data["cycles"] == [{"members": ["zenagent.a", "zenagent.b"], "edges": 2}]
+    # ...and the gate stays red afterwards
+    assert any("cycle grew" in v for v in check(tmp_path))
+
+
+def test_ambiguous_base_name_is_a_named_violation(tmp_path):
+    """Two in-package classes share the base's simple name: the closure is
+    undefined, so the gate must name the knot instead of quietly stopping."""
+    _pkg_file(tmp_path, "part_a.py", "class Part:\n    def p1(self):\n        pass\n")
+    _pkg_file(tmp_path, "part_b.py", "class Part:\n    def p2(self):\n        pass\n")
+    _pkg_file(
+        tmp_path,
+        "app.py",
+        "class App(Part):\n    def a1(self):\n        pass\n",
+    )
+    out = check(tmp_path)
+    assert any("ambiguous base" in v and "Part" in v for v in out), out
+
+
+def test_ambiguous_closure_is_not_payable_headroom(tmp_path):
+    """A decoy class collapsing the closure must not read as payable debt:
+    no 're-record with --update' advice, and --update itself must not shrink
+    the entry (that would ratify the loss)."""
+    _pkg_file(
+        tmp_path,
+        "part_a.py",
+        "class Part:\n"
+        + "".join(f"    def p{i}(self):\n        pass\n" for i in range(25)),
+    )
+    _pkg_file(
+        tmp_path,
+        "app.py",
+        "from .part_a import Part\nclass App(Part):\n"
+        + "".join(f"    def m{i}(self):\n        pass\n" for i in range(20)),
+    )
+    _budget(tmp_path, classes={"zenagent.app.App": {"public": 45, "attrs": 0, "wmc": 0}})
+    assert check(tmp_path) == []
+    _pkg_file(tmp_path, "decoy.py", "class Part:\n    def q(self):\n        pass\n")
+    out = check(tmp_path)
+    assert any("ambiguous base" in v and "zenagent.part_a.Part" in v for v in out), out
+    assert not any("re-record" in v for v in out)
+    update_budget(tmp_path)
+    data = json.loads(
+        (tmp_path / "docs" / "architecture" / "budget.json").read_text()
+    )
+    assert data["classes"]["zenagent.app.App"]["public"] == 45

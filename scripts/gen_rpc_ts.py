@@ -14,7 +14,7 @@ leak half-true types. Frontend-side refinements (discriminated unions over
 the flat wire, e.g. ``WorkspaceFile``) stay handwritten in types.ts — the
 generated flat interfaces are the wire truth they must stay compatible with.
 
-Stdlib only, like check_architecture.py.
+Stdlib only, like the other gate scripts.
 """
 
 from __future__ import annotations

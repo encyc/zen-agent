@@ -187,16 +187,18 @@ def _simple(name: str) -> str:
 
 def _closure(
     name: str, classes: dict[str, ast.ClassDef]
-) -> list[ast.ClassDef]:
+) -> tuple[list[ast.ClassDef], dict[str, list[str]]]:
     """The class plus every in-package base, target first, each once.
 
     Bases are matched by the simple name written in ``bases`` against the
-    package class table — good enough because a class table with two `Base`
-    classes makes the closure ambiguous, and two same-named classes that both
-    inherit in-package is exactly the kind of knot worth a red light.
+    package class table. A simple name matching more than one class makes the
+    closure undefined — the walk stops there and the ambiguity is returned so
+    the gate can name it instead of quietly measuring a truncated closure
+    (which the stale-headroom advice would then ratify as payable debt).
     """
     family: list[ast.ClassDef] = []
     seen: set[str] = set()
+    ambiguous: dict[str, list[str]] = {}
     stack = [name]
     while stack:
         current = stack.pop(0)
@@ -211,22 +213,22 @@ def _closure(
             )
             if base_name is None:
                 continue
-            matches = [d for d in classes if _simple(d) == base_name]
+            matches = sorted(d for d in classes if _simple(d) == base_name)
             if len(matches) == 1:
                 stack.append(matches[0])
-    return family
+            elif len(matches) > 1:
+                ambiguous.setdefault(base_name, matches)
+    return family, ambiguous
 
 
-def _class_metric(name: str, classes: dict[str, ast.ClassDef]) -> ClassMetric:
+def _metric_from_family(family: list[ast.ClassDef]) -> ClassMetric:
     methods: dict[str, ast.AST] = {}
     attrs: set[str] = set()
-    for node in _closure(name, classes):
+    for node in family:
         for item in node.body:
             if isinstance(item, FUNC_NODES):
                 # first occurrence wins: the subclass override beats the base
                 methods.setdefault(item.name, item)
-            elif isinstance(item, ast.AnnAssign) and _is_self_attr(item.target):
-                attrs.add(item.target.attr)
         for item in node.body:
             if isinstance(item, FUNC_NODES):
                 for n in ast.walk(item):
@@ -252,9 +254,22 @@ def _is_self_attr(target: ast.AST) -> bool:
 def measure_python_classes(root: Path) -> dict[str, ClassMetric]:
     """Closure metrics for every top-level class in the package, keyed by
     fully qualified name (`zenagent.cli.tui.app.ZenAgentApp`)."""
+    return {
+        name: metrics for name, (metrics, _ambiguous) in _class_metrics_detail(root).items()
+    }
+
+
+def _class_metrics_detail(
+    root: Path,
+) -> dict[str, tuple[ClassMetric, dict[str, list[str]]]]:
+    """Closure metrics plus any ambiguous-base map per class (gate internal)."""
     trees = [t for pkg in PY_CLASS_ROOTS for t in _iter_py(root, pkg)]
     classes = _top_level_classes(trees)
-    return {name: _class_metric(name, classes) for name in classes}
+    out: dict[str, tuple[ClassMetric, dict[str, list[str]]]] = {}
+    for name in classes:
+        family, ambiguous = _closure(name, classes)
+        out[name] = (_metric_from_family(family), ambiguous)
+    return out
 
 
 # --------------------------------------------------------------- functions ---
@@ -451,17 +466,26 @@ def _registered_metrics(entry) -> dict[str, int] | None:
     }
 
 
-def _check_classes(budget: dict, measured: dict[str, ClassMetric]) -> list[str]:
+def _check_classes(
+    budget: dict,
+    measured: dict[str, tuple[ClassMetric, dict[str, list[str]]]],
+) -> list[str]:
     out: list[str] = []
     entries = budget.get("classes", {})
     for name, entry in sorted(entries.items()):
-        metrics = measured.get(name)
+        detail = measured.get(name)
         registered = _registered_metrics(entry)
-        if metrics is None or registered is None or len(registered) != 3:
+        if detail is None or registered is None or len(registered) != 3:
             out.append(
                 f"classes {name}: allowlisted but the class or its "
                 "public/attrs/wmc entry is gone: drop the entry"
             )
+            continue
+        metrics, ambiguous = detail
+        if ambiguous:
+            # A truncated closure reads as payable debt; the only honest
+            # signal is the ambiguity itself (emitted below for every
+            # measured class), so no dead-entry or re-record advice here.
             continue
         if all(
             getattr(metrics, key) < CLASS_THRESHOLDS[key]
@@ -482,14 +506,21 @@ def _check_classes(budget: dict, measured: dict[str, ClassMetric]) -> list[str]:
                     f"classes {name}: {key} recorded at {cap} but is {have}: "
                     "re-record with --update"
                 )
-    for name, metrics in sorted(measured.items()):
+    for name, (_metrics, ambiguous) in sorted(measured.items()):
+        for base_name, candidates in sorted(ambiguous.items()):
+            out.append(
+                f"classes {name}: ambiguous base \"{base_name}\" matches "
+                f"multiple in-package classes ({', '.join(candidates)}): "
+                "rename or qualify before this closure is measured again"
+            )
+    for name, (metrics, ambiguous) in sorted(measured.items()):
         over = [
             f"{key} {getattr(metrics, key)}"
             for key in _CLASS_THRESHOLD_KEYS
             if getattr(metrics, key) >= CLASS_THRESHOLDS[key]
             and name not in entries
         ]
-        if over:
+        if over and not ambiguous:
             out.append(
                 f"classes {name}: {', '.join(over)} over the registration "
                 "threshold and not registered (add it to budget.json "
@@ -646,7 +677,7 @@ def check(root: Path | None = None) -> list[str]:
     budget = load_budget(root)
     return [
         *_stray_keys(budget),
-        *_check_classes(budget, measure_python_classes(root)),
+        *_check_classes(budget, _class_metrics_detail(root)),
         *_check_functions(budget, measure_python_functions(root)),
         *_check_exports(budget, count_ts_exports(root)),
         *_check_cycles(budget, root),
@@ -698,13 +729,24 @@ def update_budget(root: Path | None = None) -> int:
     changes: list[str] = []
 
     classes = budget.get("classes", {})
-    measured_classes = measure_python_classes(root)
+    measured_classes = _class_metrics_detail(root)
     kept: dict[str, dict] = {}
     for name, entry in sorted(classes.items()):
-        metrics = measured_classes.get(name)
+        detail = measured_classes.get(name)
         registered = _registered_metrics(entry)
-        if metrics is None or registered is None or len(registered) != 3:
+        if detail is None or registered is None or len(registered) != 3:
             changes.append(f"drop classes {name} (class or entry gone)")
+            continue
+        metrics, ambiguous = detail
+        if ambiguous:
+            # a truncated closure is not payable debt: leave the entry alone
+            # until the ambiguity is fixed by hand
+            changes.append(
+                f"keep classes {name} (ambiguous closure: "
+                + ", ".join(sorted(ambiguous))
+                + ")"
+            )
+            kept[name] = registered
             continue
         if all(
             getattr(metrics, key) < CLASS_THRESHOLDS[key]
@@ -779,6 +821,17 @@ def update_budget(root: Path | None = None) -> int:
             changes.append(f"drop cycle {sorted(members)} (no longer a cycle)")
             continue
         scc = overlaps[0]
+        if members < scc:
+            # grew: --update never widens a baseline (that would turn a
+            # spec §1c failure green); the entry stays and the gate stays red
+            changes.append(
+                f"keep cycle {sorted(members)} as registered "
+                f"(grew to {len(scc)} modules)"
+            )
+            kept_cycles.append(
+                {"members": sorted(members), "edges": entry["edges"]}
+            )
+            continue
         edges = scc_edge_count(scc, root)
         if scc != members:
             changes.append(

@@ -1,7 +1,6 @@
 {
  "orphan:examples.rpc_client": 1,
  "orphan:scripts.build-sidecar": 1,
- "orphan:scripts.check_architecture": 1,
  "orphan:scripts.demo_age": 1,
  "long_func:scripts.eval:run_case": 167,
  "long_func:scripts.eval:run_cases": 104,

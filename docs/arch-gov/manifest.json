@@ -2263,10 +2263,6 @@
       "reason": "outside src_root: scripts"
     },
     {
-      "file": "scripts/check_architecture.py",
-      "reason": "outside src_root: scripts"
-    },
-    {
       "file": "scripts/eval.py",
       "reason": "outside src_root: scripts"
     },
