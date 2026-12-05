@@ -73,6 +73,7 @@ export const NAV_ITEMS: NavItem[] = [
       'settings.autoCollapseThinking',
       'settings.contextUsageDisplay',
       'settings.enterToSend',
+      'settings.sandbox',
     ],
   },
   {

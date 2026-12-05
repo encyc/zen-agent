@@ -38,17 +38,22 @@ __all__ = [
     "SandboxError",
     "SandboxMode",
     "SandboxPolicy",
+    "SandboxSetting",
     "SeatbeltBackend",
     "available_backend",
+    "configured_sandbox_mode",
     "default_policy",
     "is_sandbox_denial",
     "resolve_active_policy",
     "resolve_sandbox_backend",
+    "sandbox_status",
     "sandbox_temp_dir",
 ]
 
 SandboxMode = Literal["off", "read-only", "workspace-write"]
+SandboxSetting = Literal["auto", "off", "read-only", "workspace-write"]
 _VALID_MODES: frozenset[str] = frozenset({"off", "read-only", "workspace-write"})
+_VALID_SETTINGS: frozenset[str] = frozenset({"auto", "off", "read-only", "workspace-write"})
 
 #: Protected directories under ``$HOME`` (mirrors ``zenagent.app.safety``).
 _PROTECTED_HOME_DIRS: tuple[str, ...] = (
@@ -608,33 +613,71 @@ def resolve_sandbox_backend(policy: SandboxPolicy) -> SandboxBackend:
     return backend
 
 
+def configured_sandbox_mode() -> SandboxSetting:
+    """Persisted sandbox preference from ``~/.zenagent/settings.json`` (default ``auto``)."""
+    from zenagent import settings
+
+    raw = settings.get_pref("sandbox_mode", "auto")
+    if isinstance(raw, str):
+        cleaned = raw.strip().lower()
+        if cleaned in _VALID_SETTINGS:
+            return cleaned  # type: ignore[return-value]
+    return "auto"
+
+
+def _resolve_setting(setting: str) -> SandboxMode:
+    if setting in ("off", "0", "false", "none"):
+        return "off"
+    if setting == "auto":
+        return "workspace-write" if available_backend() is not None else "off"
+    if setting in ("workspace-write", "read-only"):
+        return setting  # type: ignore[return-value]
+    raise SandboxError(
+        f"unknown ZENAGENT_SANDBOX value {setting!r}: "
+        "expected off, auto, workspace-write, or read-only"
+    )
+
+
+def sandbox_status() -> dict[str, str | None]:
+    """Current persisted setting, effective mode, host backend and env override."""
+    persisted = configured_sandbox_mode()
+    raw_env = os.environ.get("ZENAGENT_SANDBOX", "").strip()
+    env_override = raw_env or None
+    backend = available_backend()
+    backend_name = backend.name if backend is not None else ""
+    try:
+        effective = _resolve_setting(raw_env.lower() if raw_env else persisted)
+    except SandboxError:
+        effective = "off"
+    return {
+        "sandbox_mode": persisted,
+        "sandbox_effective": effective,
+        "sandbox_backend": backend_name,
+        "sandbox_env_override": env_override,
+    }
+
+
 def resolve_active_policy(
     workspace: Path,
     *,
     mode: SandboxMode | None = None,
     allow_network: bool | None = None,
 ) -> SandboxPolicy:
-    """Resolve the effective :class:`SandboxPolicy` from explicit arg or env."""
+    """Resolve the effective :class:`SandboxPolicy`.
+
+    Precedence: explicit ``mode`` argument > ``ZENAGENT_SANDBOX`` env var >
+    persisted ``settings.json`` ``prefs.sandbox_mode`` (defaults to ``auto``,
+    which enables ``workspace-write`` whenever an OS backend is available and
+    degrades cleanly to ``off`` otherwise).
+    """
     if mode is not None:
         return default_policy(workspace, mode=mode, allow_network=allow_network)
     raw = os.environ.get("ZENAGENT_SANDBOX", "").strip().lower()
-    if raw in ("", "off", "0", "false", "none"):
-        return default_policy(workspace, mode="off", allow_network=allow_network)
-    if raw == "auto":
-        effective: SandboxMode = (
-            "workspace-write" if available_backend() is not None else "off"
-        )
+    if raw:
+        effective = _resolve_setting(raw)
         return default_policy(workspace, mode=effective, allow_network=allow_network)
-    if raw in ("workspace-write", "read-only"):
-        return default_policy(
-            workspace,
-            mode=raw,  # type: ignore[arg-type]
-            allow_network=allow_network,
-        )
-    raise SandboxError(
-        f"unknown ZENAGENT_SANDBOX value {raw!r}: "
-        "expected off, auto, workspace-write, or read-only"
-    )
+    effective = _resolve_setting(configured_sandbox_mode())
+    return default_policy(workspace, mode=effective, allow_network=allow_network)
 
 
 def is_sandbox_denial(exit_code: int | None, output: str) -> bool:

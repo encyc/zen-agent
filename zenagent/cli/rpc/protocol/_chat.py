@@ -113,7 +113,7 @@ class ModeSwitchRequest(WireRequest):
 class SetPrefRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
         "name": Field(STRING, required=True),
-        "value": Field(BOOL_LAX),  # handler semantics: bool(value)
+        "value": Field(ANY),
     }
 
 
@@ -453,8 +453,20 @@ OPS: dict[str, OpSpec] = {
 "mode": Field(STRING, optional=True),
 "reason": Field(STRING, optional=True),
     }, ok_mutable=True),
-    "prefs": OpSpec("prefs", NoFields, {"prefs": Field(record(BOOL))}),
-    "set_pref": OpSpec("set_pref", SetPrefRequest, {"prefs": Field(record(BOOL))}),
+    "prefs": OpSpec("prefs", NoFields, {
+        "prefs": Field(record(BOOL)),
+        "sandbox_mode": Field(one_of("auto", "workspace-write", "read-only", "off"), optional=True),
+        "sandbox_effective": Field(one_of("off", "workspace-write", "read-only"), optional=True),
+        "sandbox_backend": Field(STRING, optional=True),
+        "sandbox_env_override": Field(STRING, optional=True, nullable=True),
+    }),
+    "set_pref": OpSpec("set_pref", SetPrefRequest, {
+        "prefs": Field(record(BOOL)),
+        "sandbox_mode": Field(one_of("auto", "workspace-write", "read-only", "off"), optional=True),
+        "sandbox_effective": Field(one_of("off", "workspace-write", "read-only"), optional=True),
+        "sandbox_backend": Field(STRING, optional=True),
+        "sandbox_env_override": Field(STRING, optional=True, nullable=True),
+    }),
     "approval": OpSpec("approval", ApprovalResolutionRequest, {}),
     "ask": OpSpec("ask", AskResolutionRequest, {}),
     "secrets": OpSpec("secrets", NoFields, {}, subs={

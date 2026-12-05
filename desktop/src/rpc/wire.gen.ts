@@ -609,7 +609,7 @@ export interface ModeRequest {
 
 export interface SetPrefRequest {
   name: string
-  value?: boolean /** junk tolerated server-side (treated as false). */
+  value?: unknown
 }
 
 export interface ApprovalRequest {
@@ -899,6 +899,10 @@ export interface PrefsResult {
   id: string
   ok: true
   prefs: Record<string, boolean>
+  sandbox_mode?: 'auto' | 'workspace-write' | 'read-only' | 'off'
+  sandbox_effective?: 'off' | 'workspace-write' | 'read-only'
+  sandbox_backend?: string
+  sandbox_env_override?: string | null
 }
 
 export interface SetPrefResult {
@@ -906,6 +910,10 @@ export interface SetPrefResult {
   id: string
   ok: true
   prefs: Record<string, boolean>
+  sandbox_mode?: 'auto' | 'workspace-write' | 'read-only' | 'off'
+  sandbox_effective?: 'off' | 'workspace-write' | 'read-only'
+  sandbox_backend?: string
+  sandbox_env_override?: string | null
 }
 
 export interface ApprovalResult {

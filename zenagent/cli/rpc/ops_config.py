@@ -26,6 +26,46 @@ logger = logging.getLogger(__name__)
 __all__ = ["ConfigOps"]
 
 
+_BOOL_PREFS = ("goal_pause_on_session_switch",)
+_SANDBOX_VALUES = ("auto", "workspace-write", "read-only", "off")
+
+
+def _handle_prefs(request: dict, request_id) -> dict:
+    """Module-level prefs/set_pref handler (keeps RpcServer WMC lean)."""
+    from zenagent import settings
+    from zenagent.tools.sandbox import sandbox_status
+
+    if request.get("type") == "set_pref":
+        try:
+            name = protocol.SetPrefRequest.from_payload(request).name
+        except protocol.WireError:
+            name = request.get("name")
+        if name in _BOOL_PREFS:
+            settings.set_pref(str(name), bool(request.get("value")))
+        elif name == "sandbox_mode":
+            raw_val = request.get("value")
+            if not isinstance(raw_val, str) or raw_val not in _SANDBOX_VALUES:
+                return {
+                    "type": "error",
+                    "id": request_id,
+                    "message": f"invalid sandbox_mode: {raw_val!r}",
+                }
+            settings.set_pref("sandbox_mode", raw_val)
+        else:
+            return {
+                "type": "error",
+                "id": request_id,
+                "message": f"unknown pref: {name}",
+            }
+    return {
+        "type": "result",
+        "id": request_id,
+        "ok": True,
+        "prefs": {name: bool(settings.get_pref(name, False)) for name in _BOOL_PREFS},
+        **sandbox_status(),
+    }
+
+
 class ConfigOps:
     """Mixin: see server.py for the composed RpcServer."""
 
@@ -176,34 +216,7 @@ class ConfigOps:
 
     def _prefs(self, request: dict, request_id) -> None:
         """Read or update the small allowlist of runtime preferences."""
-        from zenagent import settings
-
-        allowed = ("goal_pause_on_session_switch",)
-        if request.get("type") == "set_pref":
-            try:
-                name = protocol.SetPrefRequest.from_payload(request).name
-            except protocol.WireError:
-                name = request.get("name")
-            if name not in allowed:
-                self._send(
-                    {
-                        "type": "error",
-                        "id": request_id,
-                        "message": f"unknown pref: {name}",
-                    }
-                )
-                return
-            settings.set_pref(str(name), bool(request.get("value")))
-        self._send(
-            {
-                "type": "result",
-                "id": request_id,
-                "ok": True,
-                "prefs": {
-                    name: bool(settings.get_pref(name, False)) for name in allowed
-                },
-            }
-        )
+        self._send(_handle_prefs(request, request_id))
 
     # -- sessions and commands ---------------------------------------------
 

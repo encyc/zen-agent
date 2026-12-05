@@ -66,3 +66,43 @@ async def test_unknown_pref_is_refused(services, monkeypatch, tmp_path):
         assert "unknown pref" in answer["message"]
     finally:
         settings.clear_cache()
+
+
+async def test_sandbox_mode_pref_roundtrip(services, monkeypatch, tmp_path):
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    monkeypatch.delenv("ZENAGENT_SANDBOX", raising=False)
+    settings.clear_cache()
+    try:
+        writes = await _run(
+            services,
+            [
+                {"type": "prefs", "id": "s1"},
+                {
+                    "type": "set_pref",
+                    "id": "s2",
+                    "name": "sandbox_mode",
+                    "value": "read-only",
+                },
+                {
+                    "type": "set_pref",
+                    "id": "s3",
+                    "name": "sandbox_mode",
+                    "value": "invalid-mode",
+                },
+                {"type": "prefs", "id": "s4"},
+            ],
+        )
+        initial = next(m for m in writes if m.get("id") == "s1")
+        updated = next(m for m in writes if m.get("id") == "s2")
+        rejected = next(m for m in writes if m.get("id") == "s3")
+        after = next(m for m in writes if m.get("id") == "s4")
+
+        assert initial["sandbox_mode"] == "auto"
+        assert updated["ok"] is True
+        assert updated["sandbox_mode"] == "read-only"
+        assert updated["sandbox_effective"] == "read-only"
+        assert rejected["type"] == "error"
+        assert "invalid sandbox_mode" in rejected["message"]
+        assert after["sandbox_mode"] == "read-only"
+    finally:
+        settings.clear_cache()
