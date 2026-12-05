@@ -29,7 +29,7 @@ deleting them is a naming decision, not a hygiene one.
 Modes: default is gate mode (exit 1 when anything is retirable, so check.sh
 holds the line locally and CI stays clean at exactly one worktree); ``--report``
 lists everything and always exits 0; ``--apply`` performs the retirement.
-Stdlib only, like check_architecture.py.
+Stdlib only, like the other gate scripts.
 """
 
 from __future__ import annotations
