@@ -53,6 +53,7 @@ __all__ = [
     "automation_start",
     "branch",
     "branch_window",
+    "cached_origin",
     "claim_if_automation",
     "compaction",
     "drop_orphan_tool_results",

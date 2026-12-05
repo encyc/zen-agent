@@ -173,6 +173,9 @@ async def _prepare_headless(options):
     return await _headless_preparer(options, assume_yes=True)
 
 
+_DEFAULT_PREPARE_HEADLESS = _prepare_headless
+
+
 #: How long an abort may take to land before the idle wait is cut (same
 #: contract as the in-host settle).
 _HEADLESS_GRACE_S = 60.0
@@ -191,6 +194,10 @@ async def run_headless(
     locks are, so a slot cannot be run twice across processes.
     """
     moment = time.time() if now is None else float(now)
+    # Fail before touching disk/RunLog/TaskStore if nobody registered a headless
+    # preparer (tests that monkeypatch `_prepare_headless` bypass this check).
+    if _prepare_headless is _DEFAULT_PREPARE_HEADLESS and _headless_preparer is None:
+        raise RunSetupError("automation headless preparer is not configured")
     session = prepare_run_session(task, task.run_count + 1, moment)
     run_id = new_run_id()
     row = RunRecord(

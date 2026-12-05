@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from zenagent.app import automation_run as _automation_run
+from zenagent.app import runtime_assembly
 from zenagent.app.chat import ChatController
 from zenagent.app.commands import AppServices, CommandRegistry, build_default_commands
 from zenagent.app.models import ModelManager
@@ -30,7 +31,6 @@ from zenagent.app.run_wiring import attach_run_recorder
 from zenagent.app.runtime import Runtime, RuntimeOptions
 from zenagent.app.runtime_assembly import assemble
 from zenagent.app.sessions import SessionManager
-from zenagent.config import load_user_config
 
 if TYPE_CHECKING:
     from zenagent.providers.registry import StreamFn
@@ -98,7 +98,7 @@ async def prepare(
     """
     project_cwd = Path(options.root) if options.root is not None else None
     broker = build_broker_for(
-        user_config=load_user_config(cwd=project_cwd),
+        user_config=runtime_assembly.load_user_config(cwd=project_cwd),
         mode=options.mode or "ask",
         read_only=options.read_only,
         assume_yes=assume_yes,

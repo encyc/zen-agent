@@ -61,8 +61,8 @@ def _collect(writes: list[dict]):
 async def host(monkeypatch, tmp_path):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
     for target in (
-        "zenagent.app.bootstrap.load_user_config",
-        "zenagent.app.bootstrap.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime_assembly.load_user_config",
     ):
         monkeypatch.setattr(
             target,
