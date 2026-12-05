@@ -1,0 +1,48 @@
+/* The dial's cells. Geometry is set inline by the component; this file owns
+ * only the two motions: the theme flip (cells spring out and back, exactly as
+ * the toggle does) and one entrance when the dial first mounts. */
+
+.dial {
+  display: block;
+  overflow: visible;
+  flex: none;
+  animation: dialAppear var(--ds-motion-glide) var(--ds-ease-spring-soft) both;
+}
+
+@keyframes dialAppear {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+.cell {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft),
+    opacity var(--ds-motion-slow) var(--ds-ease-out);
+  transition-delay: var(--d, 0s);
+}
+
+/* Night: the moon holds the field, the sun's cells scatter off. */
+:global(body[data-ds-dark-theme]) .sunOnly,
+:global(body:not([data-ds-dark-theme])) .moonOnly {
+  transform: translate(var(--dx), var(--dy)) scale(0.15);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dial,
+  .cell {
+    animation: none;
+    transition: none;
+  }
+
+  :global(body[data-ds-dark-theme]) .sunOnly,
+  :global(body:not([data-ds-dark-theme])) .moonOnly {
+    opacity: 0;
+    transform: none;
+  }
+}

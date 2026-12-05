@@ -197,17 +197,26 @@
 .dangerButton,
 .ghostButton {
   height: 28px;
-  padding: 0 var(--ds-space-10);
-  border-radius: var(--ds-radius-control);
+  padding: 0 var(--ds-space-11);
+  border-radius: var(--ds-radius-full);
   font-family: inherit;
   font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
   white-space: nowrap;
   cursor: pointer;
+  transform: translateY(0) scale(1);
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    border-color var(--ds-motion-fast) var(--ds-ease-out);
+    border-color var(--ds-motion-fast) var(--ds-ease-out),
+    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+}
+
+.quick:active:not(:disabled),
+.dangerButton:active:not(:disabled),
+.ghostButton:active:not(:disabled) {
+  transform: translateY(1px) scale(0.96);
 }
 
 .quick {
@@ -229,14 +238,22 @@
 }
 
 .quickPrimary {
-  border: 1px solid transparent;
-  background: var(--dsw-alias-label-primary);
+  border: 0;
+  background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-primary-foreground);
-  font-weight: 500;
+  box-shadow: var(--ds-shadow-button);
+  font-weight: 600;
 }
 
-.quickPrimary:hover {
-  background: var(--dsw-alias-button-primary-hover);
+.quickPrimary:hover:not(:disabled) {
+  background: var(--dsw-alias-button-info-hover);
+  box-shadow: var(--ds-shadow-button-hover);
+  transform: translateY(-1px);
+}
+
+.quickPrimary:active:not(:disabled) {
+  box-shadow: var(--ds-shadow-button-press);
+  transform: translateY(1px) scale(0.97);
 }
 
 .confirm {

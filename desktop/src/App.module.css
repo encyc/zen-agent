@@ -27,15 +27,23 @@
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .workPanelToggle:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.workPanelToggle:active {
+  transform: scale(0.9);
 }
 
 .workPanelToggle[data-active] {
@@ -94,27 +102,41 @@
 
 /* ---- boot / exit ----------------------------------------------------------- */
 
+/* Boot is a held breath: the light comes up first, the words follow. */
 .bootScreen {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   height: 100%;
-  gap: var(--ds-space-12);
-  color: var(--dsw-alias-label-tertiary);
+  gap: var(--ds-space-20);
+  background: var(--ds-surface-window);
+  color: var(--dsw-alias-label-caption);
   font-size: var(--ds-font-13);
+  letter-spacing: 0.01em;
+  animation: bootTextIn var(--ds-motion-calm) var(--ds-ease-out) both;
 }
 
-.bootSpinner {
-  width: 16px;
-  height: 16px;
+.bootMark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--ds-mark-ink);
+}
+
+.bootBloom {
+  position: absolute;
+  inset: -70px;
   border-radius: var(--ds-radius-full);
-  border: 2px solid var(--dsw-alias-border-l2);
-  border-top-color: var(--dsw-alias-state-business-primary);
-  animation: spin var(--ds-motion-loop) linear infinite;
+  background: radial-gradient(closest-side, var(--ds-mark-halo), transparent 70%);
+  filter: blur(16px);
+  pointer-events: none;
 }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
+@keyframes bootTextIn {
+  from {
+    opacity: 0;
+  }
 }
 
 .exitCard {

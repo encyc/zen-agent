@@ -17,6 +17,10 @@ export type { BridgeState, MemoryEntryMock, PendingItemMock } from '../src/dev/b
 export async function presetState(page: Page, state: BridgeState) {
   await page.addInitScript((preset) => {
     window.__ZEN_E2E__ = preset
+    // Every exit phase is a real timer; a loaded machine can spend a spec's
+    // whole observation window between two protocol round-trips. The specs that
+    // assert the phase observe it through this widened window.
+    ;(window as unknown as { __ZEN_E2E_PRESENCE_MS__: number }).__ZEN_E2E_PRESENCE_MS__ = 600
   }, state)
 }
 

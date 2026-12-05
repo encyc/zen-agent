@@ -1,14 +1,24 @@
+/* Menus are the same glass as the palette: lifted, rim-lit, and they spring
+ * from the control that opened them. */
 .menu {
   display: flex;
   flex-direction: column;
   width: min(320px, calc(100vw - 24px));
-  border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-card);
-  background: var(--ds-surface-raised);
+  background: var(--ds-glass-strong);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
-  box-shadow: var(--ds-shadow-raised);
+  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
   max-height: 360px;
   overflow: hidden;
+  /* Opacity only: the plate's own shadow supplies the lift, and a transform
+     here would move the menu out from under its trigger while it opens. */
+  animation: composerMenuIn var(--ds-motion-fast) var(--ds-ease-out) both;
+}
+
+@keyframes composerMenuIn {
+  from {
+    opacity: 0;
+  }
 }
 
 .searchRow {

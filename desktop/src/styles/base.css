@@ -1,4 +1,4 @@
-/* Base element chrome: reset, scrollbars, focus ring, platform flag. */
+/* Base element chrome: reset, scrollbars, focus ring, selection, platform flag. */
 
 *,
 *::before,
@@ -21,6 +21,11 @@ body {
   overflow: hidden;
   user-select: none;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* A theme flip is light, not paint: the climate change takes most of a
+     second so the eye reads it as a dimmer, not a reload. */
+  transition: background-color var(--ds-motion-calm) var(--ds-ease-out),
+    color var(--ds-motion-calm) var(--ds-ease-out);
 }
 
 /* Transcript prose stays selectable; chrome does not. */
@@ -33,6 +38,14 @@ button {
   font-family: inherit;
 }
 
+/* Native controls paint with the climate accent rather than the OS blue. */
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'],
+progress {
+  accent-color: var(--dsw-alias-state-business-primary);
+}
+
 textarea {
   font-family: inherit;
 }
@@ -43,12 +56,19 @@ kbd {
   font-family: var(--ds-font-family-code);
 }
 
+::selection {
+  background: color-mix(in srgb, var(--ds-light) 34%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
 /* macOS traffic-light clearance is owned by the sidebar brand row. */
 html[data-platform='darwin'] #root {
   --dsh-frame-leading-clearance: 40px;
 }
 
-/* ---- scrollbars (dsh scrollbar.css shape) -------------------------------- */
+/* ---- scrollbars ---------------------------------------------------------- *
+ * A hairline thumb that only commits when the pointer is near it: scroll
+ * chrome should not be part of the composition. */
 
 ::-webkit-scrollbar {
   width: 10px;
@@ -58,13 +78,13 @@ html[data-platform='darwin'] #root {
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: var(--ds-radius-full);
-  background-color: var(--dsw-alias-scrollbar-bg-l1);
+  background-color: color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   border-width: 2px;
-  background-color: var(--dsw-alias-scrollbar-hover-l1);
+  background-color: color-mix(in srgb, var(--dsw-alias-label-primary) 28%, transparent);
 }
 
 ::-webkit-scrollbar-corner,
@@ -72,10 +92,13 @@ html[data-platform='darwin'] #root {
   background: transparent;
 }
 
-/* ---- focus ring ---------------------------------------------------------- */
+/* ---- focus ring ---------------------------------------------------------- *
+ * The keyboard gets a halo of the current light rather than a hard outline,
+ * so focus reads as "lit" in both climates and never as a drawn box. */
 
 :focus-visible {
-  outline: 1.5px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: 2px solid
+    color-mix(in srgb, var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)) 78%, transparent);
   outline-offset: 2px;
 }
 

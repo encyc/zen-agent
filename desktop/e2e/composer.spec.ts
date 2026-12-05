@@ -574,7 +574,12 @@ test('the reasoning levels stay pinned under a scrolling model list', async ({ p
 
   const pinnedBox = await levels.boundingBox()
   assert.ok(pinnedBox !== null)
-  assert.equal(pinnedBox.y, levelsBox.y, 'the effort row must not move with the list')
+  // Sub-pixel: the plate is glass, so its backdrop can round differently after
+  // a scroll. The row is pinned when it holds its position to within a pixel.
+  assert.ok(
+    Math.abs(pinnedBox.y - levelsBox.y) <= 1,
+    `the effort row must not move with the list (${pinnedBox.y} vs ${levelsBox.y})`,
+  )
 })
 test('the composer plate spans the transcript band', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 })

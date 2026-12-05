@@ -70,6 +70,9 @@ export function HomeHero(props: HomeHeroProps) {
   return (
     <div className={css.root} data-home-hero>
       <div className={css.mark} aria-hidden>
+        {/* The mark is the app icon itself, lifted off the page by the bloom
+            behind it — no frame, no plate: the light is the frame. */}
+        <span className={css.markBloom} />
         <AppMark alt="" data-home-logo draggable={false} />
       </div>
       <h1 className={css.headline}>

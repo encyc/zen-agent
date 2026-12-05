@@ -1,10 +1,12 @@
+/* The panel is the shell's second pane: AppFrame owns its lifted surface, so
+ * the rail itself stays transparent and never paints a second frame. */
 .root {
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--ds-surface-sidebar);
+  background: transparent;
   font-size: var(--ds-font-12);
 }
 
@@ -56,8 +58,7 @@ html[data-work-panel-resizing] * {
   gap: var(--ds-space-8);
   height: var(--ds-toolbar-height);
   padding: 0 var(--ds-space-44) 0 var(--ds-space-10);
-  background: var(--ds-surface-sidebar);
-  border-bottom: 1px solid var(--ds-hairline);
+  background: transparent;
 }
 
 /* True fullscreen has no sidebar — and the sidebar header is what seats the
@@ -149,7 +150,7 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
 
 .tabWrap[data-active] {
   background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb);
+  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
 }
 
 .tabWrap[data-active] .tab {
@@ -169,15 +170,23 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .tabClose:hover {
   background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.tabClose:active {
+  transform: scale(0.86);
 }
 
 .close {
@@ -187,15 +196,23 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--ds-radius-full);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .close:hover {
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-primary);
+}
+
+.close:active {
+  transform: scale(0.9);
 }
 
 .body {

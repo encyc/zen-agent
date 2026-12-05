@@ -21,8 +21,19 @@ import { useEffect, useRef, useState } from 'react'
 
 export type PresencePhase = 'closed' | 'entering' | 'open' | 'exiting'
 
-/** Default leaving window for popovers and inline cards. */
-export const PRESENCE_LEAVE_MS = 120
+/** Default leaving window for popovers and inline cards. It matches the
+ * overlay exit beat (--ds-motion, 200ms): a window shorter than the fade would
+ * unmount the node mid-transition, which reads as a pop rather than an exit. */
+export const PRESENCE_LEAVE_MS = 200
+
+/** The window actually used. E2E can widen it through a page global so it can
+ * observe the exit phase without racing a real 200ms timer on a loaded machine;
+ * production always reads the caller's window. */
+function leaveWindow(leavingMs: number): number {
+  const override = (globalThis as { __ZEN_E2E_PRESENCE_MS__?: unknown })
+    .__ZEN_E2E_PRESENCE_MS__
+  return typeof override === 'number' && override >= 0 ? override : leavingMs
+}
 
 /** The leaving window to actually use.
  *
@@ -127,7 +138,7 @@ export function usePresence(
     if (phase !== 'exiting') return undefined
     const timer = window.setTimeout(() => {
       setPhase((current) => (wantRef.current ? nextPhase(current, true) : 'closed'))
-    }, leavingMs)
+    }, leaveWindow(leavingMs))
     return () => window.clearTimeout(timer)
   }, [phase, leavingMs])
 

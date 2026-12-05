@@ -1,16 +1,42 @@
+/* The shell is one instrument: a lit track carrying floating panes.
+ *
+ * The track owns the climate (paper by day, ink at night) and the ambient
+ * bloom; each pane is a solid cut out of it, lifted on its own cast shadow.
+ * There is no divider rule anywhere in this frame — the gap and the light
+ * between two surfaces are the divider. */
+
 .frame {
   position: relative;
+  isolation: isolate;
   display: grid;
   height: 100%;
   width: 100%;
-  background: var(--ds-surface-sidebar);
-  transition: grid-template-columns var(--ds-transition-duration) var(--ds-ease-in-out);
+  background: var(--ds-surface-window);
+  transition:
+    grid-template-columns var(--ds-motion-glide) var(--ds-ease-spring-soft),
+    background-color var(--ds-motion-calm) var(--ds-ease-out);
+}
+
+/* The bloom: light pooled in the room, not a decorative gradient. It follows
+   the mode (cool below the pane at night, warm above it by day) and sits
+   behind every child so the panes occlude it naturally. */
+.frame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--ds-bloom);
+  opacity: 0.7;
+  pointer-events: none;
+  transition: opacity var(--ds-motion-calm) var(--ds-ease-out);
 }
 
 .frame[data-dragging] {
   transition: none;
 }
 
+/* No stacking context here: the sidebar's fixed overlays (the notification
+ * popover) have to escape above the conversation pane. */
 .sidebarCol {
   position: relative;
   min-width: 0;
@@ -18,8 +44,8 @@
   overflow: hidden;
 }
 
-/* The main pane reads as a panel set against the shell: no divider lines; the
- * tint behind its rounded corners plus a soft cast shadow draw both seams. */
+/* The conversation pane. It is the "knob" of the shell: a rounded solid that
+   floats over the track, lit along its top edge and glowing underneath. */
 .centerCol {
   position: relative;
   z-index: var(--ds-z-shell);
@@ -28,25 +54,33 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border-radius: var(--ds-radius-surface);
-  background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-panel);
+  margin: var(--ds-space-8) var(--ds-space-8) var(--ds-space-8) var(--ds-space-2);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-surface-canvas);
+  box-shadow: var(--ds-shadow-canvas);
+  transition: background-color var(--ds-motion-calm) var(--ds-ease-out);
 }
 
 .rightbarCol {
   position: relative;
+  z-index: var(--ds-z-shell);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--ds-surface-sidebar);
+  margin: var(--ds-space-8) var(--ds-space-8) var(--ds-space-8) 0;
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-canvas);
 }
 
-/* Hover-reveal drag handles between the columns. */
+/* Hover-reveal drag handles between the columns. The grip is a short lit
+   stub rather than a full-height line, so the gap stays visually empty until
+   the pointer asks for it. */
 .handle {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 9px;
+  width: 11px;
   transform: translateX(-50%);
   cursor: col-resize;
   z-index: var(--ds-z-grip);
@@ -55,21 +89,26 @@
 .handle::after {
   content: '';
   position: absolute;
-  inset: 0 4px;
-  background: var(--ds-hairline-strong);
+  top: 50%;
+  inset-inline: 5px;
+  height: 40px;
+  transform: translateY(-50%) scaleY(0.6);
+  border-radius: var(--ds-radius-full);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent);
   opacity: 0;
-  transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
+  transition:
+    opacity var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 .handle:hover::after,
 .handle[data-dragging]::after {
   opacity: 1;
+  transform: translateY(-50%) scaleY(1);
 }
 
-.handle[data-side='sidebar']::after {
-  inset: 0 3px 0 4px;
-}
-
-.handle[data-side='rightbar']::after {
-  inset: 0 4px 0 3px;
+@media (prefers-reduced-motion: reduce) {
+  .frame {
+    transition: none;
+  }
 }
