@@ -26,15 +26,28 @@ export function PaneView({ pane }: { pane: SessionPane }) {
   const project = useAppStore((state) => state.project)
   const approvalQueue = useApprovalStore((state) => state.queue)
   const askQueue = useAskStore((state) => state.queue)
-  const pendingApproval = !isCurrent && pendingForProject(approvalQueue, project, pane.path).length > 0
-  const pendingAsk = !isCurrent && pendingForProject(askQueue, project, pane.path).length > 0
-  const locale = useSettingsStore((state) => state.locale)
   const composable = useViewModeStore((state) => state.composable(pane.path))
+  const needsBadge = !isCurrent || !composable
+  const pendingApproval =
+    needsBadge &&
+    pendingForProject(approvalQueue, project, pane.path).some(
+      (entry) => entry.session === pane.path,
+    )
+  const pendingAsk =
+    needsBadge &&
+    pendingForProject(askQueue, project, pane.path).some(
+      (entry) => entry.session === pane.path,
+    )
+  const locale = useSettingsStore((state) => state.locale)
   const [dragging, setDragging] = useState(false)
   const panes = usePanesStore.getState()
 
   const focus = () => {
     void usePanesStore.getState().focus(pane.path)
+  }
+  const revealAttention = () => {
+    if (!composable) useViewModeStore.getState().setMode(pane.path, 'chat')
+    focus()
   }
   const close = () => usePanesStore.getState().close(pane.path)
   const stop = () => usePanesStore.getState().cancel(pane.path)
@@ -112,7 +125,8 @@ export function PaneView({ pane }: { pane: SessionPane }) {
             type="button"
             className={css.attentionBadge}
             data-pane-approval-badge
-            onClick={focus}
+            title={t('panes.needsApproval')}
+            onClick={revealAttention}
           >
             <StateDot state="warning" />
             <span>{t('panes.needsApproval')}</span>
@@ -123,7 +137,8 @@ export function PaneView({ pane }: { pane: SessionPane }) {
             type="button"
             className={css.attentionBadge}
             data-pane-ask-badge
-            onClick={focus}
+            title={t('panes.needsAnswer')}
+            onClick={revealAttention}
           >
             <StateDot state="warning" />
             <span>{t('panes.needsAnswer')}</span>

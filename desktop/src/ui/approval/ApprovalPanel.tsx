@@ -52,6 +52,7 @@ export function ApprovalPanel() {
       const target = event.target as Element | null
       if (target !== null && target.closest('input, textarea, select, [contenteditable]') !== null) return
       if (event.key === 'Enter') {
+        if (target !== null && target.closest('button, a, [role="button"]') !== null) return
         event.preventDefault()
         answer('allow')
       } else if (event.key === 'Escape') {
@@ -112,17 +113,27 @@ export function ApprovalPanel() {
                 <DiffBlock diff={preview.diff} wrap />
               </div>
             )}
+            {preview.diffTruncated && (
+              <div className={css.diffNotice}>{t('approval.previewTruncated')}</div>
+            )}
             {showRaw && preview.rawPretty !== null && (
               <pre className={css.rawArgs}>{preview.rawPretty}</pre>
             )}
           </div>
-          {shown.argsTruncated && (
-            <div className={css.risk}>{t('approval.truncated')}</div>
-          )}
-          {shown.risk !== null && shown.risk !== '' && (
-            <div className={css.risk}>{shown.risk}{shown.target !== null ? ` · ${shown.target}` : ''}</div>
-          )}
         </div>
+        {(shown.argsTruncated || (shown.risk !== null && shown.risk !== '')) && (
+          <div className={css.warnings}>
+            {shown.argsTruncated && (
+              <div className={css.risk}>{t('approval.truncated')}</div>
+            )}
+            {shown.risk !== null && shown.risk !== '' && (
+              <div className={css.risk}>
+                {shown.risk}
+                {shown.target !== null ? ` · ${shown.target}` : ''}
+              </div>
+            )}
+          </div>
+        )}
         <div className={css.actionRow}>
           <button
             type="button"

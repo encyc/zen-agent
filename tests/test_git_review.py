@@ -450,3 +450,36 @@ def test_write_ops_reject_symlink_escape(tmp_path):
     with pytest.raises(ValueError, match="escapes"):
         discard(repo, "escape.txt", untracked=True)
     assert outside.exists()
+
+    # In-repo symlink targeting .git/config must also be rejected.
+    git_link = repo / "git_cfg_link"
+    git_link.symlink_to(repo / ".git" / "config")
+    with pytest.raises(ValueError, match="escapes"):
+        stage(repo, "git_cfg_link")
+
+
+def test_write_ops_disable_pathspec_wildcards_and_handle_unicode(tmp_path):
+    repo = _base_repo(tmp_path)
+    write(repo / "b.txt", "dirty\n")
+
+    # Wildcard "*" must NOT checkout every modified tracked file.
+    with pytest.raises(RuntimeError):
+        discard(repo, "*", untracked=False)
+    assert (repo / "b.txt").read_text() == "dirty\n"
+
+    # Literal bracket filename (e.g. Next.js route) & Chinese filename both work.
+    write(repo / "pages" / "[id].tsx", "export default 1\n")
+    write(repo / "说明.md", "你好\n")
+    listed = {f["path"]: f["state"] for f in changes(repo)["files"]}
+    assert listed["pages/[id].tsx"] == "untracked"
+    assert listed["说明.md"] == "untracked"
+
+    stage(repo, "pages/[id].tsx")
+    stage(repo, "说明.md")
+    listed_after = {f["path"]: f["state"] for f in changes(repo)["files"]}
+    assert listed_after["pages/[id].tsx"] == "staged"
+    assert listed_after["说明.md"] == "staged"
+
+    unstage(repo, "说明.md")
+    discard(repo, "说明.md", untracked=True)
+    assert not (repo / "说明.md").exists()

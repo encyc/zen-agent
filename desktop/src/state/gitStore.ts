@@ -17,8 +17,19 @@ import type { GitChangesPayload, GitChangesResult, GitCommit, GitDiffPayload, Gi
 import { mergeCommits } from '../shared/lanes.ts'
 
 const REQUEST_TIMEOUT_MS = 8000
+const COMMIT_TIMEOUT_MS = 65_000
 const REFRESH_DEBOUNCE_MS = 500
 const LOG_PAGE_SIZE = 100
+
+export type GitWriteResult = { ok: true } | { ok: false; error: string | null }
+export type GitCommitResult =
+  | { ok: true; hash: string; subject: string }
+  | { ok: false; error: string | null }
+
+function errorMessage(err: unknown): string | null {
+  if (err instanceof Error && err.message.trim() !== '') return err.message.trim()
+  return null
+}
 
 export interface GitSelection {
   kind: 'file'
@@ -47,6 +58,10 @@ export function diffKey(scope: GitScope | null, path: string, staged: boolean): 
  * slow in-flight `git_diff` response can never overwrite fresher cache state. */
 let diffGeneration = 0
 
+/** Monotonic sequence for `loadChanges` so an older background poll cannot
+ * overwrite fresher state after a write op or scope change. */
+let changesSeq = 0
+
 function invalidateScopeDiffs(scope: GitScope | null): void {
   diffGeneration += 1
   const prefix = `${scope?.path ?? ''}:`
@@ -64,6 +79,7 @@ interface GitState {
   selected: GitSelection | GitCommitSelection | null
   scope: GitScope | null
   failed: boolean
+  mutating: boolean
   /** The graph page: accumulated commits (paged appends, keyed refreshes). */
   log: GitCommit[] | null
   hasMoreLog: boolean
@@ -73,10 +89,10 @@ interface GitState {
   loadMoreLog(): Promise<void>
   openFile(path: string, staged: boolean): Promise<void>
   openCommit(hash: string): Promise<void>
-  stageFile(path: string): Promise<boolean>
-  unstageFile(path: string): Promise<boolean>
-  discardFile(path: string, untracked: boolean): Promise<boolean>
-  commitStaged(message: string): Promise<{ hash: string; subject: string } | null>
+  stageFile(path: string): Promise<GitWriteResult>
+  unstageFile(path: string): Promise<GitWriteResult>
+  discardFile(path: string, untracked: boolean): Promise<GitWriteResult>
+  commitStaged(message: string): Promise<GitCommitResult>
   diffFor(key: string): GitDiffPayload | null
   showFor(hash: string): GitShowPayload | null
   clear(): void
@@ -102,10 +118,12 @@ export const useGitStore = create<GitState>((set, get) => ({
   selected: null,
   scope: null,
   failed: false,
+  mutating: false,
   log: null,
   hasMoreLog: true,
 
   setScope: (scope) => {
+    changesSeq += 1
     set({ scope, selected: null })
     // The scoped working tree's list is a different question; reload it now
     // rather than letting a stale list sit under the preview banner.
@@ -114,6 +132,7 @@ export const useGitStore = create<GitState>((set, get) => ({
 
   loadChanges: async () => {
     const scope = get().scope
+    const seq = ++changesSeq
     try {
       const result = await useAppStore
         .getState()
@@ -123,26 +142,47 @@ export const useGitStore = create<GitState>((set, get) => ({
           REQUEST_TIMEOUT_MS,
         )
       if (result.ok !== true) throw new Error('git_changes failed')
-      if (!sameScope(get().scope, scope)) return
+      if (seq !== changesSeq || !sameScope(get().scope, scope)) return
       invalidateScopeDiffs(scope)
       const selected = get().selected
       const selectedFile = selected?.kind === 'file' ? selected : null
-      const stillPresent =
-        selectedFile !== null &&
-        result.changes.files.some(
+      let nextSelected = selected
+      let reloadFile: GitSelection | null = null
+      if (selectedFile !== null) {
+        const exact = result.changes.files.find(
           (file) =>
             file.path === selectedFile.path &&
             (selectedFile.staged ? file.state === 'staged' : file.state !== 'staged'),
         )
+        if (exact !== undefined) {
+          reloadFile = selectedFile
+        } else {
+          // A file that moved between staged/unstaged keeps its detail pane open
+          // and follows its new side instead of kicking the reviewer back to empty.
+          const moved = result.changes.files.find((file) => file.path === selectedFile.path)
+          if (moved !== undefined) {
+            const followed: GitSelection = {
+              kind: 'file',
+              path: moved.path,
+              staged: moved.state === 'staged',
+            }
+            nextSelected = followed
+            reloadFile = followed
+          } else {
+            nextSelected = null
+          }
+        }
+      }
       set({
         changes: result.changes,
-        selected: selectedFile !== null && !stillPresent ? null : selected,
+        selected: nextSelected,
         failed: false,
       })
-      if (selectedFile !== null && stillPresent) {
-        void get().openFile(selectedFile.path, selectedFile.staged)
+      if (reloadFile !== null) {
+        void get().openFile(reloadFile.path, reloadFile.staged)
       }
     } catch {
+      if (seq !== changesSeq || !sameScope(get().scope, scope)) return
       set({ failed: true })
     }
   },
@@ -248,67 +288,94 @@ export const useGitStore = create<GitState>((set, get) => ({
   diffFor: (key) => diffCache.get(key) ?? null,
 
   stageFile: async (path) => {
-    if (get().scope !== null) return false
+    if (get().scope !== null || get().mutating) return { ok: false, error: null }
+    set({ mutating: true })
     try {
       const result = await useAppStore
         .getState()
         .client()
-        .send<{ ok?: boolean }>({ type: 'git_stage', path }, REQUEST_TIMEOUT_MS)
-      if (result.ok !== true) return false
+        .send<{ ok?: boolean; message?: string }>({ type: 'git_stage', path }, REQUEST_TIMEOUT_MS)
+      if (result.ok !== true) return { ok: false, error: result.message ?? null }
+      const sel = get().selected
+      if (sel?.kind === 'file' && sel.path === path && !sel.staged) {
+        set({ selected: { kind: 'file', path, staged: true } })
+      }
       await get().loadChanges()
-      return true
-    } catch {
-      return false
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) }
+    } finally {
+      set({ mutating: false })
     }
   },
 
   unstageFile: async (path) => {
-    if (get().scope !== null) return false
+    if (get().scope !== null || get().mutating) return { ok: false, error: null }
+    set({ mutating: true })
     try {
       const result = await useAppStore
         .getState()
         .client()
-        .send<{ ok?: boolean }>({ type: 'git_unstage', path }, REQUEST_TIMEOUT_MS)
-      if (result.ok !== true) return false
+        .send<{ ok?: boolean; message?: string }>({ type: 'git_unstage', path }, REQUEST_TIMEOUT_MS)
+      if (result.ok !== true) return { ok: false, error: result.message ?? null }
+      const sel = get().selected
+      if (sel?.kind === 'file' && sel.path === path && sel.staged) {
+        set({ selected: { kind: 'file', path, staged: false } })
+      }
       await get().loadChanges()
-      return true
-    } catch {
-      return false
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) }
+    } finally {
+      set({ mutating: false })
     }
   },
 
   discardFile: async (path, untracked) => {
-    if (get().scope !== null) return false
+    if (get().scope !== null || get().mutating) return { ok: false, error: null }
+    set({ mutating: true })
     try {
       const result = await useAppStore
         .getState()
         .client()
-        .send<{ ok?: boolean }>({ type: 'git_discard', path, untracked }, REQUEST_TIMEOUT_MS)
-      if (result.ok !== true) return false
+        .send<{ ok?: boolean; message?: string }>(
+          { type: 'git_discard', path, untracked },
+          REQUEST_TIMEOUT_MS,
+        )
+      if (result.ok !== true) return { ok: false, error: result.message ?? null }
       await get().loadChanges()
-      return true
-    } catch {
-      return false
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) }
+    } finally {
+      set({ mutating: false })
     }
   },
 
   commitStaged: async (message) => {
-    if (get().scope !== null) return null
+    if (get().scope !== null || get().mutating) return { ok: false, error: null }
     const trimmed = message.trim()
-    if (trimmed === '') return null
+    if (trimmed === '') return { ok: false, error: null }
+    set({ mutating: true })
     try {
       const result = await useAppStore
         .getState()
         .client()
-        .send<{ ok?: boolean; hash?: string; subject?: string }>(
+        .send<{ ok?: boolean; hash?: string; subject?: string; message?: string }>(
           { type: 'git_commit', message: trimmed },
-          REQUEST_TIMEOUT_MS,
+          COMMIT_TIMEOUT_MS,
         )
-      if (result.ok !== true) return null
+      if (result.ok !== true) return { ok: false, error: result.message ?? null }
       await Promise.all([get().loadChanges(), get().loadLog()])
-      return { hash: result.hash ?? '', subject: result.subject ?? trimmed.split('\n')[0] }
-    } catch {
-      return null
+      return {
+        ok: true,
+        hash: result.hash ?? '',
+        subject: result.subject ?? trimmed.split('\n')[0],
+      }
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) }
+    } finally {
+      set({ mutating: false })
     }
   },
 
@@ -317,6 +384,7 @@ export const useGitStore = create<GitState>((set, get) => ({
       clearTimeout(refreshTimer)
       refreshTimer = null
     }
+    changesSeq += 1
     diffGeneration += 1
     diffCache.clear()
     showCache.clear()
@@ -326,6 +394,7 @@ export const useGitStore = create<GitState>((set, get) => ({
       selected: null,
       scope: null,
       failed: false,
+      mutating: false,
       log: null,
       hasMoreLog: true,
     })

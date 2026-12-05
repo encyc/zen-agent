@@ -497,7 +497,7 @@
   border: none;
   border-radius: var(--ds-radius-small);
   background: var(--dsw-alias-state-business-primary);
-  color: var(--ds-surface-1);
+  color: var(--dsw-alias-label-primary-foreground);
   font-size: var(--ds-font-11);
   font-weight: 600;
   cursor: pointer;

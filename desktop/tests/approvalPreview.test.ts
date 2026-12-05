@@ -50,3 +50,33 @@ test('malformed JSON falls back to raw args cleanly', () => {
   assert.equal(preview.diff, null)
   assert.equal(preview.rawPretty, null)
 })
+
+test('long edit_file keeps both removed and added lines visible and flags replace_all', () => {
+  const oldBlock = Array.from({ length: 40 }, (_, i) => `old ${i + 1}`).join('\n')
+  const newBlock = Array.from({ length: 40 }, (_, i) => `new ${i + 1}`).join('\n')
+  const preview = parseApprovalPreview(
+    'edit_file',
+    JSON.stringify({
+      path: 'src/big.py',
+      old_string: oldBlock,
+      new_string: newBlock,
+      replace_all: true,
+    }),
+  )
+  assert.equal(preview.summary, 'src/big.py (replace_all)')
+  assert.equal(preview.diffTruncated, true)
+  assert.ok(preview.diff !== null)
+  assert.match(preview.diff, /-old 1\n/)
+  assert.match(preview.diff, /\+new 1\n/)
+  assert.doesNotMatch(preview.diff, /-old 40/)
+  assert.doesNotMatch(preview.diff, /\+new 40/)
+})
+
+test('empty write_file omits malformed empty hunk', () => {
+  const preview = parseApprovalPreview(
+    'write_file',
+    JSON.stringify({ path: 'empty.txt', content: '' }),
+  )
+  assert.equal(preview.diff, null)
+  assert.equal(preview.diffTruncated, false)
+})

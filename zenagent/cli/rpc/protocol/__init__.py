@@ -207,7 +207,16 @@ from zenagent.cli.rpc.protocol._views import (
     SHAPES as SHAPES,
 )
 
-_ENVELOPE_ONLY = ("shutdown", "follow_up", "steer", "approval", "ask")
+_ENVELOPE_ONLY = (
+    "shutdown",
+    "follow_up",
+    "steer",
+    "approval",
+    "ask",
+    "git_stage",
+    "git_unstage",
+    "git_discard",
+)
 _ENVELOPE_ONLY_SUBS = {
     ("secrets", "set"),
     ("secrets", "clear"),

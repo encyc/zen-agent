@@ -60,6 +60,7 @@ export function GitPanel({ width }: { width: number }) {
   const narrow = width < NARROW_PX
   const changes = useGitStore((state) => state.changes)
   const failed = useGitStore((state) => state.failed)
+  const mutating = useGitStore((state) => state.mutating)
   const selected = useGitStore((state) => state.selected)
   const scope = useGitStore((state) => state.scope)
   const setScope = useGitStore((state) => state.setScope)
@@ -175,43 +176,43 @@ export function GitPanel({ width }: { width: number }) {
     () => new Set(),
   )
   const [commitMessage, setCommitMessage] = useState('')
-  const [mutating, setMutating] = useState(false)
   const [armedDiscard, setArmedDiscard] = useState<string | null>(null)
+  const selectedFilePath = selected?.kind === 'file' ? selected.path : null
+  const selectedFileStaged = selected?.kind === 'file' ? selected.staged : null
   useEffect(() => {
     setArmedDiscard(null)
-  }, [selected])
+  }, [selectedFilePath, selectedFileStaged, scope?.path])
 
-  const runGitWrite = async (fn: () => Promise<boolean>) => {
-    if (mutating) return
-    setMutating(true)
+  const runGitWrite = async (fn: () => Promise<{ ok: boolean; error?: string | null }>) => {
+    if (useGitStore.getState().mutating) return
     try {
-      const ok = await fn()
-      if (!ok) {
-        useNoticeStore.getState().show({ kind: 'error', text: t('panel.git.opFailed') })
+      const res = await fn()
+      if (!res.ok) {
+        useNoticeStore.getState().show({
+          kind: 'error',
+          text: res.error ?? t('panel.git.opFailed'),
+        })
       }
     } finally {
-      setMutating(false)
       setArmedDiscard(null)
     }
   }
 
   const handleCommit = async () => {
-    if (mutating || commitMessage.trim() === '') return
-    setMutating(true)
-    try {
-      const committed = await commitStaged(commitMessage)
-      if (committed === null) {
-        useNoticeStore.getState().show({ kind: 'error', text: t('panel.git.opFailed') })
-        return
-      }
-      setCommitMessage('')
+    if (useGitStore.getState().mutating || commitMessage.trim() === '') return
+    const committed = await commitStaged(commitMessage)
+    if (!committed.ok) {
       useNoticeStore.getState().show({
-        kind: 'info',
-        text: t('panel.git.committed', { hash: committed.hash }),
+        kind: 'error',
+        text: committed.error ?? t('panel.git.opFailed'),
       })
-    } finally {
-      setMutating(false)
+      return
     }
+    setCommitMessage('')
+    useNoticeStore.getState().show({
+      kind: 'info',
+      text: t('panel.git.committed', { hash: committed.hash }),
+    })
   }
 
   const chooseChangesView = (view: ChangesView) => {
@@ -309,7 +310,7 @@ export function GitPanel({ width }: { width: number }) {
             aria-label={t('panel.git.commitPlaceholder')}
             onChange={(event) => setCommitMessage(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
                 void handleCommit()
               }

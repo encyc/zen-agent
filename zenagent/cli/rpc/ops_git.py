@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from zenagent.app import git_review
 from zenagent.app.workspace import worktree_overview, worktree_paths
 from zenagent.cli.rpc import protocol
-from zenagent.cli.rpc.errors import failure_frame
+from zenagent.cli.rpc.errors import error_frame, failure_frame
 
 if TYPE_CHECKING:
     from typing import Protocol
@@ -208,7 +208,7 @@ async def _git_stage_op(host: _GitHost, request: dict, request_id, kind: str) ->
         req = protocol.GitPathRequest.from_payload(request)
         await asyncio.to_thread(git_review.stage, host.cwd, req.path)
     except (protocol.WireError, ValueError) as exc:
-        host._send({"type": "error", "id": request_id, "message": str(exc)})
+        host._send(error_frame(request_id, str(exc), "git_failed", {"op": kind}))
     except Exception as exc:  # noqa: BLE001
         host._send(_git_failed(request_id, kind, exc))
     else:
@@ -221,7 +221,7 @@ async def _git_unstage_op(host: _GitHost, request: dict, request_id, kind: str) 
         req = protocol.GitPathRequest.from_payload(request)
         await asyncio.to_thread(git_review.unstage, host.cwd, req.path)
     except (protocol.WireError, ValueError) as exc:
-        host._send({"type": "error", "id": request_id, "message": str(exc)})
+        host._send(error_frame(request_id, str(exc), "git_failed", {"op": kind}))
     except Exception as exc:  # noqa: BLE001
         host._send(_git_failed(request_id, kind, exc))
     else:
@@ -236,7 +236,7 @@ async def _git_discard_op(host: _GitHost, request: dict, request_id, kind: str) 
             git_review.discard, host.cwd, req.path, untracked=req.untracked is True
         )
     except (protocol.WireError, ValueError) as exc:
-        host._send({"type": "error", "id": request_id, "message": str(exc)})
+        host._send(error_frame(request_id, str(exc), "git_failed", {"op": kind}))
     except Exception as exc:  # noqa: BLE001
         host._send(_git_failed(request_id, kind, exc))
     else:
@@ -249,7 +249,7 @@ async def _git_commit_op(host: _GitHost, request: dict, request_id, kind: str) -
         req = protocol.GitCommitRequest.from_payload(request)
         result = await asyncio.to_thread(git_review.commit, host.cwd, req.message)
     except (protocol.WireError, ValueError) as exc:
-        host._send({"type": "error", "id": request_id, "message": str(exc)})
+        host._send(error_frame(request_id, str(exc), "git_failed", {"op": kind}))
     except Exception as exc:  # noqa: BLE001
         host._send(_git_failed(request_id, kind, exc))
     else:

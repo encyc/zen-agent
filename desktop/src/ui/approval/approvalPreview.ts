@@ -13,27 +13,39 @@ export interface ApprovalPreview {
 }
 
 const MAX_PREVIEW_LINES = 36
+const MAX_EDIT_SIDE_LINES = MAX_PREVIEW_LINES / 2
 
 function splitLines(text: string): string[] {
   if (text === '') return []
-  return text.replaceAll('\r\n', '\n').split('\n')
+  const lines = text.replaceAll('\r\n', '\n').split('\n')
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+  return lines
 }
 
 function buildEditDiff(oldText: string, newText: string): { diff: string; truncated: boolean } {
   const oldLines = splitLines(oldText)
   const newLines = splitLines(newText)
-  const all = [
-    ...oldLines.map((line) => `-${line}`),
-    ...newLines.map((line) => `+${line}`),
+  const oldTruncated = oldLines.length > MAX_EDIT_SIDE_LINES
+  const newTruncated = newLines.length > MAX_EDIT_SIDE_LINES
+  const oldKept = (oldTruncated ? oldLines.slice(0, MAX_EDIT_SIDE_LINES) : oldLines).map(
+    (line) => `-${line}`,
+  )
+  const newKept = (newTruncated ? newLines.slice(0, MAX_EDIT_SIDE_LINES) : newLines).map(
+    (line) => `+${line}`,
+  )
+  const body = [
+    ...oldKept,
+    ...(oldTruncated ? [` … (${oldLines.length - MAX_EDIT_SIDE_LINES} removed lines omitted)`] : []),
+    ...newKept,
+    ...(newTruncated ? [` … (${newLines.length - MAX_EDIT_SIDE_LINES} added lines omitted)`] : []),
   ]
-  const truncated = all.length > MAX_PREVIEW_LINES
-  const kept = truncated ? all.slice(0, MAX_PREVIEW_LINES) : all
   const header = `@@ -1,${oldLines.length} +1,${newLines.length} @@`
-  return { diff: [header, ...kept].join('\n'), truncated }
+  return { diff: [header, ...body].join('\n'), truncated: oldTruncated || newTruncated }
 }
 
-function buildWriteDiff(content: string): { diff: string; truncated: boolean } {
+function buildWriteDiff(content: string): { diff: string | null; truncated: boolean } {
   const lines = splitLines(content)
+  if (lines.length === 0) return { diff: null, truncated: false }
   const truncated = lines.length > MAX_PREVIEW_LINES
   const kept = (truncated ? lines.slice(0, MAX_PREVIEW_LINES) : lines).map((line) => `+${line}`)
   const header = `@@ -0,0 +1,${lines.length} @@`
@@ -59,6 +71,9 @@ export function parseApprovalPreview(toolName: string, rawArgs: string): Approva
   let summary = typeof first === 'string' && first.trim() !== '' ? first : rawArgs
   if (toolName === 'bash' && typeof parsed.cwd === 'string' && parsed.cwd.trim() !== '') {
     summary = `${summary}\n(cwd: ${parsed.cwd})`
+  }
+  if (toolName === 'edit_file' && parsed.replace_all === true) {
+    summary = `${summary} (replace_all)`
   }
 
   let diff: string | null = null

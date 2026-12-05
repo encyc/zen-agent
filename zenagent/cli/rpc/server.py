@@ -551,10 +551,8 @@ class RpcServer(
         if kind == "memory_set":
             self._memory_switch(request, request_id, "memory_set")
             return True
-        if kind.startswith("git_") and await dispatch_git_op(
-            self, kind, request, request_id
-        ):
-            return True
+        if kind in ("git_worktrees", "git_changes", "git_log", "git_show", "git_diff", "git_stage", "git_unstage", "git_discard", "git_commit"):
+            return await dispatch_git_op(self, kind, request, request_id)
         if kind == "secrets":
             await self._secrets(request, request_id)
             return True

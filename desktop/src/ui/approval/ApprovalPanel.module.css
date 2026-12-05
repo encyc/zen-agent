@@ -99,6 +99,8 @@
 }
 
 .toolArgs {
+  max-height: 140px;
+  overflow: auto;
   font: var(--dsw-font-markdown-code-block-small);
   color: var(--dsw-alias-label-secondary);
   white-space: pre-wrap;
@@ -111,6 +113,18 @@
   margin-top: var(--ds-space-4);
   border-radius: var(--ds-radius-small);
   box-shadow: var(--ds-rim);
+}
+
+.diffNotice {
+  font-size: var(--ds-font-11);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+  padding: 0 var(--ds-space-16) var(--ds-space-6);
 }
 
 .rawArgs {
