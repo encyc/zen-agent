@@ -2,13 +2,15 @@
  * mounted and usable. Buttons Allow once / Always / Reject; Enter allows, Esc
  * rejects; risky requests surface target + reason. */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../state/appStore'
 import { useApprovalStore, useSessionStore } from '../../state/stores'
 import { pendingForProject } from '../../state/pendingProject'
 import { useT } from '../../i18n/locale'
 import { StateDot } from '../primitives'
+import { DiffBlock } from '../rightbar/DiffBlock'
 import { inertProps, usePresence, PRESENCE_LEAVE_MS } from '../presence'
+import { parseApprovalPreview } from './approvalPreview'
 import css from './ApprovalPanel.module.css'
 
 export function ApprovalPanel() {
@@ -20,12 +22,17 @@ export function ApprovalPanel() {
   const approval = pendingForProject(queue, project, session)[0]
   const answered = useRef(false)
   const [busy, setBusy] = useState(false)
+  const [showRaw, setShowRaw] = useState(false)
   const presence = usePresence(approval !== undefined, PRESENCE_LEAVE_MS)
   // The queue drops the request the moment it is answered; the exit frame is
   // painted from the last live one so the card does not blank out mid-fade.
   const lastApproval = useRef(approval)
   if (approval !== undefined) lastApproval.current = approval
   const shown = approval ?? lastApproval.current
+  const preview = useMemo(
+    () => (shown === undefined ? null : parseApprovalPreview(shown.toolName, shown.args)),
+    [shown],
+  )
 
   useEffect(() => {
     // Reset only when a NEW request arrives. The queue emptying means the
@@ -34,6 +41,7 @@ export function ApprovalPanel() {
     if (approval === undefined) return
     answered.current = false
     setBusy(false)
+    setShowRaw(false)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- resets only when a NEW request id arrives, so the id is the key rather than the object
   }, [approval?.requestId])
 
@@ -44,6 +52,7 @@ export function ApprovalPanel() {
       const target = event.target as Element | null
       if (target !== null && target.closest('input, textarea, select, [contenteditable]') !== null) return
       if (event.key === 'Enter') {
+        if (target !== null && target.closest('button, a, [role="button"]') !== null) return
         event.preventDefault()
         answer('allow')
       } else if (event.key === 'Escape') {
@@ -56,7 +65,7 @@ export function ApprovalPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- answer is rebuilt every render so it can read the live busy/shown
   }, [approval])
 
-  if (!presence.mounted || shown === undefined) return null
+  if (!presence.mounted || shown === undefined || preview === null) return null
 
   const answer = (decision: 'allow' | 'always' | 'deny') => {
     if (answered.current || busy) return
@@ -65,18 +74,6 @@ export function ApprovalPanel() {
     // Rejecting one request must not abort the run: the tool result comes
     // back as an error and the model reacts (same as the TUI's [n]).
     void approve(shown.requestId, decision)
-  }
-
-  let argsPreview = shown.args
-  try {
-    const parsed: unknown = JSON.parse(shown.args)
-    if (parsed !== null && typeof parsed === 'object') {
-      const record = parsed as Record<string, unknown>
-      const first = record.command ?? record.path ?? record.query ?? record.pattern ?? record.url
-      if (typeof first === 'string') argsPreview = first
-    }
-  } catch {
-    // keep raw args
   }
 
   return (
@@ -98,16 +95,45 @@ export function ApprovalPanel() {
               t('approval.escalation', { toolName: shown.toolName })}
           </div>
           <div className={css.command}>
-            <span className={css.toolName}>{shown.toolName}</span>
-            <span className={css.toolArgs}>{argsPreview}</span>
+            <div className={css.commandHead}>
+              <span className={css.toolName}>{shown.toolName}</span>
+              {preview.rawPretty !== null && (
+                <button
+                  type="button"
+                  className={css.rawToggle}
+                  onClick={() => setShowRaw((value) => !value)}
+                >
+                  {showRaw ? t('approval.hideArgs') : t('approval.showArgs')}
+                </button>
+              )}
+            </div>
+            <span className={css.toolArgs}>{preview.summary}</span>
+            {preview.diff !== null && (
+              <div className={css.diffWrap} data-approval-diff>
+                <DiffBlock diff={preview.diff} wrap />
+              </div>
+            )}
+            {preview.diffTruncated && (
+              <div className={css.diffNotice}>{t('approval.previewTruncated')}</div>
+            )}
+            {showRaw && preview.rawPretty !== null && (
+              <pre className={css.rawArgs}>{preview.rawPretty}</pre>
+            )}
           </div>
-          {shown.argsTruncated && (
-            <div className={css.risk}>{t('approval.truncated')}</div>
-          )}
-          {shown.risk !== null && shown.risk !== '' && (
-            <div className={css.risk}>{shown.risk}{shown.target !== null ? ` · ${shown.target}` : ''}</div>
-          )}
         </div>
+        {(shown.argsTruncated || (shown.risk !== null && shown.risk !== '')) && (
+          <div className={css.warnings}>
+            {shown.argsTruncated && (
+              <div className={css.risk}>{t('approval.truncated')}</div>
+            )}
+            {shown.risk !== null && shown.risk !== '' && (
+              <div className={css.risk}>
+                {shown.risk}
+                {shown.target !== null ? ` · ${shown.target}` : ''}
+              </div>
+            )}
+          </div>
+        )}
         <div className={css.actionRow}>
           <button
             type="button"

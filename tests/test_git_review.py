@@ -12,7 +12,16 @@ from pathlib import Path
 import pytest
 
 from zenagent.app import git_review
-from zenagent.app.git_review import changes, diff, log, show
+from zenagent.app.git_review import (
+    changes,
+    commit,
+    diff,
+    discard,
+    log,
+    show,
+    stage,
+    unstage,
+)
 
 GIT = shutil.which("git")
 
@@ -335,3 +344,142 @@ def test_show_root_commit_has_files(tmp_path):
     assert result["subject"] == "root"
     assert [f["path"] for f in result["files"]] == ["first.txt"]
     assert result["files"][0]["additions"] == 1
+
+
+def test_stage_unstage_and_commit(tmp_path):
+    repo = _base_repo(tmp_path)
+    write(repo / "b.txt", "x\ny\n")
+
+    stage(repo, "b.txt")
+    files = {f["path"]: f["state"] for f in changes(repo)["files"]}
+    assert files == {"b.txt": "staged"}
+
+    unstage(repo, "b.txt")
+    files = {f["path"]: f["state"] for f in changes(repo)["files"]}
+    assert files == {"b.txt": "unstaged"}
+
+    stage(repo, "b.txt")
+    res = commit(repo, "feat: add y\n\ndetails")
+    assert res["hash"] != ""
+    assert res["subject"] == "feat: add y"
+    assert changes(repo)["files"] == []
+
+
+def test_unstage_on_unborn_head(tmp_path):
+    repo = make_repo(tmp_path)
+    write(repo / "init.txt", "hello\n")
+    stage(repo, "init.txt")
+    assert {f["path"]: f["state"] for f in changes(repo)["files"]} == {
+        "init.txt": "staged"
+    }
+
+    unstage(repo, "init.txt")
+    assert {f["path"]: f["state"] for f in changes(repo)["files"]} == {
+        "init.txt": "untracked"
+    }
+
+
+def test_discard_tracked_and_untracked(tmp_path):
+    repo = _base_repo(tmp_path)
+    write(repo / "b.txt", "changed\n")
+    discard(repo, "b.txt", untracked=False)
+    assert (repo / "b.txt").read_text() == "x\n"
+
+    # Refuses to delete a tracked file when caller marks it untracked.
+    with pytest.raises(ValueError, match="not an untracked file"):
+        discard(repo, "b.txt", untracked=True)
+    assert (repo / "b.txt").exists()
+
+    # Removes a genuine untracked file.
+    write(repo / "scratch.txt", "tmp\n")
+    discard(repo, "scratch.txt", untracked=True)
+    assert not (repo / "scratch.txt").exists()
+
+    # Refuses to remove a directory even if it contains untracked files.
+    write(repo / "dir" / "tracked.txt", "keep\n")
+    _git(repo, "add", "dir/tracked.txt")
+    _git(repo, "commit", "-m", "add dir")
+    write(repo / "dir" / "extra.txt", "untracked\n")
+    with pytest.raises(ValueError, match="not an untracked file"):
+        discard(repo, "dir", untracked=True)
+    assert (repo / "dir" / "tracked.txt").exists()
+
+
+def test_commit_rejects_empty_message(tmp_path):
+    repo = _base_repo(tmp_path)
+    write(repo / "b.txt", "x\ny\n")
+    stage(repo, "b.txt")
+    with pytest.raises(ValueError, match="empty"):
+        commit(repo, "   \n  ")
+
+
+@pytest.mark.parametrize(
+    "bad_path",
+    [
+        "",
+        "   ",
+        "/etc/passwd",
+        "../outside.txt",
+        "a/../../outside.txt",
+        ".git/config",
+        ".GIT/config",
+        "sub/.git/hooks/pre-commit",
+        "a\\b.txt",
+        "a\x00b.txt",
+    ],
+)
+def test_write_ops_reject_escaping_paths(tmp_path, bad_path):
+    repo = _base_repo(tmp_path)
+    with pytest.raises(ValueError):
+        stage(repo, bad_path)
+    with pytest.raises(ValueError):
+        unstage(repo, bad_path)
+    with pytest.raises(ValueError):
+        discard(repo, bad_path, untracked=True)
+
+
+def test_write_ops_reject_symlink_escape(tmp_path):
+    repo = _base_repo(tmp_path)
+    outside = tmp_path / "secret.txt"
+    outside.write_text("secret\n")
+    link = repo / "escape.txt"
+    link.symlink_to(outside)
+
+    with pytest.raises(ValueError, match="escapes"):
+        stage(repo, "escape.txt")
+    with pytest.raises(ValueError, match="escapes"):
+        discard(repo, "escape.txt", untracked=True)
+    assert outside.exists()
+
+    # In-repo symlink targeting .git/config must also be rejected.
+    git_link = repo / "git_cfg_link"
+    git_link.symlink_to(repo / ".git" / "config")
+    with pytest.raises(ValueError, match="escapes"):
+        stage(repo, "git_cfg_link")
+
+
+def test_write_ops_disable_pathspec_wildcards_and_handle_unicode(tmp_path):
+    repo = _base_repo(tmp_path)
+    write(repo / "b.txt", "dirty\n")
+
+    # Wildcard "*" must NOT checkout every modified tracked file.
+    with pytest.raises(RuntimeError):
+        discard(repo, "*", untracked=False)
+    assert (repo / "b.txt").read_text() == "dirty\n"
+
+    # Literal bracket filename (e.g. Next.js route) & Chinese filename both work.
+    write(repo / "pages" / "[id].tsx", "export default 1\n")
+    write(repo / "说明.md", "你好\n")
+    listed = {f["path"]: f["state"] for f in changes(repo)["files"]}
+    assert listed["pages/[id].tsx"] == "untracked"
+    assert listed["说明.md"] == "untracked"
+
+    stage(repo, "pages/[id].tsx")
+    stage(repo, "说明.md")
+    listed_after = {f["path"]: f["state"] for f in changes(repo)["files"]}
+    assert listed_after["pages/[id].tsx"] == "staged"
+    assert listed_after["说明.md"] == "staged"
+
+    unstage(repo, "说明.md")
+    discard(repo, "说明.md", untracked=True)
+    assert not (repo / "说明.md").exists()

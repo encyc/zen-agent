@@ -30,10 +30,19 @@ from zenagent.cli.rpc.protocol._chat import (
     GitChangesRequest as GitChangesRequest,
 )
 from zenagent.cli.rpc.protocol._chat import (
+    GitCommitRequest as GitCommitRequest,
+)
+from zenagent.cli.rpc.protocol._chat import (
     GitDiffRequest as GitDiffRequest,
 )
 from zenagent.cli.rpc.protocol._chat import (
+    GitDiscardRequest as GitDiscardRequest,
+)
+from zenagent.cli.rpc.protocol._chat import (
     GitLogRequest as GitLogRequest,
+)
+from zenagent.cli.rpc.protocol._chat import (
+    GitPathRequest as GitPathRequest,
 )
 from zenagent.cli.rpc.protocol._chat import (
     GitShowRequest as GitShowRequest,
@@ -198,7 +207,16 @@ from zenagent.cli.rpc.protocol._views import (
     SHAPES as SHAPES,
 )
 
-_ENVELOPE_ONLY = ("shutdown", "follow_up", "steer", "approval", "ask")
+_ENVELOPE_ONLY = (
+    "shutdown",
+    "follow_up",
+    "steer",
+    "approval",
+    "ask",
+    "git_stage",
+    "git_unstage",
+    "git_discard",
+)
 _ENVELOPE_ONLY_SUBS = {
     ("secrets", "set"),
     ("secrets", "clear"),

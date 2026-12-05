@@ -1,22 +1,38 @@
-"""Read-only git facts for the desktop review panel.
+"""Git facts and desktop review-rail actions (stage/unstage/discard/commit).
 
-Everything here backs the Git tab's changes list and diff detail: one shell-out
-per fact, best-effort, no writes and no model-facing surface. Like ``app/git``
-everything degrades to an empty payload rather than raising — the panel shows
-a placeholder, never a traceback. Commands run with ``--no-renames`` so a path
-is one stable key across status, numstat and diff.
+Read queries (changes/diff/log/show) stay best-effort and degrade to empty
+payloads rather than raising so the panel never shows a traceback. Write
+actions (stage/unstage/discard/commit) validate paths strictly inside the
+repository root and raise ``ValueError`` / ``RuntimeError`` on refusal.
+Commands run with ``--no-renames`` so a path is one stable key across
+status, numstat and diff.
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
-__all__ = ["DIFF_LINE_LIMIT", "UNTRACKED_LIMIT", "changes", "diff", "log"]
+__all__ = [
+    "DIFF_LINE_LIMIT",
+    "UNTRACKED_LIMIT",
+    "changes",
+    "commit",
+    "diff",
+    "discard",
+    "log",
+    "show",
+    "stage",
+    "unstage",
+]
 
-#: Hard cap on every git child; a huge repo must not stall a panel refresh.
+#: Hard cap on every read/fast git child; a huge repo must not stall a panel refresh.
 _TIMEOUT_S = 5.0
+
+#: Longer cap for `git commit`, which may run pre-commit hooks or GPG signing.
+_COMMIT_TIMEOUT_S = 60.0
 
 #: Untracked files listed before the panel folds the rest into a count.
 UNTRACKED_LIMIT = 200
@@ -29,21 +45,62 @@ DIFF_LINE_LIMIT = 2000
 _BINARY_SNIFF_BYTES = 8192
 
 
-def _run_git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
+def _git_env() -> dict[str, str]:
+    """Non-interactive git environment so hooks/prompts never grab JSON-RPC stdin."""
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _run_git(
+    cwd: Path, *args: str, timeout: float = _TIMEOUT_S
+) -> subprocess.CompletedProcess[str] | None:
     git = shutil.which("git")
     if git is None:
         return None
     try:
         return subprocess.run(
-            [git, *args],
+            [git, "-c", "core.quotePath=false", *args],
             cwd=str(cwd),
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=_TIMEOUT_S,
+            timeout=timeout,
+            env=_git_env(),
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def _run_git_strict(
+    cwd: Path, *args: str, action: str, timeout: float = _TIMEOUT_S
+) -> str:
+    """Run git for a write action, distinguishing missing binary, timeout and failure."""
+    git = shutil.which("git")
+    if git is None:
+        raise RuntimeError(f"git {action} failed: git executable unavailable")
+    try:
+        completed = subprocess.run(
+            [git, "-c", "core.quotePath=false", *args],
+            cwd=str(cwd),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=_git_env(),
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"git {action} failed: timed out after {int(timeout)}s"
+        ) from exc
+    except OSError as exc:
+        raise RuntimeError(f"git {action} failed: {exc}") from exc
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout).strip() or f"exit {completed.returncode}"
+        raise RuntimeError(f"git {action} failed: {detail}")
+    return completed.stdout
 
 
 def _numstat(cwd: Path, *args: str) -> dict[str, tuple[int, int]]:
@@ -94,7 +151,7 @@ def changes(cwd: Path | str) -> dict:
     """
     root = Path(cwd).expanduser().resolve()
     empty = {"is_repo": False, "branch": "", "files": [], "untracked_more": 0}
-    completed = _run_git(root, "status", "--porcelain=v1", "-b", "-uall")
+    completed = _run_git(root, "status", "--porcelain=v1", "-b", "-uall", "--no-renames")
     if completed is None or completed.returncode != 0:
         return empty
 
@@ -132,7 +189,7 @@ def changes(cwd: Path | str) -> dict:
 
 
 def _tracked(cwd: Path, path: str) -> bool:
-    completed = _run_git(cwd, "ls-files", "--", path)
+    completed = _run_git(cwd, "--literal-pathspecs", "ls-files", "--", path)
     return (
         completed is not None
         and completed.returncode == 0
@@ -179,10 +236,14 @@ def diff(cwd: Path | str, path: str, *, staged: bool = False) -> dict:
     """
     root = Path(cwd).expanduser().resolve()
     if staged:
-        completed = _run_git(root, "diff", "--cached", "--no-renames", "--", path)
+        completed = _run_git(
+            root, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--", path
+        )
         text = completed.stdout if completed is not None and completed.returncode == 0 else ""
     elif _tracked(root, path):
-        completed = _run_git(root, "diff", "HEAD", "--no-renames", "--", path)
+        completed = _run_git(
+            root, "--literal-pathspecs", "diff", "HEAD", "--no-renames", "--", path
+        )
         text = completed.stdout if completed is not None and completed.returncode == 0 else ""
     else:
         return _all_additions(root / path, path)
@@ -296,3 +357,107 @@ def _path_of_show_chunk(chunk: str) -> str:
     if len(parts) == 2 and parts[1] != "":
         return parts[1].strip('"')
     return first
+
+
+# -- Write operations (desktop Review-First closed loop) ----------------------
+
+
+def _safe_rel_path(cwd: Path | str, raw_path: str) -> tuple[Path, str]:
+    """Validate ``raw_path`` as a relative path strictly inside ``cwd``."""
+    root = Path(cwd).expanduser().resolve()
+    if (
+        not raw_path
+        or not raw_path.strip()
+        or raw_path.startswith("/")
+        or "\\" in raw_path
+        or "\x00" in raw_path
+    ):
+        raise ValueError(f"invalid relative path: {raw_path!r}")
+    rel = Path(raw_path)
+    if (
+        rel.is_absolute()
+        or ".." in rel.parts
+        or any(part.lower() == ".git" for part in rel.parts)
+    ):
+        raise ValueError(f"path escapes repository root: {raw_path!r}")
+    candidate = (root / rel).resolve()
+    if not candidate.is_relative_to(root) or candidate == root:
+        raise ValueError(f"path escapes repository root: {raw_path!r}")
+    resolved_rel = candidate.relative_to(root)
+    if any(part.lower() == ".git" for part in resolved_rel.parts):
+        raise ValueError(f"path escapes repository root: {raw_path!r}")
+    return root, rel.as_posix()
+
+
+def stage(cwd: Path | str, path: str) -> None:
+    """Stage one working-tree path (tracked or untracked)."""
+    root, rel = _safe_rel_path(cwd, path)
+    _run_git_strict(root, "--literal-pathspecs", "add", "--", rel, action="add")
+
+
+def unstage(cwd: Path | str, path: str) -> None:
+    """Unstage one index path, handling both normal and unborn HEAD repos."""
+    root, rel = _safe_rel_path(cwd, path)
+    head = _run_git(root, "rev-parse", "--verify", "HEAD")
+    if head is not None and head.returncode == 0:
+        _run_git_strict(
+            root, "--literal-pathspecs", "reset", "HEAD", "--", rel, action="reset"
+        )
+    else:
+        _run_git_strict(
+            root,
+            "--literal-pathspecs",
+            "rm",
+            "--cached",
+            "-r",
+            "--",
+            rel,
+            action="rm --cached",
+        )
+
+
+def discard(cwd: Path | str, path: str, *, untracked: bool = False) -> None:
+    """Discard unstaged edits for a tracked file or remove a verified untracked file."""
+    root, rel = _safe_rel_path(cwd, path)
+    if untracked:
+        listed = _run_git(
+            root,
+            "--literal-pathspecs",
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            rel,
+        )
+        entries = (
+            [entry for entry in listed.stdout.split("\x00") if entry]
+            if listed is not None and listed.returncode == 0
+            else []
+        )
+        if rel not in entries:
+            raise ValueError(f"not an untracked file: {rel}")
+        target = root / rel
+        if target.is_dir() and not target.is_symlink():
+            raise ValueError(f"refusing to remove directory: {rel}")
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        return
+    _run_git_strict(
+        root, "--literal-pathspecs", "checkout", "--", rel, action="checkout"
+    )
+
+
+def commit(cwd: Path | str, message: str) -> dict:
+    """Commit currently staged changes with a non-empty commit message."""
+    root = Path(cwd).expanduser().resolve()
+    msg = message.strip()
+    if not msg:
+        raise ValueError("commit message must not be empty")
+    _run_git_strict(
+        root, "commit", "-m", msg, action="commit", timeout=_COMMIT_TIMEOUT_S
+    )
+    rev = _run_git(root, "rev-parse", "--short", "HEAD")
+    short_hash = rev.stdout.strip() if rev is not None and rev.returncode == 0 else ""
+    subject = msg.splitlines()[0]
+    return {"hash": short_hash, "subject": subject}

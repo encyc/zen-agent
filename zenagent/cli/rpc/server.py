@@ -26,7 +26,7 @@ from zenagent.cli.rpc.codec import serialize_event
 from zenagent.cli.rpc.errors import failure_frame
 from zenagent.cli.rpc.ops_config import ConfigOps
 from zenagent.cli.rpc.ops_files import FilesOps
-from zenagent.cli.rpc.ops_git import GitOps
+from zenagent.cli.rpc.ops_git import GitOps, dispatch_git_op
 from zenagent.cli.rpc.ops_plugins import PluginsOps
 from zenagent.cli.rpc.ops_secrets import SecretsOps
 from zenagent.cli.rpc.ops_session import SessionOps
@@ -551,16 +551,8 @@ class RpcServer(
         if kind == "memory_set":
             self._memory_switch(request, request_id, "memory_set")
             return True
-        if kind == "git_worktrees":
-            return await self._git_worktrees(request_id)
-        if kind == "git_changes":
-            return await self._git_changes(request, request_id, kind)
-        if kind == "git_log":
-            return await self._git_log(request, request_id, kind)
-        if kind == "git_show":
-            return await self._git_show(request, request_id, kind)
-        if kind == "git_diff":
-            return await self._git_diff(request, request_id, kind)
+        if kind in ("git_worktrees", "git_changes", "git_log", "git_show", "git_diff", "git_stage", "git_unstage", "git_discard", "git_commit"):
+            return await dispatch_git_op(self, kind, request, request_id)
         if kind == "secrets":
             await self._secrets(request, request_id)
             return True

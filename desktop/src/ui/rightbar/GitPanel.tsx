@@ -11,7 +11,7 @@ import { useChatStore } from '../../state/chatStore.ts'
 import { diffKey, useGitStore } from '../../state/gitStore.ts'
 import type { GitScope } from '../../state/gitStore.ts'
 import type { GitFileChange, GitShowFile, GitShowPayload } from '../../rpc/types.ts'
-import { useWorkPanelStore } from '../../state/stores.ts'
+import { useNoticeStore, useWorkPanelStore } from '../../state/stores.ts'
 import { useT } from '../../i18n/locale.ts'
 import {
   ArrowLeftIcon,
@@ -60,10 +60,15 @@ export function GitPanel({ width }: { width: number }) {
   const narrow = width < NARROW_PX
   const changes = useGitStore((state) => state.changes)
   const failed = useGitStore((state) => state.failed)
+  const mutating = useGitStore((state) => state.mutating)
   const selected = useGitStore((state) => state.selected)
   const scope = useGitStore((state) => state.scope)
   const setScope = useGitStore((state) => state.setScope)
   const openFile = useGitStore((state) => state.openFile)
+  const stageFile = useGitStore((state) => state.stageFile)
+  const unstageFile = useGitStore((state) => state.unstageFile)
+  const discardFile = useGitStore((state) => state.discardFile)
+  const commitStaged = useGitStore((state) => state.commitStaged)
   const loadChanges = useGitStore((state) => state.loadChanges)
   const loadLog = useGitStore((state) => state.loadLog)
   const loadMoreLog = useGitStore((state) => state.loadMoreLog)
@@ -170,6 +175,46 @@ export function GitPanel({ width }: { width: number }) {
   const [collapsedCommits, setCollapsedCommits] = useState<ReadonlySet<string>>(
     () => new Set(),
   )
+  const [commitMessage, setCommitMessage] = useState('')
+  const [armedDiscard, setArmedDiscard] = useState<string | null>(null)
+  const selectedFilePath = selected?.kind === 'file' ? selected.path : null
+  const selectedFileStaged = selected?.kind === 'file' ? selected.staged : null
+  useEffect(() => {
+    setArmedDiscard(null)
+  }, [selectedFilePath, selectedFileStaged, scope?.path])
+
+  const runGitWrite = async (fn: () => Promise<{ ok: boolean; error?: string | null }>) => {
+    if (useGitStore.getState().mutating) return
+    try {
+      const res = await fn()
+      if (!res.ok) {
+        useNoticeStore.getState().show({
+          kind: 'error',
+          text: res.error ?? t('panel.git.opFailed'),
+        })
+      }
+    } finally {
+      setArmedDiscard(null)
+    }
+  }
+
+  const handleCommit = async () => {
+    if (useGitStore.getState().mutating || commitMessage.trim() === '') return
+    const committed = await commitStaged(commitMessage)
+    if (!committed.ok) {
+      useNoticeStore.getState().show({
+        kind: 'error',
+        text: committed.error ?? t('panel.git.opFailed'),
+      })
+      return
+    }
+    setCommitMessage('')
+    useNoticeStore.getState().show({
+      kind: 'info',
+      text: t('panel.git.committed', { hash: committed.hash }),
+    })
+  }
+
   const chooseChangesView = (view: ChangesView) => {
     setChangesView(view)
     writeViewPref(CHANGES_VIEW_KEY, view)
@@ -251,6 +296,34 @@ export function GitPanel({ width }: { width: number }) {
               },
             ]}
           />
+        </div>
+      )}
+
+      {scope === null && grouped.staged.length > 0 && (
+        <div className={css.commitBar} data-git-commit-bar="">
+          <input
+            type="text"
+            className={css.commitInput}
+            value={commitMessage}
+            disabled={mutating}
+            placeholder={t('panel.git.commitPlaceholder')}
+            aria-label={t('panel.git.commitPlaceholder')}
+            onChange={(event) => setCommitMessage(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                void handleCommit()
+              }
+            }}
+          />
+          <button
+            type="button"
+            className={css.commitButton}
+            disabled={mutating || commitMessage.trim() === ''}
+            onClick={() => void handleCommit()}
+          >
+            {t('panel.git.commitAction')}
+          </button>
         </div>
       )}
 
@@ -448,13 +521,53 @@ export function GitPanel({ width }: { width: number }) {
             </span>
           )}
           {scope === null && (
-            <button
-              type="button"
-              className={css.openInFiles}
-              onClick={() => useWorkPanelStore.getState().openFile(fileSel.path)}
-            >
-              {t('panel.git.openInFiles')}
-            </button>
+            <div className={css.detailActions}>
+              {fileSel.staged ? (
+                <button
+                  type="button"
+                  className={css.actionButton}
+                  disabled={mutating}
+                  onClick={() => void runGitWrite(() => unstageFile(fileSel.path))}
+                >
+                  {t('panel.git.unstage')}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={css.actionButton}
+                    disabled={mutating}
+                    onClick={() => void runGitWrite(() => stageFile(fileSel.path))}
+                  >
+                    {t('panel.git.stage')}
+                  </button>
+                  <button
+                    type="button"
+                    className={css.dangerButton}
+                    disabled={mutating}
+                    onClick={() => {
+                      if (armedDiscard !== fileSel.path) {
+                        setArmedDiscard(fileSel.path)
+                        return
+                      }
+                      const isUntracked = entry?.state === 'untracked'
+                      void runGitWrite(() => discardFile(fileSel.path, isUntracked))
+                    }}
+                  >
+                    {armedDiscard === fileSel.path
+                      ? t('panel.git.discardConfirm')
+                      : t('panel.git.discard')}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className={css.openInFiles}
+                onClick={() => useWorkPanelStore.getState().openFile(fileSel.path)}
+              >
+                {t('panel.git.openInFiles')}
+              </button>
+            </div>
           )}
         </div>
         <div className={css.detailBody}>

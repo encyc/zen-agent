@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from zenagent.app import git_review
 from zenagent.app.workspace import worktree_overview, worktree_paths
 from zenagent.cli.rpc import protocol
-from zenagent.cli.rpc.errors import failure_frame
+from zenagent.cli.rpc.errors import error_frame, failure_frame
 
 if TYPE_CHECKING:
     from typing import Protocol
@@ -33,6 +33,16 @@ if TYPE_CHECKING:
         def _send(self, frame: dict) -> None: ...
 
         def _needs_worktree(self, request_id: object, kind: str) -> bool: ...
+
+        async def _git_worktrees(self, request_id: object) -> bool: ...
+
+        async def _git_changes(self, request: dict, request_id: object, kind: str) -> bool: ...
+
+        async def _git_log(self, request: dict, request_id: object, kind: str) -> bool: ...
+
+        async def _git_show(self, request: dict, request_id: object, kind: str) -> bool: ...
+
+        async def _git_diff(self, request: dict, request_id: object, kind: str) -> bool: ...
 
 #: What `git_show` accepts: a hex object name or a symbolic ref the
 #: graph can produce (`HEAD`). Anything else is the caller's mistake.
@@ -191,3 +201,90 @@ class GitOps:
                 {"type": "result", "id": request_id, "ok": True, "diff": result}
             )
         return True
+
+
+async def _git_stage_op(host: _GitHost, request: dict, request_id, kind: str) -> bool:
+    try:
+        req = protocol.GitPathRequest.from_payload(request)
+        await asyncio.to_thread(git_review.stage, host.cwd, req.path)
+    except (protocol.WireError, ValueError) as exc:
+        host._send(error_frame(request_id, str(exc), "git_failed", {"op": kind}))
+    except Exception as exc:  # noqa: BLE001
+        host._send(_git_failed(request_id, kind, exc))
+    else:
+        host._send({"type": "result", "id": request_id, "ok": True})
+    return True
+
+
+async def _git_unstage_op(host: _GitHost, request: dict, request_id, kind: str) -> bool:
+    try:
+        req = protocol.GitPathRequest.from_payload(request)
+        await asyncio.to_thread(git_review.unstage, host.cwd, req.path)
+    except (protocol.WireError, ValueError) as exc:
+        host._send(error_frame(request_id, str(exc), "git_failed", {"op": kind}))
+    except Exception as exc:  # noqa: BLE001
+        host._send(_git_failed(request_id, kind, exc))
+    else:
+        host._send({"type": "result", "id": request_id, "ok": True})
+    return True
+
+
+async def _git_discard_op(host: _GitHost, request: dict, request_id, kind: str) -> bool:
+    try:
+        req = protocol.GitDiscardRequest.from_payload(request)
+        await asyncio.to_thread(
+            git_review.discard, host.cwd, req.path, untracked=req.untracked is True
+        )
+    except (protocol.WireError, ValueError) as exc:
+        host._send(error_frame(request_id, str(exc), "git_failed", {"op": kind}))
+    except Exception as exc:  # noqa: BLE001
+        host._send(_git_failed(request_id, kind, exc))
+    else:
+        host._send({"type": "result", "id": request_id, "ok": True})
+    return True
+
+
+async def _git_commit_op(host: _GitHost, request: dict, request_id, kind: str) -> bool:
+    try:
+        req = protocol.GitCommitRequest.from_payload(request)
+        result = await asyncio.to_thread(git_review.commit, host.cwd, req.message)
+    except (protocol.WireError, ValueError) as exc:
+        host._send(error_frame(request_id, str(exc), "git_failed", {"op": kind}))
+    except Exception as exc:  # noqa: BLE001
+        host._send(_git_failed(request_id, kind, exc))
+    else:
+        host._send(
+            {
+                "type": "result",
+                "id": request_id,
+                "ok": True,
+                "hash": result["hash"],
+                "subject": result["subject"],
+            }
+        )
+    return True
+
+
+async def dispatch_git_op(
+    host: _GitHost, kind: str, request: dict, request_id
+) -> bool:
+    """Module-level dispatcher for all ``git_*`` wire ops (keeps RpcServer lean)."""
+    if kind == "git_worktrees":
+        return await host._git_worktrees(request_id)
+    if kind == "git_changes":
+        return await host._git_changes(request, request_id, kind)
+    if kind == "git_log":
+        return await host._git_log(request, request_id, kind)
+    if kind == "git_show":
+        return await host._git_show(request, request_id, kind)
+    if kind == "git_diff":
+        return await host._git_diff(request, request_id, kind)
+    if kind == "git_stage":
+        return await _git_stage_op(host, request, request_id, kind)
+    if kind == "git_unstage":
+        return await _git_unstage_op(host, request, request_id, kind)
+    if kind == "git_discard":
+        return await _git_discard_op(host, request, request_id, kind)
+    if kind == "git_commit":
+        return await _git_commit_op(host, request, request_id, kind)
+    return False

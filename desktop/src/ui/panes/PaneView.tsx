@@ -8,27 +8,46 @@ import { useState, type DragEvent } from 'react'
 import { useAppStore } from '../../state/appStore'
 import { usePanesStore, type SessionPane } from '../../state/sessionPanes'
 import { detachSession, outsideDrop, windowBounds } from '../../state/detachWindow'
-import { useSessionStore, useSettingsStore } from '../../state/stores'
+import { useApprovalStore, useAskStore, useSessionStore, useSettingsStore } from '../../state/stores'
+import { pendingForProject } from '../../state/pendingProject'
 import { useT } from '../../i18n/locale'
 import { useViewModeStore } from '../../state/viewMode'
 import { SessionView } from '../trace/SessionView'
 import { NoticeBanner } from '../NoticeBanner'
 import { InputBar } from '../composer/InputBar'
 import { StopIcon, XIcon } from '../icons'
-import { Tooltip } from '../primitives'
+import { StateDot, Tooltip } from '../primitives'
 import { PaneComposer } from './PaneComposer'
 import css from './panes.module.css'
 
 export function PaneView({ pane }: { pane: SessionPane }) {
   const t = useT()
   const isCurrent = useSessionStore((state) => state.currentPath === pane.path)
-  const locale = useSettingsStore((state) => state.locale)
+  const project = useAppStore((state) => state.project)
+  const approvalQueue = useApprovalStore((state) => state.queue)
+  const askQueue = useAskStore((state) => state.queue)
   const composable = useViewModeStore((state) => state.composable(pane.path))
+  const needsBadge = !isCurrent || !composable
+  const pendingApproval =
+    needsBadge &&
+    pendingForProject(approvalQueue, project, pane.path).some(
+      (entry) => entry.session === pane.path,
+    )
+  const pendingAsk =
+    needsBadge &&
+    pendingForProject(askQueue, project, pane.path).some(
+      (entry) => entry.session === pane.path,
+    )
+  const locale = useSettingsStore((state) => state.locale)
   const [dragging, setDragging] = useState(false)
   const panes = usePanesStore.getState()
 
   const focus = () => {
     void usePanesStore.getState().focus(pane.path)
+  }
+  const revealAttention = () => {
+    if (!composable) useViewModeStore.getState().setMode(pane.path, 'chat')
+    focus()
   }
   const close = () => usePanesStore.getState().close(pane.path)
   const stop = () => usePanesStore.getState().cancel(pane.path)
@@ -101,6 +120,30 @@ export function PaneView({ pane }: { pane: SessionPane }) {
         >
           {pane.title}
         </button>
+        {pendingApproval && (
+          <button
+            type="button"
+            className={css.attentionBadge}
+            data-pane-approval-badge
+            title={t('panes.needsApproval')}
+            onClick={revealAttention}
+          >
+            <StateDot state="warning" />
+            <span>{t('panes.needsApproval')}</span>
+          </button>
+        )}
+        {!pendingApproval && pendingAsk && (
+          <button
+            type="button"
+            className={css.attentionBadge}
+            data-pane-ask-badge
+            title={t('panes.needsAnswer')}
+            onClick={revealAttention}
+          >
+            <StateDot state="warning" />
+            <span>{t('panes.needsAnswer')}</span>
+          </button>
+        )}
         {pane.busy && (
           <span className={css.running} data-pane-running title={t('session.running')} />
         )}

@@ -428,3 +428,91 @@ test('tool_execution_end from primary session or split pane refreshes git change
     mock.timers.reset()
   }
 })
+
+test('stageFile, unstageFile, discardFile, and commitStaged send RPCs and refresh', async () => {
+  const sent: Record<string, unknown>[] = []
+  let bState: 'unstaged' | 'staged' = 'unstaged'
+  const client = {
+    async send(payload: Record<string, unknown>) {
+      sent.push(payload)
+      if (payload.type === 'git_stage' && payload.path === 'b.txt') bState = 'staged'
+      if (payload.type === 'git_changes') {
+        return {
+          ...changesFrame,
+          changes: {
+            ...changesFrame.changes,
+            files: [
+              { path: 'a.txt', state: 'staged', plus: 2, minus: 0 },
+              { path: 'b.txt', state: bState, plus: 1, minus: 0 },
+              { path: 'new.txt', state: 'untracked', plus: null, minus: null },
+            ],
+          },
+        }
+      }
+      if (payload.type === 'git_diff') return diffFrame
+      if (payload.type === 'git_log') return logPage1
+      if (payload.type === 'git_commit') {
+        return { type: 'result', id: '', ok: true, hash: 'abc1234', subject: 'feat: test' }
+      }
+      return { type: 'result', id: '', ok: true }
+    },
+  }
+  useAppStore.setState({ client: () => client as unknown as RpcClient })
+
+  await useGitStore.getState().openFile('b.txt', false)
+  assert.deepEqual(await useGitStore.getState().stageFile('b.txt'), { ok: true })
+  // Staging the open file keeps it selected and follows its new staged state.
+  assert.deepEqual(useGitStore.getState().selected, { kind: 'file', path: 'b.txt', staged: true })
+
+  assert.deepEqual(await useGitStore.getState().unstageFile('a.txt'), { ok: true })
+  assert.deepEqual(await useGitStore.getState().discardFile('new.txt', true), { ok: true })
+  const committed = await useGitStore.getState().commitStaged('feat: test')
+  assert.deepEqual(committed, { ok: true, hash: 'abc1234', subject: 'feat: test' })
+
+  assert.deepEqual(
+    sent.filter((p) => ['git_stage', 'git_unstage', 'git_discard', 'git_commit'].includes(String(p.type))),
+    [
+      { type: 'git_stage', path: 'b.txt' },
+      { type: 'git_unstage', path: 'a.txt' },
+      { type: 'git_discard', path: 'new.txt', untracked: true },
+      { type: 'git_commit', message: 'feat: test' },
+    ],
+  )
+
+  // Read-only worktree preview scope rejects all write mutations.
+  useGitStore.setState({ scope: { path: '/work/wt', branch: 'feat' } })
+  assert.equal((await useGitStore.getState().stageFile('b.txt')).ok, false)
+  assert.equal((await useGitStore.getState().commitStaged('nope')).ok, false)
+})
+
+test('a stale loadChanges response cannot overwrite a newer refresh', async () => {
+  let resolveSlow: (value: unknown) => void = () => {}
+  let call = 0
+  const client = {
+    async send(payload: Record<string, unknown>) {
+      if (payload.type !== 'git_changes') throw new Error(`unexpected ${String(payload.type)}`)
+      call += 1
+      if (call === 1) {
+        return new Promise((resolve) => {
+          resolveSlow = resolve
+        })
+      }
+      return {
+        type: 'result',
+        id: '',
+        ok: true,
+        changes: { is_repo: true, branch: 'main', files: [], untracked_more: 0 },
+      }
+    },
+  }
+  useAppStore.setState({ client: () => client as unknown as RpcClient })
+
+  const slow = useGitStore.getState().loadChanges()
+  await useGitStore.getState().loadChanges()
+  assert.deepEqual(useGitStore.getState().changes?.files, [])
+
+  resolveSlow(changesFrame)
+  await slow
+  // The stale first poll was dropped and did not resurrect old files.
+  assert.deepEqual(useGitStore.getState().changes?.files, [])
+})
