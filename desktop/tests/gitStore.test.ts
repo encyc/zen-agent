@@ -300,6 +300,74 @@ test('loadChanges invalidates cached diffs for the active scope and reloads the 
   assert.equal(calls.filter((kind) => kind === 'git_diff').length, 2)
 })
 
+test('a slow in-flight git_diff does not overwrite cache after loadChanges invalidation', async () => {
+  let resolveSlow: (value: unknown) => void = () => {}
+  let diffCalls = 0
+  const client = {
+    async send(payload: { type: string }) {
+      if (payload.type === 'git_changes') return changesFrame
+      if (payload.type === 'git_diff') {
+        diffCalls += 1
+        if (diffCalls === 1) {
+          return new Promise((resolve) => {
+            resolveSlow = resolve
+          })
+        }
+        return {
+          ...diffFrame,
+          diff: { ...diffFrame.diff, text: '@@ fresh v2 @@' },
+        }
+      }
+      throw new Error(`unexpected request: ${payload.type}`)
+    },
+  }
+  useAppStore.setState({ client: () => client as unknown as RpcClient })
+
+  const slowOpen = useGitStore.getState().openFile('b.txt', false)
+  // While diff #1 is still in flight, loadChanges invalidates and triggers diff #2.
+  await useGitStore.getState().loadChanges()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(useGitStore.getState().diffFor(diffKey(null, 'b.txt', false))?.text, '@@ fresh v2 @@')
+
+  // Now the slow stale v1 response finally resolves; it must be dropped.
+  resolveSlow({
+    ...diffFrame,
+    diff: { ...diffFrame.diff, text: '@@ stale v1 @@' },
+  })
+  await slowOpen
+  assert.equal(useGitStore.getState().diffFor(diffKey(null, 'b.txt', false))?.text, '@@ fresh v2 @@')
+})
+
+test('loadChanges clears selected file when it disappears from the change list', async () => {
+  let includeB = true
+  const client = {
+    async send(payload: { type: string }) {
+      if (payload.type === 'git_changes') {
+        return {
+          ...changesFrame,
+          changes: {
+            ...changesFrame.changes,
+            files: includeB
+              ? changesFrame.changes.files
+              : changesFrame.changes.files.filter((file) => file.path !== 'b.txt'),
+          },
+        }
+      }
+      if (payload.type === 'git_diff') return diffFrame
+      throw new Error(`unexpected request: ${payload.type}`)
+    },
+  }
+  useAppStore.setState({ client: () => client as unknown as RpcClient })
+
+  await useGitStore.getState().loadChanges()
+  await useGitStore.getState().openFile('b.txt', false)
+  assert.deepEqual(useGitStore.getState().selected, { kind: 'file', path: 'b.txt', staged: false })
+
+  includeB = false
+  await useGitStore.getState().loadChanges()
+  assert.equal(useGitStore.getState().selected, null)
+})
+
 test('tool_execution_end from primary session or split pane refreshes git changes', async () => {
   mock.timers.enable({ apis: ['setTimeout'] })
   try {

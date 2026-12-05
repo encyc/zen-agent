@@ -1053,12 +1053,12 @@ fn open_url_windows(url: &str) -> Result<(), String> {
 }
 
 /// The scheme allowlist the external opener relies on: http(s) only, non-empty
-/// authority, bounded length, and no control or whitespace characters.
+/// host authority, bounded length, and no control, whitespace, or quote chars.
 fn is_openable_http_url(url: &str) -> bool {
     if url.len() > 2048 {
         return false;
     }
-    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    if url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"') {
         return false;
     }
     let rest = if let Some(s) = url.strip_prefix("https://") {
@@ -1069,7 +1069,13 @@ fn is_openable_http_url(url: &str) -> bool {
         return false;
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    !authority.is_empty()
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, hp)| hp);
+    let host = if let Some(after_bracket) = host_port.strip_prefix('[') {
+        after_bracket.split(']').next().unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    !host.is_empty()
 }
 
 #[cfg(test)]
@@ -1080,10 +1086,14 @@ mod open_external_tests {
     fn accepts_only_http_and_https() {
         assert!(is_openable_http_url("https://example.com/x"));
         assert!(is_openable_http_url("http://example.com"));
+        assert!(is_openable_http_url("http://[::1]:8080/health"));
         assert!(is_openable_http_url("https://example.com/path?a=1&b=2#top"));
         assert!(!is_openable_http_url("http://"));
         assert!(!is_openable_http_url("https://"));
         assert!(!is_openable_http_url("https:///only-path"));
+        assert!(!is_openable_http_url("https://user:pass@"));
+        assert!(!is_openable_http_url("https://:80/path"));
+        assert!(!is_openable_http_url("https://example.com/\"calc\""));
         assert!(!is_openable_http_url("https://example.com/a b"));
         assert!(!is_openable_http_url("https://example.com/\tx"));
         assert!(!is_openable_http_url("file:///etc/passwd"));

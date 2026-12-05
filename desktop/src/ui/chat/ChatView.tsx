@@ -402,15 +402,19 @@ export function ChatView(props: ChatViewProps) {
                 </button>
               </div>
             )}
-            {turns.map((turn) => (
-              <TurnSeat
-                key={turn.id}
-                turn={turn}
-                retryable={canRetry}
-                retryId={retryId}
-                onRetry={onRetry}
-              />
-            ))}
+            {turns.map((turn) => {
+              const hasRetryTarget =
+                retryId !== null && turn.nodes.some((node) => node.id === retryId)
+              return (
+                <TurnSeat
+                  key={turn.id}
+                  turn={turn}
+                  retryable={hasRetryTarget && canRetry}
+                  retryId={hasRetryTarget ? retryId : null}
+                  onRetry={onRetry}
+                />
+              )
+            })}
             {showRunningRow && <RunningRow />}
             {askSeat}
           </div>

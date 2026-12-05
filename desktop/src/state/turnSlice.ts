@@ -11,7 +11,7 @@ import type { AppState } from './appTypes.ts'
 import { appHooks } from './appTypes.ts'
 import { savePref } from './prefs.ts'
 import { bindSession, resumeInto, sendForView } from './viewSwitch.ts'
-import { handleResultFrame } from './frameRouter.ts'
+import { flushPrimaryDeltas, handleResultFrame } from './frameRouter.ts'
 import { frameBelongsTo, frameSessionBelongsTo } from '../rpc/frames.ts'
 import { useChatStore } from './chatStore.ts'
 import { noteRunAborted, noteRunSettled, noteRunSubmitted } from './sessionActivity.ts'
@@ -141,6 +141,7 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
     } catch {
       // ignore
     }
+    flushPrimaryDeltas()
     useChatStore.getState().finalize()
     void get().refreshStatus()
   },

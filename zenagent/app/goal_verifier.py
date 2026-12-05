@@ -28,6 +28,7 @@ from zenagent.app.goal import (
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn, safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
+from zenagent.tools.shell import command_env
 from zenagent.types import (
     AssistantMessage,
     Message,
@@ -71,6 +72,7 @@ class CheckVerifier:
                     process = await asyncio.create_subprocess_shell(
                         command,
                         cwd=str(self._cwd),
+                        env=command_env(),
                         stdout=output,
                         stderr=asyncio.subprocess.STDOUT,
                         start_new_session=True,
@@ -79,6 +81,7 @@ class CheckVerifier:
                     process = await asyncio.create_subprocess_shell(
                         command,
                         cwd=str(self._cwd),
+                        env=command_env(),
                         stdout=output,
                         stderr=asyncio.subprocess.STDOUT,
                     )

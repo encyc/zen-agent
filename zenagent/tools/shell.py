@@ -136,6 +136,13 @@ class OutputBuffer:
 #: Exact environment variable names stripped from child shell processes unless
 #: explicitly opted back in via ``ZENAGENT_PASSTHROUGH_ENV`` or ``passthrough``.
 _SENSITIVE_ENV_NAMES = frozenset({
+    "API_KEY",
+    "SECRET_KEY",
+    "PRIVATE_KEY",
+    "AUTH_TOKEN",
+    "ACCESS_TOKEN",
+    "SESSION_TOKEN",
+    "APP_SECRET",
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "OPENAI_API_KEY",
@@ -171,11 +178,12 @@ _SENSITIVE_ENV_SUFFIXES = (
     "_API_TOKEN",
     "_SECRET_KEY",
     "_ACCESS_KEY",
-    "_SECRET_ACCESS_KEY",
     "_PRIVATE_KEY",
     "_AUTH_TOKEN",
     "_ACCESS_TOKEN",
     "_SESSION_TOKEN",
+    "_CLIENT_SECRET",
+    "_APP_SECRET",
 )
 
 

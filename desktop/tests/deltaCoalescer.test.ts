@@ -94,3 +94,23 @@ test('delivers synchronously when scheduler is null (headless/Node test default)
   assert.equal(delivered.length, 1)
   assert.equal(delivered[0]?.[1].assistant_event?.delta, 'now')
 })
+
+test('clear(target) drops buffered deltas for one target without affecting siblings', () => {
+  const delivered: [string, AgentEventFrame][] = []
+  const sched = manualScheduler()
+  const coalescer = createDeltaCoalescer((target, event) => delivered.push([target, event]), sched.schedule)
+
+  coalescer.enqueue('primary', deltaEvent('text_delta', 'stale-session-A'))
+  coalescer.enqueue('pane-B', deltaEvent('text_delta', 'keep-pane-B'))
+  assert.equal(coalescer.hasPending('primary'), true)
+
+  coalescer.clear('primary')
+  assert.equal(coalescer.hasPending('primary'), false)
+  assert.equal(coalescer.hasPending('pane-B'), true)
+
+  sched.tick()
+  assert.deepEqual(
+    delivered.map(([target, event]) => [target, event.assistant_event?.delta]),
+    [['pane-B', 'keep-pane-B']],
+  )
+})

@@ -10,7 +10,13 @@
 
 import { create } from 'zustand'
 import { createChatStore, useChatStore, type ChatStoreApi } from './chatStore.ts'
-import { routeReply, setPaneSink } from './frameRouter.ts'
+import {
+  clearPaneDeltas,
+  flushPaneDeltas,
+  flushPrimaryDeltas,
+  routeReply,
+  setPaneSink,
+} from './frameRouter.ts'
 
 import { bindSession, type SwitchHooks } from './viewSwitch.ts'
 import { useAppStore } from './appStore.ts'
@@ -115,6 +121,7 @@ export const usePanesStore = create<PanesState>((set, get) => {
         limit: TRANSCRIPT_PAGE_SIZE,
       })
       if (frame.type === 'result' && frame.ok && frame.session === path) {
+        clearPaneDeltas(path)
         withChat(path, (chat) => chat.getState().loadSnapshot(frame))
         patchPane(path, { loaded: true, live: frame.resident !== false })
         return
@@ -159,6 +166,7 @@ export const usePanesStore = create<PanesState>((set, get) => {
       // seed it from the primary store (its pane, its busy state, the draft
       // the dock is about to stop carrying) so nothing repaints blank.
       if (get().panes.length === 0 && current !== null && current !== path) {
+        flushPrimaryDeltas()
         const primary = useChatStore.getState()
         const chat = createChatStore()
         chat.getState().restorePane(primary.pane())
@@ -191,6 +199,7 @@ export const usePanesStore = create<PanesState>((set, get) => {
     },
 
     close(path) {
+      clearPaneDeltas(path)
       const remaining = get().panes.filter((pane) => pane.path !== path)
       // The strip renders at two or more panes; whatever this close leaves
       // below that must hand its content back to the primary store, or the
@@ -199,6 +208,7 @@ export const usePanesStore = create<PanesState>((set, get) => {
       if (remaining.length <= 1) {
         const last = remaining[0]
         if (last !== undefined) {
+          flushPaneDeltas(last.path)
           const primary = useChatStore.getState()
           if (useSessionStore.getState().currentPath !== last.path) {
             useSessionStore.getState().setCurrent(last.path)

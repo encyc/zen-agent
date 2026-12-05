@@ -430,6 +430,9 @@ def test_is_sensitive_env_key_matches_case_insensitively():
 
     assert is_sensitive_env_key("ANTHROPIC_API_KEY") is True
     assert is_sensitive_env_key("anthropic_api_key") is True
+    assert is_sensitive_env_key("API_KEY") is True
+    assert is_sensitive_env_key("SECRET_KEY") is True
+    assert is_sensitive_env_key("OAUTH_CLIENT_SECRET") is True
     assert is_sensitive_env_key("MY_APP_SECRET_KEY") is True
     assert is_sensitive_env_key("GITHUB_TOKEN") is True
     assert is_sensitive_env_key("PATH") is False
@@ -444,3 +447,33 @@ async def test_bash_subprocess_does_not_leak_sentinel_api_key(monkeypatch):
     assert not result.is_error
     assert sentinel not in result.content[0].text
     assert "ANTHROPIC_API_KEY=" not in result.content[0].text
+
+
+async def test_goal_check_verifier_scrubs_sensitive_env(tmp_path, monkeypatch):
+    from zenagent.app.goal import GoalState, GoalTurnContext
+    from zenagent.app.goal_verifier import CheckVerifier
+
+    sentinel = "sentinel-goal-secret-777"
+    monkeypatch.delenv("ZENAGENT_PASSTHROUGH_ENV", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", sentinel)
+    verifier = CheckVerifier(timeout_s=10.0, cwd=tmp_path)
+    goal = GoalState(
+        goal_id="g1",
+        objective="check env",
+        status="active",
+        check="env && exit 1",
+    )
+    ctx = GoalTurnContext(
+        messages=[],
+        auto=True,
+        tool_calls=0,
+        termination=None,
+        tokens_delta=0,
+        subagent_tokens_delta=0,
+        elapsed_s=0.1,
+        user_queued=False,
+    )
+    verdict = await verifier.verify(goal, ctx)
+    assert verdict.verdict == "not_met"
+    assert sentinel not in verdict.evidence
+    assert "ANTHROPIC_API_KEY=" not in verdict.evidence

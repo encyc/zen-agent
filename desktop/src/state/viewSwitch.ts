@@ -17,7 +17,7 @@
  * architecture budget); appStore supplies the hooks, this module owns the
  * sequencing. */
 
-import { showFrameError } from './frameRouter.ts'
+import { clearPrimaryDeltas, flushPrimaryDeltas, showFrameError } from './frameRouter.ts'
 import { restorePrefs } from './prefsReplay.ts'
 import { useChatStore } from './chatStore.ts'
 import { PaneCache } from './projectPanes.ts'
@@ -146,11 +146,13 @@ export async function viewSession(hooks: SwitchHooks, path: string): Promise<voi
   showConversation()
   if (useSessionStore.getState().currentPath === path) return
   const leaving = useSessionStore.getState().currentPath
+  flushPrimaryDeltas()
   const chat = useChatStore.getState()
   if (leaving !== null) {
     sessionSnapshots.set(leaving, { session: leaving, pane: chat.pane() })
   }
   useSessionStore.getState().setCurrent(path)
+  clearPrimaryDeltas()
   // The old session's status (model, running) must not show for this one.
   useStatusStore.getState().set(null)
   hooks.set({ busy: false })

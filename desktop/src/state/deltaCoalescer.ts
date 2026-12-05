@@ -14,7 +14,8 @@ export type DeltaScheduler = (callback: () => void) => void
 export interface DeltaCoalescer {
   enqueue(target: string, event: AgentEventFrame): void
   flush(target?: string): void
-  clear(): void
+  clear(target?: string): void
+  hasPending(target?: string): boolean
 }
 
 type CoalesceableKind = 'text_delta' | 'thinking_delta'
@@ -103,9 +104,17 @@ export function createDeltaCoalescer(
       }
     },
 
-    clear() {
-      pending.clear()
-      scheduled = false
+    clear(target) {
+      if (target === undefined) {
+        pending.clear()
+        scheduled = false
+      } else {
+        pending.delete(target)
+      }
+    },
+
+    hasPending(target) {
+      return target === undefined ? pending.size > 0 : pending.has(target)
     },
   }
 }

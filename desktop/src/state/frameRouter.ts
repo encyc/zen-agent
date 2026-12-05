@@ -64,17 +64,70 @@ export interface PaneSink {
   sessionEnded(): void
 }
 
-const PRIMARY_TARGET = ''
+const PRIMARY_TARGET = '\0primary'
+const PANE_NULL_TARGET = '\0pane:null'
+const PANE_PREFIX = '\0pane:s:'
+
+function paneTarget(session: string | null): string {
+  return session === null ? PANE_NULL_TARGET : `${PANE_PREFIX}${session}`
+}
+
+function targetToPaneSession(target: string): string | null {
+  if (target === PANE_NULL_TARGET) return null
+  return target.startsWith(PANE_PREFIX) ? target.slice(PANE_PREFIX.length) : target
+}
 
 let sink: PaneSink | null = null
+let primaryBufferedSession: string | null = null
 
 const deltaCoalescer = createDeltaCoalescer((target, event) => {
   if (target === PRIMARY_TARGET) {
+    const expected = primaryBufferedSession
+    primaryBufferedSession = null
+    if (expected !== null && useSessionStore.getState().currentPath !== expected) {
+      return
+    }
     useChatStore.getState().applyEvent(event)
     return
   }
-  sink?.applyEvent(target, event)
+  sink?.applyEvent(targetToPaneSession(target), event)
 })
+
+// Switching the focused session immediately drops any un-flushed primary delta
+// from the session being left (callers that snapshot the leaving session flush
+// explicitly before calling setCurrent).
+useSessionStore.subscribe((state, prev) => {
+  if (state.currentPath !== prev.currentPath) {
+    primaryBufferedSession = null
+    deltaCoalescer.clear(PRIMARY_TARGET)
+  }
+})
+
+export function flushAllDeltas(): void {
+  deltaCoalescer.flush()
+}
+
+export function clearAllDeltas(): void {
+  primaryBufferedSession = null
+  deltaCoalescer.clear()
+}
+
+export function flushPrimaryDeltas(): void {
+  deltaCoalescer.flush(PRIMARY_TARGET)
+}
+
+export function clearPrimaryDeltas(): void {
+  primaryBufferedSession = null
+  deltaCoalescer.clear(PRIMARY_TARGET)
+}
+
+export function flushPaneDeltas(session: string | null): void {
+  deltaCoalescer.flush(paneTarget(session))
+}
+
+export function clearPaneDeltas(session: string | null): void {
+  deltaCoalescer.clear(paneTarget(session))
+}
 
 export function setPaneSink(next: PaneSink | null): void {
   deltaCoalescer.flush()
@@ -208,7 +261,7 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
     }
     // An open pane streams its own session live, whatever is on screen.
     if (sink !== null && sink.hasPane(session)) {
-      deltaCoalescer.enqueue(session ?? PRIMARY_TARGET, event)
+      deltaCoalescer.enqueue(paneTarget(session), event)
       if (event.type === 'agent_end' || event.type === 'turn_end') {
         void handling.get().refreshSessions()
       }
@@ -221,6 +274,7 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
       }
       return
     }
+    primaryBufferedSession = session ?? useSessionStore.getState().currentPath
     deltaCoalescer.enqueue(PRIMARY_TARGET, event)
     if (event.type === 'agent_end' || event.type === 'turn_end') {
       void handling.get().refreshStatus()
@@ -261,7 +315,7 @@ export function routeReply(frame: Record<string, unknown>, handling: FrameHandli
     )
   }
   if (sink !== null && sink.hasPane(session)) {
-    deltaCoalescer.flush(session ?? PRIMARY_TARGET)
+    deltaCoalescer.flush(paneTarget(session))
     handlePaneFrame(frame as ServerFrame, session)
     return
   }
