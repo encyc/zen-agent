@@ -253,6 +253,31 @@ def test_run_log_running_and_prune(tmp_path):
     assert [row.run_id for row in log.history("a_x")] == ["r_4", "r_3"]
 
 
+def test_task_store_concurrent_threads_stay_consistent(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = TaskStore(path=tmp_path / "tasks.json")
+    assert hasattr(store, "_lock")
+    root = tmp_path / "proj"
+    root.mkdir()
+
+    def worker(i: int) -> None:
+        store.add(
+            Task(
+                id=f"a_{i}",
+                title=f"task-{i}",
+                prompt="run",
+                project=str(root),
+                schedule=Schedule.parse("daily 08:30"),
+            )
+        )
+        _ = store.load()
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(worker, range(8)))
+    assert len(store.load()) == 8
+
+
 def test_torn_tail_is_skipped_with_a_warning(tmp_path):
     path = tmp_path / "runs.jsonl"
     log = RunLog(path=path)

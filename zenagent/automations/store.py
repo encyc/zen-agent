@@ -24,6 +24,7 @@ import json
 import os
 import secrets
 import tempfile
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -286,6 +287,7 @@ class TaskStore:
         self.warnings: list[str] = []
         self._tasks: list[Task] | None = None
         self._stamp: int | None = None
+        self._lock = threading.RLock()
 
     # -- reads ---------------------------------------------------------------
 
@@ -297,22 +299,23 @@ class TaskStore:
         ``tasks.json`` must not take the whole host (or the CLI) down, it
         must only cost the tasks until it is fixed.
         """
-        try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-            tasks = self._parse(raw)
-        except FileNotFoundError:
-            self._tasks = []
-            self._stamp = None
-            return []
-        except (OSError, ValueError, TypeError) as exc:
-            self.warnings.append(f"{self.path}: {exc}")
-            self._stamp = _stamp_of(self.path)
-            if self._tasks is None:
+        with self._lock:
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+                tasks = self._parse(raw)
+            except FileNotFoundError:
+                self._tasks = []
+                self._stamp = None
                 return []
-            return list(self._tasks)
-        self._tasks = tasks
-        self._stamp = _stamp_of(self.path)
-        return list(tasks)
+            except (OSError, ValueError, TypeError) as exc:
+                self.warnings.append(f"{self.path}: {exc}")
+                self._stamp = _stamp_of(self.path)
+                if self._tasks is None:
+                    return []
+                return list(self._tasks)
+            self._tasks = tasks
+            self._stamp = _stamp_of(self.path)
+            return list(tasks)
 
     def _parse(self, raw: object) -> list[Task]:
         if not isinstance(raw, dict) or raw.get("version") != _STORE_VERSION:
@@ -331,7 +334,8 @@ class TaskStore:
 
     def stamp(self) -> int | None:
         """The file's mtime as of the last ``load``/``mutate`` (``None`` = absent)."""
-        return self._stamp
+        with self._lock:
+            return self._stamp
 
     def changed_since(self, stamp: int | None) -> bool:
         """Whether the file changed on disk since ``stamp``."""
@@ -346,7 +350,7 @@ class TaskStore:
         snapshot: another process (the CLI, the agent tools) may have written
         since. Validates the whole list before replacing the file.
         """
-        with exclusive_lock(self.lock_path, wait_s=5.0):
+        with self._lock, exclusive_lock(self.lock_path, wait_s=5.0):
             tasks = self._read_strict()
             tasks = self._validate(fn(tasks))
             _atomic_write(

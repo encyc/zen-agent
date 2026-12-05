@@ -82,7 +82,7 @@ async def begin(
     scheduler queues), and ``RunSetupError`` when the project or the session
     cannot be prepared or the task's model cannot be resolved.
     """
-    session = prepare_run_session(task, task.run_count + 1, now)
+    session = await asyncio.to_thread(prepare_run_session, task, task.run_count + 1, now)
 
     slot = take_warm_slot(host, Path(task.project))
     if slot is not None:
@@ -137,7 +137,9 @@ async def begin(
     update_run_scope(runtime, kind="automation", label=task.title)
 
     if store is not None:
-        store.update(task.id, run_count=row.run_number, anchor_at=int(now))
+        await asyncio.to_thread(
+            store.update, task.id, run_count=row.run_number, anchor_at=int(now)
+        )
 
     chat = slot.chat
     await chat.submit(wrap_prompt(task, row.run_number, now))

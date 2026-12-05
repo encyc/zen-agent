@@ -150,3 +150,44 @@ def test_descriptions_say_the_desktop_app_schedules():
     for tier in ("auto", "read-only"):
         assert tier in PERMISSION_NOTICE
     assert "credential" in PERMISSION_NOTICE
+
+
+async def test_build_automation_tools_accepts_explicit_hooks(tmp_path, app_env):
+    root = tmp_path / "proj"
+    (root / ".git").mkdir(parents=True, exist_ok=True)
+    task = TaskStore().add(_task(root))
+    trashed: list[str] = []
+    dispatched: list[str] = []
+
+    async def fake_dispatch(t):
+        dispatched.append(t.id)
+        return RunRecord(
+            run_id="r_inj",
+            task_id=t.id,
+            title=t.title,
+            project=t.project,
+            session="",
+            run_number=1,
+            trigger="manual",
+            missed=0,
+            anchor=0,
+            started_at=int(time.time()),
+            status="done",
+        )
+
+    def fake_trash(task_id: str) -> list[str]:
+        trashed.append(task_id)
+        return ["old.jsonl"]
+
+    _read, edit_tool = build_automation_tools(
+        root, dispatch_run=fake_dispatch, trash_runs=fake_trash
+    )
+    text, is_error = await _call(edit_tool, action="run", id=task.id)
+    assert is_error is False
+    assert dispatched == [task.id]
+    assert "done" in text
+
+    text, is_error = await _call(edit_tool, action="delete", id=task.id)
+    assert is_error is False
+    assert trashed == [task.id]
+    assert "1 unclaimed run log(s)" in text

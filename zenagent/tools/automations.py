@@ -22,6 +22,7 @@ headless round here and now.
 from __future__ import annotations
 
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,7 @@ from zenagent.automations.runner import (
 from zenagent.automations.schedule import Schedule
 from zenagent.automations.store import (
     RunLog,
+    RunRecord,
     Task,
     TaskStore,
     find_task,
@@ -309,7 +311,12 @@ def _update(root: Path, args: dict, now: float) -> tuple[str, bool]:
     ), False
 
 
-def _delete(root: Path, args: dict) -> tuple[str, bool]:
+def _delete(
+    root: Path,
+    args: dict,
+    *,
+    trash_runs: Callable[[str], list[str]] = trash_run_sessions,
+) -> tuple[str, bool]:
     key = str(args.get("id") or "").strip()
     if not key:
         return "delete needs the task id.", True
@@ -317,7 +324,7 @@ def _delete(root: Path, args: dict) -> tuple[str, bool]:
     task = find_task(_scoped(store, root), key)
     if task is None:
         return f"No automation {key!r} in this project.", True
-    trashed = trash_run_sessions(task.id)
+    trashed = trash_runs(task.id)
     store.remove(task.id)
     detail = f" {len(trashed)} unclaimed run log(s) went to trash." if trashed else ""
     return (
@@ -326,7 +333,12 @@ def _delete(root: Path, args: dict) -> tuple[str, bool]:
     ), False
 
 
-async def _run(root: Path, args: dict) -> tuple[str, bool]:
+async def _run(
+    root: Path,
+    args: dict,
+    *,
+    run_task: Callable[[Task], Awaitable[RunRecord]] = dispatch_run,
+) -> tuple[str, bool]:
     key = str(args.get("id") or "").strip()
     if not key:
         return "run needs the task id.", True
@@ -341,7 +353,7 @@ async def _run(root: Path, args: dict) -> tuple[str, bool]:
         )
         return message, True
     try:
-        row = await dispatch_run(task)
+        row = await run_task(task)
     except RunSetupError as exc:
         return f"Nothing was run: {exc.error}", True
     if row.status == "running" and not row.session:
@@ -358,9 +370,16 @@ async def _run(root: Path, args: dict) -> tuple[str, bool]:
     return "\n".join(lines), row.status not in ("done", "running")
 
 
-def build_automation_tools(root: Path) -> list[AgentTool]:
+def build_automation_tools(
+    root: Path,
+    *,
+    dispatch_run: Callable[[Task], Awaitable[RunRecord]] | None = None,
+    trash_runs: Callable[[str], list[str]] | None = None,
+) -> list[AgentTool]:
     """The read and write automation tools, pinned to ``root``'s project."""
     pinned = Path(root)
+    run_hook = dispatch_run or globals()["dispatch_run"]
+    trash_hook = trash_runs or trash_run_sessions
 
     async def automations(
         tool_call_id: str, args: dict, abort: Any = None, on_update: Any = None
@@ -395,9 +414,9 @@ def build_automation_tools(root: Path) -> list[AgentTool]:
         elif action == "update":
             text, is_error = _update(pinned, args, now)
         elif action == "delete":
-            text, is_error = _delete(pinned, args)
+            text, is_error = _delete(pinned, args, trash_runs=trash_hook)
         else:
-            text, is_error = await _run(pinned, args)
+            text, is_error = await _run(pinned, args, run_task=run_hook)
         return text_result(text, is_error=is_error)
 
     return [

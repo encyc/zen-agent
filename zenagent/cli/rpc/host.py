@@ -53,7 +53,7 @@ SESSION_ADDRESSED_KINDS = frozenset(
 )
 
 
-def _session_file_readable(path: Path, project_dir: str | None = None) -> bool:
+def _session_file_readable(path: Path) -> bool:
     """True only when ``path`` exists inside a known session directory."""
     if path.suffix != ".jsonl":
         return False
@@ -61,11 +61,7 @@ def _session_file_readable(path: Path, project_dir: str | None = None) -> bool:
         resolved = path.resolve()
     except OSError:
         return False
-    allowed = list(all_session_dirs())
-    if project_dir:
-        base = Path(project_dir).expanduser()
-        allowed.append(base / "sessions")
-    for directory in allowed:
+    for directory in all_session_dirs():
         try:
             if resolved.parent == directory.resolve():
                 return path.exists()
@@ -407,7 +403,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         """
         raw = request.get("session")
         path = Path(str(raw or "")).expanduser()
-        if not _session_file_readable(path, self._project_tag(request)):
+        if not _session_file_readable(path):
             self._send(
                 error_frame(
                     request_id,

@@ -60,6 +60,35 @@ async def test_begin_opens_a_private_slot_and_starts_the_run(tmp_path, monkeypat
     await settle(host, live, timeout_s=30, keep_warm_s=0, now=time.time)
 
 
+async def test_begin_runs_store_update_off_loop(tmp_path, monkeypatch, app_env):
+    import threading
+
+    project = tmp_path / "proj"
+    project.mkdir(parents=True, exist_ok=True)
+    host, _writes = await make_host(
+        tmp_path, monkeypatch, prepare=real_prepare(sequenced_stream(["结论"]))
+    )
+    store = TaskStore()
+    task = store.add(_task(project))
+    seen: list[threading.Thread] = []
+    main_thread = threading.current_thread()
+    real_update = store.update
+
+    def spy_update(key, **changes):
+        seen.append(threading.current_thread())
+        return real_update(key, **changes)
+
+    monkeypatch.setattr(store, "update", spy_update)
+    now = time.time()
+    live = await begin(
+        host, task, trigger="schedule", missed=0, anchor=int(now), now=now, store=store
+    )
+    try:
+        assert seen and all(t is not main_thread for t in seen)
+    finally:
+        await settle(host, live, timeout_s=30, keep_warm_s=0, now=time.time)
+
+
 async def test_settle_records_done_with_a_summary_and_restores_the_slot(tmp_path, monkeypatch, app_env):
     from zenagent.cli.rpc.slot_pool import WARM_S
 

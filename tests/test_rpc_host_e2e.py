@@ -264,5 +264,21 @@ async def test_disk_transcript_rejects_outside_session_dir(tmp_path):
         )
         assert writes[-1]["type"] == "error"
         assert writes[-1]["code"] == "session_invalid"
+
+        forged = tmp_path / "forged" / "sessions" / "evil.jsonl"
+        forged.parent.mkdir(parents=True)
+        forged.write_text('{"role": "user", "content": "secret", "timestamp": 1}\n')
+        assert await host._handle_line(
+            json.dumps(
+                {
+                    "type": "transcript",
+                    "id": "tr_forged",
+                    "project": str(tmp_path / "forged"),
+                    "session": str(forged),
+                }
+            )
+        )
+        assert writes[-1]["type"] == "error"
+        assert writes[-1]["code"] == "session_invalid"
     finally:
         await host.close()
