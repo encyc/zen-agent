@@ -50,6 +50,21 @@ export default tseslint.config(
     },
   },
   {
+    // The screenshot script drives a real browser from Node: `process` and
+    // `console` belong to the runner, `document`/`window`/`localStorage` to the
+    // page code it hands to `addInitScript`.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        document: 'readonly',
+        window: 'readonly',
+        localStorage: 'readonly',
+      },
+    },
+  },
+  {
     files: ['src/**/*.ts', 'src/**/*.tsx'],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
