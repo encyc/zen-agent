@@ -126,13 +126,34 @@ _PATH_TARGET_TOOLS = frozenset(
 )
 
 
+def _write_path_for(tool_name: str, args: dict) -> str | None:
+    """Return the filesystem path a tool call writes to, if any."""
+    if not isinstance(args, dict):
+        return None
+    if tool_name in _PATH_WRITE_TOOLS:
+        raw = args.get("path")
+    elif tool_name == "desktop":
+        raw = args.get("output_path")
+    else:
+        return None
+    return raw if isinstance(raw, str) and raw.strip() else None
+
+
+def _resolve_target_path(raw: str) -> Path:
+    try:
+        return Path(raw).expanduser().resolve()
+    except (OSError, RuntimeError):
+        return Path(raw)
+
+
 def tool_target(tool_name: str, args: dict) -> str | None:
     """Stable target key for a session-scoped "always allow" grant.
 
     A grant is scoped to what the call touches, not to the tool class: one
     ``write_file`` approval must not silently allow every later write. File
-    tools key on the resolved path; bash keys on the first two command words
-    (``git status`` covers ``git status --short`` but not ``git push``).
+    tools key on the resolved path; bash keys on the exact command; action-
+    multiplexed tools (``desktop``, ``automation_edit``) key on the action
+    (plus resolved ``output_path`` when writing a screenshot).
     Tools with no natural target return ``None`` and fall back to a
     tool-wide grant.
     """
@@ -142,10 +163,7 @@ def tool_target(tool_name: str, args: dict) -> str | None:
         raw = args.get("path")
         if not raw:
             return None
-        try:
-            resolved = Path(str(raw)).expanduser().resolve()
-        except (OSError, RuntimeError):
-            resolved = Path(str(raw))
+        resolved = _resolve_target_path(str(raw))
         kind = "dir" if resolved.is_dir() else "file"
         return f"{tool_name}:{kind}:{resolved}"
     if tool_name == "bash":
@@ -156,6 +174,17 @@ def tool_target(tool_name: str, args: dict) -> str | None:
         if not command:
             return None
         return f"bash:{command}"
+    if tool_name == "desktop":
+        action = str(args.get("action") or "").strip()
+        output = str(args.get("output_path") or "").strip()
+        if output:
+            resolved = _resolve_target_path(output)
+            prefix = f"desktop:{action}" if action else "desktop"
+            return f"{prefix}:file:{resolved}"
+        return f"desktop:{action}" if action else None
+    if tool_name == "automation_edit":
+        action = str(args.get("action") or "").strip()
+        return f"automation_edit:{action}" if action else None
     return None
 
 
@@ -182,7 +211,11 @@ def target_is_granted(tool_name: str, args: dict, grants: set[str]) -> bool:
 
 def expects_target(tool_name: str) -> bool:
     """Whether the tool always has a natural approval target."""
-    return tool_name in _PATH_TARGET_TOOLS or tool_name == "bash"
+    return tool_name in _PATH_TARGET_TOOLS or tool_name in (
+        "bash",
+        "desktop",
+        "automation_edit",
+    )
 
 
 def tool_is_read_only(tool_name: str, tool=None, args: dict | None = None) -> bool:
@@ -190,16 +223,24 @@ def tool_is_read_only(tool_name: str, tool=None, args: dict | None = None) -> bo
 
     Precedence, top to bottom:
 
-    1. ``approval == "read"`` — the tool can never write.
-    2. A declared ``read_only_arg`` whose value is in ``read_only_values``: a
+    1. ``desktop`` with a non-empty ``output_path`` writes a file to disk and
+       is never read-only.
+    2. ``approval == "read"`` — the tool can never write.
+    3. A declared ``read_only_arg`` whose value is in ``read_only_values``: a
        proxy tool (``desktop``) is one declaration that can read *or* click, so
        the declaration names the argument that decides, per call.
-    3. The ``READ_ONLY_TOOLS`` name set, the fallback for callers that only have
+    4. The ``READ_ONLY_TOOLS`` name set, the fallback for callers that only have
        a name (direct ``check(name, args)`` calls and tests).
 
     ``args`` is optional because most call sites judge the tool, not the call;
     without it a conditional tool is treated as its declared tier.
     """
+    if (
+        tool_name == "desktop"
+        and isinstance(args, dict)
+        and str(args.get("output_path") or "").strip()
+    ):
+        return False
     approval = getattr(tool, "approval", None)
     if approval is not None and approval == "read":
         return True
@@ -422,28 +463,27 @@ class PermissionGate:
                     risk="destructive",
                     target=tool_target(tool_name, args),
                 )
-        if tool_name in _PATH_WRITE_TOOLS:
-            raw = args.get("path")
-            if isinstance(raw, str) and raw:
-                try:
-                    scope, resolved = classify_write_path(raw, self.policy)
-                except (OSError, RuntimeError) as exc:
-                    return Verdict("refuse", f"cannot resolve {raw!r}: {exc}")
-                if confirm_risks and scope == "protected":
-                    return Verdict(
-                        "confirm",
-                        f"{resolved} is a protected credential path",
-                        risk="protected",
-                        target=tool_target(tool_name, args),
-                    )
-                if confirm_risks and scope == "outside":
-                    return Verdict(
-                        "confirm",
-                        f"{resolved} is outside the workspace "
-                        f"{self.policy.workspace}",
-                        risk="outside",
-                        target=tool_target(tool_name, args),
-                    )
+        write_raw = _write_path_for(tool_name, args)
+        if write_raw is not None:
+            try:
+                scope, resolved = classify_write_path(write_raw, self.policy)
+            except (OSError, RuntimeError) as exc:
+                return Verdict("refuse", f"cannot resolve {write_raw!r}: {exc}")
+            if confirm_risks and scope == "protected":
+                return Verdict(
+                    "confirm",
+                    f"{resolved} is a protected credential path",
+                    risk="protected",
+                    target=tool_target(tool_name, args),
+                )
+            if confirm_risks and scope == "outside":
+                return Verdict(
+                    "confirm",
+                    f"{resolved} is outside the workspace "
+                    f"{self.policy.workspace}",
+                    risk="outside",
+                    target=tool_target(tool_name, args),
+                )
         if tool_name in _PATH_READ_TOOLS:
             raw = args.get("path")
             if isinstance(raw, str) and raw:
