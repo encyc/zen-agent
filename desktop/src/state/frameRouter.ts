@@ -20,6 +20,7 @@ import type {
   Usage,
 } from '../rpc/types.ts'
 import { useChatStore } from './chatStore.ts'
+import { createDeltaCoalescer } from './deltaCoalescer.ts'
 import { applySubagentFrame } from './subagentLive.ts'
 import { wireAutomationEvents } from './automationNav.ts'
 import { noteAgentEvent, noteRunSettled } from './sessionActivity.ts'
@@ -63,14 +64,89 @@ export interface PaneSink {
   sessionEnded(): void
 }
 
+const PRIMARY_TARGET = '\0primary'
+const PANE_NULL_TARGET = '\0pane:null'
+const PANE_PREFIX = '\0pane:s:'
+
+function paneTarget(session: string | null): string {
+  return session === null ? PANE_NULL_TARGET : `${PANE_PREFIX}${session}`
+}
+
+function targetToPaneSession(target: string): string | null {
+  if (target === PANE_NULL_TARGET) return null
+  return target.startsWith(PANE_PREFIX) ? target.slice(PANE_PREFIX.length) : target
+}
+
 let sink: PaneSink | null = null
+let primaryBufferedSession: string | null = null
+
+const deltaCoalescer = createDeltaCoalescer((target, event) => {
+  if (target === PRIMARY_TARGET) {
+    const expected = primaryBufferedSession
+    primaryBufferedSession = null
+    if (expected !== null && useSessionStore.getState().currentPath !== expected) {
+      return
+    }
+    useChatStore.getState().applyEvent(event)
+    return
+  }
+  sink?.applyEvent(targetToPaneSession(target), event)
+})
+
+// Switching the focused session immediately drops any un-flushed primary delta
+// from the session being left (callers that snapshot the leaving session flush
+// explicitly before calling setCurrent).
+useSessionStore.subscribe((state, prev) => {
+  if (state.currentPath !== prev.currentPath) {
+    primaryBufferedSession = null
+    deltaCoalescer.clear(PRIMARY_TARGET)
+  }
+})
+
+export function flushAllDeltas(): void {
+  deltaCoalescer.flush()
+}
+
+export function clearAllDeltas(): void {
+  primaryBufferedSession = null
+  deltaCoalescer.clear()
+}
+
+export function flushPrimaryDeltas(): void {
+  deltaCoalescer.flush(PRIMARY_TARGET)
+}
+
+export function clearPrimaryDeltas(): void {
+  primaryBufferedSession = null
+  deltaCoalescer.clear(PRIMARY_TARGET)
+}
+
+export function flushPaneDeltas(session: string | null): void {
+  deltaCoalescer.flush(paneTarget(session))
+}
+
+export function clearPaneDeltas(session: string | null): void {
+  deltaCoalescer.clear(paneTarget(session))
+}
 
 export function setPaneSink(next: PaneSink | null): void {
+  deltaCoalescer.flush()
   sink = next
 }
 
 export function getPaneSink(): PaneSink | null {
   return sink
+}
+
+const toolEndListeners = new Set<() => void>()
+
+/** Subscribe to completed tool executions for the active project across both
+ * the primary session and any open split panes. */
+export function onToolExecutionEnd(listener: () => void): () => void {
+  toolEndListeners.add(listener)
+  return () => {
+    toolEndListeners.delete(listener)
+  }
 }
 
 /** Last seen cumulative usage per session, for computing a turn's delta row.
@@ -180,9 +256,12 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
     // Chat events from a background slot or session belong to its own pane,
     // which is refreshed from its snapshot when the person switches back.
     if (!frameBelongsTo(frame, handling.get().project)) return
+    if (event.type === 'tool_execution_end') {
+      for (const listener of toolEndListeners) listener()
+    }
     // An open pane streams its own session live, whatever is on screen.
     if (sink !== null && sink.hasPane(session)) {
-      sink.applyEvent(session, event)
+      deltaCoalescer.enqueue(paneTarget(session), event)
       if (event.type === 'agent_end' || event.type === 'turn_end') {
         void handling.get().refreshSessions()
       }
@@ -195,7 +274,8 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
       }
       return
     }
-    useChatStore.getState().applyEvent(event)
+    primaryBufferedSession = session ?? useSessionStore.getState().currentPath
+    deltaCoalescer.enqueue(PRIMARY_TARGET, event)
     if (event.type === 'agent_end' || event.type === 'turn_end') {
       void handling.get().refreshStatus()
     }
@@ -235,6 +315,7 @@ export function routeReply(frame: Record<string, unknown>, handling: FrameHandli
     )
   }
   if (sink !== null && sink.hasPane(session)) {
+    deltaCoalescer.flush(paneTarget(session))
     handlePaneFrame(frame as ServerFrame, session)
     return
   }
@@ -243,6 +324,7 @@ export function routeReply(frame: Record<string, unknown>, handling: FrameHandli
     void handling.get().refreshSessions()
     return
   }
+  deltaCoalescer.flush(PRIMARY_TARGET)
   handleResultFrame(frame, handling)
 }
 

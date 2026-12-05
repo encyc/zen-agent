@@ -14,7 +14,9 @@ import { startFailureOf } from './startFailure.ts'
 import { spawnArgs } from './prefs.ts'
 import { restorePrefs } from './prefsReplay.ts'
 import {
+  clearAllDeltas,
   ensureFrameWiring,
+  flushAllDeltas,
   getPaneSink,
   recordUsageBaseline,
   type FrameHandling,
@@ -135,6 +137,7 @@ export const connectionSlice: StateCreator<AppState, [], [], ConnectionSlice> = 
       stderrTail: [],
       startFailure: null,
     })
+    clearAllDeltas()
     useChatStore.getState().reset()
     useApprovalStore.getState().clear()
     useAskStore.getState().clear()
@@ -154,6 +157,7 @@ export const connectionSlice: StateCreator<AppState, [], [], ConnectionSlice> = 
           clearInterval(runtime.pollTimer)
           runtime.pollTimer = null
         }
+        flushAllDeltas()
         useChatStore.getState().finalize()
         getPaneSink()?.sessionEnded()
         clearActivity()

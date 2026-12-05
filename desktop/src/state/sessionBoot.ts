@@ -17,7 +17,12 @@
 import { useAppStore } from './appStore.ts'
 import type { RpcClient } from '../rpc/client.ts'
 import { useChatStore } from './chatStore.ts'
-import { ensureFrameWiring, getPaneSink, type FrameHandling } from './frameRouter.ts'
+import {
+  ensureFrameWiring,
+  flushAllDeltas,
+  getPaneSink,
+  type FrameHandling,
+} from './frameRouter.ts'
 import { clearActivity } from './sessionActivity.ts'
 import { restorePrefs } from './prefsReplay.ts'
 import { useSessionStore } from './stores.ts'
@@ -54,6 +59,7 @@ export async function bootSessionWindow(override: BootOverride): Promise<void> {
         clearInterval(pollTimer)
         pollTimer = null
       }
+      flushAllDeltas()
       useChatStore.getState().finalize()
       getPaneSink()?.sessionEnded()
       clearActivity()

@@ -7,7 +7,7 @@
 /** Assistant turn: reasoning row (dsh ReasoningRow shape — collapsed summary
  * with shimmer while streaming) + markdown body with copy affordances. */
 
-import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { memo, useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import clsx from 'clsx'
 import type { AssistantNode } from '../../state/chatStore'
 import { useSettingsStore, useWorkPanelStore } from '../../state/stores'
@@ -17,14 +17,24 @@ import { ChevronRightIcon, SparkIcon } from '../icons'
 import { TextShimmer } from '../primitives'
 import { formatDuration } from '../format'
 import { thinkingPreview } from './thinkingPreview'
-import { useMarkdown } from './markdown'
+import { useMarkdownWithRefs, type MarkdownLabels } from './markdown'
 import { externalLinkAction } from './markdownLinks'
-import { useCheckedFileRefs } from '../../state/fileExistence'
+import { useEnsureFileRefs, useFileExistenceStore } from '../../state/fileExistence'
 import { openExternal } from '../../rpc/client'
 import { TurnActions } from './TurnActions'
 import css from './AssistantNodeView.module.css'
 
-export function AssistantNodeView({
+function useSinglePassMarkdown(text: string, labels: MarkdownLabels): string {
+  const missingPaths = useFileExistenceStore((state) => state.missing)
+  const { html, fileRefs } = useMarkdownWithRefs(text, labels, {
+    fileLinks: true,
+    missingPaths,
+  })
+  useEnsureFileRefs(fileRefs)
+  return html
+}
+
+export const AssistantNodeView = memo(function AssistantNodeView({
   node,
   canRetry = false,
   onRetry,
@@ -39,11 +49,7 @@ export function AssistantNodeView({
   const showThinking = useSettingsStore((state) => state.showThinking)
   const autoCollapseThinking = useSettingsStore((state) => state.autoCollapseThinking)
   const labels = { copy: t('chat.copy'), copied: t('chat.copied') }
-  // First render links every ref (the probe has not answered yet); once the
-  // existence store settles, refs to paths that are not there go plain.
-  const probedHtml = useMarkdown(node.text, labels, { fileLinks: true })
-  const missingPaths = useCheckedFileRefs(probedHtml)
-  const html = useMarkdown(node.text, labels, { fileLinks: true, missingPaths })
+  const html = useSinglePassMarkdown(node.text, labels)
   const hasThinking = node.thinking !== null && node.thinking.trim() !== ''
   const duration = node.durationMs !== null ? formatDuration(node.durationMs) : ''
 
@@ -134,6 +140,30 @@ export function AssistantNodeView({
       )}
     </div>
   )
+})
+
+function ThinkingBody({
+  text,
+  onBodyClick,
+  onBodyKeyDown,
+}: {
+  text: string
+  onBodyClick: (event: MouseEvent<HTMLDivElement>) => void
+  onBodyKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+}) {
+  const t = useT()
+  const labels = { copy: t('chat.copy'), copied: t('chat.copied') }
+  const html = useSinglePassMarkdown(text, labels)
+  return (
+    <div
+      className={clsx(css.thinkingBody, css.markdown)}
+      data-selectable
+      data-testid="thinking-body"
+      onClick={onBodyClick}
+      onKeyDown={onBodyKeyDown}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
 }
 
 function ThinkingRow({
@@ -151,13 +181,6 @@ function ThinkingRow({
 }) {
   const t = useT()
   const [open, setOpen] = useState(running || !autoCollapse)
-  // Reasoning is model markdown like the body: it renders through the same
-  // sanitizer, so code fences, lists, file references and their existence
-  // verdicts behave identically.
-  const labels = { copy: t('chat.copy'), copied: t('chat.copied') }
-  const probedHtml = useMarkdown(text, labels, { fileLinks: true })
-  const missingPaths = useCheckedFileRefs(probedHtml)
-  const html = useMarkdown(text, labels, { fileLinks: true, missingPaths })
   const summary = useMemo(() => thinkingPreview(text) || t('thinking.label'), [text, t])
   // A live row stays open; a settled row follows the preference.
   useEffect(() => {
@@ -185,13 +208,10 @@ function ThinkingRow({
         </span>
       </button>
       {open && (
-        <div
-          className={clsx(css.thinkingBody, css.markdown)}
-          data-selectable
-          data-testid="thinking-body"
-          onClick={onBodyClick}
-          onKeyDown={onBodyKeyDown}
-          dangerouslySetInnerHTML={{ __html: html }}
+        <ThinkingBody
+          text={text}
+          onBodyClick={onBodyClick}
+          onBodyKeyDown={onBodyKeyDown}
         />
       )}
     </div>

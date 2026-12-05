@@ -13,7 +13,7 @@ import { lastProjectCwd, rememberProjectCwd } from './lastCwd.ts'
 import { latestSessionForProject } from './latestSession.ts'
 import { spawnArgs } from './prefs.ts'
 import { restorePrefs } from './prefsReplay.ts'
-import { showFrameError } from './frameRouter.ts'
+import { clearPrimaryDeltas, showFrameError } from './frameRouter.ts'
 import { startFailureOf } from './startFailure.ts'
 import { TRANSCRIPT_PAGE_SIZE, olderPageCursor } from './transcriptWindow.ts'
 import { useChatStore } from './chatStore.ts'
@@ -159,6 +159,7 @@ export const transcriptSlice: StateCreator<AppState, [], [], TranscriptSlice> = 
       const transcript = (frame.transcript ?? []) as never
       const notices = (frame.notices ?? []) as never
       const compactions = (frame.compactions ?? []) as CompactionRecord[]
+      clearPrimaryDeltas()
       useChatStore.getState().loadSnapshot({
         type: 'result',
         id: '',

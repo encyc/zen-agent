@@ -24,6 +24,7 @@ import os
 import shutil
 import signal
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 
 __all__ = [
@@ -35,6 +36,7 @@ __all__ = [
     "ShellError",
     "command_env",
     "decode_output",
+    "is_sensitive_env_key",
     "kill_process_group",
     "resolve_cwd",
     "resolve_shell",
@@ -131,9 +133,84 @@ class OutputBuffer:
         )
 
 
-def command_env() -> dict[str, str]:
-    """Process environment with non-interactive defaults for unset keys."""
-    env = dict(os.environ)
+#: Exact environment variable names stripped from child shell processes unless
+#: explicitly opted back in via ``ZENAGENT_PASSTHROUGH_ENV`` or ``passthrough``.
+_SENSITIVE_ENV_NAMES = frozenset({
+    "API_KEY",
+    "SECRET_KEY",
+    "PRIVATE_KEY",
+    "AUTH_TOKEN",
+    "ACCESS_TOKEN",
+    "SESSION_TOKEN",
+    "APP_SECRET",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "OPENAI_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "OPENROUTER_API_KEY",
+    "KIMI_API_KEY",
+    "MOONSHOT_API_KEY",
+    "ZAI_API_KEY",
+    "ZAI_CODING_CN_API_KEY",
+    "OPENCODE_API_KEY",
+    "TAVILY_API_KEY",
+    "BRAVE_API_KEY",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AZURE_CLIENT_SECRET",
+    "GCP_SERVICE_ACCOUNT_KEY",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GITLAB_TOKEN",
+    "NPM_TOKEN",
+    "PYPI_TOKEN",
+    "HF_TOKEN",
+    "HUGGING_FACE_HUB_TOKEN",
+})
+
+#: Case-insensitive suffixes that mark credential/token variables.
+_SENSITIVE_ENV_SUFFIXES = (
+    "_API_KEY",
+    "_API_KEYS",
+    "_API_TOKEN",
+    "_SECRET_KEY",
+    "_ACCESS_KEY",
+    "_PRIVATE_KEY",
+    "_AUTH_TOKEN",
+    "_ACCESS_TOKEN",
+    "_SESSION_TOKEN",
+    "_CLIENT_SECRET",
+    "_APP_SECRET",
+)
+
+
+def is_sensitive_env_key(name: str) -> bool:
+    """Return True when ``name`` looks like a credential or API token key."""
+    upper = name.upper()
+    return upper in _SENSITIVE_ENV_NAMES or upper.endswith(_SENSITIVE_ENV_SUFFIXES)
+
+
+def _passthrough_keys(extra: Iterable[str]) -> set[str]:
+    allowed = {k.strip().upper() for k in extra if k and k.strip()}
+    raw = os.environ.get("ZENAGENT_PASSTHROUGH_ENV", "")
+    for item in raw.split(","):
+        cleaned = item.strip()
+        if cleaned:
+            allowed.add(cleaned.upper())
+    return allowed
+
+
+def command_env(*, passthrough: Iterable[str] = ()) -> dict[str, str]:
+    """Process environment with secrets scrubbed and non-interactive defaults."""
+    allowed = _passthrough_keys(passthrough)
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key.upper() in allowed or not is_sensitive_env_key(key)
+    }
     for key, value in NON_INTERACTIVE_ENV.items():
         env.setdefault(key, value)
     return env

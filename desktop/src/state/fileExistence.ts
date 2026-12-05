@@ -25,6 +25,10 @@ type ExistsSender = (message: { type: 'fs_exists'; path: string }) => Promise<un
 interface FileExistenceState {
   /** path → exists. A path appears only once its request settled. */
   verdicts: Record<string, boolean>
+  /** Subset of `verdicts` holding only `false` entries; its reference stays
+   * stable when existing files settle `true`, avoiding unnecessary markdown
+   * re-renders across the transcript. */
+  missing: Readonly<Record<string, boolean>>
   ensure(paths: readonly string[], send: ExistsSender): void
   /** Resolves when every in-flight probe has settled (tests await this). */
   drain(): Promise<void>
@@ -36,6 +40,7 @@ const pending = new Map<string, Promise<void>>()
 
 export const useFileExistenceStore = create<FileExistenceState>((set, get) => ({
   verdicts: {},
+  missing: {},
   ensure: (paths, send) => {
     for (const path of paths) {
       if (path in get().verdicts || pending.has(path)) continue
@@ -61,7 +66,10 @@ export const useFileExistenceStore = create<FileExistenceState>((set, get) => ({
             // Anything else (transport died, unknown frame): no verdict, the
             // ref keeps its link.
             if (verdict !== null) {
-              set((state) => ({ verdicts: { ...state.verdicts, [path]: verdict } }))
+              set((state) => ({
+                verdicts: { ...state.verdicts, [path]: verdict },
+                missing: verdict === false ? { ...state.missing, [path]: false } : state.missing,
+              }))
             }
           } catch {
             // No verdict on a failed request; a later render probes again —
@@ -75,7 +83,7 @@ export const useFileExistenceStore = create<FileExistenceState>((set, get) => ({
   },
   reset: () => {
     pending.clear()
-    set({ verdicts: {} })
+    set({ verdicts: {}, missing: {} })
   },
   drain: () => Promise.all([...pending.values()]).then(() => undefined),
 }))
@@ -100,17 +108,23 @@ export function collectFileRefs(html: string): string[] {
   return [...paths]
 }
 
-/** Verdicts for one rendered markdown body: probes the refs it offers and
- * hands back the store's record for the renderer to consult. Stable identity
- * between verdict changes keeps `useMarkdown`'s memo honest. */
-export function useCheckedFileRefs(html: string): Readonly<Record<string, boolean>> {
-  const refs = useMemo(() => collectFileRefs(html), [html])
-  const verdicts = useFileExistenceStore((state) => state.verdicts)
+/** Probe a deduplicated list of workspace file refs collected during markdown
+ * rendering without triggering a second parse pass. */
+export function useEnsureFileRefs(refs: readonly string[]): void {
   useEffect(() => {
     if (refs.length === 0) return
     useFileExistenceStore.getState().ensure(refs, (message) =>
       useAppStore.getState().client().send(message, REQUEST_TIMEOUT_MS),
     )
   }, [refs])
+}
+
+/** Verdicts for one rendered markdown body: probes the refs it offers and
+ * hands back the store's record for the renderer to consult. Stable identity
+ * between verdict changes keeps `useMarkdown`'s memo honest. */
+export function useCheckedFileRefs(html: string): Readonly<Record<string, boolean>> {
+  const refs = useMemo(() => collectFileRefs(html), [html])
+  const verdicts = useFileExistenceStore((state) => state.verdicts)
+  useEnsureFileRefs(refs)
   return verdicts
 }

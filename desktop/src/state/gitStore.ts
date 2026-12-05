@@ -1,16 +1,17 @@
 /** Git tab state: the changes list and the per-file diff detail.
  *
- * `loadChanges` is polled (mounted, manual, and 500ms after the transcript
- * grows while the work panel is open — agent edits should appear without a
- * manual refresh); per-file diffs are fetched once per path+stage key and
- * cached for the store's lifetime. A failed refresh keeps the last payload
- * and flags `failed`, so the panel can offer retry over stale data instead
- * of flashing empty.
+ * `loadChanges` is polled (mounted, manual, 500ms after transcript growth, and
+ * 500ms after tool completions across the primary session or open split panes
+ * while the work panel is open); per-file diffs are cached per scope+path+stage
+ * key and invalidated whenever that scope reloads `loadChanges`. A failed
+ * refresh keeps the last payload and flags `failed`, so the panel can offer
+ * retry over stale data instead of flashing empty.
  */
 
 import { create } from 'zustand'
 import { useAppStore } from './appStore.ts'
 import { useChatStore } from './chatStore.ts'
+import { onToolExecutionEnd } from './frameRouter.ts'
 import { useWorkPanelStore } from './stores.ts'
 import type { GitChangesPayload, GitChangesResult, GitCommit, GitDiffPayload, GitDiffResult, GitLogResult, GitShowPayload, GitShowResult } from '../rpc/types.ts'
 import { mergeCommits } from '../shared/lanes.ts'
@@ -40,6 +41,22 @@ export interface GitScope {
 /** One diff cache key: the same path means different content per worktree. */
 export function diffKey(scope: GitScope | null, path: string, staged: boolean): string {
   return `${scope?.path ?? ''}:${path}:${staged ? 's' : 'w'}`
+}
+
+/** Monotonic generation bumped on every cache invalidation or clear so a
+ * slow in-flight `git_diff` response can never overwrite fresher cache state. */
+let diffGeneration = 0
+
+function invalidateScopeDiffs(scope: GitScope | null): void {
+  diffGeneration += 1
+  const prefix = `${scope?.path ?? ''}:`
+  for (const key of [...diffCache.keys()]) {
+    if (key.startsWith(prefix)) diffCache.delete(key)
+  }
+}
+
+function sameScope(a: GitScope | null, b: GitScope | null): boolean {
+  return (a?.path ?? null) === (b?.path ?? null)
 }
 
 interface GitState {
@@ -102,7 +119,25 @@ export const useGitStore = create<GitState>((set, get) => ({
           REQUEST_TIMEOUT_MS,
         )
       if (result.ok !== true) throw new Error('git_changes failed')
-      set({ changes: result.changes, failed: false })
+      if (!sameScope(get().scope, scope)) return
+      invalidateScopeDiffs(scope)
+      const selected = get().selected
+      const selectedFile = selected?.kind === 'file' ? selected : null
+      const stillPresent =
+        selectedFile !== null &&
+        result.changes.files.some(
+          (file) =>
+            file.path === selectedFile.path &&
+            (selectedFile.staged ? file.state === 'staged' : file.state !== 'staged'),
+        )
+      set({
+        changes: result.changes,
+        selected: selectedFile !== null && !stillPresent ? null : selected,
+        failed: false,
+      })
+      if (selectedFile !== null && stillPresent) {
+        void get().openFile(selectedFile.path, selectedFile.staged)
+      }
     } catch {
       set({ failed: true })
     }
@@ -188,6 +223,7 @@ export const useGitStore = create<GitState>((set, get) => ({
     const scope = get().scope
     const key = diffKey(scope, path, staged)
     if (diffCache.has(key)) return
+    const gen = diffGeneration
     try {
       const result = await useAppStore
         .getState()
@@ -197,6 +233,7 @@ export const useGitStore = create<GitState>((set, get) => ({
           REQUEST_TIMEOUT_MS,
         )
       if (result.ok !== true) throw new Error('git_diff failed')
+      if (gen !== diffGeneration || !sameScope(get().scope, scope)) return
       diffCache.set(key, result.diff)
       if (get().selected === selection) set({ selected: { ...selection } })
     } catch {
@@ -207,6 +244,11 @@ export const useGitStore = create<GitState>((set, get) => ({
   diffFor: (key) => diffCache.get(key) ?? null,
 
   clear: () => {
+    if (refreshTimer !== null) {
+      clearTimeout(refreshTimer)
+      refreshTimer = null
+    }
+    diffGeneration += 1
     diffCache.clear()
     showCache.clear()
     logSkip = 0
@@ -223,16 +265,25 @@ export const useGitStore = create<GitState>((set, get) => ({
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
-/** Agent tool calls append transcript nodes; while the work panel is open a
- * burst of growth collapses into one delayed refresh. */
-useChatStore.subscribe((state, prev) => {
-  if (state.nodes.length === prev.nodes.length) return
+function scheduleGitRefresh(): void {
   if (!useWorkPanelStore.getState().open) return
   if (refreshTimer !== null) clearTimeout(refreshTimer)
   refreshTimer = setTimeout(() => {
     refreshTimer = null
+    if (!useWorkPanelStore.getState().open) return
     const git = useGitStore.getState()
     void git.loadChanges()
     if (git.log !== null) void git.loadLog()
   }, REFRESH_DEBOUNCE_MS)
+}
+
+/** Agent tool calls append transcript nodes; while the work panel is open a
+ * burst of growth collapses into one delayed refresh. */
+useChatStore.subscribe((state, prev) => {
+  if (state.nodes.length === prev.nodes.length) return
+  scheduleGitRefresh()
 })
+
+/** Tool completions in either the primary session or any open split pane
+ * refresh the work panel even when the primary transcript length is unchanged. */
+onToolExecutionEnd(scheduleGitRefresh)

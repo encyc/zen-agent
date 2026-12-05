@@ -10,8 +10,6 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-#[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -998,12 +996,7 @@ pub fn open_external(url: String) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd")
-            .args(["/C", "start", "", &url])
-            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        open_url_windows(&url)
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -1015,16 +1008,74 @@ pub fn open_external(url: String) -> Result<(), String> {
     }
 }
 
-/// The scheme allowlist the shell hop relies on: http(s) only, bounded length,
-/// no control characters (a \n in a URL could splice shell arguments).
+/// Launch a validated http(s) URL directly through the Windows shell API
+/// (`ShellExecuteW`) instead of `cmd /C start`, so shell metacharacters like
+/// `&`, `|`, `^`, `%`, and `"` in query strings can never be interpreted as
+/// command separators.
+#[cfg(target_os = "windows")]
+fn open_url_windows(url: &str) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut std::ffi::c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
+    }
+
+    const SW_SHOWNORMAL: i32 = 1;
+    let op: Vec<u16> = OsStr::new("open").encode_wide().chain(Some(0)).collect();
+    let target: Vec<u16> = OsStr::new(url).encode_wide().chain(Some(0)).collect();
+    // SAFETY: `op` and `target` are NUL-terminated UTF-16 buffers valid for the
+    // duration of the synchronous call; unused pointer arguments are null.
+    let rc = unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            op.as_ptr(),
+            target.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if rc > 32 {
+        Ok(())
+    } else {
+        Err(format!("ShellExecuteW failed with code {rc}"))
+    }
+}
+
+/// The scheme allowlist the external opener relies on: http(s) only, non-empty
+/// host authority, bounded length, and no control, whitespace, or quote chars.
 fn is_openable_http_url(url: &str) -> bool {
     if url.len() > 2048 {
         return false;
     }
-    if url.chars().any(|c| c.is_control()) {
+    if url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"') {
         return false;
     }
-    url.starts_with("http://") || url.starts_with("https://")
+    let rest = if let Some(s) = url.strip_prefix("https://") {
+        s
+    } else if let Some(s) = url.strip_prefix("http://") {
+        s
+    } else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, hp)| hp);
+    let host = if let Some(after_bracket) = host_port.strip_prefix('[') {
+        after_bracket.split(']').next().unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    !host.is_empty()
 }
 
 #[cfg(test)]
@@ -1035,6 +1086,16 @@ mod open_external_tests {
     fn accepts_only_http_and_https() {
         assert!(is_openable_http_url("https://example.com/x"));
         assert!(is_openable_http_url("http://example.com"));
+        assert!(is_openable_http_url("http://[::1]:8080/health"));
+        assert!(is_openable_http_url("https://example.com/path?a=1&b=2#top"));
+        assert!(!is_openable_http_url("http://"));
+        assert!(!is_openable_http_url("https://"));
+        assert!(!is_openable_http_url("https:///only-path"));
+        assert!(!is_openable_http_url("https://user:pass@"));
+        assert!(!is_openable_http_url("https://:80/path"));
+        assert!(!is_openable_http_url("https://example.com/\"calc\""));
+        assert!(!is_openable_http_url("https://example.com/a b"));
+        assert!(!is_openable_http_url("https://example.com/\tx"));
         assert!(!is_openable_http_url("file:///etc/passwd"));
         assert!(!is_openable_http_url("javascript:alert(1)"));
         assert!(!is_openable_http_url("https://x\nrm -rf /"));

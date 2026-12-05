@@ -2,7 +2,7 @@
  * title, summary, state cue, duration/diff totals suffix, and a lazily
  * mounted body (diff block, terminal-ish output, or IN/OUT card). */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import type { ToolNode } from '../../state/chatStore'
 import { useAppStore } from '../../state/appStore'
@@ -135,7 +135,7 @@ function parseDiff(diff: string): { lines: DiffLine[]; added: number; removed: n
   return { lines, added, removed, truncated: rawLines.length > DIFF_MAX_LINES }
 }
 
-export function ToolRowView({ node }: { node: ToolNode }) {
+export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const running = node.state === 'running'
@@ -362,7 +362,7 @@ export function ToolRowView({ node }: { node: ToolNode }) {
       )}
     </div>
   )
-}
+})
 
 function formatArgs(args: Record<string, unknown>): string {
   const text = JSON.stringify(args, null, 2)
