@@ -26,10 +26,14 @@ from pathlib import Path
 from typing import Any
 
 from zenagent.agent.protocol import AgentTool
-from zenagent.app.automation_due import effective_anchor
-from zenagent.app.automation_run import dispatch_run
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import (
+from zenagent.automations.due import effective_anchor
+from zenagent.automations.runner import (
+    RunSetupError,
+    dispatch_run,
+    trash_run_sessions,
+)
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import (
     RunLog,
     Task,
     TaskStore,
@@ -313,8 +317,6 @@ def _delete(root: Path, args: dict) -> tuple[str, bool]:
     task = find_task(_scoped(store, root), key)
     if task is None:
         return f"No automation {key!r} in this project.", True
-    from zenagent.app.automation_run import trash_run_sessions
-
     trashed = trash_run_sessions(task.id)
     store.remove(task.id)
     detail = f" {len(trashed)} unclaimed run log(s) went to trash." if trashed else ""
@@ -325,8 +327,6 @@ def _delete(root: Path, args: dict) -> tuple[str, bool]:
 
 
 async def _run(root: Path, args: dict) -> tuple[str, bool]:
-    from zenagent.app.automation_run import RunSetupError
-
     key = str(args.get("id") or "").strip()
     if not key:
         return "run needs the task id.", True
