@@ -112,7 +112,21 @@ async def _run(args) -> int:
         await host.close()
 
 
+def _ensure_utf8_stdio() -> None:
+    """Force UTF-8 on stdio streams so Windows cp936/cp1252 never breaks JSONL."""
+    for stream, err_mode in (
+        (sys.stdin, "strict"),
+        (sys.stdout, "strict"),
+        (sys.stderr, "replace"),
+    ):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            with contextlib.suppress(OSError, ValueError):
+                reconfigure(encoding="utf-8", errors=err_mode)
+
+
 def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_stdio()
     from zenagent.cli.flags import add_runtime_flags
 
     parser = argparse.ArgumentParser(

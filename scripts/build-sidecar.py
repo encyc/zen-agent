@@ -87,12 +87,17 @@ def host_triple(rustc_output: str) -> str:
 
 
 def smoke_env(base: Mapping[str, str], home: Path) -> dict[str, str]:
-    """A clean environment: no provider keys, isolated HOME and update cache."""
-    env = {key: value for key, value in base.items() if not key.endswith("_API_KEY")}
-    env.pop("ZENAGENT_NO_UPDATE_CHECK", None)
+    """A clean environment: no provider keys, isolated HOME/USERPROFILE and UTF-8 stdio."""
+    env = {
+        key: value
+        for key, value in base.items()
+        if not key.endswith("_API_KEY") and not key.startswith("ZENAGENT_")
+    }
     env["HOME"] = str(home)
     env["USERPROFILE"] = str(home)
     env["ZENAGENT_UPDATE_CACHE_PATH"] = str(Path(home) / "update.json")
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     return env
 
 
@@ -173,6 +178,48 @@ def build(out_dir: Path, triple: str, project_root: Path = ROOT) -> Path:
         shutil.rmtree(work, ignore_errors=True)
 
 
+_BOOT_SMOKE_REQUESTS: tuple[dict[str, object], ...] = (
+    {"type": "hello", "id": "smoke"},
+    {"type": "status", "id": "s_status"},
+    {"type": "transcript", "id": "s_transcript"},
+    {"type": "models", "id": "s_models"},
+    {"type": "commands", "id": "s_commands"},
+    {"type": "prefs", "id": "s_prefs"},
+    {"type": "session", "op": "list", "scope": "all", "id": "s_sessions"},
+    {"type": "secrets", "op": "list", "id": "s_secrets"},
+    {"type": "git_changes", "id": "s_git"},
+    {"type": "fs_list", "id": "s_fs"},
+    {"type": "shutdown", "id": "bye"},
+)
+
+
+def boot_frames_ok(stdout: str) -> bool:
+    """Confirm every first-paint RPC boot request answered ``ok: true``."""
+    import json
+
+    by_id: dict[str, dict] = {}
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            frame = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(frame, dict) and isinstance(frame.get("id"), str):
+            by_id[frame["id"]] = frame
+
+    required_ids = [
+        str(req["id"]) for req in _BOOT_SMOKE_REQUESTS if req["id"] != "bye"
+    ]
+    for req_id in required_ids:
+        frame = by_id.get(req_id)
+        if frame is None or frame.get("type") != "result" or frame.get("ok") is not True:
+            return False
+    hello = by_id["smoke"]
+    return isinstance(hello.get("protocol_version"), int)
+
+
 def hello_ok(stdout: str) -> bool:
     """Confirm the frozen ``zen rpc`` answered ``hello`` with a protocol version."""
     import json
@@ -197,7 +244,9 @@ def hello_ok(stdout: str) -> bool:
 
 
 def smoke(binary: Path, version: str, home: Path) -> None:
-    """Prove the frozen binary runs, reads its data files and answers ``hello``."""
+    """Prove the frozen binary runs, reads its data files and passes full first-paint boot."""
+    import json
+
     env = smoke_env(os.environ, home)
 
     reported = subprocess.run(
@@ -210,17 +259,21 @@ def smoke(binary: Path, version: str, home: Path) -> None:
             f"{version}: {banner.strip()!r}"
         )
 
+    workspace = home / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    payload = "\n".join(json.dumps(req) for req in _BOOT_SMOKE_REQUESTS) + "\n"
     booted = subprocess.run(
-        [str(binary), "rpc", "--no-mcp"],
-        input='{"type":"hello","id":"smoke"}\n{"type":"shutdown","id":"bye"}\n',
+        [str(binary), "rpc", "--no-mcp", "--cwd", str(workspace)],
+        input=payload,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         env=env,
         check=False,
     )
-    if booted.returncode != 0 or not hello_ok(booted.stdout):
+    if booted.returncode != 0 or not boot_frames_ok(booted.stdout):
         raise SystemExit(
-            "build-sidecar: smoke failed — `zen rpc` did not answer hello "
+            "build-sidecar: smoke failed — `zen rpc` did not pass first-paint boot "
             f"(exit {booted.returncode}): "
             f"{(booted.stderr or booted.stdout).strip()[-800:]!r}"
         )

@@ -420,6 +420,10 @@ fn start_rpc_blocking(
     }
     command
         .envs(shell_env)
+        // Windows defaults stdio to legacy OEM/GBK code pages; the JSONL wire
+        // is strictly UTF-8, so force UTF-8 mode on the sidecar child.
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONIOENCODING", "utf-8")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

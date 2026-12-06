@@ -41,6 +41,9 @@ def test_smoke_env_drops_provider_keys_and_pins_home(tmp_path):
     assert "DEEPSEEK_API_KEY" not in env
     assert env["PATH"] == "/bin"
     assert env["HOME"] == str(tmp_path)
+    assert env["USERPROFILE"] == str(tmp_path)
+    assert env["PYTHONUTF8"] == "1"
+    assert env["PYTHONIOENCODING"] == "utf-8"
 
 
 def test_missing_key_ok_accepts_the_bootstrap_error_only():
@@ -59,3 +62,20 @@ def test_hello_ok_requires_a_matching_result_frame():
     )
     assert not builder().hello_ok('{"type":"error","id":"smoke","message":"boom"}\n')
     assert not builder().hello_ok("")
+
+
+def test_boot_frames_ok_requires_every_first_paint_response():
+    import json
+
+    mod = builder()
+    lines = []
+    for req in mod._BOOT_SMOKE_REQUESTS:
+        if req["id"] == "bye":
+            continue
+        frame: dict[str, object] = {"type": "result", "id": req["id"], "ok": True}
+        if req["id"] == "smoke":
+            frame["protocol_version"] = 4
+        lines.append(json.dumps(frame))
+    assert mod.boot_frames_ok("\n".join(lines) + "\n")
+    # Dropping any single first-paint response fails the smoke check.
+    assert not mod.boot_frames_ok("\n".join(lines[:-1]) + "\n")

@@ -73,6 +73,30 @@ jobs:
       - run: cargo check --manifest-path desktop/src-tauri/Cargo.toml
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml
 
+  # Cold-start first-launch verification on Linux, macOS, and Windows: spawns a
+  # real `zen rpc` child against an empty HOME/USERPROFILE, zero API keys, and
+  # a non-ASCII non-git workspace so brand-new-machine initialization bugs
+  # (keyless boot, legacy Windows code pages, missing git/sandbox) fail PR CI.
+  cold-start:
+    name: cold-start (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Sync runtime + dev tools
+        run: uv sync --extra cli --dev
+      - name: Run brand-new-machine cold-start smoke tests
+        run: uv run pytest tests/test_cold_start.py tests/test_sidecar_build.py -q
+
   # Everything above compiles on Unix, so a #[cfg(windows)] block is never even
   # parsed. v0.13.9 shipped a Windows-only build error that way and the release
   # workflow — the only place that compiles for Windows — caught it hours later.
