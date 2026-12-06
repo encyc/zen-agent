@@ -93,11 +93,12 @@ class ModelsMixin:
         cycling must not drift: the banner healing, the confirmation toast and
         the status repaint happen here once.
         """
+        had_missing_key = bool(self.runtime.missing_api_key)
         result = self.models.switch(model_id)
         if not result.ok:
             self.notify(result.reason or t("tui.app.switch_failed"))
             return
-        if self.runtime.missing_api_key:
+        if had_missing_key:
             # Picking a model that already has a key heals the banner.
             self.runtime.missing_api_key = None
             self.chat.clear_last_error()

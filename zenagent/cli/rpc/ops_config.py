@@ -66,6 +66,15 @@ def _handle_prefs(request: dict, request_id) -> dict:
     }
 
 
+def _switch_model(models, runtime, chat, model_id: str):
+    """Switch models and clear any missing-key banner when recovery succeeds."""
+    had_missing_key = bool(getattr(runtime, "missing_api_key", None))
+    result = models.switch(model_id)
+    if result.ok and had_missing_key and chat is not None:
+        chat.clear_last_error()
+    return result
+
+
 class ConfigOps:
     """Mixin: see server.py for the composed RpcServer."""
 
@@ -107,7 +116,7 @@ class ConfigOps:
                 }
             )
             return True
-        result = self.models.switch(model_id)
+        result = _switch_model(self.models, self.runtime, self.chat, model_id)
         self._send(
             {
                 "type": "result",
