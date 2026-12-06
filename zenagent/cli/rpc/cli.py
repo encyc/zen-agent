@@ -30,7 +30,7 @@ async def _run(args) -> int:
     from zenagent.app.bootstrap import prepare
     from zenagent.app.modes import resolve_mode
     from zenagent.app.runtime import RuntimeOptions
-    from zenagent.cli.rpc.host import RpcHost
+    from zenagent.cli.rpc.host import RpcHost, note_missing_key
     from zenagent.cli.rpc.slot import RuntimeSlot
 
     # Resolve the mode exactly like the other frontends: an explicit --mode
@@ -67,13 +67,16 @@ async def _run(args) -> int:
         memory=args.memory,
     )
     try:
-        prepared = await prepare(options, assume_yes=args.yes)
+        prepared = await prepare(
+            options, assume_yes=args.yes, allow_missing_key=True
+        )
     except KeyError as exc:
         print(f"zenagent: unknown model: {exc}", file=sys.stderr)
         return 2
     except (RuntimeError, LookupError) as exc:
         print(f"zenagent: {exc}", file=sys.stderr)
         return 2
+    note_missing_key(prepared, options.model_id)
     for warning in prepared.runtime.warnings:
         print(f"zenagent: {warning}", file=sys.stderr)
 

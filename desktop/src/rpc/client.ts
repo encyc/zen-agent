@@ -239,9 +239,21 @@ export class RpcClient {
    * Resolves with the host's active project root, which every routed request
    * then names. */
   async handshake(): Promise<string> {
-    const frame = await this.send<{ protocol_version?: unknown; active?: unknown }>({
+    const frame = await this.send<{
+      type?: unknown
+      message?: unknown
+      protocol_version?: unknown
+      active?: unknown
+    }>({
       type: 'hello',
     })
+    if (frame.type === 'error') {
+      const detail =
+        typeof frame.message === 'string' && frame.message.trim() !== ''
+          ? frame.message.trim()
+          : 'zen rpc exited before handshake'
+      throw new Error(detail)
+    }
     if (frame.protocol_version !== PROTOCOL_VERSION) {
       throw {
         code: 'protocol_mismatch',

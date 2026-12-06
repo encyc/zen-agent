@@ -51,3 +51,11 @@ def test_missing_key_ok_accepts_the_bootstrap_error_only():
         "Traceback (most recent call last):\nModuleNotFoundError: rich\n"
     )
     assert not builder().missing_key_ok("")
+
+
+def test_hello_ok_requires_a_matching_result_frame():
+    assert builder().hello_ok(
+        '{"type":"result","id":"smoke","ok":true,"protocol_version":4,"active":"/tmp"}\n'
+    )
+    assert not builder().hello_ok('{"type":"error","id":"smoke","message":"boom"}\n')
+    assert not builder().hello_ok("")

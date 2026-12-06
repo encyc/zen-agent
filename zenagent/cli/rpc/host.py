@@ -70,6 +70,20 @@ def _session_file_readable(path: Path) -> bool:
     return False
 
 
+def note_missing_key(prepared, fallback_model: str | None = None) -> None:
+    """Surface a gentle banner on keyless RPC boot instead of aborting startup."""
+    missing = getattr(prepared.runtime, "missing_api_key", None)
+    if not missing or prepared.chat is None:
+        return
+    from zenagent.i18n import t
+
+    model = getattr(prepared.runtime, "model", None)
+    model_id = model.id if model is not None else (fallback_model or "")
+    prepared.chat.set_last_error(
+        t("runtime.missing_key", model=model_id, env=missing)
+    )
+
+
 class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
     """Reads requests, routes them to a project slot, and frames the answers."""
 
@@ -658,9 +672,11 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                 options,
                 stream_fn=self._stream_fn,
                 assume_yes=self._assume_yes,
+                allow_missing_key=True,
             )
         except SessionLeaseBusy as exc:
             raise Refusal(str(exc), code="session_lease_busy") from exc
+        note_missing_key(prepared, options.model_id)
         if self._warn is not None:
             for warning in prepared.runtime.warnings:
                 self._warn(warning)

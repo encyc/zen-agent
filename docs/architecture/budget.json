@@ -18,7 +18,7 @@
     "zenagent.cli.rpc.server.RpcServer": {
       "public": 10,
       "attrs": 22,
-      "wmc": 544
+      "wmc": 539
     },
     "zenagent.cli.tui.app.ZenAgentApp": {
       "public": 80,

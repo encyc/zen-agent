@@ -588,3 +588,57 @@ def test_session_summary_carries_archive_fields_and_the_archive_op():
         assert field in summary.group(0)
     assert "export interface SessionArchiveRequest" in ts
     assert "archived: boolean" in ts
+
+
+def test_rpc_cli_starts_without_api_key_and_heals_after_secrets_set(
+    tmp_path, monkeypatch, app_env, capsys
+):
+    """Desktop sidecar must boot even without an API key so Settings can save one."""
+    import io
+
+    from zenagent import settings
+    from zenagent.cli.rpc import cli as rpc_cli
+
+    for env_name in ("DEEPSEEK_API_KEY", "ZAI_CODING_CN_API_KEY", "OPENCODE_API_KEY"):
+        monkeypatch.delenv(env_name, raising=False)
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    settings.clear_cache()
+
+    project_dir = tmp_path / "proj"
+    project_dir.mkdir()
+    script = "\n".join(
+        [
+            json.dumps({"type": "hello", "id": "h1"}),
+            json.dumps({"type": "status", "id": "s1"}),
+            json.dumps(
+                {
+                    "type": "secrets",
+                    "op": "set",
+                    "id": "k1",
+                    "name": "DEEPSEEK_API_KEY",
+                    "value": "sk-from-desktop",
+                }
+            ),
+            json.dumps({"type": "status", "id": "s2"}),
+            json.dumps({"type": "shutdown", "id": "q1"}),
+        ]
+    ) + "\n"
+    monkeypatch.setattr("sys.stdin", io.StringIO(script))
+
+    code = rpc_cli.main(
+        ["--no-mcp", "--no-skills", "--no-templates", "--cwd", str(project_dir)]
+    )
+    assert code == 0
+
+    frames = [
+        json.loads(line)
+        for line in capsys.readouterr().out.splitlines()
+        if line.strip()
+    ]
+    by_id = {f.get("id"): f for f in frames if isinstance(f, dict) and "id" in f}
+    assert by_id["h1"]["ok"] is True
+    assert isinstance(by_id["h1"]["protocol_version"], int)
+    assert "DEEPSEEK_API_KEY" in by_id["s1"].get("last_error", "")
+    assert by_id["k1"]["ok"] is True
+    assert by_id["s2"].get("last_error", "") == ""
+    assert settings.get_api_key("DEEPSEEK_API_KEY") == "sk-from-desktop"

@@ -173,8 +173,31 @@ def build(out_dir: Path, triple: str, project_root: Path = ROOT) -> Path:
         shutil.rmtree(work, ignore_errors=True)
 
 
+def hello_ok(stdout: str) -> bool:
+    """Confirm the frozen ``zen rpc`` answered ``hello`` with a protocol version."""
+    import json
+
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            frame = json.loads(line)
+        except ValueError:
+            continue
+        if (
+            isinstance(frame, dict)
+            and frame.get("type") == "result"
+            and frame.get("id") == "smoke"
+            and frame.get("ok") is True
+            and isinstance(frame.get("protocol_version"), int)
+        ):
+            return True
+    return False
+
+
 def smoke(binary: Path, version: str, home: Path) -> None:
-    """Prove the frozen binary runs, reads its data files and reaches bootstrap."""
+    """Prove the frozen binary runs, reads its data files and answers ``hello``."""
     env = smoke_env(os.environ, home)
 
     reported = subprocess.run(
@@ -189,15 +212,15 @@ def smoke(binary: Path, version: str, home: Path) -> None:
 
     booted = subprocess.run(
         [str(binary), "rpc", "--no-mcp"],
-        stdin=subprocess.DEVNULL,
+        input='{"type":"hello","id":"smoke"}\n{"type":"shutdown","id":"bye"}\n',
         capture_output=True,
         text=True,
         env=env,
         check=False,
     )
-    if booted.returncode != 2 or not missing_key_ok(booted.stderr):
+    if booted.returncode != 0 or not hello_ok(booted.stdout):
         raise SystemExit(
-            "build-sidecar: smoke failed — `zen rpc` did not reach bootstrap "
+            "build-sidecar: smoke failed — `zen rpc` did not answer hello "
             f"(exit {booted.returncode}): "
             f"{(booted.stderr or booted.stdout).strip()[-800:]!r}"
         )

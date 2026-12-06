@@ -27,6 +27,22 @@ from zenagent.limits import (
 __all__ = ["SecretsOps"]
 
 
+def _reload_runtime_key(runtime, chat, catalog: dict, name: str) -> None:
+    """Adopt a set/cleared key in the live agent and clear any stale missing-key banner."""
+    if runtime is None:
+        return
+    current = getattr(runtime, "model", None)
+    provider = catalog.get(current.provider) if current is not None else None
+    if provider is None or provider.api_key_env != name:
+        return
+    if runtime.reload_api_key():
+        if chat is not None:
+            chat.clear_last_error()
+    else:
+        runtime.agent.api_key = ""
+        runtime.missing_api_key = name
+
+
 class SecretsOps:
     """Mixin: the secrets/limits ops of the composed RpcServer."""
 
@@ -133,18 +149,9 @@ class SecretsOps:
 
     def _reload_key(self, name: str) -> None:
         """Adopt a set/cleared key in the live agent when it drives the model."""
-        runtime = self.runtime
-        if runtime is None:
-            return
-        current = getattr(runtime, "model", None)
-        provider = (
-            self._model_catalog().get(current.provider) if current is not None else None
+        _reload_runtime_key(
+            self.runtime, getattr(self, "chat", None), self._model_catalog(), name
         )
-        if provider is None or provider.api_key_env != name:
-            return
-        if not runtime.reload_api_key():
-            runtime.agent.api_key = ""
-            runtime.missing_api_key = name
 
     async def _secrets_test(self, request: dict, request_id) -> None:
         from zenagent.app import probes

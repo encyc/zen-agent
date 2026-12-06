@@ -83,6 +83,7 @@ class ModelManager:
             # provider" read; leaving it at the bootstrap model re-authenticated
             # the wrong provider after a switch.
             self.runtime.model = self.runtime.agent.model
+            self.runtime.missing_api_key = None
         return result
 
 

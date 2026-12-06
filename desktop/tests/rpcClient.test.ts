@@ -169,3 +169,38 @@ test('handshake adopts the host’s active project for later requests', async ()
   assert.equal(payload.project, '/work/q')
   assert.match(payload.id as string, /^r[a-z0-9]{4}\d+$/)
 })
+
+test('handshake surfaces an error frame as a plain Error instead of protocol_mismatch', async () => {
+  const recorder = record(() => ({
+    type: 'error',
+    id: 'r1',
+    message: 'the zen rpc process exited',
+  }))
+  _useBridge(recorder.bridge)
+  const client = new RpcClient()
+
+  await assert.rejects(
+    client.handshake(),
+    (error: unknown) =>
+      error instanceof Error && error.message === 'the zen rpc process exited',
+  )
+})
+
+test('handshake rejects with protocol_mismatch only when the server answered another version', async () => {
+  const recorder = record(() => ({
+    type: 'result',
+    id: 'r1',
+    ok: true,
+    protocol_version: 3,
+  }))
+  _useBridge(recorder.bridge)
+  const client = new RpcClient()
+
+  await assert.rejects(
+    client.handshake(),
+    (error: unknown) =>
+      typeof error === 'object' &&
+      error !== null &&
+      (error as { code?: unknown }).code === 'protocol_mismatch',
+  )
+})
