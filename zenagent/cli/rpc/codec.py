@@ -187,6 +187,10 @@ def serialize_event(event: AgentEvent) -> dict:
     duration = getattr(event, "duration_ms", None)
     if duration is not None:
         payload["duration_ms"] = duration
+    for timing_field in ("started_at", "first_token_at", "turns"):
+        timing_val = getattr(event, timing_field, None)
+        if timing_val is not None:
+            payload[timing_field] = timing_val
     tool_stats = getattr(event, "tool_stats", None)
     if tool_stats:
         payload["tool_stats"] = tool_stats

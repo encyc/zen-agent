@@ -675,3 +675,40 @@ async def test_seatbelt_worktree_blocks_main_repo_hooks_and_config_writes(tmp_pa
         env=git_env,
     )
     assert rc_cfg != 0
+
+
+def test_extra_writable_filters_forbidden_paths_and_honors_setting_precedence(
+    tmp_path, monkeypatch
+):
+    from zenagent.tools.sandbox import resolve_active_policy, sandbox_status
+
+    ws = tmp_path / "ws"
+    safe_extra = tmp_path / "shared_out"
+    ws.mkdir()
+    safe_extra.mkdir()
+
+    fake_home = tmp_path / "home"
+    ssh_dir = fake_home / ".ssh"
+    ssh_dir.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(fake_home))
+
+    p = default_policy(
+        ws,
+        mode="workspace-write",
+        extra_writable=[safe_extra, ssh_dir, fake_home, Path("/")],
+    )
+    assert safe_extra.resolve() in p.writable_roots
+    assert ssh_dir.resolve() not in p.writable_roots
+    assert fake_home.resolve() not in p.writable_roots
+    assert Path("/").resolve() not in p.writable_roots
+
+    ro = default_policy(ws, mode="read-only", extra_writable=[safe_extra])
+    assert safe_extra.resolve() not in ro.writable_roots
+
+    # CLI setting overrides ZENAGENT_SANDBOX env var.
+    monkeypatch.setenv("ZENAGENT_SANDBOX", "off")
+    p_flag = resolve_active_policy(ws, setting="read-only", extra_writable=[safe_extra])
+    assert p_flag.mode == "read-only"
+    st = sandbox_status(override_setting="read-only")
+    assert st["sandbox_effective"] == "read-only"
+

@@ -39,12 +39,14 @@ TS_EVENT_TYPES_PATH = TS_PATH.parent / "types-events.ts"
 
 
 def test_request_kinds_match_ts_contract_list():
-    py = set(re.findall(r'kind == "([a-z_]+)"', RPC_PATH))
+    py = set(re.findall(r'\bkind == "([a-z_]+)"', RPC_PATH))
+    for group in re.findall(r"\bif kind in \(([^)]+)\)", RPC_PATH):
+        py.update(re.findall(r'"([a-z_]+)"', group))
     source = TS_PATH.read_text()
     match = re.search(r"export const REQUEST_KINDS = \[([^\]]*)\]", source, re.DOTALL)
     assert match, "desktop/src/rpc/types.ts lost REQUEST_KINDS"
     ts = set(re.findall(r"'([a-z_]+)'", match.group(1)))
-    assert {"hello"} <= py
+    assert {"hello", "prefs", "set_pref"} <= py
     assert py == ts, f"drift: python-only={sorted(py - ts)} ts-only={sorted(ts - py)}"
 
 
@@ -642,3 +644,95 @@ def test_rpc_cli_starts_without_api_key_and_heals_after_secrets_set(
     assert by_id["k1"]["ok"] is True
     assert by_id["s2"].get("last_error", "") == ""
     assert settings.get_api_key("DEEPSEEK_API_KEY") == "sk-from-desktop"
+
+
+def test_prefs_roundtrips_keep_awake(tmp_path, monkeypatch):
+    from zenagent import settings
+    from zenagent.cli.rpc.ops_config import _handle_prefs
+
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    settings.clear_cache()
+
+    initial = _handle_prefs({"type": "prefs"}, "p1")
+    assert initial["ok"] is True
+    assert initial["prefs"]["keep_awake"] is True
+    assert initial["prefs"]["goal_pause_on_session_switch"] is False
+
+    updated = _handle_prefs(
+        {"type": "set_pref", "name": "keep_awake", "value": False}, "p2"
+    )
+    assert updated["type"] == "result"
+    assert updated["ok"] is True
+    assert updated["prefs"]["keep_awake"] is False
+    assert settings.get_pref("keep_awake", True) is False
+
+
+def test_ops_runs_root_uses_active_property(tmp_path):
+    from types import SimpleNamespace
+
+    from zenagent.cli.rpc.ops_runs import RunsOps
+
+    default_dir = tmp_path / "default"
+    active_dir = tmp_path / "active"
+    default_dir.mkdir()
+    active_dir.mkdir()
+
+    class _FakeHost(RunsOps):
+        def __init__(self):
+            self._options = SimpleNamespace(root=default_dir)
+            self._slot = SimpleNamespace(server=SimpleNamespace(project=str(active_dir)))
+
+        @property
+        def active(self):
+            return self._slot
+
+    host = _FakeHost()
+    assert host._runs_root({}) == active_dir.resolve()
+
+
+async def test_rpc_slash_model_command_clears_missing_key_banner(
+    runtime_factory, monkeypatch
+):
+    from zenagent.app.chat import ChatController
+    from zenagent.app.commands import AppServices, build_default_commands
+    from zenagent.app.models import ModelManager
+    from zenagent.app.sessions import SessionManager
+    from zenagent.cli.rpc import RpcServer
+
+    runtime = await runtime_factory(stream_fn=_ok_stream())
+    chat = ChatController(runtime)
+    services = AppServices(
+        runtime=runtime,
+        chat=chat,
+        models=ModelManager(runtime),
+        sessions=SessionManager(runtime),
+    )
+    writes: list[str] = []
+
+    async def read_line() -> str | None:
+        return None
+
+    server = RpcServer(
+        runtime=runtime,
+        read_line=read_line,
+        write_line=writes.append,
+        chat=chat,
+        models=services.models,
+        sessions=services.sessions,
+        commands=build_default_commands(services),
+    )
+    runtime.missing_api_key = "MISSING_KEY"
+    chat.set_last_error("missing API key")
+    target_ref = f"{runtime.model.provider}/{runtime.model.id}"
+    monkeypatch.setattr(
+        services.models,
+        "switch",
+        lambda ref: type("R", (), {"ok": True, "reason": ""})(),
+    )
+    await server._handle_line(
+        json.dumps({"type": "command", "id": "c1", "name": "model", "argument": target_ref})
+    )
+    frame = json.loads(writes[-1])
+    assert frame["ok"] is True
+    assert chat.status.last_error == ""
+

@@ -125,7 +125,9 @@ async def test_load_replays_a_closed_chat_and_continues(app_env, tmp_path):
         }
     )
     loaded = await _wait_for(reopened, lambda f: f.get("id") == 2)
-    assert loaded.get("result") == {}, loaded
+    result = loaded.get("result") or {}
+    assert result.get("modes", {}).get("currentModeId") == "ask", loaded
+    assert any(opt["id"] == "mode" for opt in result.get("configOptions", [])), loaded
 
     replayed = [
         frame["params"]["update"]

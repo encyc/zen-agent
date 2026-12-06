@@ -141,6 +141,10 @@ def recompose(runtime: Runtime) -> None:
             runtime.agent.system_prompt = runtime._prompt_with_mode()
         return
 
+    gate_inner = getattr(getattr(runtime, "gate", None), "gate", getattr(runtime, "gate", None))
+    gate_policy = getattr(gate_inner, "policy", None)
+    extra_writable = tuple(getattr(gate_policy, "allow_outside", ()) or ())
+    sandbox_mode = getattr(getattr(runtime, "_options", None), "sandbox_mode", None)
     tools = base_tools(
         runtime.ask_tool,
         shell_max_output_bytes=runtime.limits.shell_max_output_bytes,
@@ -148,6 +152,8 @@ def recompose(runtime: Runtime) -> None:
         # The session tools read only this project's transcripts: pin them to
         # the runtime root rather than whatever cwd the process happens to have.
         session_root=runtime.root,
+        sandbox_mode=sandbox_mode,
+        extra_writable=extra_writable,
     )
     tools.extend(
         build_checkpoint_tools(lambda: getattr(runtime, "agent", None), runtime.rewind)

@@ -27,7 +27,7 @@ from zenagent.app.goal import (
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn, safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
-from zenagent.tools.sandbox import SandboxError
+from zenagent.tools.sandbox import SandboxError, SandboxSetting, resolve_active_policy
 from zenagent.tools.shell import (
     ShellError,
     command_env,
@@ -63,20 +63,29 @@ _SYSTEM_PROMPT = (
 class CheckVerifier:
     """Run the user-supplied shell command in the workspace."""
 
-    def __init__(self, timeout_s: float, cwd: Path) -> None:
+    def __init__(
+        self,
+        timeout_s: float,
+        cwd: Path,
+        *,
+        sandbox_mode: SandboxSetting | None = None,
+    ) -> None:
         self._timeout_s = timeout_s
         self._cwd = cwd
+        self._sandbox_mode = sandbox_mode
 
     async def verify(self, goal: GoalState, ctx: GoalTurnContext) -> GoalVerdict:
         command = goal.check
         if not command:
             return GoalVerdict("not_met", "no check command")
         try:
+            policy = resolve_active_policy(self._cwd, setting=self._sandbox_mode)
             with tempfile.TemporaryFile() as output:
                 process = await spawn_shell_process(
                     command,
                     cwd=self._cwd,
                     env=command_env(),
+                    sandbox=policy,
                     stdout=output,
                     stderr=asyncio.subprocess.STDOUT,
                 )

@@ -43,6 +43,7 @@ def _options(args: argparse.Namespace) -> RuntimeOptions:
         allow_outside=args.allow_outside or [],
         allow_destructive=args.allow_destructive,
         allow_protected=args.allow_protected,
+        sandbox_mode=args.sandbox,
         mode=mode,
         retries=args.retries,
         trace=args.trace,

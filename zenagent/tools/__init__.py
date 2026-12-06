@@ -7,6 +7,7 @@ supplies its instance. Add new static tools there.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from zenagent.tools.automations import build_automation_tools
 from zenagent.tools.bash import BASH, build_bash_tool
 from zenagent.tools.fs import EDIT_FILE, LIST_DIR, READ_FILE, WRITE_FILE
 from zenagent.tools.read_image import READ_IMAGE
+from zenagent.tools.sandbox import SandboxSetting
 from zenagent.tools.search import GLOB, GREP
 from zenagent.tools.sessions import build_session_tools
 from zenagent.tools.wait import WAIT
@@ -77,6 +79,8 @@ def base_tools(
     shell_max_output_bytes: int | None = None,
     cwd: Path | None = None,
     session_root: Path | None = None,
+    sandbox_mode: SandboxSetting | None = None,
+    extra_writable: Iterable[Path] = (),
 ) -> list[AgentTool]:
     """The full prompt-ordered set, with the per-Runtime ask instance slotted
     in where ``ASK`` used to sit (between WAIT and GLOB).
@@ -92,11 +96,18 @@ def base_tools(
     default ``None`` keeps the static roster -- and the v0.4.1 prompt golden
     snapshots -- unchanged.
     """
+    extra_roots = tuple(extra_writable)
     if cwd is None:
         bash = (
             BASH
             if shell_max_output_bytes is None
-            else build_bash_tool(shell_max_output_bytes)
+            and sandbox_mode is None
+            and not extra_roots
+            else build_bash_tool(
+                shell_max_output_bytes,
+                sandbox_mode=sandbox_mode,
+                extra_writable=extra_roots,
+            )
         )
         read_file = READ_FILE
         read_image = READ_IMAGE
@@ -106,7 +117,12 @@ def base_tools(
         glob = GLOB
         grep = GREP
     else:
-        bash = build_bash_tool(shell_max_output_bytes, cwd=cwd)
+        bash = build_bash_tool(
+            shell_max_output_bytes,
+            cwd=cwd,
+            sandbox_mode=sandbox_mode,
+            extra_writable=extra_roots,
+        )
         read_file = _bound(READ_FILE, cwd)
         read_image = _bound(READ_IMAGE, cwd)
         write_file = _bound(WRITE_FILE, cwd)

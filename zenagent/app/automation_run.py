@@ -200,6 +200,35 @@ async def run_headless(
         raise RunSetupError("automation headless preparer is not configured")
     session = prepare_run_session(task, task.run_count + 1, moment)
     run_id = new_run_id()
+
+    from zenagent.app.runtime_types import RuntimeOptions
+
+    is_read_only = task.permission == "read-only"
+    options = RuntimeOptions(
+        root=Path(task.project),
+        model_id=task.model or None,
+        thinking=task.thinking,
+        read_only=is_read_only,
+        mode="plan" if is_read_only else "auto",
+        resume=str(session),  # run on the session this round prepared
+    )
+    try:
+        prepared = await _prepare_headless(options)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            session.unlink(missing_ok=True)
+        raise
+    chat = prepared.chat
+    if chat is None:  # a prepare seam that asked for a view-less frontend
+        with contextlib.suppress(Exception):
+            await prepared.runtime.close()
+        with contextlib.suppress(OSError):
+            session.unlink(missing_ok=True)
+        raise RunSetupError(
+            "an automation round drives a ChatController; "
+            "the bootstrap returned none"
+        )
+
     row = RunRecord(
         run_id=run_id,
         task_id=task.id,
@@ -213,25 +242,14 @@ async def run_headless(
         started_at=int(moment),
         status="running",
     )
-    # Persist the round BEFORE it starts: while this row is on disk a desktop
-    # scheduler sees the task as in-flight (no double run across processes),
-    # and a crash here leaves a `running` line the next startup rewinds to
-    # `interrupted` — anchor back to `anchor`, slot caught up (spec §7.4).
+    # Persist the round once bootstrap succeeded and before the turn submits:
+    # while this row is on disk a desktop scheduler sees the task as in-flight
+    # (no double run across processes), and a mid-run crash leaves a `running`
+    # line the next startup rewinds to `interrupted` (spec §7.4).
     log = RunLog()
     log.append(row)
     TaskStore().update(task.id, run_count=row.run_number, anchor_at=int(moment))
 
-    from zenagent.app.runtime_types import RuntimeOptions
-
-    options = RuntimeOptions(
-        root=Path(task.project),
-        model_id=task.model or None,
-        thinking=task.thinking,
-        read_only=task.permission == "read-only",
-        mode="auto",
-        resume=str(session),  # run on the session this round prepared
-    )
-    prepared = await _prepare_headless(options)
     runtime = prepared.runtime
     runtime.auto_titler = None  # the session is already titled
     update_run_scope(runtime, kind="automation", label=task.title)
@@ -247,13 +265,6 @@ async def run_headless(
         )
     except Exception:  # noqa: BLE001, S110 - a lost mark must not cost the round
         pass
-
-    chat = prepared.chat
-    if chat is None:  # a prepare seam that asked for a view-less frontend
-        raise RunSetupError(
-            "an automation round drives a ChatController; "
-            "the bootstrap returned none"
-        )
     await chat.submit(wrap_prompt(task, task.run_count + 1, moment))
     idle = asyncio.create_task(chat.wait_for_idle())
     budget = timeout_s if timeout_s is not None else task.timeout_minutes * 60

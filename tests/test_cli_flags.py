@@ -31,6 +31,7 @@ SHARED_FLAGS = [
     "--allow-outside",
     "--allow-destructive",
     "--allow-protected",
+    "--sandbox",
 ]
 
 
@@ -77,3 +78,12 @@ def test_memory_flag_is_tri_state():
     assert parser.parse_args([]).memory is None
     assert parser.parse_args(["--memory"]).memory is True
     assert parser.parse_args(["--no-memory"]).memory is False
+
+
+def test_sandbox_flag_choices():
+    parser = argparse.ArgumentParser()
+    add_runtime_flags(parser)
+    assert parser.parse_args([]).sandbox is None
+    assert parser.parse_args(["--sandbox", "read-only"]).sandbox == "read-only"
+    assert parser.parse_args(["--sandbox", "off"]).sandbox == "off"
+

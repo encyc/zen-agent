@@ -73,6 +73,23 @@ def _check_secrets() -> Check:
     return Check("secrets", True, detail)
 
 
+def _check_sandbox() -> Check:
+    from zenagent.tools.sandbox import sandbox_status
+
+    info = sandbox_status()
+    backend = info["sandbox_backend"] or "none"
+    effective = info["sandbox_effective"] or "off"
+    configured = info["sandbox_mode"] or "auto"
+    env_override = info["sandbox_env_override"]
+    parts = [f"mode={configured}", f"effective={effective}", f"backend={backend}"]
+    if env_override:
+        parts.append(f"ZENAGENT_SANDBOX={env_override}")
+    if backend == "none" and sys.platform.startswith("linux"):
+        parts.append("(install bubblewrap / bwrap to enable OS sandboxing)")
+    ok = not (configured in ("workspace-write", "read-only") and backend == "none")
+    return Check("sandbox", ok, " · ".join(parts), advisory=not ok and configured == "auto")
+
+
 def _check_sessions_writable() -> Check:
     directory = sessions_dir()
     try:
@@ -122,6 +139,7 @@ def collect_checks(env: Mapping[str, str] | None = None) -> list[Check]:
 
     checks.append(_check_secrets())
     checks.append(_check_sessions_writable())
+    checks.append(_check_sandbox())
 
     for provider in catalog.values():
         # Settings (set in /settings) win; the environment is the fallback.

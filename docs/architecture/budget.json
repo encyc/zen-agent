@@ -32,16 +32,16 @@
       "lines": 270
     },
     "zenagent/cli/main.py::main": {
-      "cx": 57,
-      "lines": 242
+      "cx": 51,
+      "lines": 190
     },
     "zenagent/cli/render.py::render_command_result": {
-      "cx": 32,
-      "lines": 82
+      "cx": 7,
+      "lines": 41
     },
     "zenagent/cli/repl.py::repl": {
-      "cx": 132,
-      "lines": 599
+      "cx": 130,
+      "lines": 591
     },
     "zenagent/cli/rpc/host.py::RpcHost._handle_line": {
       "cx": 32,

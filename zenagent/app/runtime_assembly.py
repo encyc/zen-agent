@@ -241,6 +241,10 @@ def _resolve_model_and_gate(
         )
     elif hasattr(gate, "set_mode"):
         gate.set_mode(mode)
+        if options.read_only:
+            inner = getattr(gate, "gate", gate)
+            if hasattr(inner, "read_only"):
+                inner.read_only = True
     runtime.gate = gate
     return model, api_key, gate
 
@@ -351,7 +355,9 @@ async def _attach_agent_and_subscribers(
             max_tokens=runtime.limits.goal_verifier_max_tokens,
         ),
         check_verifier=CheckVerifier(
-            runtime.limits.goal_check_timeout_s, cwd=runtime.cwd
+            runtime.limits.goal_check_timeout_s,
+            cwd=runtime.cwd,
+            sandbox_mode=options.sandbox_mode,  # type: ignore[arg-type]
         ),
     )
     runtime._subscribe_hooks()

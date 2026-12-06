@@ -17,6 +17,7 @@ DEFERRED_COMMANDS = frozenset(
     {
         "clear",
         "compact",
+        "desktop",
         "export",
         "fork",
         "fresh",

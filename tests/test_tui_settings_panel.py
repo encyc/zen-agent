@@ -256,3 +256,38 @@ async def test_memory_row_hint_teaches_the_agents_md_trick(
         await pilot.pause()
 
         assert "AGENTS.md" in panel._description
+
+
+async def test_memory_row_opens_dropdown_via_activate_and_toggles(
+    fake_runtime, tmp_path, monkeypatch
+):
+    """Pressing Enter on the Memory row opens the dropdown and applies the choice."""
+    from zenagent import settings
+
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    settings.clear_cache()
+
+    fake_runtime.memory_enabled = False
+    app = ZenAgentApp(fake_runtime)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app._dispatch_command("settings", "")
+        await pilot.pause()
+        panel = app.screen
+        panel._show_section(3)  # session
+        await pilot.pause()
+
+        assert panel._current_value("memory") == "off"
+        await panel._activate("memory")
+        await pilot.pause()
+        assert panel._dropdown_row == "memory"
+
+        from textual.widgets import OptionList
+
+        dropdown_list = panel.query_one("#settings-dropdown-list", OptionList)
+        assert dropdown_list.highlighted == 1  # "off" is current
+        dropdown_list.highlighted = 0  # select "on"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert fake_runtime.memory_enabled is True
+        assert panel._current_value("memory") == "on"
+

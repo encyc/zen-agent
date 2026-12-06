@@ -543,7 +543,7 @@ export function SettingsPage() {
   const sandboxBackendLabel =
     sandboxBackend === 'seatbelt'
       ? 'macOS Seatbelt'
-      : sandboxBackend === 'bubblewrap'
+      : sandboxBackend === 'bwrap' || sandboxBackend === 'bubblewrap'
         ? 'Linux Bubblewrap'
         : sandboxBackend
   const sandboxDetail =

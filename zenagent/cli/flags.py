@@ -11,6 +11,7 @@ import argparse
 from zenagent.app.modes import MODES, normalize_mode
 
 THINKING_CHOICES = ("off", "low", "medium", "high", "max")
+SANDBOX_CHOICES = ("auto", "workspace-write", "read-only", "off")
 
 
 def _permission_mode(raw: str) -> str:
@@ -47,6 +48,7 @@ SHARED_FLAGS = (
     "--allow-outside",
     "--allow-destructive",
     "--allow-protected",
+    "--sandbox",
 )
 
 
@@ -97,6 +99,13 @@ def add_runtime_flags(parser: argparse.ArgumentParser) -> None:
         "--allow-protected",
         action="store_true",
         help="allow writes to protected credential paths",
+    )
+    parser.add_argument(
+        "--sandbox",
+        choices=SANDBOX_CHOICES,
+        default=None,
+        help="OS execution sandbox mode: auto | workspace-write | read-only | off "
+        "(overrides ZENAGENT_SANDBOX and saved preference)",
     )
     parser.add_argument(
         "--resume", nargs="?", const="latest", help="resume a session (Task 15)"

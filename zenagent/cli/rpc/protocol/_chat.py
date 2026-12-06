@@ -156,6 +156,24 @@ class SessionArchiveRequest(WireRequest):
     }
 
 
+class SessionForkRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"path": Field(STRING)}
+
+
+class SessionRenameRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "path": Field(STRING, required=True),
+        "title": Field(STRING, required=True),
+    }
+
+
+class SessionPinRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "path": Field(STRING, required=True),
+        "pinned": Field(BOOL, required=True),
+    }
+
+
 class _TranscriptPaging(WireRequest):
     """`limit`/`before` page the snapshot; a malformed cursor is ignored
     (paging is an optimization — the handler's _optional_count), not an
@@ -596,7 +614,18 @@ OPS: dict[str, OpSpec] = {
     "sessions": Field(list_of(ref("SessionSummary"))),
 }),
 "new": OpSpec("session", NoFields, {"path": Field(STRING)}),
-"fork": OpSpec("session", NoFields, {"path": Field(STRING)}),
+"fork": OpSpec("session", SessionForkRequest, {
+    "path": Field(STRING),
+    "opened": Field(BOOL),
+}),
+"rename": OpSpec("session", SessionRenameRequest, {
+    "path": Field(STRING),
+    "title": Field(STRING),
+}),
+"pin": OpSpec("session", SessionPinRequest, {
+    "path": Field(STRING),
+    "pinned": Field(BOOL),
+}),
 "resume": OpSpec("session", SessionPathRequest, {"path": Field(STRING)}),
 "import": OpSpec("session", SessionPathRequest, {"path": Field(STRING)}),
 "undo": OpSpec("session", NoFields, {

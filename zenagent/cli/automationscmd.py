@@ -444,7 +444,13 @@ def _run_now(store: TaskStore, args) -> int:
 
         return await dispatch_run(task)
 
-    row = asyncio.run(_go())
+    from zenagent.app.automation_run import RunSetupError
+
+    try:
+        row = asyncio.run(_go())
+    except (RunSetupError, RuntimeError, KeyError, ValueError, LookupError) as exc:
+        print(f"zen automations: {exc}", file=sys.stderr)
+        return 1
     if row.status == "running" and not row.session:
         print(f"{task.title}: the desktop app's scheduler took the ask (queued)")
         return 0

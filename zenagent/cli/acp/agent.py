@@ -137,7 +137,13 @@ class AcpAgent:
         # the load answers; it is not a turn, so no stopReason follows.
         for role, text in replay_messages(path):
             session.emit_replay(role, text)
-        return {}
+        return {
+            "modes": {
+                "currentModeId": prepared.runtime.mode,
+                "availableModes": _MODES,
+            },
+            "configOptions": session.config_options(),
+        }
 
     async def _prompt(self, params: dict) -> dict:
         session = self._get_session(params)

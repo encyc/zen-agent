@@ -178,3 +178,83 @@ async def test_a_headless_round_starts_on_the_bootstrapped_chat_controller(
     assert row.status == "done"
     assert row.summary == "无头结论"
     assert seen.get("views", True) is not False
+
+
+async def test_read_only_automation_headless_refuses_writes_through_real_prepare(
+    tmp_path, monkeypatch, app_env
+):
+    """A read-only task must keep gate.read_only=True and refuse write_file."""
+    from conftest import scripted_stream
+
+    from zenagent.app import bootstrap
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    target = project / "forbidden.txt"
+    task = _task(project, permission="read-only")
+    TaskStore().add(task)
+
+    real = bootstrap.prepare
+    captured_gate = []
+
+    async def prepare(options, **kwargs):
+        kwargs["stream_fn"] = scripted_stream(
+            [
+                ("tool", ("c1", "write_file", {"path": str(target), "content": "nope"})),
+                ("end", "tool_use"),
+            ],
+            [("text", "写操作被拒绝"), ("end", "stop")],
+        )
+        prepared = await real(options, **kwargs)
+        inner_gate = getattr(prepared.runtime.gate, "gate", prepared.runtime.gate)
+        captured_gate.append((prepared.runtime.mode, inner_gate.read_only))
+        return prepared
+
+    monkeypatch.setattr(bootstrap, "prepare", prepare)
+    row = await run_headless(task)
+    assert row.status == "done"
+    assert captured_gate == [("plan", True)]
+    assert not target.exists()
+
+
+async def test_automation_headless_setup_failure_leaves_no_running_row(
+    tmp_path, monkeypatch, app_env
+):
+    """If bootstrap fails before running, RunLog/TaskStore must stay clean."""
+    project = tmp_path / "proj"
+    project.mkdir()
+    task = _task(project)
+    TaskStore().add(task)
+
+    async def _boom(options, **kwargs):
+        raise RuntimeError("missing API key")
+
+    monkeypatch.setattr("zenagent.app.automation_run._prepare_headless", _boom)
+    try:
+        await run_headless(task)
+        raise AssertionError("expected RuntimeError")
+    except RuntimeError as exc:
+        assert "missing API key" in str(exc)
+
+    assert RunLog().history(task.id) == []
+    assert TaskStore().load()[0].run_count == 0
+
+
+def test_automations_cli_run_catches_setup_error(tmp_path, monkeypatch, app_env, capsys):
+    """``zen automations run`` prints setup errors cleanly and returns 1."""
+    from zenagent.cli.automationscmd import main as automations_main
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    task = _task(project)
+    TaskStore().add(task)
+
+    async def _boom(options, **kwargs):
+        raise RuntimeError("missing API key")
+
+    monkeypatch.setattr("zenagent.app.automation_run._prepare_headless", _boom)
+    rc = automations_main(["run", task.id])
+    assert rc == 1
+    captured = capsys.readouterr()
+    assert "missing API key" in captured.err
+

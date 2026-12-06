@@ -330,7 +330,15 @@ class SettingsPanel(ModalScreen[None]):
     #: Rows that edit through the dropdown; ``Enter`` shows every option with
     #: the current one marked, ↑/↓ moves, ``Enter`` applies, ``Esc`` cancels.
     _CHOICE_ROWS: ClassVar[frozenset[str]] = frozenset(
-        {"theme", "language", "thinking", "model", "search-provider", "goal-pause"}
+        {
+            "theme",
+            "language",
+            "thinking",
+            "model",
+            "search-provider",
+            "goal-pause",
+            "memory",
+        }
     )
 
     #: Rows whose editor is a bottom-anchored palette. The page hides while
@@ -361,6 +369,8 @@ class SettingsPanel(ModalScreen[None]):
                 if settings_module.get_pref("goal_pause_on_session_switch", False)
                 else "off"
             )
+        if row_value == "memory":
+            return "on" if self._app.runtime.memory_enabled else "off"
         return None
 
     def _options_for(self, row_value: str) -> list[tuple[str, str, object]]:

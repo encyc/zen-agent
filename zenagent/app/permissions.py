@@ -702,7 +702,9 @@ class PermissionBroker:
             if risk_target is not None and risk_target in self._risk_targets:
                 return None
             if self._confirm is None:
-                return {"block": True, "reason": verdict.reason}
+                hint = _hint_for(verdict, name)
+                reason = f"{verdict.reason}; {hint}" if hint else verdict.reason
+                return {"block": True, "reason": reason}
             answer = await self._ask(tool_call, name, arguments, verdict)
             if answer is True or answer == "allow":
                 return None
@@ -720,7 +722,13 @@ class PermissionBroker:
         if self._gate.mode == "auto":
             return None
         if self._confirm is None:
-            return {"block": True, "reason": f"tool {name!r} requires approval"}
+            return {
+                "block": True,
+                "reason": (
+                    f"permission denied for {name!r}: tool requires approval "
+                    "(non-interactive run without --yes)"
+                ),
+            }
         answer = await self._ask(tool_call, name, arguments, verdict)
         if answer is True or answer == "allow":
             return None

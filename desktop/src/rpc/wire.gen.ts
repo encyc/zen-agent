@@ -1494,6 +1494,7 @@ export interface SessionNewResult {
 
 export interface SessionForkRequest {
   op: string
+  path?: string
 }
 
 export interface SessionForkResult {
@@ -1501,6 +1502,35 @@ export interface SessionForkResult {
   id: string
   ok: true
   path: string
+  opened: boolean
+}
+
+export interface SessionRenameRequest {
+  op: string
+  path: string
+  title: string
+}
+
+export interface SessionRenameResult {
+  type: 'result'
+  id: string
+  ok: true
+  path: string
+  title: string
+}
+
+export interface SessionPinRequest {
+  op: string
+  path: string
+  pinned: boolean
+}
+
+export interface SessionPinResult {
+  type: 'result'
+  id: string
+  ok: true
+  path: string
+  pinned: boolean
 }
 
 export interface SessionResumeRequest {
@@ -1678,6 +1708,8 @@ export type SessionRequest =
   | SessionListRequest
   | SessionNewRequest
   | SessionForkRequest
+  | SessionRenameRequest
+  | SessionPinRequest
   | SessionResumeRequest
   | SessionImportRequest
   | SessionUndoRequest
@@ -1755,10 +1787,9 @@ export interface RunView {
 
 /** One resident session slot of the host's hello/project answers. */
 export interface ResidentSlot {
-  project: string
   key: string
+  root: string
   session: string
-  active: boolean
 }
 
 /** One automation run (RunRecord.to_json). */

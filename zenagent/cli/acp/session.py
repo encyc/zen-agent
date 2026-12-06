@@ -56,6 +56,7 @@ class AcpSession:
         self._prompt_lock = asyncio.Lock()
         self._agent_end = asyncio.Event()
         self._termination: str | None = None
+        self._termination_detail: str | None = None
         self._cancel_requested = False
         self._prompt_active = False
         self._closed = False
@@ -81,6 +82,7 @@ class AcpSession:
                 raise RpcError(-32000, "session busy")
             self._agent_end.clear()
             self._termination = None
+            self._termination_detail = None
             self._prompt_active = True
             try:
                 await self.chat.submit(text, images=images)
@@ -116,6 +118,12 @@ class AcpSession:
             {
                 "sessionUpdate": "current_mode_update",
                 "currentModeId": self.runtime.mode,
+            }
+        )
+        self._emit(
+            {
+                "sessionUpdate": "config_option_update",
+                "configOptions": self.config_options(),
             }
         )
 
@@ -194,6 +202,12 @@ class AcpSession:
                 self.runtime.set_mode(value)
             except ValueError as exc:
                 raise RpcError(INVALID_PARAMS, str(exc)) from exc
+            self._emit(
+                {
+                    "sessionUpdate": "current_mode_update",
+                    "currentModeId": self.runtime.mode,
+                }
+            )
         else:
             raise RpcError(INVALID_PARAMS, f"unknown config option {config_id!r}")
         options = self.config_options()
@@ -280,22 +294,42 @@ class AcpSession:
             self._on_tool_update(event)
         elif event.type == "tool_execution_end":
             self._on_tool_end(event)
+        elif event.type == "retry_attempt" and event.retry is not None:
+            retry = event.retry
+            reason = getattr(retry.message, "error_message", None) or "transient error"
+            self._emit(
+                {
+                    "sessionUpdate": "agent_thought_chunk",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"[retry {retry.attempt}/{retry.max_retries} in "
+                            f"{retry.delay_s:.1f}s: {reason}]\n"
+                        ),
+                    },
+                }
+            )
         elif event.type == "agent_end":
             self._termination = event.termination
+            self._termination_detail = getattr(event, "detail", None)
             # Settle the turn even if anything later explodes: a listener that
             # raises must not leave prompt() waiting on this event forever.
             self._agent_end.set()
 
     def _flush_run_failure(self, termination: str | None) -> None:
-        """Tell the reader why a run failed, as ordinary message text.
-
-        ACP has no error stop reason, so a failed turn used to arrive as
-        ``stopReason: "refusal"`` with nothing else — the client then printed
-        "the model refused on content-policy grounds" for a 402, a timeout or
-        a 5xx, and the actual reason stayed on stderr where a client never
-        looks. The chat controller already classifies the failure into an
-        actionable headline; surface it here the same way the TUI and REPL do.
-        """
+        """Tell the reader why a run failed or stopped on a loop guard, as message text."""
+        if termination == "loop_detected":
+            detail = self._termination_detail or "loop detected"
+            self._emit(
+                {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {
+                        "type": "text",
+                        "text": f"\n\n[stopped: {detail}]\n",
+                    },
+                }
+            )
+            return
         if termination != "error":
             return
         error = self.chat.status.last_error

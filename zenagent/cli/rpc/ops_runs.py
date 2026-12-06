@@ -111,7 +111,7 @@ class RunsOps:
         project = request.get("project")
         if isinstance(project, str) and project.strip():
             return find_project_root(project)
-        active = getattr(self, "_active", None)
+        active = getattr(self, "active", None)
         if active is not None:
             return find_project_root(active.server.project)
         return find_project_root(self._options.root)

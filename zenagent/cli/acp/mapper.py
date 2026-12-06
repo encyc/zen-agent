@@ -131,8 +131,6 @@ def stop_reason(termination: str | None) -> str:
         return "max_tokens"
     if termination == "aborted":
         return "cancelled"
-    if termination == "loop_detected":
-        return "refusal"
     return "end_turn"
 
 

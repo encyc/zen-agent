@@ -106,21 +106,50 @@ def _usage_and_counts(messages: list[Message]) -> tuple[dict, int]:
     return usage, len(messages)
 
 
-def _read_images(model, images) -> list[ImageContent] | None:
-    """Load ``--image`` paths; None (after a stderr line) means the run cannot start."""
+def _emit_headless_error(message: str, *, json_output: bool) -> int:
+    """Emit a headless pre-run error as JSON (stdout) or plain text (stderr)."""
+    if json_output:
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "text": "",
+                    "usage": {
+                        "input": 0,
+                        "output": 0,
+                        "cache_read": 0,
+                        "cache_write": 0,
+                        "cost": 0.0,
+                    },
+                    "messages": 0,
+                    "error": message,
+                    "termination": "error",
+                    "detail": None,
+                },
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(f"zenagent: {message}", file=sys.stderr)
+    return 1
+
+
+def _read_images(
+    model, images, *, json_output: bool = False
+) -> list[ImageContent] | None:
+    """Load ``--image`` paths; None (after an error output) means the run cannot start."""
     blocks: list[ImageContent] = []
     for image_path in images or []:
         if not model.supports_vision:
-            print(
-                f"zenagent: {model.id} does not accept images "
-                "(pick a vision-capable model)",
-                file=sys.stderr,
+            _emit_headless_error(
+                f"{model.id} does not accept images (pick a vision-capable model)",
+                json_output=json_output,
             )
             return None
         try:
             blocks.append(read_image_argument(Path(image_path)))
         except ValueError as exc:
-            print(f"zenagent: {exc}", file=sys.stderr)
+            _emit_headless_error(str(exc), json_output=json_output)
             return None
     return blocks
 
@@ -153,6 +182,8 @@ async def run_headless(
     read_only: bool = False,
     mode: str | None = None,
     memory: bool | None = None,
+    sandbox_mode: str | None = None,
+    lang: str | None = None,
 ) -> int:
     """Run one prompt to completion; returns the process exit code.
 
@@ -163,15 +194,18 @@ async def run_headless(
     only the headless output contract: image loading, streaming/JSON printing,
     post-run auto-compaction, stderr diagnostics and the exit code.
     """
+    if lang is not None:
+        from zenagent.i18n import resolve_language, set_locale
+
+        set_locale(resolve_language(lang))
     # A typo'd image path fails before assembly: bootstrapping first would
     # leave an empty session file behind, which shows up in --list-sessions.
     for image_path in images or []:
         if not Path(image_path).is_file():
-            print(
-                f"zenagent: cannot read image {image_path}: no such file",
-                file=sys.stderr,
+            return _emit_headless_error(
+                f"cannot read image {image_path}: no such file",
+                json_output=json_output,
             )
-            return 1
 
     options = RuntimeOptions(
         model_id=model_id,
@@ -192,6 +226,7 @@ async def run_headless(
         allow_outside=list(allow_outside or []),
         allow_destructive=allow_destructive,
         allow_protected=allow_protected,
+        sandbox_mode=sandbox_mode,
         mode=mode,
         retries=retries,
         trace=trace,
@@ -205,11 +240,9 @@ async def run_headless(
             options, stream_fn=stream_fn, assume_yes=assume_yes, views=False
         )
     except KeyError as exc:
-        print(f"zenagent: unknown model: {exc}", file=sys.stderr)
-        return 1
-    except (RuntimeError, LookupError) as exc:
-        print(f"zenagent: {exc}", file=sys.stderr)
-        return 1
+        return _emit_headless_error(f"unknown model: {exc}", json_output=json_output)
+    except (RuntimeError, LookupError, ValueError) as exc:
+        return _emit_headless_error(str(exc), json_output=json_output)
     runtime = prepared.runtime
     # A one-shot run has no later chance to compose tools: MCP connects behind
     # the boot for every interactive frontend, so this one waits it out before
@@ -220,7 +253,7 @@ async def run_headless(
         print(f"zenagent: {warning}", file=sys.stderr)
 
     agent = runtime.agent
-    image_blocks = _read_images(agent.model, images)
+    image_blocks = _read_images(agent.model, images, json_output=json_output)
     if image_blocks is None:
         await runtime.close()
         return 1
@@ -234,6 +267,7 @@ async def run_headless(
             await maybe_auto_compact(
                 agent,
                 runtime.session,
+                threshold=runtime.limits.compact_threshold,
                 print_fn=lambda message: print(message, file=sys.stderr),
             )
     finally:
@@ -401,6 +435,64 @@ def _install_crash_hook() -> None:
     install_excepthook()
 
 
+def _launch_tui(args, mode: str) -> int:
+    missing = _missing_extra("textual", "rich")
+    if missing:
+        return _missing_extras("TUI", missing)
+
+    options = RuntimeOptions(
+        model_id=args.model,
+        resume=args.resume,
+        mcp_servers=args.mcp_servers,
+        mcp_file=args.mcp_file,
+        profile=AgentProfile(
+            mcp=not args.no_mcp,
+            skills=not args.no_skills,
+            templates=not args.no_templates,
+            context_files=not args.no_context_files,
+        ),
+        extension_paths=args.extension_paths or [],
+        read_only=args.read_only,
+        allow_dangerous=args.allow_dangerous,
+        allow_outside=args.allow_outside or [],
+        allow_destructive=args.allow_destructive,
+        allow_protected=args.allow_protected,
+        sandbox_mode=args.sandbox,
+        mode=mode,
+        retries=args.retries,
+        thinking=args.thinking,
+        memory=args.memory,
+        trace=args.trace,
+        metrics=args.metrics,
+        auto_compact=not args.no_auto_compact,
+    )
+
+    async def run_tui_session() -> int:
+        from zenagent.cli.tui import run as tui_run
+
+        prepared = await prepare(
+            options, assume_yes=args.yes, allow_missing_key=True
+        )
+        try:
+            image_blocks = _read_images(prepared.runtime.agent.model, args.images)
+            if image_blocks is None:
+                return 1
+            return await tui_run.run_tui_session(
+                prepared,
+                theme=args.theme,
+                language=args.lang,
+                images=image_blocks,
+            )
+        finally:
+            await prepared.runtime.close()
+
+    try:
+        return asyncio.run(run_tui_session())
+    except (RuntimeError, KeyError, ImportError) as exc:
+        print(f"zenagent: cannot start the TUI: {exc}", file=sys.stderr)
+        return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         _install_crash_hook()
@@ -456,8 +548,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cwd:
         target = Path(args.cwd).expanduser()
         if not target.is_dir():
-            print(f"zenagent: --cwd is not a directory: {target}", file=sys.stderr)
-            return 1
+            return _emit_headless_error(
+                f"--cwd is not a directory: {target}",
+                json_output=bool(args.prompt and args.json),
+            )
         os.chdir(target.resolve())
     if args.command == "usage":
         return run_usage(args.since, args.json)
@@ -511,65 +605,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         if sys.stdout.isatty() and not args.no_tui:
-            missing = _missing_extra("textual", "rich")
-            if missing:
-                return _missing_extras("TUI", missing)
-
-            options = RuntimeOptions(
-                model_id=args.model,
-                resume=args.resume,
-                mcp_servers=args.mcp_servers,
-                mcp_file=args.mcp_file,
-                profile=AgentProfile(
-                    mcp=not args.no_mcp,
-                    skills=not args.no_skills,
-                    templates=not args.no_templates,
-                    context_files=not args.no_context_files,
-                ),
-                extension_paths=args.extension_paths or [],
-                read_only=args.read_only,
-                allow_dangerous=args.allow_dangerous,
-                allow_outside=args.allow_outside or [],
-                allow_destructive=args.allow_destructive,
-                allow_protected=args.allow_protected,
-                mode=mode,
-                retries=args.retries,
-                thinking=args.thinking,
-                memory=args.memory,
-                trace=args.trace,
-                metrics=args.metrics,
-                auto_compact=not args.no_auto_compact,
-            )
-
-            async def run_tui_session() -> int:
-                # Imported here so a broken install is reported by the except
-                # below instead of escaping as a traceback.
-                from zenagent.cli.tui import run as tui_run
-
-                # ``views=True``: the app adopts the bootstrapped chat service
-                # stack instead of rebuilding a second copy of it, so a service
-                # added to ``prepare()`` reaches the TUI automatically.
-                prepared = await prepare(options, allow_missing_key=True)
-                try:
-                    image_blocks = _read_images(
-                        prepared.runtime.agent.model, args.images
-                    )
-                    if image_blocks is None:
-                        return 1
-                    return await tui_run.run_tui_session(
-                        prepared,
-                        theme=args.theme,
-                        language=args.lang,
-                        images=image_blocks,
-                    )
-                finally:
-                    await prepared.runtime.close()
-
-            try:
-                return asyncio.run(run_tui_session())
-            except (RuntimeError, KeyError, ImportError) as exc:
-                print(f"zenagent: cannot start the TUI: {exc}", file=sys.stderr)
-                return 2
+            return _launch_tui(args, mode)
 
         missing = _missing_extra("rich", "prompt_toolkit")
         if missing:
@@ -595,6 +631,8 @@ def main(argv: list[str] | None = None) -> int:
                     memory=args.memory,
                     extension_paths=args.extension_paths,
                     read_only=args.read_only,
+                    assume_yes=args.yes,
+                    sandbox_mode=args.sandbox,
                     allow_outside=args.allow_outside or [],
                     allow_destructive=args.allow_destructive,
                     allow_protected=args.allow_protected,
@@ -638,6 +676,8 @@ def main(argv: list[str] | None = None) -> int:
                 extension_paths=args.extension_paths,
                 read_only=args.read_only,
                 mode=mode,
+                sandbox_mode=args.sandbox,
+                lang=args.lang,
             )
         )
     except KeyboardInterrupt:

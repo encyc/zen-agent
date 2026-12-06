@@ -72,6 +72,9 @@ export interface AgentEventFrame {
   details?: string
   is_error?: boolean
   duration_ms?: number
+  started_at?: number
+  first_token_at?: number
+  turns?: number
   // agent_end extras: why the run closed, and the reason behind it
   termination?: string
   detail?: string
@@ -83,6 +86,10 @@ export interface AgentEventFrame {
   error?: string
   // approval_request / ask_request extras
   request_id?: string
+  agentId?: string
+  runId?: string
+  workItemId?: string | null
+  taskId?: string | null
   /** True when `args` was clipped server-side (audit P2): the approver is
    *  seeing a prefix; the broker still checks the full command. */
   argsTruncated?: boolean
@@ -95,7 +102,10 @@ export interface AgentEventFrame {
   target?: string | null
   reason?: string | null
   questions?: AskQuestion[]
-  // automation_changed extras: which task/run moved, and why we were told
+  // automation_changed extras: current wire keys plus legacy prefixed aliases
+  task_id?: string
+  run_id?: string
+  status?: string
   automation_reason?: 'run_started' | 'run_finished' | 'tasks_changed'
   automation_task_id?: string
   automation_run_id?: string

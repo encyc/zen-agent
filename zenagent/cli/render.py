@@ -289,46 +289,53 @@ def _render_memory_index(services, print_fn: PrintFn) -> None:
         print_fn(f"{entry.id}  {entry.title}  {entry.updated}")
 
 
-def _render_secrets(services, print_fn: PrintFn) -> None:
+def _render_secrets(
+    services, print_fn: PrintFn, *, target: str | None = None
+) -> None:
     """Provider key listing: configured/missing per row, values never shown."""
     from zenagent import settings
     from zenagent.tools.web.providers import KEY_ENVS, LABELS
 
     catalog = getattr(services.runtime, "catalog", None) or {}
     current = getattr(getattr(services.runtime, "model", None), "provider", None)
+    want = (target or "").strip().lower()
     rows: list[str] = []
-    for provider in sorted(catalog.values(), key=lambda item: item.name.lower()):
-        configured = settings.get_api_key(provider.api_key_env) is not None
-        marker = "●" if configured else " "
-        note = t("tui.secrets.current") if provider.id == current else ""
-        rows.append(
-            t(
-                "tui.secrets.row_model",
-                marker=marker,
-                name=provider.name,
-                env=provider.api_key_env,
-                status=(
-                    t("tui.secrets.key_set")
-                    if configured
-                    else t("tui.secrets.needs", env=provider.api_key_env)
-                ),
-                count=len(provider.models),
-                note=note,
+    if want in ("", "model", "models", "model-keys"):
+        for provider in sorted(catalog.values(), key=lambda item: item.name.lower()):
+            configured = settings.get_api_key(provider.api_key_env) is not None
+            marker = "●" if configured else " "
+            note = t("tui.secrets.current") if provider.id == current else ""
+            rows.append(
+                t(
+                    "tui.secrets.row_model",
+                    marker=marker,
+                    name=provider.name,
+                    env=provider.api_key_env,
+                    status=(
+                        t("tui.secrets.key_set")
+                        if configured
+                        else t("tui.secrets.needs", env=provider.api_key_env)
+                    ),
+                    count=len(provider.models),
+                    note=note,
+                )
             )
-        )
-    for provider_id, env in KEY_ENVS.items():
-        configured = settings.get_api_key(env) is not None
-        rows.append(
-            t(
-                "tui.secrets.row_search",
-                marker="●" if configured else " ",
-                name=LABELS.get(provider_id, provider_id),
-                env=env,
-                status=(
-                    t("tui.secrets.key_set") if configured else t("tui.secrets.needs", env=env)
-                ),
+    if want in ("", "search", "search-keys"):
+        for provider_id, env in KEY_ENVS.items():
+            configured = settings.get_api_key(env) is not None
+            rows.append(
+                t(
+                    "tui.secrets.row_search",
+                    marker="●" if configured else " ",
+                    name=LABELS.get(provider_id, provider_id),
+                    env=env,
+                    status=(
+                        t("tui.secrets.key_set")
+                        if configured
+                        else t("tui.secrets.needs", env=env)
+                    ),
+                )
             )
-        )
     if not rows:
         print_fn(t("tui.secrets.empty"))
         return
@@ -511,6 +518,69 @@ def _render_settings(services, print_fn: PrintFn) -> None:
     )
 
 
+def _render_screen(
+    screen: str | None,
+    result,
+    *,
+    services,
+    print_fn: PrintFn,
+    keybindings: dict[str, str] | None,
+    on_display_reset=None,
+) -> None:
+    if screen == "display-reset" or result.reset_transcript:
+        if on_display_reset is not None:
+            on_display_reset()
+        return
+    if screen in (None, "usage-dashboard", "mcp-add", "search-settings"):
+        return
+    simple = {
+        "model-picker": lambda: print_fn(
+            t("repl.current_model", model=services.models.current_ref())
+        ),
+        "mode-picker": lambda: print_fn(
+            t("cmdmsg.mode_set", mode=services.runtime.mode, modes=describe_modes())
+        ),
+        "thinking-picker": lambda: print_fn(
+            t("repl.thinking_info", level=services.runtime.agent.thinking or "off")
+        ),
+        "theme-picker": lambda: print_fn(t("repl.theme_usage")),
+        "language-picker": lambda: print_fn(t("repl.lang_usage")),
+        "session-picker": lambda: _render_sessions(services, print_fn, "project"),
+        "session-picker-all": lambda: _render_sessions(services, print_fn, "all"),
+        "todo-edit": lambda: _render_todo(services, print_fn),
+        "memory-manager": lambda: _render_memory_index(services, print_fn),
+        "secrets-manager": lambda: _render_secrets(
+            services, print_fn, target=result.target
+        ),
+        "plugins-manager": lambda: _render_plugins(services, print_fn),
+        "limits-manager": lambda: _render_limits(services, print_fn),
+        "runs-screen": lambda: _render_runs(services, print_fn),
+        "worktrees-screen": lambda: _render_worktrees(services, print_fn),
+        "memory-add": lambda: _memory_editor_flow(
+            services, None, result.target or "", print_fn
+        ),
+        "memory-edit": lambda: _memory_editor_flow(
+            services, result.target, "", print_fn
+        ),
+        "settings": lambda: _render_settings(services, print_fn),
+    }
+    handler = simple.get(screen)
+    if handler is not None:
+        handler()
+        return
+    if screen == "hotkeys":
+        if keybindings:
+            for action, key in sorted(keybindings.items()):
+                print_fn(f"{action}: {key}")
+        else:
+            print_fn(t("repl.no_keybindings"))
+    elif screen == "plan-review":
+        plan = services.chat.last_assistant_text()
+        print_fn(plan if plan else t("cmdmsg.no_plan"))
+        if plan:
+            print_fn(t("repl.plan_review_hint"))
+
+
 def render_command_result(
     result,
     *,
@@ -520,6 +590,7 @@ def render_command_result(
     keybindings: dict[str, str] | None,
     set_theme,
     set_language,
+    on_display_reset=None,
 ) -> str | None:
     """Render one ``CommandResult`` as terminal text; ``"exit"`` means stop.
 
@@ -542,56 +613,14 @@ def render_command_result(
     if result.message:
         print_fn(result.message)
 
-    screen = result.screen
-    if screen == "model-picker":
-        print_fn(t("repl.current_model", model=services.models.current_ref()))
-    elif screen == "mode-picker":
-        print_fn(
-            t("cmdmsg.mode_set", mode=services.runtime.mode, modes=describe_modes())
-        )
-    elif screen == "thinking-picker":
-        print_fn(
-            t("repl.thinking_info", level=services.runtime.agent.thinking or "off")
-        )
-    elif screen == "theme-picker":
-        print_fn(t("repl.theme_usage"))
-    elif screen == "language-picker":
-        print_fn(t("repl.lang_usage"))
-    elif screen == "session-picker":
-        _render_sessions(services, print_fn, "project")
-    elif screen == "session-picker-all":
-        _render_sessions(services, print_fn, "all")
-    elif screen == "hotkeys":
-        if keybindings:
-            for action, key in sorted(keybindings.items()):
-                print_fn(f"{action}: {key}")
-        else:
-            print_fn(t("repl.no_keybindings"))
-    elif screen == "todo-edit":
-        _render_todo(services, print_fn)
-    elif screen == "memory-manager":
-        _render_memory_index(services, print_fn)
-    elif screen == "secrets-manager":
-        _render_secrets(services, print_fn)
-    elif screen == "plugins-manager":
-        _render_plugins(services, print_fn)
-    elif screen == "limits-manager":
-        _render_limits(services, print_fn)
-    elif screen == "runs-screen":
-        _render_runs(services, print_fn)
-    elif screen == "worktrees-screen":
-        _render_worktrees(services, print_fn)
-    elif screen == "memory-add":
-        _memory_editor_flow(services, None, result.target or "", print_fn)
-    elif screen == "memory-edit":
-        _memory_editor_flow(services, result.target, "", print_fn)
-    elif screen == "settings":
-        _render_settings(services, print_fn)
-    elif screen == "plan-review":
-        plan = services.chat.last_assistant_text()
-        print_fn(plan if plan else t("cmdmsg.no_plan"))
-        if plan:
-            print_fn(t("repl.plan_review_hint"))
+    _render_screen(
+        result.screen,
+        result,
+        services=services,
+        print_fn=print_fn,
+        keybindings=keybindings,
+        on_display_reset=on_display_reset,
+    )
     return None
 
 
