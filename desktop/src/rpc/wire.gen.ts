@@ -28,6 +28,7 @@ export interface ToolRow {
 export interface CommandEntry {
   name: string
   description: string
+  args?: Array<string>
 }
 
 /** One row of a directory listing (folders first, sorted). */
@@ -515,6 +516,24 @@ export interface PluginCatalogRow {
   description: string
   requires_runtime: string | null
   installed: boolean
+}
+
+/** One persisted context rewind branch record. */
+export interface RewindBranchRow {
+  timestamp: number
+  goal: string
+  from_index: number | null
+  to_index: number | null
+  report: string
+}
+
+/** One snapshot journal run available for workspace restore. */
+export interface RestoreRunRow {
+  run: string
+  session: string
+  started: string
+  files: number
+  paths: Array<string>
 }
 
 
@@ -1727,6 +1746,116 @@ export type SessionRequest =
   | SessionClearContinuationsRequest
   | SessionClearPendingRequest
   | SessionClearTodosRequest
+
+
+// ---- metrics (sub-op family) ---------------------------------------------
+
+
+export interface MetricsCurrentRequest {
+  op: string
+}
+
+export interface MetricsCurrentResult {
+  type: 'result'
+  id: string
+  ok: true
+  path: string | null
+  metrics: Record<string, unknown> | null
+}
+
+export interface MetricsHistoryRequest {
+  op: string
+  limit?: number
+}
+
+export interface MetricsHistoryResult {
+  type: 'result'
+  id: string
+  ok: true
+  path: string
+  runs: Array<Record<string, unknown>>
+}
+
+export type MetricsRequest =
+  | MetricsCurrentRequest
+  | MetricsHistoryRequest
+
+
+// ---- rewind (sub-op family) ---------------------------------------------
+
+
+export interface RewindStatusRequest {
+  op: string
+}
+
+export interface RewindStatusResult {
+  type: 'result'
+  id: string
+  ok: true
+  state: Record<string, unknown>
+}
+
+export interface RewindBranchesRequest {
+  op: string
+}
+
+export interface RewindBranchesResult {
+  type: 'result'
+  id: string
+  ok: true
+  branches: Array<RewindBranchRow>
+}
+
+export interface RewindClearRequest {
+  op: string
+}
+
+export interface RewindClearResult {
+  type: 'result'
+  id: string
+  ok: true
+  cleared: boolean
+  state: Record<string, unknown>
+}
+
+export type RewindRequest =
+  | RewindStatusRequest
+  | RewindBranchesRequest
+  | RewindClearRequest
+
+
+// ---- restore (sub-op family) ---------------------------------------------
+
+
+export interface RestoreListRequest {
+  op: string
+  limit?: number
+}
+
+export interface RestoreListResult {
+  type: 'result'
+  id: string
+  ok: true
+  runs: Array<RestoreRunRow>
+}
+
+export interface RestoreApplyRequest {
+  op: string
+  run?: string
+}
+
+export interface RestoreApplyResult {
+  type: 'result'
+  id: string
+  ok: true
+  run: string | null
+  restored: Array<string>
+  skipped: Array<Record<string, unknown>>
+}
+
+export type RestoreRequest =
+  | RestoreListRequest
+  | RestoreApplyRequest
 
 
 // ---- events (flat wire truth) ---------------------------------------------

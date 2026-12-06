@@ -171,8 +171,30 @@ def _read_images(
     return blocks
 
 
+def _resolve_headless_prompt(raw: str | None) -> tuple[str | None, str | None]:
+    """Resolve ``-p -`` from stdin; returns ``(prompt, error_message)``."""
+    if raw != "-":
+        return raw, None
+    data = sys.stdin.read()
+    if not data.strip():
+        return None, "prompt from stdin is empty"
+    return data, None
+
+
+def _goal_json_summary(view) -> dict | None:
+    if view is None:
+        return None
+    return {
+        "status": view.status,
+        "turns_used": view.turns_used,
+        "tokens_used": view.tokens_used,
+        "wall_seconds": round(float(view.wall_seconds), 3),
+        "reason": view.last_reason or "",
+    }
+
+
 async def run_headless(
-    prompt: str,
+    prompt: str | None,
     model_id: str | None = None,
     assume_yes: bool = False,
     thinking: str | None = None,
@@ -201,6 +223,8 @@ async def run_headless(
     memory: bool | None = None,
     sandbox_mode: str | None = None,
     lang: str | None = None,
+    goal_mode: bool = False,
+    goal_check: str | None = None,
 ) -> int:
     """Run one prompt to completion; returns the process exit code.
 
@@ -278,8 +302,22 @@ async def run_headless(
     # --json must not stream plain text; collect it into a buffer instead.
     printer = _PlainOutput(out=io.StringIO() if json_output else None)
     agent.subscribe(printer)
+    goal_view = None
     try:
-        await agent.prompt(prompt, images=image_blocks or None)
+        if goal_mode:
+            from zenagent.app.goal_runner import DEFAULT_HEADLESS_MAX_TURNS, GoalRunner
+
+            runner = GoalRunner(runtime)
+            goal_view = await runner.run_to_completion(
+                prompt or None,
+                check=goal_check,
+                resume_existing=bool(resume and not prompt),
+                trust_persisted_check=assume_yes,
+                default_max_turns=DEFAULT_HEADLESS_MAX_TURNS,
+                images=image_blocks or None,
+            )
+        else:
+            await agent.prompt(prompt or "", images=image_blocks or None)
         if auto_compact:
             await maybe_auto_compact(
                 agent,
@@ -294,24 +332,28 @@ async def run_headless(
         with contextlib.suppress(Exception):
             await runtime.close()
 
-    ok = agent.error_message is None and agent.termination in ("stop", "tool_terminate")
+    if goal_mode:
+        ok = goal_view is not None and goal_view.status == "complete"
+    else:
+        ok = agent.error_message is None and agent.termination in (
+            "stop",
+            "tool_terminate",
+        )
     if json_output:
         usage, count = _usage_and_counts(agent.messages)
-        print(
-            json.dumps(
-                {
-                    "ok": ok,
-                    "text": printer.text,
-                    "usage": usage,
-                    "messages": count,
-                    "error": agent.error_message,
-                    "termination": agent.termination,
-                    "detail": agent.termination_detail,
-                    "sandbox_denials": printer.sandbox_denials,
-                },
-                ensure_ascii=False,
-            )
-        )
+        payload: dict = {
+            "ok": ok,
+            "text": printer.text,
+            "usage": usage,
+            "messages": count,
+            "error": agent.error_message,
+            "termination": agent.termination,
+            "detail": agent.termination_detail,
+            "sandbox_denials": printer.sandbox_denials,
+        }
+        if goal_mode:
+            payload["goal"] = _goal_json_summary(goal_view)
+        print(json.dumps(payload, ensure_ascii=False))
     elif agent.error_message is not None:
         print(f"zenagent: {agent.error_message}", file=sys.stderr)
     elif not ok:
@@ -342,7 +384,22 @@ def build_parser() -> argparse.ArgumentParser:
         version=f"zenagent {__version__}",
         help="print the version and exit",
     )
-    parser.add_argument("-p", "--prompt", help="run one prompt headlessly and exit")
+    parser.add_argument(
+        "-p",
+        "--prompt",
+        help="run one prompt headlessly and exit (pass '-' to read from stdin)",
+    )
+    parser.add_argument(
+        "--goal",
+        action="store_true",
+        help="run headlessly as a multi-turn goal loop until verified or budgeted",
+    )
+    parser.add_argument(
+        "--goal-check",
+        metavar="CMD",
+        default=None,
+        help="shell command that verifies --goal completion",
+    )
     parser.add_argument("session", nargs="?", help="session path for: export")
     # After "session": argparse fills optional positionals in definition
     # order, so export's path must not be stealable by the mcp slot.
@@ -511,6 +568,50 @@ def _launch_tui(args, mode: str) -> int:
         return 2
 
 
+def _launch_repl(args, mode: str) -> int:
+    missing = _missing_extra("rich", "prompt_toolkit")
+    if missing:
+        return _missing_extras("REPL", missing)
+
+    from zenagent.cli.repl import repl
+
+    try:
+        return asyncio.run(
+            repl(
+                model_id=args.model,
+                resume=args.resume,
+                allow_dangerous=args.allow_dangerous,
+                context_files=not args.no_context_files,
+                completion=not args.no_completion,
+                auto_compact=not args.no_auto_compact,
+                trace=args.trace,
+                mcp=not args.no_mcp,
+                mcp_servers=args.mcp_servers,
+                mcp_file=args.mcp_file,
+                skills=not args.no_skills,
+                memory=args.memory,
+                extension_paths=args.extension_paths,
+                read_only=args.read_only,
+                assume_yes=args.yes,
+                sandbox_mode=args.sandbox,
+                allow_outside=args.allow_outside or [],
+                allow_destructive=args.allow_destructive,
+                allow_protected=args.allow_protected,
+                mode=mode,
+                theme=args.theme,
+                lang=args.lang,
+                templates=not args.no_templates,
+                thinking=args.thinking,
+                metrics=args.metrics,
+                images=args.images,
+                retries=args.retries,
+            )
+        )
+    except KeyboardInterrupt:
+        print(file=sys.stderr)
+        return 1
+
+
 def _dispatch_early_subcommand(raw: list[str]) -> int | None:
     if not raw:
         return None
@@ -627,7 +728,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"{info.messages} msgs · {info.path.name}"
             )
         return 0
-    if not args.prompt:
+    headless_requested = bool(args.prompt) or bool(args.goal)
+    if not headless_requested:
         if args.json:
             print(
                 "zenagent: --json is only meaningful with -p/--prompt",
@@ -636,53 +738,19 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         if sys.stdout.isatty() and not args.no_tui:
             return _launch_tui(args, mode)
-
-        missing = _missing_extra("rich", "prompt_toolkit")
-        if missing:
-            return _missing_extras("REPL", missing)
-
-        # Line-based REPL, imported lazily to avoid a cycle.
-        from zenagent.cli.repl import repl
-
-        try:
-            return asyncio.run(
-                repl(
-                    model_id=args.model,
-                    resume=args.resume,
-                    allow_dangerous=args.allow_dangerous,
-                    context_files=not args.no_context_files,
-                    completion=not args.no_completion,
-                    auto_compact=not args.no_auto_compact,
-                    trace=args.trace,
-                    mcp=not args.no_mcp,
-                    mcp_servers=args.mcp_servers,
-                    mcp_file=args.mcp_file,
-                    skills=not args.no_skills,
-                    memory=args.memory,
-                    extension_paths=args.extension_paths,
-                    read_only=args.read_only,
-                    assume_yes=args.yes,
-                    sandbox_mode=args.sandbox,
-                    allow_outside=args.allow_outside or [],
-                    allow_destructive=args.allow_destructive,
-                    allow_protected=args.allow_protected,
-                    mode=mode,
-                    theme=args.theme,
-                    lang=args.lang,
-                    templates=not args.no_templates,
-                    thinking=args.thinking,
-                    metrics=args.metrics,
-                    images=args.images,
-                    retries=args.retries,
-                )
-            )
-        except KeyboardInterrupt:
-            print(file=sys.stderr)
-            return 1
+        return _launch_repl(args, mode)
+    prompt_text, stdin_err = _resolve_headless_prompt(args.prompt)
+    if stdin_err is not None:
+        return _emit_headless_error(stdin_err, json_output=bool(args.json))
+    if args.goal and not prompt_text and not args.resume:
+        return _emit_headless_error(
+            "--goal requires -p/--prompt or --resume",
+            json_output=bool(args.json),
+        )
     try:
         return asyncio.run(
             run_headless(
-                args.prompt,
+                prompt_text,
                 model_id=args.model,
                 assume_yes=args.yes,
                 thinking=args.thinking,
@@ -708,6 +776,8 @@ def main(argv: list[str] | None = None) -> int:
                 mode=mode,
                 sandbox_mode=args.sandbox,
                 lang=args.lang,
+                goal_mode=bool(args.goal),
+                goal_check=args.goal_check,
             )
         )
     except KeyboardInterrupt:

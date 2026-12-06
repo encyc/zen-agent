@@ -341,6 +341,14 @@ class MemorySetRequest(WireRequest):
     }
 
 
+class MetricsHistoryRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"limit": Field(INT)}
+
+
+class RestoreApplyRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"run": Field(STRING)}
+
+
 # --- op registry ------------------------------------------------------------
 
 OPS: dict[str, OpSpec] = {
@@ -658,6 +666,36 @@ OPS: dict[str, OpSpec] = {
 "clear_continuations": OpSpec("session", NoFields, {"cleared": Field(INT)}),
 "clear_pending": OpSpec("session", NoFields, {"cleared": Field(INT)}),
 "clear_todos": OpSpec("session", NoFields, {"cleared": Field(INT)}),
+    }),
+    "metrics": OpSpec("metrics", NoFields, {}, subs={
+        "current": OpSpec("metrics", NoFields, {
+            "path": Field(STRING, nullable=True),
+            "metrics": Field(record(ANY), nullable=True),
+        }),
+        "history": OpSpec("metrics", MetricsHistoryRequest, {
+            "path": Field(STRING),
+            "runs": Field(list_of(record(ANY))),
+        }),
+    }),
+    "rewind": OpSpec("rewind", NoFields, {}, subs={
+        "status": OpSpec("rewind", NoFields, {"state": Field(record(ANY))}),
+        "branches": OpSpec("rewind", NoFields, {
+            "branches": Field(list_of(ref("RewindBranchRow"))),
+        }),
+        "clear": OpSpec("rewind", NoFields, {
+            "cleared": Field(BOOL),
+            "state": Field(record(ANY)),
+        }),
+    }),
+    "restore": OpSpec("restore", NoFields, {}, subs={
+        "list": OpSpec("restore", MetricsHistoryRequest, {
+            "runs": Field(list_of(ref("RestoreRunRow"))),
+        }),
+        "apply": OpSpec("restore", RestoreApplyRequest, {
+            "run": Field(STRING, nullable=True),
+            "restored": Field(list_of(STRING)),
+            "skipped": Field(list_of(record(ANY))),
+        }),
     }),
 }
 

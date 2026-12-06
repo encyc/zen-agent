@@ -365,10 +365,16 @@ async def _attach_agent_and_subscribers(
         runtime.trace_path = str(options.trace)
         runtime.tracer = TraceRecorder(options.trace)
         agent.subscribe(runtime.tracer)
-    if options.metrics:
-        runtime.metrics_path = Path(options.metrics)
-        runtime._metrics = MetricsSession(runtime.metrics_path)
-        runtime._metrics.start(agent)
+    from zenagent.app.metrics import default_metrics_path
+
+    metrics_target = (
+        Path(options.metrics)
+        if options.metrics
+        else default_metrics_path(runtime.root)
+    )
+    runtime.metrics_path = metrics_target
+    runtime._metrics = MetricsSession(metrics_target)
+    runtime._metrics.start(agent)
 
     agent.subscribe(runtime._record_unpersisted)
 

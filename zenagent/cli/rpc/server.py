@@ -27,6 +27,7 @@ from zenagent.cli.rpc.errors import failure_frame
 from zenagent.cli.rpc.ops_config import ConfigOps
 from zenagent.cli.rpc.ops_files import FilesOps
 from zenagent.cli.rpc.ops_git import GitOps, dispatch_git_op
+from zenagent.cli.rpc.ops_history import dispatch_history_op
 from zenagent.cli.rpc.ops_plugins import PluginsOps
 from zenagent.cli.rpc.ops_secrets import SecretsOps
 from zenagent.cli.rpc.ops_session import SessionOps
@@ -533,26 +534,21 @@ class RpcServer(
             return True
         if kind == "command":
             return await self._command_request(request, request_id)
-        if kind == "fs_list":
-            return await self._fs_request(request, request_id, "list")
-        if kind == "fs_read":
-            return await self._fs_request(request, request_id, "read")
-        if kind == "fs_exists":
-            return await self._fs_request(request, request_id, "exists")
+        if kind in ("fs_list", "fs_read", "fs_exists"):
+            return await self._fs_request(request, request_id, kind[3:])
         if kind == "fs_index":
             await self._fs_index(request_id)
             return True
         if kind == "memory":
             self._memory_request(request, request_id)
             return True
-        if kind == "memory_state":
-            self._memory_switch(request, request_id, "memory_state")
-            return True
-        if kind == "memory_set":
-            self._memory_switch(request, request_id, "memory_set")
+        if kind in ("memory_state", "memory_set"):
+            self._memory_switch(request, request_id, kind)
             return True
         if kind in ("git_worktrees", "git_changes", "git_log", "git_show", "git_diff", "git_stage", "git_unstage", "git_discard", "git_commit"):
             return await dispatch_git_op(self, kind, request, request_id)
+        if kind in ("metrics", "rewind", "restore"):
+            return await dispatch_history_op(self, kind, request, request_id)
         if kind == "secrets":
             await self._secrets(request, request_id)
             return True

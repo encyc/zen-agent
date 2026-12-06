@@ -15,6 +15,7 @@ __all__ = ["DEFERRED_COMMANDS"]
 #: Slash-command names that must act on a finished turn instead of a live one.
 DEFERRED_COMMANDS = frozenset(
     {
+        "checkpoints",
         "clear",
         "compact",
         "desktop",

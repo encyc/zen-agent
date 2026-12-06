@@ -33,7 +33,7 @@
     },
     "zenagent/cli/main.py::main": {
       "cx": 34,
-      "lines": 151
+      "lines": 120
     },
     "zenagent/cli/render.py::render_command_result": {
       "cx": 7,
@@ -52,8 +52,8 @@
       "lines": 175
     },
     "zenagent/cli/rpc/server.py::RpcServer._handle_line": {
-      "cx": 51,
-      "lines": 186
+      "cx": 49,
+      "lines": 181
     },
     "zenagent/cli/tui/widgets/tool_card.py::ToolCard._family_detail": {
       "cx": 58,

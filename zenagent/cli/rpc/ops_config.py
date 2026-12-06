@@ -94,13 +94,20 @@ class ConfigOps:
         return {"type": "result", "id": request_id, "ok": True, "models": entries}
 
     def _commands_result(self, request_id) -> dict:
-        """The built-in slash-command catalog (name + description)."""
+        """The built-in slash-command catalog (name + description + arg hints)."""
+        from zenagent.app.slash_args import argument_values
+
         catalog = []
         if self.commands is not None:
-            catalog = [
-                {"name": command.name, "description": command.description}
-                for command in self.commands.names()
-            ]
+            for command in self.commands.names():
+                entry: dict = {
+                    "name": command.name,
+                    "description": command.description,
+                }
+                vals = [value for value, _ in argument_values(command.name)]
+                if vals:
+                    entry["args"] = vals
+                catalog.append(entry)
         return {"type": "result", "id": request_id, "ok": True, "commands": catalog}
 
     def _model(self, request: dict, request_id) -> bool:

@@ -37,6 +37,7 @@ SHAPES: dict[str, dict] = dict(
         shape("CommandSummary", {
             "name": Field(STRING),
             "description": Field(STRING),
+            "args": Field(list_of(STRING), optional=True),
         }, ts="CommandEntry", doc="One built-in slash command."),
         shape("FsEntry", {
             "name": Field(STRING),
@@ -441,6 +442,20 @@ SHAPES: dict[str, dict] = dict(
             "requires_runtime": Field(STRING, nullable=True),
             "installed": Field(BOOL),
         }, doc="One catalog entry available for install."),
+        shape("RewindBranchRow", {
+            "timestamp": Field(INT),
+            "goal": Field(STRING),
+            "from_index": Field(INT, nullable=True),
+            "to_index": Field(INT, nullable=True),
+            "report": Field(STRING),
+        }, doc="One persisted context rewind branch record."),
+        shape("RestoreRunRow", {
+            "run": Field(STRING),
+            "session": Field(STRING),
+            "started": Field(STRING),
+            "files": Field(INT),
+            "paths": Field(list_of(STRING)),
+        }, doc="One snapshot journal run available for workspace restore."),
     ]
 )
 

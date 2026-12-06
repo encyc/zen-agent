@@ -596,6 +596,65 @@ async def _todo(services: AppServices, argument: str) -> CommandResult:
     return CommandResult(screen="todo-edit")
 
 
+@_command("metrics")
+async def _metrics(services: AppServices, argument: str) -> CommandResult:
+    """Show live and recent persisted run metrics."""
+    session = getattr(services.runtime, "_metrics", None)
+    if session is None:
+        return CommandResult(message="metrics: unavailable")
+    snap = session.current_snapshot(getattr(services.runtime.agent, "termination", None))
+    history = session.history(limit=5)
+    lines: list[str] = []
+    if snap is not None:
+        lines.append(
+            f"current: turns={snap.get('turns', 0)} · tools={snap.get('tool_calls', 0)} · "
+            f"in={snap.get('input', 0)} · out={snap.get('output', 0)} · "
+            f"cost=${float(snap.get('cost', 0.0)):.4f}"
+        )
+    if history:
+        lines.append(f"recent runs ({len(history)} in {session.path}):")
+        for row in history:
+            lines.append(
+                f"  {row.get('run_id', '?')} · {row.get('model', '?')} · "
+                f"turns={row.get('turns', 0)} · ${float(row.get('cost', 0.0)):.4f} · "
+                f"{row.get('termination') or '-'}"
+            )
+    elif not lines:
+        lines.append("metrics: no runs recorded yet")
+    return CommandResult(message="\n".join(lines))
+
+
+@_command("checkpoints")
+async def _checkpoints(services: AppServices, argument: str) -> CommandResult:
+    """Inspect model context checkpoints/branches or clear an active checkpoint."""
+    from zenagent.app.rewind import list_branches
+
+    token = argument.strip().lower()
+    rewind = services.runtime.rewind
+    if token == "clear":
+        had = rewind.checkpoint_index is not None
+        rewind.clear()
+        return CommandResult(
+            message="checkpoint cleared" if had else "no active checkpoint to clear"
+        )
+    st = rewind.status()
+    branches = list_branches(services.runtime.session)
+    lines = [
+        f"active checkpoint: {'yes' if st['active'] else 'no'}"
+        + (f" (goal: {st['goal']})" if st["goal"] else "")
+    ]
+    if branches:
+        lines.append(f"branches ({len(branches)}):")
+        for idx, br in enumerate(branches, start=1):
+            lines.append(
+                f"  {idx}. {br['goal'] or '(unnamed)'} "
+                f"[{br['from_index']}→{br['to_index']}]"
+            )
+    else:
+        lines.append("branches: none")
+    return CommandResult(message="\n".join(lines))
+
+
 @_command("sandbox")
 async def _sandbox(services: AppServices, argument: str) -> CommandResult:
     """Inspect or switch OS execution sandbox preference."""
@@ -975,6 +1034,8 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _plan_review,
         _todo,
         _goal,
+        _metrics,
+        _checkpoints,
         _sandbox,
         _memory,
         _undo,
