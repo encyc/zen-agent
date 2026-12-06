@@ -3,6 +3,36 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.19.2 — 2026-12-06
+
+**Keyless desktop launch, fixed.** Fresh installs (or switching projects when
+the default model has no API key yet) now open the desktop app cleanly so the
+user can configure keys in Settings and resume immediately without restarting.
+
+### Fixed
+
+- **Desktop sidecar crashed on launch when the default model lacked an API key.**
+  `zenagent/cli/rpc/cli.py` and `zenagent/cli/rpc/host.py` now pass
+  `allow_missing_key=True` to `prepare()` (matching TUI and ACP), surface a
+  non-fatal missing-key hint banner, and clear it automatically as soon as a
+  key is saved in Settings (`ops_secrets._reload_key`) or a configured model is
+  selected (`ModelManager.switch`).
+- **Misleading `protocol_mismatch (server answered undefined)` on early exit.**
+  `RpcClient.handshake()` in `desktop/src/rpc/client.ts` now checks
+  `frame.type === 'error'` before comparing `protocol_version`, surfacing the
+  actual process-exit message instead of a false protocol mismatch.
+- **Sidecar smoke verification.** `scripts/build-sidecar.py` now drives a live
+  `hello` + `shutdown` handshake against the frozen `zen rpc` binary instead of
+  relying on an exit-code-2 missing-key crash.
+- **Flaky async queue test in CI.** `tests/test_app_chat.py` replaced fixed
+  `asyncio.sleep` calls in `test_submit_streams_and_second_submit_queues` with
+  deterministic event/drain waits.
+
+### Architecture diagrams
+
+- Nothing in the graph changes. All 307 Python modules remain at 0 import
+  cycles; `RpcServer` WMC tightens further from 544 to 539.
+
 ## v0.19.1 — 2026-12-05
 
 **A hardened coding harness, end to end.** Shell tools now run inside an OS
