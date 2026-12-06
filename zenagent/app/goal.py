@@ -435,6 +435,9 @@ class GoalController:
             last_verdict=state.last_verdict,
             last_reason=state.last_reason,
             updated_at=int(state.updated_at),
+            max_turns=int(self._limits.max_turns),
+            max_tokens=int(self._limits.max_tokens),
+            max_wall_seconds=float(self._limits.max_wall_seconds),
         )
 
     def note_turn_start(self, *, auto: bool) -> None:

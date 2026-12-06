@@ -697,6 +697,13 @@ EVENT_FIELDS: dict[str, Field] = {
     "tool_stats": Field(record(ANY), optional=True),
     "partial_result": Field(STRING, optional=True),
     "duration_ms": Field(INT, optional=True),
+    "started_at": Field(INT, optional=True),
+    "first_token_at": Field(INT, optional=True),
+    "turns": Field(INT, optional=True),
+    "compaction_reason": Field(STRING, optional=True),
+    "dropped_messages": Field(INT, optional=True),
+    "before_messages": Field(INT, optional=True),
+    "after_messages": Field(INT, optional=True),
     # ``agent_end`` only: why the run closed and the reason behind it.
     "termination": Field(STRING, optional=True),
     "detail": Field(STRING, optional=True),
@@ -715,6 +722,7 @@ EVENT_TYPES: tuple[str, ...] = (
     "tool_execution_update",
     "tool_execution_end",
     "retry_attempt",
+    "context_compacted",
 )
 
 

@@ -83,7 +83,8 @@ TUI 与 REPL **共用同一个** `CommandRegistry`（`zenagent/app/commands.py`�
 | `/usage` | 本会话的 token 与花费总计 |
 | `/context` | 上下文窗口占用情况 |
 | `/todo` | 查看 todo 列表：TUI 打开可编辑浮层（与模型 `todo` 工具共用 `<session>.todo.json`），REPL 打印只读文本 |
-| `/memory` | 查看与编辑项目记忆库（TUI 面板 / REPL 文本） |
+| `/memory` | 查看与编辑项目记忆库（`on`/`off` 开关，TUI 面板 / REPL 文本） |
+| `/sandbox` | 查看或切换 OS 执行沙箱模式（`status` / `auto` / `workspace-write` / `read-only` / `off`） |
 | `/secrets` | 管理 provider API key（设置/清除/连通测试；`/secrets <ENV>` 直达该行。TUI 面板 / REPL 文本列表） |
 | `/plugins` | 浏览已装插件与内置目录：enter 开关、i 安装、x 卸载（TUI 面板 / REPL 文本列表） |
 | `/limits` | 编辑预算旋钮（[limits] 等表：回合数、上下文、花费；enter 改值、r 重置。TUI 面板 / REPL 文本列表） |

@@ -41,7 +41,12 @@ from zenagent.agent.protocol import AgentTool, ToolContext, ToolResultAgent
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
 from zenagent.agent.tool_exec import run_tool_batch, truncated_call_outcome
 from zenagent.clock import now_ms
-from zenagent.events import AbortToken, AgentEvent, RetryAttempt
+from zenagent.events import (
+    AbortToken,
+    AgentEvent,
+    CompactionNotice,
+    RetryAttempt,
+)
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
@@ -152,19 +157,47 @@ async def _maybe_compact_mid_run(
     config: AgentConfig,
     usage: Usage | None,
     abort: AbortToken | None,
-) -> None:
+) -> CompactionNotice | None:
     """Run the optional mid-run compaction hook safely at a turn boundary."""
     if config.compact_context is None or (abort is not None and abort.aborted):
-        return
+        return None
+    before = len(state.messages)
     try:
         compacted = await config.compact_context(list(state.messages), usage)
     except Exception:  # noqa: BLE001 - compaction failure must never abort a run
-        return
+        return None
     if abort is not None and abort.aborted:
-        return
+        return None
     if compacted is not None:
         state.messages[:] = compacted
+        after = len(compacted)
+        return CompactionNotice(
+            reason="auto_mid_run",
+            dropped_messages=max(0, before - after),
+            before_messages=before,
+            after_messages=after,
+        )
+    return None
 
+
+
+async def _post_round_events(
+    state: AgentState,
+    new_messages: list[Message],
+    config: AgentConfig,
+    usage: Usage | None,
+    abort: AbortToken | None,
+) -> AsyncIterator[AgentEvent]:
+    notice = await _maybe_compact_mid_run(state, config, usage, abort)
+    if notice is not None:
+        yield AgentEvent(type="context_compacted", compaction=notice)
+    if config.get_steering_messages is not None:
+        steered = await config.get_steering_messages()
+        for message in steered:
+            state.messages.append(message)
+            new_messages.append(message)
+            yield AgentEvent(type="message_start", message=message)
+            yield AgentEvent(type="message_end", message=message)
 
 
 async def agent_loop(
@@ -417,15 +450,10 @@ async def agent_loop(
                 detail = runaway
                 break
 
-            await _maybe_compact_mid_run(state, config, final.usage, abort)
-
-            if config.get_steering_messages is not None:
-                steered = await config.get_steering_messages()
-                for message in steered:
-                    state.messages.append(message)
-                    new_messages.append(message)
-                    yield AgentEvent(type="message_start", message=message)
-                    yield AgentEvent(type="message_end", message=message)
+            async for ev in _post_round_events(
+                state, new_messages, config, final.usage, abort
+            ):
+                yield ev
             # else / loop continues: another round with the tool results in context
     finally:
         state.termination = termination

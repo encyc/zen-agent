@@ -104,7 +104,7 @@ TUI 每小时最多查一次 PyPI，有新版本时安静打一行；`-p`/`--jso
 | **一个小的内核** | 六层依赖严格向下；每一层都能单独换掉 | [架构](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) |
 | **五个入口** | TUI（转录、工具卡、侧栏）、REPL、headless 一次性调用、RPC/SDK、ACP（Zed 等编辑器） | [CLI](https://github.com/encyc/zen-agent/blob/main/docs/guide/cli.md) · [TUI](https://github.com/encyc/zen-agent/blob/main/docs/guide/tui.md) · [ACP](https://github.com/encyc/zen-agent/blob/main/docs/guide/acp.md) |
 | **内置工具** | 文件读写、带后台作业的 bash、grep/glob、联网搜索 + 抓取、子代理、任务清单、项目记忆、LSP、GitHub（装了 `gh` 才有）、checkpoint/rewind、跨会话检索 | [工具与权限](https://github.com/encyc/zen-agent/blob/main/docs/guide/tools-permissions.md) |
-| **55 条命令** | TUI 与 REPL 共用同一套斜杠命令，支持 Tab 补全 | [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
+| **56 条命令** | TUI 与 REPL 共用同一套斜杠命令，支持 Tab 补全 | [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
 | **可扩展** | skills、模板、扩展、MCP server、自定义 provider —— 全是文件驱动 | [扩展](https://github.com/encyc/zen-agent/blob/main/docs/guide/extensions.md) · [MCP](https://github.com/encyc/zen-agent/blob/main/docs/guide/mcp.md) |
 | **自动化任务** | 每个项目一个 daemon，按计划跑一轮；定义是纯文件，CLI 与桌面端共用 | [自动化任务](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) |
 | **可嵌入** | Python 里用 `Agent` + `subscribe`；其它语言用 `zen rpc` | [RPC 与 SDK](https://github.com/encyc/zen-agent/blob/main/docs/guide/rpc-sdk.md) |
@@ -143,7 +143,7 @@ bash scripts/check.sh    # 唯一门禁：sync + ruff + pytest（CI 跑的完全
 | | |
 |---|---|
 | [架构总览](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) | 分层，以及一次请求会碰到什么 |
-| [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | 全部 55 条命令 |
+| [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | 全部 56 条命令 |
 | [配置与目录](https://github.com/encyc/zen-agent/blob/main/docs/guide/config.md) | `config.toml`、provider、预算 |
 | [自动化任务](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) | 定时轮次与项目级 daemon |
 | [核心契约](https://github.com/encyc/zen-agent/blob/main/docs/reference/contracts.md) | 内核赖以成立的不变量 |

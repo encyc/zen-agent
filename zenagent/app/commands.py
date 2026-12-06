@@ -153,10 +153,70 @@ async def _theme(services: AppServices, argument: str) -> CommandResult:
     return CommandResult(appearance=requested)
 
 
+def _find_session_entry(services: AppServices, token: str, *, include_archived: bool = True):
+    from pathlib import Path
+
+    from zenagent.agent.session import sessions_dir
+    from zenagent.agent.session_refs import resolve_session_reference
+
+    entries = services.sessions.entries(
+        scope="all", archived="include" if include_archived else "exclude"
+    )
+    if token.isdigit():
+        idx = int(token)
+        proj_entries = services.sessions.entries(
+            scope="project", archived="include" if include_archived else "exclude"
+        )
+        if 1 <= idx <= len(proj_entries):
+            return proj_entries[idx - 1].path
+    direct = Path(token).expanduser()
+    if direct.is_file():
+        return direct.resolve()
+    for entry in entries:
+        if entry.path.name == token or entry.path.stem == token:
+            return entry.path
+    local = sessions_dir(root=services.runtime.root) / f"{token}.jsonl"
+    if local.is_file():
+        return local.resolve()
+    return resolve_session_reference(token)
+
+
 @_command("sessions")
 async def _sessions(services: AppServices, argument: str) -> CommandResult:
-    if argument.strip().lower() == "all":
+    parts = argument.strip().split(maxsplit=1)
+    if not parts:
+        return CommandResult(screen="session-picker")
+    action = parts[0].lower()
+    if action == "all":
         return CommandResult(screen="session-picker-all")
+    if action == "archived":
+        entries = services.sessions.entries(scope="project", archived="only")
+        if not entries:
+            return CommandResult(message="no archived sessions")
+        lines = [
+            f"{i:2d}. {e.title or e.path.stem} · {e.messages} msgs · {e.path.name}"
+            for i, e in enumerate(entries, start=1)
+        ]
+        return CommandResult(message="\n".join(lines))
+    if action in ("switch", "resume", "archive", "unarchive", "delete"):
+        if len(parts) < 2 or not parts[1].strip():
+            return CommandResult(message=f"usage: /sessions {action} <id|index|path>")
+        target = _find_session_entry(services, parts[1].strip())
+        if target is None or not target.is_file():
+            return CommandResult(message=f"session not found: {parts[1].strip()}")
+        if action in ("switch", "resume"):
+            await services.sessions.resume(target)
+            services.chat.reload_transcript(drop_pending=True)
+            return CommandResult(
+                message=f"switched session -> {target.name}",
+                reset_transcript=True,
+            )
+        if action in ("archive", "unarchive"):
+            services.sessions.set_archived(target, action == "archive")
+            verb = "archived" if action == "archive" else "unarchived"
+            return CommandResult(message=f"{verb}: {target.name}")
+        services.sessions.delete(target)
+        return CommandResult(message=f"deleted: {target.name}")
     return CommandResult(screen="session-picker")
 
 
@@ -536,6 +596,34 @@ async def _todo(services: AppServices, argument: str) -> CommandResult:
     return CommandResult(screen="todo-edit")
 
 
+@_command("sandbox")
+async def _sandbox(services: AppServices, argument: str) -> CommandResult:
+    """Inspect or switch OS execution sandbox preference."""
+    from zenagent import settings as settings_module
+    from zenagent.tools.sandbox import sandbox_status
+
+    valid = ("auto", "workspace-write", "read-only", "off")
+    override = getattr(getattr(services.runtime, "_options", None), "sandbox_mode", None)
+    token = argument.strip().lower()
+    if token and token != "status":
+        if token not in valid:
+            return CommandResult(
+                message=f"sandbox: unknown mode {token!r} (expected: {'|'.join(valid)})"
+            )
+        settings_module.set_pref("sandbox_mode", token)
+    info = sandbox_status(override_setting=override)
+    backend = info["sandbox_backend"] or "none"
+    msg = (
+        f"sandbox: mode={info['sandbox_mode']} · "
+        f"effective={info['sandbox_effective']} · backend={backend}"
+    )
+    if override:
+        msg += f" (CLI --sandbox={override} overrides for this run)"
+    elif info["sandbox_env_override"]:
+        msg += f" (ZENAGENT_SANDBOX={info['sandbox_env_override']} overrides)"
+    return CommandResult(message=msg)
+
+
 @_command("memory")
 async def _memory(services: AppServices, argument: str) -> CommandResult:
     """Manage project memory notes: panel in the TUI, text forms in the REPL."""
@@ -555,6 +643,20 @@ async def _memory(services: AppServices, argument: str) -> CommandResult:
             )
         return CommandResult(screen="memory-manager")
     head, rest = parts[0], parts[1:]
+    if head in ("on", "off"):
+        from zenagent.app import memory_switch
+
+        enabled = head == "on"
+        memory_switch.set_project_enabled(services.runtime.root, enabled)
+        services.runtime.memory_enabled = enabled
+        services.runtime.memory_source = "pref"
+        services.runtime.reconcile()
+        return CommandResult(
+            message=t(
+                "tui.settings.memory_set",
+                state=t("tui.settings.memory_on" if enabled else "tui.settings.memory_off"),
+            )
+        )
     if head == "add":
         return CommandResult(screen="memory-add", target=argument.partition("add")[2].strip())
     if head == "edit" and rest:
@@ -873,6 +975,7 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _plan_review,
         _todo,
         _goal,
+        _sandbox,
         _memory,
         _undo,
         _restore,

@@ -498,14 +498,22 @@ def _memory_editor_flow(services, entry_id: str | None, title_prefill: str, prin
 
 def _render_settings(services, print_fn: PrintFn) -> None:
     from zenagent import settings as settings_store
+    from zenagent.tools.sandbox import sandbox_status
 
     prefs = settings_store.describe()["prefs"]
+    override = getattr(getattr(services.runtime, "_options", None), "sandbox_mode", None)
+    sbx = sandbox_status(override_setting=override)
+    sbx_val = f"{sbx['sandbox_mode']} (effective: {sbx['sandbox_effective']}, backend: {sbx['sandbox_backend'] or 'none'})"
+    mem_on = "on" if getattr(services.runtime, "memory_enabled", False) else "off"
+    mem_src = getattr(services.runtime, "memory_source", "default")
     print_fn(t("repl.settings_header"))
     for key, value in (
         (t("repl.settings.model"), services.runtime.agent.model.id),
         (t("repl.settings.thinking"), services.runtime.agent.thinking or "off"),
         (t("repl.settings.theme"), str(prefs.get("theme", "auto"))),
         (t("repl.settings.language"), str(prefs.get("language", "auto"))),
+        (t("repl.settings.sandbox"), sbx_val),
+        (t("repl.settings.memory"), f"{mem_on} ({mem_src})"),
     ):
         print_fn(t("repl.settings_row", key=key, value=value))
     print_fn(

@@ -53,6 +53,7 @@ class _PlainOutput:
     out: object = None  # type: ignore[assignment]
     collected: list[str] = field(default_factory=list)
     _wrote_text: bool = False
+    sandbox_denials: int = 0
 
     def __post_init__(self) -> None:
         if self.out is None:  # resolved at construction, not import time
@@ -70,8 +71,24 @@ class _PlainOutput:
                 self.out.flush()
                 self._wrote_text = True
             return
+        if event.type == "context_compacted" and event.compaction is not None:
+            info = event.compaction
+            print(
+                f"zenagent: compacted context ({info.before_messages} -> "
+                f"{info.after_messages} messages)",
+                file=sys.stderr,
+            )
+            return
         if event.type == "tool_execution_end":
-            status = "error" if event.is_error else "ok"
+            details = getattr(getattr(event, "result", None), "details", None)
+            sandbox_denied = isinstance(details, dict) and bool(
+                details.get("sandbox_denied")
+            )
+            if sandbox_denied:
+                self.sandbox_denials += 1
+                status = "sandbox-denied"
+            else:
+                status = "error" if event.is_error else "ok"
             self._newline_if_needed()
             self.out.write(f"[{event.tool_name}: {status}]\n")
             self.out.flush()
@@ -290,6 +307,7 @@ async def run_headless(
                     "error": agent.error_message,
                     "termination": agent.termination,
                     "detail": agent.termination_detail,
+                    "sandbox_denials": printer.sandbox_denials,
                 },
                 ensure_ascii=False,
             )
@@ -493,25 +511,39 @@ def _launch_tui(args, mode: str) -> int:
         return 2
 
 
-def main(argv: list[str] | None = None) -> int:
-    try:
-        _install_crash_hook()
-    except Exception:  # noqa: BLE001, S110 - crash reporting must never break startup
-        pass
-    raw = sys.argv[1:] if argv is None else list(argv)
-    if raw and raw[0] == "acp":
+def _dispatch_early_subcommand(raw: list[str]) -> int | None:
+    if not raw:
+        return None
+    head, rest = raw[0], raw[1:]
+    if head == "acp":
         from zenagent.cli.acp.main import main as acp_main
 
-        return acp_main(raw[1:])
-    if raw and raw[0] == "rpc":
+        return acp_main(rest)
+    if head == "rpc":
         from zenagent.cli.rpc import main as rpc_main
 
-        return rpc_main(raw[1:])
-    if raw and raw[0] == "sessions":
+        return rpc_main(rest)
+    if head == "sessions":
         from zenagent.cli.sessionscmd import main as sessions_main
 
-        return sessions_main(raw[1:])
-    if raw and raw[0] == "evals":
+        return sessions_main(rest)
+    if head == "projects":
+        from zenagent.cli.projectscmd import main as projects_main
+
+        return projects_main(rest)
+    if head == "prompts":
+        from zenagent.cli.prompts_cmd import main as prompts_main
+
+        return prompts_main(rest)
+    if head == "daemon":
+        from zenagent.cli.legacy_daemon import farewell
+
+        return farewell()
+    if head == "automations":
+        from zenagent.cli.automationscmd import main as automations_main
+
+        return automations_main(rest)
+    if head == "evals":
         import importlib.util
 
         script = Path(__file__).resolve().parents[2] / "scripts" / "eval.py"
@@ -520,27 +552,25 @@ def main(argv: list[str] | None = None) -> int:
             print("zenagent: cannot load the eval runner", file=sys.stderr)
             return 2
         module = importlib.util.module_from_spec(spec)
-        # dataclasses resolves string annotations through sys.modules, so the
-        # module must be registered before exec_module runs.
         sys.modules[spec.name] = module
         try:
             spec.loader.exec_module(module)
         except BaseException:
             sys.modules.pop(spec.name, None)
             raise
-        return module.main(raw[1:])
-    if raw and raw[0] == "prompts":
-        from zenagent.cli.prompts_cmd import main as prompts_main
+        return module.main(rest)
+    return None
 
-        return prompts_main(raw[1:])
-    if raw and raw[0] == "daemon":
-        from zenagent.cli.legacy_daemon import farewell
 
-        return farewell()
-    if raw and raw[0] == "automations":
-        from zenagent.cli.automationscmd import main as automations_main
-
-        return automations_main(raw[1:])
+def main(argv: list[str] | None = None) -> int:
+    try:
+        _install_crash_hook()
+    except Exception:  # noqa: BLE001, S110 - crash reporting must never break startup
+        pass
+    raw = sys.argv[1:] if argv is None else list(argv)
+    early = _dispatch_early_subcommand(raw)
+    if early is not None:
+        return early
     args = build_parser().parse_args(argv)
     mode = resolve_mode(
         explicit=args.mode, assume_yes=args.yes, read_only=args.read_only

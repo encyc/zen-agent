@@ -231,6 +231,9 @@ SHAPES: dict[str, dict] = dict(
             "last_verdict": Field(STRING, nullable=True),
             "last_reason": Field(STRING),
             "updated_at": Field(INT),
+            "max_turns": Field(INT, optional=True),
+            "max_tokens": Field(INT, optional=True),
+            "max_wall_seconds": Field(FLOAT, optional=True),
         }, doc="Read-only goal snapshot for status bars and sidebars."),
         shape("MessageView", {
             "kind": Field(one_of("user", "assistant", "skill")),

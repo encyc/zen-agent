@@ -28,12 +28,12 @@
   },
   "functions": {
     "zenagent/agent/loop.py::agent_loop": {
-      "cx": 42,
-      "lines": 270
+      "cx": 41,
+      "lines": 265
     },
     "zenagent/cli/main.py::main": {
-      "cx": 51,
-      "lines": 190
+      "cx": 34,
+      "lines": 151
     },
     "zenagent/cli/render.py::render_command_result": {
       "cx": 7,
@@ -41,7 +41,7 @@
     },
     "zenagent/cli/repl.py::repl": {
       "cx": 130,
-      "lines": 591
+      "lines": 582
     },
     "zenagent/cli/rpc/host.py::RpcHost._handle_line": {
       "cx": 32,
@@ -56,8 +56,8 @@
       "lines": 186
     },
     "zenagent/cli/tui/widgets/tool_card.py::ToolCard._family_detail": {
-      "cx": 63,
-      "lines": 135
+      "cx": 58,
+      "lines": 128
     },
     "zenagent/config.py::_load_config_file": {
       "cx": 31,

@@ -42,6 +42,7 @@ def test_segment_ids_cover_the_documented_set():
         "model",
         "thinking",
         "mode",
+        "sandbox",
         "path",
         "git",
         "tokens",

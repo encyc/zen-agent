@@ -79,11 +79,21 @@ class GoalHud(Static):
             clip_cells(view.objective, MAX_OBJECTIVE_CHARS), style=palette.TEXT
         )
         text.append(" · ", style=palette.DIM)
+        turns_display = (
+            f"{view.turns_used}/{view.max_turns}"
+            if view.max_turns > 0
+            else view.turns_used
+        )
+        tokens_display = (
+            f"{view.tokens_used}/{view.max_tokens}"
+            if view.max_tokens > 0
+            else view.tokens_used
+        )
         text.append(
             t(
                 "tui.goal.budget",
-                turns=view.turns_used,
-                tokens=view.tokens_used,
+                turns=turns_display,
+                tokens=tokens_display,
             ),
             style=palette.MUTED,
         )

@@ -272,6 +272,9 @@ export interface GoalView {
   last_verdict: string | null
   last_reason: string
   updated_at: number
+  max_turns?: number
+  max_tokens?: number
+  max_wall_seconds?: number
 }
 
 /** A rendered user/assistant/skill turn. */
@@ -1729,7 +1732,7 @@ export type SessionRequest =
 // ---- events (flat wire truth) ---------------------------------------------
 
 
-export type AgentEventType = 'agent_start' | 'agent_end' | 'turn_start' | 'turn_end' | 'message_start' | 'message_update' | 'message_end' | 'tool_execution_start' | 'tool_execution_update' | 'tool_execution_end' | 'retry_attempt'
+export type AgentEventType = 'agent_start' | 'agent_end' | 'turn_start' | 'turn_end' | 'message_start' | 'message_update' | 'message_end' | 'tool_execution_start' | 'tool_execution_update' | 'tool_execution_end' | 'retry_attempt' | 'context_compacted'
 
 /** The flat wire truth of `codec.serialize_event`: `type` discriminates,
  * every other key is conditional on it. Handwritten per-event unions in
@@ -1754,6 +1757,13 @@ export interface AgentEventWire {
   tool_stats?: Record<string, unknown>
   partial_result?: string
   duration_ms?: number
+  started_at?: number
+  first_token_at?: number
+  turns?: number
+  compaction_reason?: string
+  dropped_messages?: number
+  before_messages?: number
+  after_messages?: number
   termination?: string
   detail?: string
 }

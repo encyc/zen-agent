@@ -40,6 +40,20 @@ ARG_VALUES: dict[str, list[tuple[str, str]]] = {
     ],
     "/mcp": [("retry", "arg.mcp.retry")],
     "/images": [("clear", "arg.images.clear")],
+    "/sandbox": [
+        ("status", "arg.sandbox.status"),
+        ("auto", "arg.sandbox.auto"),
+        ("workspace-write", "arg.sandbox.workspace-write"),
+        ("read-only", "arg.sandbox.read-only"),
+        ("off", "arg.sandbox.off"),
+    ],
+    "/memory": [
+        ("on", "arg.memory.on"),
+        ("off", "arg.memory.off"),
+        ("add", "arg.memory.add"),
+        ("edit", "arg.memory.edit"),
+        ("rm", "arg.memory.rm"),
+    ],
 }
 
 

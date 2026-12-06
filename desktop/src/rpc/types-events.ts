@@ -54,6 +54,7 @@ export interface AgentEventFrame {
     | 'tool_execution_update'
     | 'tool_execution_end'
     | 'retry_attempt'
+    | 'context_compacted'
     | 'approval_request'
     | 'ask_request'
     | 'ask_cancel'
@@ -78,6 +79,11 @@ export interface AgentEventFrame {
   // agent_end extras: why the run closed, and the reason behind it
   termination?: string
   detail?: string
+  // compaction extras: mid-run automatic context summary
+  compaction_reason?: string
+  dropped_messages?: number
+  before_messages?: number
+  after_messages?: number
   // retry extras: the swallowed attempt, announced before its backoff
   attempt?: number
   max_retries?: number

@@ -58,6 +58,24 @@ def _inflight_task_ids() -> set[str]:
     return get_task_manager().running_call_ids()
 
 
+def _maybe_append_compaction_notice(
+    notices: list[TranscriptNotice], event: AgentEvent, notify
+) -> None:
+    if event.type != "context_compacted" or event.compaction is None:
+        return
+    info = event.compaction
+    notices.append(
+        TranscriptNotice(
+            kind="info",
+            text=(
+                f"context compacted mid-run "
+                f"({info.before_messages} → {info.after_messages} messages)"
+            ),
+        )
+    )
+    notify()
+
+
 class ChatController:
     """Drives the agent and exposes snapshots a frontend can render."""
 
@@ -830,6 +848,7 @@ class ChatController:
     # -- event → view models ------------------------------------------------
 
     def _on_event(self, event: AgentEvent) -> None:
+        _maybe_append_compaction_notice(self._notices, event, self._notify)
         if event.type == "tool_execution_end":
             self._turn_tool_calls += 1
         elif event.type == "message_end":

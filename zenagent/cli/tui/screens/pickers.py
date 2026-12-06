@@ -176,7 +176,9 @@ def open_thinking_picker(app: App) -> None:
     )
 
 
-def open_session_picker(app: App, scope: str | None = None) -> None:
+def open_session_picker(
+    app: App, scope: str | None = None, *, archived_only: bool = False
+) -> None:
     app._session_scope = scope or app._session_scope
     current_scope = app._session_scope
 
@@ -185,7 +187,16 @@ def open_session_picker(app: App, scope: str | None = None) -> None:
             return
         if action.kind == "toggle-scope":
             other = "project" if current_scope == "all" else "all"
-            app.call_later(app.open_session_picker, other)
+            app.call_later(
+                lambda: open_session_picker(app, other, archived_only=archived_only)
+            )
+            return
+        if action.kind == "toggle-archived":
+            app.call_later(
+                lambda: open_session_picker(
+                    app, current_scope, archived_only=not archived_only
+                )
+            )
             return
         # Never await a new modal from inside the dismiss callback: Textual
         # runs it in the message pump and the modal would deadlock.
@@ -194,7 +205,12 @@ def open_session_picker(app: App, scope: str | None = None) -> None:
     app.open_menu(
         "sessions",
         lambda: SessionPicker(
-            app.sessions.entries(scope=current_scope), scope=current_scope
+            app.sessions.entries(
+                scope=current_scope,
+                archived="only" if archived_only else "exclude",
+            ),
+            scope=current_scope,
+            archived_only=archived_only,
         ),
         selected,
     )
@@ -207,7 +223,9 @@ def open_memory_manager(app: App) -> None:
     if store is None:
         return
     app.open_menu(
-        "memory-manager", lambda: MemoryManager(store), lambda _result: None
+        "memory-manager",
+        lambda: MemoryManager(store, runtime=app.runtime),
+        lambda _result: None,
     )
 
 

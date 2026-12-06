@@ -121,6 +121,24 @@ class _EventPrinter:
                 self._close_line()
                 self.console.print("[grey50]· thought[/grey50]", highlight=False)
             return
+        if event.type == "retry_attempt" and event.retry is not None:
+            self._clear_progress()
+            self._close_line()
+            retry = event.retry
+            reason = getattr(retry.message, "error_message", None) or "transient error"
+            self.print(
+                f"· retrying ({retry.attempt}/{retry.max_retries}) in "
+                f"{retry.delay_s:.1f}s: {reason}"
+            )
+            return
+        if event.type == "context_compacted" and event.compaction is not None:
+            self._clear_progress()
+            self._close_line()
+            info = event.compaction
+            self.print(
+                f"· compacted context ({info.before_messages} → {info.after_messages} messages)"
+            )
+            return
         if event.type == "tool_execution_end":
             self._clear_progress()
             self._close_line()
@@ -131,13 +149,21 @@ class _EventPrinter:
                 event.duration_ms,
                 status=card.status if card is not None else None,
             )
+            details = getattr(event.result, "details", None) or {}
             if self.console is not None:
                 self.console.print(line, highlight=False)
-                diff = getattr(event.result, "details", {}).get("diff")
+                diff = details.get("diff")
                 if diff:
                     self.console.print(render_diff(diff, self.theme), highlight=False)
             else:
                 self.print(line)
+            branch = details.get("worktree_branch")
+            wt_path = details.get("worktree_path")
+            if branch:
+                files = details.get("worktree_files") or []
+                file_note = f" ({len(files)} files)" if isinstance(files, list) and files else ""
+                path_note = f" · {wt_path}" if wt_path else ""
+                self.print(f"  worktree: {branch}{file_note}{path_note}")
             return
         if event.type == "message_end":
             self._clear_progress()
@@ -191,6 +217,25 @@ def _saved_language() -> str | None:
 
     return settings.get_pref("language")
 
+
+
+def _emit_run_summary(chat, agent, runtime, print_fn: PrintFn) -> None:
+    for notice in chat.take_notices():
+        print_fn(notice.text)
+    error = chat.status.last_error
+    if error:
+        chat.clear_last_error()
+        print_fn(t("repl.run_error", error=error))
+    print_fn(
+        status_line(
+            model_id=agent.model.id,
+            thinking=agent.thinking,
+            messages=len(agent.messages),
+            usage=aggregate_usage(agent.messages),
+            context_window=agent.model.context_window,
+            session_name=runtime.session.path.name,
+        )
+    )
 
 
 async def repl(
@@ -646,6 +691,15 @@ async def repl(
 
     was_busy = [False]
 
+    def _on_chat_change() -> None:
+        if chat.busy:
+            was_busy[0] = True
+        elif was_busy[0]:
+            was_busy[0] = False
+            _emit_run_summary(chat, agent, runtime, print_fn)
+
+    chat.on_change = _on_chat_change
+
     async def reap() -> None:
         """Print the status line once the current run (if any) finishes."""
         if chat.busy:
@@ -655,25 +709,7 @@ async def repl(
             return
         await chat.wait_for_idle()
         was_busy[0] = False
-        # Out-of-band lines (auto-compaction dividers) and provider failures
-        # are part of the run's outcome: the TUI renders them in the transcript
-        # and the error banner; the REPL must not swallow them.
-        for notice in chat.take_notices():
-            print_fn(notice.text)
-        error = chat.status.last_error
-        if error:
-            chat.clear_last_error()
-            print_fn(t("repl.run_error", error=error))
-        print_fn(
-            status_line(
-                model_id=agent.model.id,
-                thinking=agent.thinking,
-                messages=len(agent.messages),
-                usage=aggregate_usage(agent.messages),
-                context_window=agent.model.context_window,
-                session_name=runtime.session.path.name,
-            )
-        )
+        _emit_run_summary(chat, agent, runtime, print_fn)
 
     runtime.ask_handler = ask_user
     broker.set_confirm(confirm_via_stdin)

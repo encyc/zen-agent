@@ -309,6 +309,20 @@ class AcpSession:
                     },
                 }
             )
+        elif event.type == "context_compacted" and event.compaction is not None:
+            info = event.compaction
+            self._emit(
+                {
+                    "sessionUpdate": "agent_thought_chunk",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"[context compacted: {info.before_messages} → "
+                            f"{info.after_messages} messages]\n"
+                        ),
+                    },
+                }
+            )
         elif event.type == "agent_end":
             self._termination = event.termination
             self._termination_detail = getattr(event, "detail", None)
