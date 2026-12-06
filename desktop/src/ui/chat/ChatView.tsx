@@ -309,7 +309,7 @@ export function ChatView(props: ChatViewProps) {
     if (propOnRetry !== undefined) {
       propOnRetry()
     } else {
-      void useAppStore.getState().runCommand('retry', '')
+      void useAppStore.getState().retrySession()
     }
   }, [propOnRetry])
   const turns = useMemo(() => groupTurns(visible, busy), [visible, busy])

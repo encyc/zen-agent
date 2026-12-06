@@ -6,6 +6,7 @@ import { COMMAND_POLICY } from './palette.ts'
 export interface SlashCommand {
   name: string
   description: string
+  args?: string[]
 }
 
 export interface SlashSkill {
@@ -19,6 +20,7 @@ export interface SlashEntry {
   name: string
   description: string
   kind: 'command' | 'skill'
+  args?: string[]
 }
 
 const SKILL_PREFIX = 'skill:'
@@ -47,7 +49,24 @@ export function slashEntries(
   skills: SlashSkill[],
   draft: string,
 ): SlashEntry[] {
-  if (!draft.startsWith('/') || /\s/.test(draft)) return []
+  if (!draft.startsWith('/')) return []
+  const spaceIdx = draft.search(/\s/)
+  if (spaceIdx !== -1) {
+    const cmdName = draft.slice(1, spaceIdx).toLowerCase()
+    const argPrefix = draft.slice(spaceIdx + 1).trimStart().toLowerCase()
+    if (/\s/.test(argPrefix)) return []
+    const cmd = commands.find((c) => c.name.toLowerCase() === cmdName)
+    if (cmd === undefined || !cmd.args || cmd.args.length === 0) return []
+    return cmd.args
+      .filter((arg) => arg.toLowerCase().startsWith(argPrefix))
+      .map(
+        (arg): SlashEntry => ({
+          name: `${cmd.name} ${arg}`,
+          description: cmd.description,
+          kind: 'command',
+        }),
+      )
+  }
   const token = draft.toLowerCase()
   const needle = token.slice(1)
 
@@ -77,6 +96,7 @@ export function slashEntries(
         name: command.name,
         description: command.description,
         kind: 'command',
+        ...(command.args && command.args.length > 0 ? { args: command.args } : {}),
       }),
     ),
     ...skillHits.map(

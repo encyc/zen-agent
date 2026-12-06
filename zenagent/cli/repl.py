@@ -48,6 +48,11 @@ from zenagent.cli.render import (
     tool_progress_line,
     tool_result_line,
 )
+from zenagent.cli.repl_ops import (
+    handle_repl_local_slash,
+    make_subagent_observer,
+    print_approval_diff,
+)
 from zenagent.cli.theme import (
     DEFAULT_THEME,
     LEGACY_THEME_NAMES,
@@ -447,16 +452,14 @@ async def repl(
         nonlocal skill_list, template_list, template_by_name, extension_commands
         if name in ("exit", "quit"):
             return "exit"
+        if await handle_repl_local_slash(
+            name, argument, chat=chat, runtime=runtime, print_fn=print_fn
+        ):
+            return None
         if name == "theme" and argument.strip():
             # The REPL keeps its legacy theme names (`mono`, `solarized`, a JSON
             # path); the shared command only knows auto/dark/light.
             set_theme(argument)
-            return None
-        if name == "doctor":
-            # The TUI only points at `zen doctor`; the REPL can run it inline.
-            from zenagent.cli.doctor import run_doctor
-
-            await run_doctor(print_fn=print_fn)
             return None
         if name == "mcp" and argument.strip().lower().startswith("retry"):
             before = [tool.name for tool in agent.tools]
@@ -676,6 +679,7 @@ async def repl(
         """
         _begin_interaction()
         try:
+            print_approval_diff(tool_name, arguments, print_fn)
             print_fn(render_approval_prompt(tool_name, arguments, verdict))
             try:
                 answer = (await _interaction_line()).strip().lower()
@@ -699,6 +703,7 @@ async def repl(
             _emit_run_summary(chat, agent, runtime, print_fn)
 
     chat.on_change = _on_chat_change
+    runtime.subagent_observer = make_subagent_observer(print_fn)
 
     async def reap() -> None:
         """Print the status line once the current run (if any) finishes."""

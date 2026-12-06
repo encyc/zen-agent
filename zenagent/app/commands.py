@@ -775,6 +775,12 @@ async def _worktrees(services: AppServices, argument: str) -> CommandResult:
     return CommandResult(screen="worktrees-screen")
 
 
+@_command("review")
+async def _review(services: AppServices, argument: str) -> CommandResult:
+    """Open the interactive Git review panel (diff, stage, discard, commit, log)."""
+    return CommandResult(screen="git-review")
+
+
 @_command("plan-review")
 async def _plan_review(services: AppServices, argument: str) -> CommandResult:
     """Review the plan the model produced in plan mode (approve → auto)."""
@@ -1031,6 +1037,7 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _limits,
         _runs,
         _worktrees,
+        _review,
         _plan_review,
         _todo,
         _goal,

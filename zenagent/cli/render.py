@@ -526,6 +526,28 @@ def _render_settings(services, print_fn: PrintFn) -> None:
     )
 
 
+def _render_git_review(services, print_fn: PrintFn) -> None:
+    """Text fallback for ``/review`` in the REPL: summarize working tree changes."""
+    from zenagent.app import git_review
+
+    data = git_review.changes(services.runtime.root)
+    if not data.get("is_repo"):
+        print_fn(f"review: not a git repository ({services.runtime.root})")
+        return
+    branch = data.get("branch") or "HEAD"
+    staged = data.get("staged", [])
+    unstaged = data.get("unstaged", [])
+    untracked = data.get("untracked", [])
+    print_fn(
+        f"git ({branch}): staged={len(staged)} · unstaged={len(unstaged)} · untracked={len(untracked)}"
+    )
+    for label, rows in (("S", staged), ("M", unstaged), ("?", untracked)):
+        for row in rows[:20]:
+            path = row.get("path") if isinstance(row, dict) else str(row)
+            if path:
+                print_fn(f"  [{label}] {path}")
+
+
 def _render_screen(
     screen: str | None,
     result,
@@ -571,6 +593,7 @@ def _render_screen(
             services, result.target, "", print_fn
         ),
         "settings": lambda: _render_settings(services, print_fn),
+        "git-review": lambda: _render_git_review(services, print_fn),
     }
     handler = simple.get(screen)
     if handler is not None:

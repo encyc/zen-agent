@@ -23,6 +23,7 @@ import { noteRunAborted } from './sessionActivity.ts'
 type SessionOpsSlice = Pick<
   AppState,
   | 'newSession'
+  | 'retrySession'
   | 'forkSession'
   | 'openSession'
   | 'deleteSession'
@@ -55,6 +56,16 @@ export const sessionOpsSlice: StateCreator<AppState, [], [], SessionOpsSlice> = 
       // would point the slot at the old conversation right before switching
       // it away.
       { bind: false },
+    )
+  },
+
+  async retrySession() {
+    await runSessionOp(
+      appHooks(get, _set),
+      { type: 'session', op: 'retry' },
+      async () => {
+        await get().refreshTranscript()
+      },
     )
   },
 

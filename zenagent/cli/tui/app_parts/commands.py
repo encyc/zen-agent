@@ -44,6 +44,7 @@ class CommandsMixin:
         "limits-manager": "open_limits_manager",
         "runs-screen": "open_runs_screen",
         "worktrees-screen": "open_worktrees_screen",
+        "git-review": "_open_git_review",
     }
 
     #: Screens whose opener consumes ``result.target`` (the entry id to edit,
@@ -71,6 +72,12 @@ class CommandsMixin:
     def _run_command(self, name: str) -> None:
         """Palette entries run the same path as typing the command."""
         self.run_worker(self._dispatch_command(name, ""))
+
+    def _open_git_review(self) -> None:
+        """``/review``: interactive Git review panel (stage/unstage/discard/commit/log)."""
+        from zenagent.cli.tui.screens.git_review import GitReviewScreen
+
+        self.push_screen(GitReviewScreen(self.runtime.root))
 
     def _show_help(self) -> None:
         for log in self.query(TranscriptView):
