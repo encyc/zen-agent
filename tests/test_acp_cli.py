@@ -28,6 +28,15 @@ def _read_frame(proc: subprocess.Popen, timeout: float = 20.0) -> dict:
     return json.loads(line)
 
 
+def _read_response(proc: subprocess.Popen, expected_id: int, timeout: float = 20.0) -> dict:
+    """Read frames until the JSON-RPC response matching ``expected_id`` arrives."""
+    for _ in range(20):
+        frame = _read_frame(proc, timeout=timeout)
+        if frame.get("id") == expected_id:
+            return frame
+    raise AssertionError(f"response for id={expected_id} did not arrive")
+
+
 def test_acp_first_frame_is_json_and_session_round_trips(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
@@ -83,7 +92,7 @@ def test_acp_first_frame_is_json_and_session_round_trips(tmp_path):
                 "params": {"cwd": str(tmp_path), "mcpServers": []},
             },
         )
-        new = _read_frame(proc)
+        new = _read_response(proc, 2)
         session_id = new["result"]["sessionId"]
         assert session_id
 
@@ -96,7 +105,7 @@ def test_acp_first_frame_is_json_and_session_round_trips(tmp_path):
                 "params": {"sessionId": session_id},
             },
         )
-        closed = _read_frame(proc)
+        closed = _read_response(proc, 3)
         assert closed["id"] == 3
         assert closed["result"] == {}
     finally:

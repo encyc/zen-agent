@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -12,6 +14,9 @@ from zenagent.acp.jsonrpc import INVALID_PARAMS, RESOURCE_NOT_FOUND, RpcError
 from zenagent.agent import session as session_store
 from zenagent.app import records
 from zenagent.app.bootstrap import PreparedFrontend
+from zenagent.app.sessions import fork_saved_session
+from zenagent.cli.acp.mcp_bridge import attach_session_mcp
+from zenagent.cli.acp.replay import replay_updates
 from zenagent.cli.acp.session import AcpSession
 from zenagent.types import AssistantMessage, ImageContent, UserMessage
 
@@ -35,17 +40,24 @@ class AcpAgent:
         self.connection = connection
         self._session_factory = session_factory
         self._default_mode = default_mode
+        self._client_capabilities: dict = {}
         self.sessions: dict[str, AcpSession] = {}
 
     async def handle_request(self, method: str, params: dict) -> object:
         if method == "initialize":
-            return self._initialize()
+            return self._initialize(params)
         if method == "authenticate":
             return {}
         if method == "session/new":
             return await self._new_session(params)
         if method == "session/load":
             return await self._load_session(params)
+        if method == "session/resume":
+            return await self._resume_session(params)
+        if method == "session/fork":
+            return await self._fork_session(params)
+        if method == "session/list":
+            return self._list_sessions(params)
         if method == "session/prompt":
             return await self._prompt(params)
         if method == "session/set_mode":
@@ -69,17 +81,26 @@ class AcpAgent:
 
     # -- handlers -----------------------------------------------------------
 
-    def _initialize(self) -> dict:
+    def _initialize(self, params: dict | None = None) -> dict:
+        if isinstance(params, dict) and isinstance(params.get("clientCapabilities"), dict):
+            self._client_capabilities = dict(params["clientCapabilities"])
         return {
             "protocolVersion": 1,
             "agentCapabilities": {
                 # session/load replays a stored transcript and continues it.
                 "loadSession": True,
                 "promptCapabilities": {"image": True},
+                "mcpCapabilities": {"http": True, "sse": False},
                 # `options` is what tells the client that configOptions will be
                 # sent and can be changed; without it a client may not render
                 # the selectors even when the values arrive.
-                "sessionCapabilities": {"close": {}, "options": {}},
+                "sessionCapabilities": {
+                    "close": {},
+                    "options": {},
+                    "list": {},
+                    "resume": {},
+                    "fork": {},
+                },
             },
             "agentInfo": {
                 "name": "zen",
@@ -89,21 +110,40 @@ class AcpAgent:
             "authMethods": [],
         }
 
-    async def _new_session(self, params: dict) -> dict:
+    def _require_cwd(self, params: dict) -> Path:
         raw_cwd = params.get("cwd")
         if not isinstance(raw_cwd, str) or not Path(raw_cwd).is_absolute():
             raise RpcError(INVALID_PARAMS, "cwd must be an absolute path")
         cwd = Path(raw_cwd).resolve()
         if not cwd.is_dir():
             raise RpcError(INVALID_PARAMS, f"cwd is not a directory: {cwd}")
+        return cwd
+
+    def _schedule_commands(self, session: AcpSession) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+            loop.call_soon(session.emit_available_commands)
+        except RuntimeError:
+            session.emit_available_commands()
+
+    async def _new_session(self, params: dict) -> dict:
+        cwd = self._require_cwd(params)
         prepared = await self._session_factory(cwd, None)
         if self._default_mode is not None:
             prepared.runtime.set_mode(self._default_mode)
+        await attach_session_mcp(prepared.runtime, params.get("mcpServers"))
         # The transcript's own name is the ACP session id: a later load names it
         # without a side table, and the terminal surface resumes the same file.
         session_id = prepared.runtime.session.path.stem
-        session = AcpSession(session_id, cwd, prepared, self.connection)
+        session = AcpSession(
+            session_id,
+            cwd,
+            prepared,
+            self.connection,
+            client_capabilities=self._client_capabilities,
+        )
         self.sessions[session_id] = session
+        self._schedule_commands(session)
         return {
             "sessionId": session_id,
             "modes": {
@@ -118,12 +158,7 @@ class AcpAgent:
 
     async def _load_session(self, params: dict) -> dict:
         """Reopen a stored transcript, replay it, and continue it in place."""
-        raw_cwd = params.get("cwd")
-        if not isinstance(raw_cwd, str) or not Path(raw_cwd).is_absolute():
-            raise RpcError(INVALID_PARAMS, "cwd must be an absolute path")
-        cwd = Path(raw_cwd).resolve()
-        if not cwd.is_dir():
-            raise RpcError(INVALID_PARAMS, f"cwd is not a directory: {cwd}")
+        cwd = self._require_cwd(params)
         session_id = params.get("sessionId")
         if not isinstance(session_id, str) or not session_id:
             raise RpcError(INVALID_PARAMS, "sessionId must be a non-empty string")
@@ -131,12 +166,20 @@ class AcpAgent:
         if path is None:
             raise RpcError(RESOURCE_NOT_FOUND, f"unknown session: {session_id}")
         prepared = await self._session_factory(cwd, path)
-        session = AcpSession(session_id, cwd, prepared, self.connection)
+        await attach_session_mcp(prepared.runtime, params.get("mcpServers"))
+        session = AcpSession(
+            session_id,
+            cwd,
+            prepared,
+            self.connection,
+            client_capabilities=self._client_capabilities,
+        )
         self.sessions[session_id] = session
         # ACP replay: the client rebuilds its transcript from these updates before
         # the load answers; it is not a turn, so no stopReason follows.
-        for role, text in replay_messages(path):
-            session.emit_replay(role, text)
+        for update in replay_updates(path, cwd):
+            session.emit_replay_update(update)
+        self._schedule_commands(session)
         return {
             "modes": {
                 "currentModeId": prepared.runtime.mode,
@@ -144,6 +187,100 @@ class AcpAgent:
             },
             "configOptions": session.config_options(),
         }
+
+    async def _resume_session(self, params: dict) -> dict:
+        """Reopen a stored transcript without replaying history."""
+        cwd = self._require_cwd(params)
+        session_id = params.get("sessionId")
+        if not isinstance(session_id, str) or not session_id:
+            raise RpcError(INVALID_PARAMS, "sessionId must be a non-empty string")
+        path = find_session_file(cwd, session_id)
+        if path is None:
+            raise RpcError(RESOURCE_NOT_FOUND, f"unknown session: {session_id}")
+        prepared = await self._session_factory(cwd, path)
+        await attach_session_mcp(prepared.runtime, params.get("mcpServers"))
+        session = AcpSession(
+            session_id,
+            cwd,
+            prepared,
+            self.connection,
+            client_capabilities=self._client_capabilities,
+        )
+        self.sessions[session_id] = session
+        self._schedule_commands(session)
+        return {
+            "modes": {
+                "currentModeId": prepared.runtime.mode,
+                "availableModes": _MODES,
+            },
+            "configOptions": session.config_options(),
+        }
+
+    async def _fork_session(self, params: dict) -> dict:
+        """Fork a stored transcript into a new session without modifying the original."""
+        cwd = self._require_cwd(params)
+        session_id = params.get("sessionId")
+        if not isinstance(session_id, str) or not session_id:
+            raise RpcError(INVALID_PARAMS, "sessionId must be a non-empty string")
+        source_path = find_session_file(cwd, session_id)
+        if source_path is None:
+            raise RpcError(RESOURCE_NOT_FOUND, f"unknown session: {session_id}")
+        try:
+            forked_path = fork_saved_session(source_path, root=cwd)
+        except ValueError as exc:
+            raise RpcError(INVALID_PARAMS, str(exc)) from exc
+        prepared = await self._session_factory(cwd, forked_path)
+        await attach_session_mcp(prepared.runtime, params.get("mcpServers"))
+        new_id = forked_path.stem
+        session = AcpSession(
+            new_id,
+            cwd,
+            prepared,
+            self.connection,
+            client_capabilities=self._client_capabilities,
+        )
+        self.sessions[new_id] = session
+        self._schedule_commands(session)
+        return {
+            "sessionId": new_id,
+            "modes": {
+                "currentModeId": prepared.runtime.mode,
+                "availableModes": _MODES,
+            },
+            "configOptions": session.config_options(),
+        }
+
+    def _list_sessions(self, params: dict) -> dict:
+        """List stored sessions for ``cwd`` (or all projects when omitted)."""
+        raw_cwd = params.get("cwd")
+        if raw_cwd is not None:
+            cwd = self._require_cwd(params)
+            infos = session_store.list_sessions(
+                limit=None, scope="project", root=cwd, cache=False
+            )
+            fallback_cwd = str(cwd)
+        else:
+            infos = session_store.list_sessions(limit=None, scope="all", cache=False)
+            fallback_cwd = ""
+        entries = [
+            {
+                "sessionId": info.path.stem,
+                "cwd": str(getattr(info, "root", None) or fallback_cwd or info.path.parent),
+                "title": info.title or info.path.stem,
+                "updatedAt": datetime.fromtimestamp(
+                    info.mtime, tz=UTC
+                ).isoformat(),
+            }
+            for info in infos
+        ]
+        raw_cursor = params.get("cursor")
+        offset = int(raw_cursor) if isinstance(raw_cursor, str) and raw_cursor.isdigit() else 0
+        page_size = 50
+        page = entries[offset : offset + page_size]
+        result: dict = {"sessions": page}
+        if offset + page_size < len(entries):
+            result["nextCursor"] = str(offset + page_size)
+        return result
 
     async def _prompt(self, params: dict) -> dict:
         session = self._get_session(params)

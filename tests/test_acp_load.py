@@ -133,6 +133,7 @@ async def test_load_replays_a_closed_chat_and_continues(app_env, tmp_path):
         frame["params"]["update"]
         for frame in reopened.frames
         if frame.get("method") == "session/update"
+        and frame["params"]["update"].get("sessionUpdate") != "available_commands_update"
     ]
     assert [update["sessionUpdate"] for update in replayed] == [
         "user_message_chunk",

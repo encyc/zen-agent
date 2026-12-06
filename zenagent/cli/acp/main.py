@@ -106,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.resume:
         print(
-            "zenagent acp: --resume is not supported yet; each ACP session starts fresh",
+            "zenagent acp: ignoring CLI --resume; ACP clients resume sessions "
+            "via session/load or session/resume",
             file=sys.stderr,
         )
     if args.cwd:

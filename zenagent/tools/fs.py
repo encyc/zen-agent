@@ -358,10 +358,15 @@ async def _write_file(
     notice = ""
     if payload != content:
         notice = " (kept the existing file's CRLF/BOM convention)"
+    extra: dict[str, object] = {}
+    if len(previous) <= 262_144 and len(payload) <= 262_144:
+        extra["old_text"] = previous if raw is not None else None
+        extra["new_text"] = payload
     return text_result(
         f"wrote {len(content)} characters to {path}{notice}",
         path=str(path),
         diff=diff,
+        **extra,
     )
 
 
@@ -443,11 +448,16 @@ async def _edit_file(
     diff = unified_diff(str(path), text, updated)
     count = matches if replace_all else 1
     noun = "occurrence" if count == 1 else "occurrences"
+    extra: dict[str, object] = {}
+    if len(text) <= 262_144 and len(updated) <= 262_144:
+        extra["old_text"] = text
+        extra["new_text"] = updated
     return text_result(
         f"edited {path}: replaced {count} {noun}",
         path=str(path),
         diff=diff,
         replacements=count,
+        **extra,
     )
 
 

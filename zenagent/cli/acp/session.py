@@ -8,13 +8,22 @@ answers permission requests through the existing broker.
 from __future__ import annotations
 
 import asyncio
+import os
 import uuid
 from pathlib import Path
 
+from zenagent import settings
 from zenagent.acp.jsonrpc import INVALID_PARAMS, RpcError
 from zenagent.app.bootstrap import PreparedFrontend
+from zenagent.app.views import usage_total
+from zenagent.cli.acp.commands import available_commands, handle_slash_prompt
+from zenagent.cli.acp.elicitation import (
+    build_elicitation_handler,
+    supports_elicitation,
+)
 from zenagent.cli.acp.mapper import (
     MODES,
+    SANDBOX_CHOICES,
     THINKING_CHOICES,
     content_blocks,
     model_choice_label,
@@ -24,10 +33,12 @@ from zenagent.cli.acp.mapper import (
     tool_kind,
     tool_locations,
     tool_title,
+    turn_usage,
 )
 from zenagent.cli.acp.permissions import ask_permission
 from zenagent.events import AgentEvent
 from zenagent.providers.catalog import model_ref
+from zenagent.tools.sandbox import configured_sandbox_mode
 from zenagent.types import AssistantMessage, ImageContent, TextContent
 
 
@@ -38,11 +49,14 @@ class AcpSession:
         cwd: Path,
         prepared: PreparedFrontend,
         connection,
+        *,
+        client_capabilities: dict | None = None,
     ) -> None:
         self.session_id = session_id
         self.cwd = cwd
         self.prepared = prepared
         self.connection = connection
+        self.client_capabilities = dict(client_capabilities or {})
         self.runtime = prepared.runtime
         self.broker = prepared.broker
         chat = prepared.chat
@@ -64,6 +78,26 @@ class AcpSession:
         self._streamed_text = ""
         self._unsubscribe = self.runtime.agent.subscribe(self._on_event)
         self.broker.set_confirm(self._confirm)
+        if supports_elicitation(self.client_capabilities):
+            self.runtime.ask_handler = build_elicitation_handler(
+                self.connection, self.session_id
+            )
+        self.runtime.subagent_observer = self._on_subagent_event
+
+    def emit_available_commands(self) -> None:
+        """Send ``available_commands_update`` for this session."""
+        if self._closed:
+            return
+        self._emit(
+            {
+                "sessionUpdate": "available_commands_update",
+                "availableCommands": available_commands(self.prepared),
+            }
+        )
+
+    def emit_replay_update(self, update: dict) -> None:
+        """Replay one pre-built ACP ``session/update`` payload."""
+        self._emit(update)
 
     def emit_replay(self, role: str, text: str) -> None:
         """Replay one stored message, as ACP's session/load expects before it answers."""
@@ -84,8 +118,18 @@ class AcpSession:
             self._termination = None
             self._termination_detail = None
             self._prompt_active = True
+            before_usage = usage_total(self.runtime.agent.messages)
             try:
-                await self.chat.submit(text, images=images)
+                outcome = await handle_slash_prompt(self, text, images=images)
+                if outcome.handled:
+                    response = dict(outcome.response or {"stopReason": "end_turn"})
+                    usage = turn_usage(
+                        before_usage, usage_total(self.runtime.agent.messages)
+                    )
+                    if usage is not None:
+                        response["usage"] = usage
+                    return response
+                await self.chat.submit(outcome.prompt_text, images=images)
                 await self._agent_end.wait()
                 await self.chat.wait_for_idle()
                 # Read the failure *after* the turn settled: the chat
@@ -93,7 +137,13 @@ class AcpSession:
                 # after agent_end is emitted, so reading it inside the event
                 # listener would always see the empty pre-run value.
                 self._flush_run_failure(self._termination)
-                return {"stopReason": stop_reason(self._termination)}
+                response = {"stopReason": stop_reason(self._termination)}
+                usage = turn_usage(
+                    before_usage, usage_total(self.runtime.agent.messages)
+                )
+                if usage is not None:
+                    response["usage"] = usage
+                return response
             finally:
                 self._prompt_active = False
                 self._cancel_requested = False
@@ -108,6 +158,7 @@ class AcpSession:
         if cancel_pending is not None:
             cancel_pending()
         self.chat.abort()
+        self.runtime.agent.abort()
 
     def set_mode(self, mode_id: str) -> None:
         try:
@@ -177,6 +228,26 @@ class AcpSession:
                 description="plan reads only, ask confirms writes, auto does not.",
             )
         )
+        sandbox_override = os.environ.get("ZENAGENT_SANDBOX") or getattr(
+            getattr(self.runtime, "_options", None), "sandbox_mode", None
+        )
+        current_sandbox = (
+            str(sandbox_override).strip().lower()
+            if sandbox_override
+            else str(configured_sandbox_mode())
+        )
+        if current_sandbox not in SANDBOX_CHOICES:
+            current_sandbox = "auto"
+        options.append(
+            select_option(
+                "sandbox",
+                "Sandbox",
+                "sandbox",
+                current_sandbox,
+                [(choice, choice) for choice in SANDBOX_CHOICES],
+                description="OS filesystem/network sandbox mode for bash commands.",
+            )
+        )
         return options
 
     def set_config_option(self, config_id: str, value: str) -> list[dict]:
@@ -208,6 +279,17 @@ class AcpSession:
                     "currentModeId": self.runtime.mode,
                 }
             )
+        elif config_id == "sandbox":
+            if value not in SANDBOX_CHOICES:
+                raise RpcError(INVALID_PARAMS, f"unknown sandbox mode {value!r}")
+            if os.environ.get("ZENAGENT_SANDBOX") or getattr(
+                getattr(self.runtime, "_options", None), "sandbox_mode", None
+            ):
+                raise RpcError(
+                    INVALID_PARAMS,
+                    "sandbox mode is locked by --sandbox or ZENAGENT_SANDBOX",
+                )
+            settings.set_pref("sandbox_mode", value)
         else:
             raise RpcError(INVALID_PARAMS, f"unknown config option {config_id!r}")
         options = self.config_options()
@@ -223,10 +305,42 @@ class AcpSession:
         self.cancel()
         self._unsubscribe()
         self.broker.set_confirm(None)
+        self.runtime.ask_handler = None
+        self.runtime.subagent_observer = None
         self.chat.abort()
         async with self._prompt_lock:
             await self.chat.wait_for_idle()
             await self.runtime.close()
+
+    def _on_subagent_event(self, call_id: str, kind: str, payload: object) -> None:
+        """Forward live subagent lifecycle progress as a nested tool_call_update."""
+        if self._closed or not call_id:
+            return
+        text: str | None = None
+        if kind == "start" and isinstance(payload, dict):
+            name = payload.get("name") or "subagent"
+            model = payload.get("model") or ""
+            text = f"[subagent {name} started{f' ({model})' if model else ''}]"
+        elif kind == "tool_execution_start":
+            tool_name = getattr(payload, "tool_name", None)
+            if isinstance(tool_name, str) and tool_name:
+                text = f"[subagent tool: {tool_name}]"
+        elif kind == "end" and isinstance(payload, dict):
+            status = payload.get("status") or "ok"
+            turns = payload.get("turns") or 0
+            text = f"[subagent finished: {status}, {turns} turn(s)]"
+        if text is None:
+            return
+        self._emit(
+            {
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": str(call_id),
+                "status": "in_progress",
+                "content": [
+                    {"type": "content", "content": {"type": "text", "text": text}}
+                ],
+            }
+        )
 
     # -- permission bridge --------------------------------------------------
 
