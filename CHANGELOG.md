@@ -3,6 +3,60 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.19.3 — 2026-12-07
+
+**Five-surface parity across RPC/GUI, CLI/TUI, REPL, Headless, and ACP, plus a
+unified desktop shell.** All five frontends now share OS sandbox controls,
+goal hard-budget execution, compaction/retry/subagent observability, and
+metrics/rewind/restore history; ACP gains full v1 session lifecycle, slash
+commands, elicitation, structured diffs, and `mcpServers`; and the desktop app
+unifies its layout with a dual-mode overview panel and clipboard image paste.
+
+### Added
+
+- **Cross-surface architecture & CLI/Headless parity.**
+  - Extracted frontend-agnostic `GoalRunner` (`zenagent/app/goal_runner.py`),
+    wiring headless `zen --goal` / `--goal-check` (default `max_turns=20` when
+    `ZENAGENT_GOAL_MAX_TURNS` is unset) and `zen -p -` stdin prompt piping.
+  - Added project-scoped `metrics.jsonl` persistence and read-only query APIs
+    (`/metrics`), separated context rewind (`/checkpoints`, RPC `rewind`) from
+    workspace file snapshot restore (`/restore`, RPC `restore`), and exposed
+    `commands[].args` over RPC.
+  - Added `zen projects list/delete`, `zen sessions archive/unarchive/delete`,
+    TUI `SessionPicker` archive/archived-view shortcuts (`a`/`v`), and REPL
+    `/sessions switch|archive|delete`.
+- **ACP v1 deep alignment (`zen acp`).**
+  - Added `session/list`, `session/resume`, and `session/fork`, full
+    `session/load` transcript replay (thoughts, tool calls/results, images), and
+    session-scoped `mcpServers` negotiation (`stdio` + Streamable `http`).
+  - Bridged `ask` to `elicitation/create` when `clientCapabilities.elicitation`
+    is advertised, emitted ACP `diff` blocks for file edits/writes, reported
+    per-turn `usage`, forwarded `subagent_observer` updates, exposed `sandbox`
+    in `configOptions`, and enabled shared slash commands, `/skill:<name>`, and
+    single-turn `/goal` execution.
+- **TUI, REPL & Desktop UI polish.**
+  - **TUI**: Added `/review` Git Review modal (`GitReviewScreen`), `sandbox`
+    setting & status band segment, `MemoryManager` toggle/source title, and
+    worktree branch / Goal budget visibility.
+  - **REPL**: Added `/followup` (`chat.follow_up`), `/queue` management,
+    `/jobs logs`, live `subagent_observer` updates, `retry_attempt` streaming,
+    and unified diff previews before write/edit approvals (`app/diff_preview.py`).
+  - **Desktop**: Unified shell layout with a dual-mode overview panel
+    (`OverviewSurface.tsx`), clipboard image paste (`pasteImages.ts`),
+    `RuntimeDiagnostics` (`runs`, `usage`, `tools`, `metrics`, `rewind`,
+    `restore`), `session.retry` wiring, and `commands[].args` completion.
+- **CI cold-start smoke verification & UTF-8 stdio.** Added brand-new-machine
+  cold-start smoke checks across Linux/macOS/Windows and enforced UTF-8 stdio.
+
+### Fixed
+
+- Resolved 9 cross-surface baseline defects from the five-surface parity audit,
+  including `automation_run` read-only permission enforcement, TUI
+  `SettingsPanel` memory row, RPC `keep_awake` / `ops_runs` / keyless banner
+  clearing, REPL keyless startup & `/model` completion, ACP `session/load`
+  modes/config & `loop_detected` handling, and unified `--sandbox` /
+  `--allow-outside` propagation across all five surfaces.
+
 ## v0.19.2 — 2026-12-06
 
 **Keyless desktop launch, fixed.** Fresh installs (or switching projects when

@@ -112,6 +112,43 @@ def _usage(agent: Agent) -> dict:
     }
 
 
+def _resolve_image_blocks(model, raw: object, request_id) -> tuple[list | None, dict | None]:
+    """Validate and decode image arguments (file paths or clipboard data URLs)."""
+    if raw is None:
+        return None, None
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        return None, {
+            "type": "error",
+            "id": request_id,
+            "message": "images must be a list of file paths",
+        }
+    if not model.supports_vision:
+        return None, {
+            "type": "error",
+            "id": request_id,
+            "message": f"{model.id} does not accept images",
+        }
+    from zenagent.attachments import read_image_argument, read_image_data_url
+
+    blocks = []
+    for path in raw:
+        is_data = path.startswith("data:")
+        try:
+            blocks.append(
+                read_image_data_url(path) if is_data else read_image_argument(Path(path))
+            )
+        except ValueError as exc:
+            return None, failure_frame(
+                request_id,
+                code="image_read_failed",
+                message="image read failed",
+                exc=exc,
+                op="read",
+                path="clipboard" if is_data else path,
+            )
+    return blocks, None
+
+
 class RpcServer(
     SlowCommandOps,
     FilesOps,
@@ -683,39 +720,7 @@ class RpcServer(
         An unreadable attachment's ValueError quotes the absolute path, so it
         becomes a sanitized frame (code + basename) instead of wire text.
         """
-        if raw is None:
-            return None, None
-        if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
-            return None, {
-                "type": "error",
-                "id": request_id,
-                "message": "images must be a list of file paths",
-            }
-        from zenagent.attachments import read_image_argument, read_image_data_url
-
-        if not self.agent.model.supports_vision:
-            return None, {
-                "type": "error",
-                "id": request_id,
-                "message": f"{self.agent.model.id} does not accept images",
-            }
-        blocks = []
-        for path in raw:
-            try:
-                if path.startswith("data:"):
-                    blocks.append(read_image_data_url(path))
-                else:
-                    blocks.append(read_image_argument(Path(path)))
-            except ValueError as exc:
-                return None, failure_frame(
-                    request_id,
-                    code="image_read_failed",
-                    message="image read failed",
-                    exc=exc,
-                    op="read",
-                    path="clipboard" if path.startswith("data:") else path,
-                )
-        return blocks, None
+        return _resolve_image_blocks(self.agent.model, raw, request_id)
 
     async def _run_prompt(self, text: str, request_id, images=None) -> None:
         try:
