@@ -326,7 +326,7 @@ class Runtime:
         if self.model is None or not hasattr(self, "agent"):
             return False
         api_key = api_key_for(self.catalog, self.model)
-        if not api_key:
+        if api_key is None:
             return False
         self.agent.api_key = api_key
         self.missing_api_key = None

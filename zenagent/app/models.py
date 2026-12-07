@@ -109,7 +109,7 @@ def apply_model_switch(
     except ModelRefError as exc:
         return SwitchResult(False, str(exc))
     api_key = api_key_for(catalog, model)
-    if not api_key:
+    if api_key is None:
         return SwitchResult(
             False, f"no API key for {model.provider}/{model.id}"
         )

@@ -288,18 +288,25 @@ def _parse_custom_providers(raw: object, target: Path) -> dict[str, ProviderConf
                 unknown=unknown, allowed=_CUSTOM_PROVIDER_KEYS,
             )
         base_url = table.get("base_url")
-        api_key_env = table.get("api_key_env")
-        adapter = table.get("adapter")
-        for label, value in (
-            ("base_url", base_url),
-            ("api_key_env", api_key_env),
-            ("adapter", adapter),
-        ):
-            if not isinstance(value, str) or not value:
-                raise ValueError(
-                    f"config {target}: providers.custom.{provider_id}.{label} "
-                    "must be a non-empty string"
-                )
+        if not isinstance(base_url, str) or not base_url:
+            raise ValueError(
+                f"config {target}: providers.custom.{provider_id}.base_url "
+                "must be a non-empty string"
+            )
+        raw_api_key_env = table.get("api_key_env", "")
+        if not isinstance(raw_api_key_env, str):
+            raise ValueError(
+                f"config {target}: providers.custom.{provider_id}.api_key_env "
+                "must be a string"
+            )
+        raw_adapter = table.get("adapter", "")
+        if not isinstance(raw_adapter, str):
+            raise ValueError(
+                f"config {target}: providers.custom.{provider_id}.adapter "
+                "must be a string"
+            )
+        api_key_env = raw_api_key_env
+        adapter = raw_adapter
         models_raw = table.get("models")
         if not isinstance(models_raw, list) or not models_raw:
             raise ValueError(

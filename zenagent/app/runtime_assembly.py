@@ -62,7 +62,7 @@ from zenagent.config import (
 from zenagent.extensions import load_extensions
 from zenagent.i18n import t
 from zenagent.llm_hints import HintCache
-from zenagent.providers.catalog import Model, load_catalog
+from zenagent.providers.catalog import Model, ProviderConfig, load_catalog
 from zenagent.skills import default_skill_roots, discover_skills
 from zenagent.templates import default_template_roots, discover_templates
 from zenagent.tools import base_tools
@@ -73,7 +73,24 @@ from zenagent.trace import TraceRecorder
 if TYPE_CHECKING:
     from zenagent.providers.registry import StreamFn
 
-__all__ = ["assemble", "attach_mid_run_compactor"]
+__all__ = ["apply_app_providers", "assemble", "attach_mid_run_compactor"]
+
+
+def apply_app_providers(
+    catalog: dict[str, ProviderConfig],
+    app: object | None,
+    *,
+    runtime_overrides: dict[str, ProviderConfig] | None = None,
+) -> dict[str, ProviderConfig]:
+    """Merge ``app.providers`` (and optional runtime overrides) into ``catalog``."""
+    if app is not None:
+        raw = getattr(app, "providers", ())
+        items = raw() if callable(raw) else raw
+        for provider in items:
+            catalog[provider.id] = provider
+    if runtime_overrides:
+        catalog.update(runtime_overrides)
+    return catalog
 
 
 def attach_mid_run_compactor(runtime: RuntimeLike, agent: Agent) -> None:
@@ -188,8 +205,9 @@ def _resolve_model_and_gate(
         config_value=runtime.user_config.memory_enabled,
         root=runtime.root,
     )
+    base_catalog = apply_app_providers(load_catalog(), options.app)
     runtime.catalog = apply_user_config(
-        load_catalog(), runtime.user_config, runtime.warnings
+        base_catalog, runtime.user_config, runtime.warnings
     )
     if options.model_id:
         model = resolve_model(runtime.catalog, options.model_id)
@@ -199,12 +217,18 @@ def _resolve_model_and_gate(
             runtime.user_config.default_model,
             runtime.warnings,
         )
+    elif runtime.profile.model_override:
+        model = resolve_model(runtime.catalog, runtime.profile.model_override)
     else:
         model = resolve_model(runtime.catalog, None)
     runtime.model = model
 
-    api_key = options.api_key or api_key_for(runtime.catalog, model)
-    if not api_key:
+    api_key = (
+        options.api_key
+        if options.api_key is not None
+        else api_key_for(runtime.catalog, model)
+    )
+    if api_key is None:
         provider = runtime.catalog.get(model.provider)
         env_name = provider.api_key_env if provider else "the provider's API key"
         if not allow_missing_key:
@@ -325,6 +349,8 @@ async def _attach_agent_and_subscribers(
 ) -> None:
     thinking = options.thinking
     if thinking is None:
+        thinking = runtime.profile.thinking_override
+    if thinking is None:
         thinking = "high" if model.reasoning else "off"
     prompt = runtime._prompt_with_mode()
     agent = Agent(
@@ -423,6 +449,11 @@ async def assemble(
     A failure anywhere after the session opened rolls the partial runtime down
     and re-raises untouched.
     """
+    effective_stream_fn = (
+        stream_fn
+        if stream_fn is not None
+        else (options.app.stream_fn if options.app is not None else None)
+    )
     model, api_key, resolved_gate = _resolve_model_and_gate(
         runtime,
         options,
@@ -441,7 +472,7 @@ async def assemble(
             runtime,
             options,
             model=model,
-            stream_fn=stream_fn,
+            stream_fn=effective_stream_fn,
             gate=resolved_gate,
             scaffold=scaffold,
         )
@@ -450,7 +481,7 @@ async def assemble(
             options,
             model=model,
             api_key=api_key,
-            stream_fn=stream_fn,
+            stream_fn=effective_stream_fn,
             gate=resolved_gate,
             scaffold=scaffold,
         )

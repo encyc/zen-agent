@@ -74,6 +74,8 @@ def api_key_for(catalog: dict[str, ProviderConfig], model: Model) -> str | None:
     provider = catalog.get(model.provider)
     if provider is None:
         return None
+    if provider.api_key_env == "":
+        return ""
     # Settings (set inside the app) win over the environment; see zenagent.settings.
     return settings.get_api_key(provider.api_key_env)
 
@@ -119,7 +121,7 @@ def resolve_task_model(
         # ValueError is the task tool's fail-fast contract.
         raise ValueError(str(exc)) from None
     key = api_key_for(catalog, model)
-    if not key:
+    if key is None:
         provider = catalog.get(model.provider)
         env = provider.api_key_env if provider else "the provider's key"
         raise ValueError(
