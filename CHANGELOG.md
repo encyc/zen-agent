@@ -3,6 +3,26 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.20.0 — 2026-12-07
+
+**Downstream App SDK (`ZenAppSpec`), Named Subagent Profiles, Host/Slot `ext` RPC Namespace, and Build-Time Desktop React Shell with 7 UI Slots.**
+
+### Added
+
+- **Python App SDK & Composable Runtime Assembly (`zenagent/app/app_spec.py`, `agent_profile.py`, `agent/hooks.py`, `project.py`).**
+  - Added `ZenAppSpec`, `AppCommandSpec`, `PromptBuildContext`, and opt-in `--app` / `ZENAGENT_APP` / `entry_points` discovery without ever auto-hijacking default `zen`.
+  - Supported isolated per-app home and project dot-directories (`configure_app_dirs`, dynamic `zenagent_home`, `config_path`, `mcp.json`, crash logs, REPL history, and protected-path sandboxing).
+  - Added composable `system_prompt_builder` (preserving skills, context files, and extension sections), `compose_before_tool_call` responsibility chain (with `PermissionBroker` floor and argument re-validation), app-level `skill_roots` / `skill_filter`, custom slash commands, and `coding_scaffolding_default`.
+- **Custom Multi-Protocol Gateways & Dynamic Providers (`zenagent/config.py`, `app/support.py`, `app/runtime_assembly.py`).**
+  - Allowed per-model `adapter` overrides in `[providers.custom.<id>]`, keyless gateways (`api_key_env == ""`), `ZenAppSpec.providers`, `ZenAppSpec.stream_fn`, and runtime `upsert_providers` propagation across live and newly spawned RPC slots.
+- **Named Subagent Profile Registry (`zenagent/tools/task.py`).**
+  - Extended `task` with named `subagent_profiles` sharing the `AgentProfile` schema (`system_prompt_builder`, `tools_allow`, `extra_tools`, `skill_filter`, `model_override`, `thinking_override`, `before_tool_call`) while strictly enforcing parent permission ceilings and banning recursive `task` tools.
+- **Host / Slot RPC `ext` & `ext_event` Namespace (`zenagent/cli/rpc/ops_ext.py`, `protocol/`, `desktop/src/rpc/client.ts`).**
+  - Added fixed `type: "ext"` request dispatch (`ns` / `op` / `params`) for Host-scoped and Slot-scoped handlers (with standalone `RpcServer` host fallback, loop-safe cross-thread `ext_event` delivery, JSON pre-validation, `on_slot_start` rollback, and `ext_failed` / `ext_invalid_request` / `ext_unknown_op` error codes).
+  - Added `RpcClient.ext` and `RpcClient.onExtEvent` in the desktop client with cross-language wire contract tests.
+- **Build-Time Desktop React Shell & Slot Registry (`desktop/src/shell/`, `desktop/package.json`).**
+  - Exported `@zenagent/desktop/shell` (`ZenShellApp`, `ZenShellConfig`, `ShellProvider`, `useShellConfig`, `useShellSlots`, `useShellRpc`, `useExtEvent`) with 7 UI slots (`startupGate`, `topbarRight`, `sidebarFooter`, `sidebarBody`, `rightbarTabs`, `settingsSections`, `chatInlineRenderer`), brand overrides (`brand.title` / `brand.logo`), and coding feature toggles (`newChatButton`, `automationsNav`, `pluginsNav`, `builtinRightbarTabs`, `builtinSettingsTabs`).
+
 ## v0.19.4 — 2026-12-07
 
 **Desktop Built-in Browser for Playwright MCP, session-scoped stdio MCP working directories, and aligned navigation timeouts.**
