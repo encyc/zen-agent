@@ -3,6 +3,15 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+### Added
+
+- **Built-in Browser for Desktop Playwright MCP (`zenagent/browser/`, `BrowserPanel.tsx`).**
+  - Claims default Chromium Playwright MCP servers in desktop sessions (`--builtin-browser` + `prefs.builtin_browser`) by launching headless Chrome lazily on a loopback CDP port and mirroring the active page into the right-hand **Browser** panel with zero new Python dependencies, zero Rust shell changes, and zero CSP relaxation.
+  - Supports human takeover (pointer, scroll, keyboard + IME composition, clipboard paste, JS `alert/confirm/prompt` dialogs) with queued agent tool calls, capture-phase `Esc` release, explicit stop-run cancellation, per-project locked profile with temp fallback, same-port crash recovery, port-rotation recovery, and automatic fallback to an independent window when headless launch fails.
+  - Keeps frames and keystrokes strictly in memory (never persisted to session JSONL, trace, or `ZEN_RPC_LOG`) and leaves TUI/CLI/headless/ACP behavior unchanged.
+
 ## v0.19.3 — 2026-12-07
 
 **Five-surface parity across RPC/GUI, CLI/TUI, REPL, Headless, and ACP, plus a

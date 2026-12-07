@@ -143,6 +143,7 @@ TUI 的侧栏（todo/subagent/jobs/context）、job 日志浮层、子代理转�
 | JSON-RPC / stdio / HTTP(JSON+SSE) | `mcp/client.py` | `test_mcp_client.py` | [MCP](guide/mcp.md) |
 | 配置解析 | `mcp/config.py` | `test_mcp_client.py` | 同上 |
 | 生命周期 / 迟到重连 / 热替换 | `mcp/manager.py` | `test_mcp_manager.py` | [MCP 内核](internals/mcp-internals.md) |
+| 内置浏览器（桌面端 Playwright 右侧栏镜像与接管） | `zenagent/browser/`、`app/browser_wiring.py`、`cli/rpc/ops_browser.py`、`desktop/src/ui/rightbar/BrowserPanel.tsx` | `test_browser_{core,host,rpc}.py`、`desktop/tests/browser*.test.ts`、`desktop/e2e/browser-panel.spec.ts` | [MCP](guide/mcp.md) |
 
 ## 8. 文件即扩展
 
