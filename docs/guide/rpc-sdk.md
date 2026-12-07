@@ -43,6 +43,7 @@ TUI/REPL 是同一套实现（headless `-p` 例外，它自己装配 Agent，见
 | `session` | `op`, `path?`, `scope?`, `format?` | `current` / `list` / `new` / `fork` / `resume` / `import` / `undo` / `delete` / `compact` / `retry` / `export` |
 | `subagent_transcript` | `call_id`, `after?`, `watch?` | 一个 `task` 子代理的只读转录：`available` / `transcript` / `total`，`patch_seq` 是快照已包含的最后一个补丁序号。`after` 只要客户端没持有的行；默认 `watch:true` 订阅该 call 的实时行补丁，面板关闭时发 `watch:false` 退订（未订阅的子代理不占任何推送） |
 | `command` | `name`, `argument?` | 跑**内置**斜杠命令（48 条；模板与扩展命令只在 TUI/REPL 可用），返回 `message` / `screen` / `target` / `show_help` / `reset_transcript` / `quit` / `appearance` / `language` / `model`；`/lang` 会在服务器侧生效 |
+| `ext` | `ns`, `op`, `params?` | 下游产品注册的 Host 级 / Slot 级自定义 RPC 操作（配合服务端 `ext_event` 推送），详见 [构建下游产品（App SDK 与桌面壳）](downstream-apps.md) |
 
 ### 响应与事件
 
