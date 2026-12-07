@@ -24,6 +24,7 @@ from zenagent.browser.input_map import (
     cdp_text_event,
     editing_commands_for,
 )
+from zenagent.browser.launcher import BrowserLaunchError, parse_devtools_stderr_line
 from zenagent.browser.profile import acquire_profile
 
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -219,6 +220,20 @@ def test_parse_current_tab_url() -> None:
     )
     assert parse_current_tab_url(sample) == "https://example.com/login?next=1"
     assert parse_current_tab_url("no tabs here") is None
+
+
+def test_parse_devtools_stderr_line() -> None:
+    url = parse_devtools_stderr_line(
+        "DevTools listening on ws://127.0.0.1:53472/devtools/browser/abc-123",
+        53472,
+    )
+    assert url == "ws://127.0.0.1:53472/devtools/browser/abc-123"
+    assert parse_devtools_stderr_line("unrelated log", 53472) is None
+    with pytest.raises(BrowserLaunchError, match="mismatch"):
+        parse_devtools_stderr_line(
+            "DevTools listening on ws://127.0.0.1:9999/devtools/browser/abc",
+            53472,
+        )
 
 
 @pytest.mark.asyncio

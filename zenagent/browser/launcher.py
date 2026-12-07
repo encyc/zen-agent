@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import signal
 import socket
 import sys
 import time
+from collections import deque
 from pathlib import Path
 
 __all__ = [
@@ -15,11 +17,16 @@ __all__ = [
     "ChromeProcess",
     "PortInUseError",
     "is_port_free",
+    "parse_devtools_stderr_line",
     "pick_free_port",
     "read_devtools_ws_url",
 ]
 
 DEFAULT_VIEWPORT = (1280, 800)
+
+_STDERR_DEVTOOLS_RE = re.compile(
+    r"DevTools listening on ws://(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)(/\S+)"
+)
 
 _DEFAULT_USER_AGENT_BY_PLATFORM = {
     "darwin": (
@@ -123,6 +130,20 @@ def read_devtools_ws_url(user_data_dir: Path, expected_port: int) -> str | None:
     return f"ws://127.0.0.1:{actual_port}{ws_path}"
 
 
+def parse_devtools_stderr_line(line: str, expected_port: int) -> str | None:
+    """Parse ``DevTools listening on ws://...`` from Chrome stderr and verify port."""
+    match = _STDERR_DEVTOOLS_RE.search(line)
+    if match is None:
+        return None
+    actual_port = int(match.group(1))
+    ws_path = match.group(2)
+    if actual_port != expected_port:
+        raise BrowserLaunchError(
+            f"DevTools port mismatch: expected {expected_port}, got {actual_port}"
+        )
+    return f"ws://127.0.0.1:{actual_port}{ws_path}"
+
+
 class ChromeProcess:
     """One managed headless Chrome subprocess."""
 
@@ -133,11 +154,13 @@ class ChromeProcess:
         port: int,
         ws_url: str,
         user_data_dir: Path,
+        stderr_task: asyncio.Task[None] | None = None,
     ) -> None:
         self._process = process
         self.port = port
         self.ws_url = ws_url
         self.user_data_dir = user_data_dir
+        self._stderr_task = stderr_task
 
     @property
     def alive(self) -> bool:
@@ -179,46 +202,91 @@ class ChromeProcess:
         except OSError as exc:
             raise BrowserLaunchError(f"failed to spawn browser: {exc}") from exc
 
+        stderr_tail: deque[str] = deque(maxlen=8)
+        loop = asyncio.get_running_loop()
+        ws_future: asyncio.Future[str] = loop.create_future()
+        stderr_task = asyncio.create_task(
+            _drain_stderr(proc.stderr, port, ws_future, stderr_tail)
+        )
+
         deadline = time.monotonic() + startup_timeout_s
         try:
             while time.monotonic() < deadline:
-                if proc.returncode is not None:
-                    err_tail = await _read_stderr_tail(proc)
-                    raise BrowserLaunchError(
-                        f"browser exited early (code {proc.returncode})"
-                        + (f": {err_tail}" if err_tail else "")
-                    )
-                ws_url = read_devtools_ws_url(user_data_dir, port)
-                if ws_url is not None:
+                if ws_future.done():
+                    ws_url = ws_future.result()
                     return cls(
                         proc,
                         port=port,
                         ws_url=ws_url,
                         user_data_dir=user_data_dir,
+                        stderr_task=stderr_task,
+                    )
+                ws_url_file = read_devtools_ws_url(user_data_dir, port)
+                if ws_url_file is not None:
+                    return cls(
+                        proc,
+                        port=port,
+                        ws_url=ws_url_file,
+                        user_data_dir=user_data_dir,
+                        stderr_task=stderr_task,
+                    )
+                if proc.returncode is not None:
+                    with contextlib.suppress(TimeoutError, asyncio.CancelledError):
+                        await asyncio.wait_for(asyncio.shield(stderr_task), timeout=0.3)
+                    tail = stderr_tail[-1] if stderr_tail else ""
+                    raise BrowserLaunchError(
+                        f"browser exited early (code {proc.returncode})"
+                        + (f": {tail}" if tail else "")
                     )
                 await asyncio.sleep(0.05)
-            raise BrowserLaunchError("timed out waiting for DevToolsActivePort")
+            tail = stderr_tail[-1] if stderr_tail else ""
+            raise BrowserLaunchError(
+                "timed out waiting for Chrome DevTools endpoint"
+                + (f": {tail}" if tail else "")
+            )
         except BaseException:
+            stderr_task.cancel()
             await _terminate_process(proc, grace_s=0.5)
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await stderr_task
             raise
 
     async def stop(self, *, grace_s: float = 0.5) -> None:
         await _terminate_process(self._process, grace_s=grace_s)
+        if self._stderr_task is not None and not self._stderr_task.done():
+            self._stderr_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._stderr_task
 
 
-async def _read_stderr_tail(proc: asyncio.subprocess.Process) -> str:
-    if proc.stderr is None:
-        return ""
-    try:
-        raw = await asyncio.wait_for(proc.stderr.read(2048), timeout=0.2)
-    except (TimeoutError, OSError):
-        return ""
-    lines = [
-        line.strip()
-        for line in raw.decode("utf-8", "replace").splitlines()
-        if line.strip()
-    ]
-    return lines[-1] if lines else ""
+async def _drain_stderr(
+    stream: asyncio.StreamReader | None,
+    expected_port: int,
+    ws_future: asyncio.Future[str],
+    tail: deque[str],
+) -> None:
+    """Continuously drain Chrome stderr (prevents pipe backpressure) and sniff DevTools URL."""
+    if stream is None:
+        return
+    while True:
+        try:
+            raw = await stream.readline()
+        except (OSError, ValueError):
+            return
+        if not raw:
+            return
+        line = raw.decode("utf-8", "replace").strip()
+        if not line:
+            continue
+        tail.append(line)
+        if not ws_future.done():
+            try:
+                found = parse_devtools_stderr_line(line, expected_port)
+            except BrowserLaunchError as exc:
+                ws_future.set_exception(exc)
+                continue
+            if found is not None:
+                ws_future.set_result(found)
 
 
 async def _terminate_process(
