@@ -11,22 +11,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
+from zenagent.agent.hooks import PromptBuildContext
+
 __all__ = ["AgentProfile", "PromptBuildContext"]
-
-
-@dataclass(frozen=True)
-class PromptBuildContext:
-    """Read-only context passed to ``AgentProfile.system_prompt_builder``."""
-
-    cwd: Path
-    root: Path
-    tool_names: tuple[str, ...]
-    mode: str
-    profile_id: str
-    is_subagent: bool = False
 
 
 @dataclass(frozen=True)

@@ -43,9 +43,9 @@ __all__ = [
 
 
 def config_path() -> Path:
-    from zenagent.project import zenagent_home
+    from zenagent.project import app_dir_name
 
-    return zenagent_home() / "mcp.json"
+    return Path.home() / app_dir_name() / "mcp.json"
 
 
 def _parse_server(name: str, raw: object) -> McpServerConfig:

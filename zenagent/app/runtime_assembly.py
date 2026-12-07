@@ -65,7 +65,7 @@ from zenagent.extensions import load_extensions
 from zenagent.i18n import t
 from zenagent.llm_hints import HintCache
 from zenagent.providers.catalog import Model, ProviderConfig, load_catalog
-from zenagent.skills import discover_skills
+from zenagent.skills import default_skill_roots, discover_skills
 from zenagent.templates import default_template_roots, discover_templates
 from zenagent.tools import base_tools
 from zenagent.tools.task import build_task_tool
@@ -318,7 +318,9 @@ async def _load_contributions(
     runtime._options = options
     if runtime.profile.skills and options.tools is None:
         skills, warnings = discover_skills(
-            skills_recompose.effective_skill_roots(runtime)
+            skills_recompose.effective_skill_roots(
+                runtime, default_roots_fn=default_skill_roots
+            )
         )
         runtime.skills = skills_recompose.apply_skill_filter(
             runtime, skills_recompose.active_skills(skills)

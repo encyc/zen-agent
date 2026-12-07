@@ -320,8 +320,10 @@ def build_task_tool(
                     f"{prompt}"
                 )
             if sub_profile is not None:
-                from zenagent.app.agent_profile import PromptBuildContext
-                from zenagent.app.permissions import compose_before_tool_call
+                from zenagent.agent.hooks import (
+                    PromptBuildContext,
+                    compose_before_tool_call,
+                )
 
                 child_gate = compose_before_tool_call(
                     child_gate, sub_profile.before_tool_call
@@ -391,7 +393,7 @@ def build_task_tool(
                     )
             else:
                 if main_before_tool_call is not None:
-                    from zenagent.app.permissions import compose_before_tool_call
+                    from zenagent.agent.hooks import compose_before_tool_call
 
                     child_gate = compose_before_tool_call(
                         child_gate, main_before_tool_call

@@ -58,14 +58,32 @@ def all_session_skills(runtime: Runtime) -> list[Any]:
     return list(_ALL_SESSION_SKILLS.get(runtime, getattr(runtime, "skills", ())))
 
 
-def effective_skill_roots(runtime: Runtime) -> list[Path]:
+def effective_skill_roots(
+    runtime: Runtime,
+    *,
+    default_roots_fn: Any = None,
+) -> list[Path]:
     """Skill discovery roots for ``runtime``, honoring ``ZenAppSpec``."""
     options = getattr(runtime, "_options", None)
     app = getattr(options, "app", None)
     include_shared = app.include_shared_agent_skills if app is not None else True
     app_roots = [Path(p) for p in app.skill_roots] if app is not None else []
+    if default_roots_fn is None:
+        import sys
+
+        ra = sys.modules.get("zenagent.app.runtime_assembly")
+        default_roots_fn = (
+            getattr(ra, "default_skill_roots", default_skill_roots)
+            if ra is not None
+            else default_skill_roots
+        )
+    base_roots = (
+        default_roots_fn(runtime.root)
+        if include_shared
+        else default_roots_fn(runtime.root, include_shared=False)
+    )
     return [
-        *default_skill_roots(runtime.root, include_shared=include_shared),
+        *base_roots,
         *app_roots,
         *runtime._plugin_skill_roots,
     ]

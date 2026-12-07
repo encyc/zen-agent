@@ -1065,7 +1065,7 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _trace,
     ):
         registry.register(factory(services))
-    options = getattr(services.runtime, "_options", None)
+    options = getattr(getattr(services, "runtime", None), "_options", None)
     app = getattr(options, "app", None)
     if app is not None:
         for cmd in app.commands:
