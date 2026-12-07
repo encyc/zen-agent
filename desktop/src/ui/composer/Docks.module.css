@@ -498,6 +498,13 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+.changedFilesControls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-4);
+  flex: none;
+}
+
 .changedFilesAction {
   display: inline-flex;
   align-items: center;
@@ -519,6 +526,27 @@
 
 .changedFilesAction:hover {
   background: var(--ds-surface-hover);
+}
+
+.changedFilesClose {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--ds-radius-full);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.changedFilesClose:hover {
+  background: var(--ds-surface-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .contextValue {

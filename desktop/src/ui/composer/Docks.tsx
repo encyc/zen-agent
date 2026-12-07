@@ -13,7 +13,7 @@ import clsx from 'clsx'
 import { useAppStore } from '../../state/appStore'
 import { useGitStore } from '../../state/gitStore'
 import { canPromotePending, queuedNewestFirst } from '../../state/pending'
-import { useSettingsStore, useStatusStore, useWorkPanelStore } from '../../state/stores'
+import { useSessionStore, useSettingsStore, useStatusStore, useWorkPanelStore } from '../../state/stores'
 import type { PendingMessage } from '../../rpc/types'
 import { useT } from '../../i18n/locale'
 import { dataLabel } from '../../i18n/messages'
@@ -32,9 +32,33 @@ const NO_PENDING: never[] = []
 
 export function ChangedFilesDock() {
   const t = useT()
+  const busy = useAppStore((state) => state.busy)
+  const sessionPath = useSessionStore((state) => state.currentPath)
   const changes = useGitStore((state) => state.changes)
+  const [visible, setVisible] = useState(false)
+  const prevBusy = useRef(busy)
+  const prevSession = useRef(sessionPath)
+
+  // Stay hidden by default; surface once when a run finishes in the current
+  // session (refreshing git stats so the diff reflects the completed task).
+  useEffect(() => {
+    if (prevSession.current !== sessionPath) {
+      prevSession.current = sessionPath
+      prevBusy.current = busy
+      setVisible(false)
+      return
+    }
+    if (prevBusy.current && !busy) {
+      setVisible(true)
+      void useGitStore.getState().loadChanges()
+    } else if (busy) {
+      setVisible(false)
+    }
+    prevBusy.current = busy
+  }, [busy, sessionPath])
+
   const diff = useMemo(() => summarizeGitChanges(changes), [changes])
-  if (diff.files === 0) return null
+  if (!visible || diff.files === 0) return null
   const openReview = () => useWorkPanelStore.getState().showTab('git')
   return (
     <div className={css.changedFilesDock} data-changed-files-dock>
@@ -44,10 +68,21 @@ export function ChangedFilesDock() {
         <span className={css.changedFilesMinus}>-{diff.minus}</span>
         <ChevronRightIcon size={12} className={css.changedFilesChevron} />
       </button>
-      <button type="button" className={css.changedFilesAction} onClick={openReview}>
-        <BranchIcon size={12} />
-        <span>{t('composer.review')}</span>
-      </button>
+      <div className={css.changedFilesControls}>
+        <button type="button" className={css.changedFilesAction} onClick={openReview}>
+          <BranchIcon size={12} />
+          <span>{t('composer.review')}</span>
+        </button>
+        <button
+          type="button"
+          className={css.changedFilesClose}
+          aria-label={t('notice.dismiss')}
+          title={t('notice.dismiss')}
+          onClick={() => setVisible(false)}
+        >
+          <XIcon size={12} />
+        </button>
+      </div>
     </div>
   )
 }
