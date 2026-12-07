@@ -10,9 +10,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from zenagent.app.agent_profile import AgentProfile
+
+if TYPE_CHECKING:
+    from zenagent.app.app_spec import ZenAppSpec
 
 __all__ = ["ChatLike", "RuntimeLike", "RuntimeOptions"]
 
@@ -77,6 +80,8 @@ class RuntimeOptions:
     #: Desktop-only opt-in: claim a default Playwright MCP server and mirror
     #: its headless Chrome inside the right panel.
     builtin_browser: bool = False
+    #: Downstream application assembly specification (None = default coding agent).
+    app: ZenAppSpec | None = None
 
 
 class RuntimeLike(Protocol):

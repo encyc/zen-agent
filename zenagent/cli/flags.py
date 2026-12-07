@@ -49,6 +49,7 @@ SHARED_FLAGS = (
     "--allow-destructive",
     "--allow-protected",
     "--sandbox",
+    "--app",
 )
 
 
@@ -194,6 +195,12 @@ def add_runtime_flags(parser: argparse.ArgumentParser) -> None:
         dest="memory",
         action="store_false",
         help="disable project memory for this run",
+    )
+    parser.add_argument(
+        "--app",
+        default=None,
+        metavar="APP_ID",
+        help="activate a registered ZenAppSpec entry point by id",
     )
 
 
