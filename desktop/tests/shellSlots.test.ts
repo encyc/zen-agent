@@ -138,7 +138,7 @@ test('RpcClient.onExtEvent filters by ns/op and unsubscribes cleanly', async () 
       frame: {
         type: 'event',
         project: '/book',
-        event: { type: 'ext_event', data: { ns: 'lingqi.sync', op: 'other', data: { x: 1 } } },
+        event: { type: 'ext_event', ns: 'lingqi.sync', event: 'other', data: { x: 1 } },
       },
     },
   })
@@ -147,7 +147,7 @@ test('RpcClient.onExtEvent filters by ns/op and unsubscribes cleanly', async () 
       frame: {
         type: 'event',
         project: '/book',
-        event: { type: 'ext_event', data: { ns: 'lingqi.sync', op: 'updated', data: { rev: 7 } } },
+        event: { type: 'ext_event', ns: 'lingqi.sync', event: 'updated', data: { rev: 7 } },
       },
     },
   })
@@ -160,7 +160,7 @@ test('RpcClient.onExtEvent filters by ns/op and unsubscribes cleanly', async () 
     payload: {
       frame: {
         type: 'event',
-        event: { type: 'ext_event', data: { ns: 'lingqi.sync', op: 'updated', data: { rev: 8 } } },
+        event: { type: 'ext_event', ns: 'lingqi.sync', event: 'updated', data: { rev: 8 } },
       },
     },
   })

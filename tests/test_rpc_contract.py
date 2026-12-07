@@ -736,3 +736,32 @@ async def test_rpc_slash_model_command_clears_missing_key_banner(
     assert frame["ok"] is True
     assert chat.status.last_error == ""
 
+
+
+def test_ext_event_frame_keys_match_the_client_reader():
+    """The ``ext_event`` frame's keys are read by name in the desktop client.
+
+    The first cut of ``RpcClient.onExtEvent`` looked for the namespace and the
+    event name at ``event.data.ns`` / ``event.data.op`` while the backend puts
+    them on the event frame itself as ``ns`` / ``event`` — so every
+    ``ext_event`` was silently dropped, and the desktop test passed because its
+    fixture invented the same wrong shape. This pins the two together: the keys
+    the backend emits are the keys the client reads.
+    """
+    from zenagent.cli.rpc import ops_ext
+
+    source = (Path(ops_ext.__file__)).read_text()
+    # The frames ops_ext actually builds.
+    emitted = set(re.findall(r'"(type|ns|event|data)":', source))
+    assert {"type", "ns", "event", "data"} <= emitted
+
+    client = (
+        Path(__file__).resolve().parents[1] / "desktop" / "src" / "rpc" / "client.ts"
+    ).read_text()
+    body = client.split("onExtEvent(")[1].split("\n  onFrame(")[0]
+    # The client must read them off the event frame, not out of a nested data.
+    for key in ("ev.ns", "ev.event", "ev.data"):
+        assert key in body, f"onExtEvent no longer reads {key} off the event frame"
+    assert "record.ns" not in body and "record.op" not in body, (
+        "onExtEvent regressed to reading ns/op out of a nested data payload"
+    )

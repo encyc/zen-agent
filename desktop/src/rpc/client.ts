@@ -350,7 +350,13 @@ export class RpcClient {
     return (frame.data ?? {}) as T
   }
 
-  /** Subscribe to ``ext_event`` frames matching ``ns`` (and optional ``op``). */
+  /** Subscribe to ``ext_event`` frames matching ``ns`` (and optional ``op``).
+   *
+   * The backend puts the namespace, the event name and the payload on the
+   * event frame itself — `{ type: 'ext_event', ns, event, data }` — so this
+   * reads them from there. (`event` is the app's event NAME, not a nested
+   * frame; `op` in the notification mirrors it under the name the spec uses.)
+   */
   onExtEvent(
     ns: string,
     op: string | null,
@@ -360,16 +366,13 @@ export class RpcClient {
       if (frame.type !== 'event') return
       const ev = frame.event
       if (ev.type !== 'ext_event') return
-      const raw = ev.data
-      if (raw === null || typeof raw !== 'object') return
-      const record = raw as Record<string, unknown>
-      const eventNs = typeof record.ns === 'string' ? record.ns : ''
-      const eventOp = typeof record.op === 'string' ? record.op : ''
+      const eventNs = typeof ev.ns === 'string' ? ev.ns : ''
+      const eventOp = typeof ev.event === 'string' ? ev.event : ''
       if (eventNs !== ns) return
       if (op !== null && eventOp !== op) return
-      const rawData = record.data
+      const rawData = ev.data
       const data =
-        rawData !== null && typeof rawData === 'object'
+        rawData !== null && typeof rawData === 'object' && !Array.isArray(rawData)
           ? (rawData as Record<string, unknown>)
           : {}
       handler({
