@@ -379,6 +379,14 @@ class BrowserDialogRequest(WireRequest):
     }
 
 
+class ExtRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "ns": Field(STRING, required=True),
+        "op": Field(STRING, required=True),
+        "params": Field(record(ANY)),
+    }
+
+
 # --- op registry ------------------------------------------------------------
 
 OPS: dict[str, OpSpec] = {
@@ -739,6 +747,9 @@ OPS: dict[str, OpSpec] = {
         "state": Field(record(ANY)),
     }),
     "browser_dialog": OpSpec("browser_dialog", BrowserDialogRequest, {}),
+    "ext": OpSpec("ext", ExtRequest, {
+        "data": Field(record(ANY)),
+    }),
 }
 
 

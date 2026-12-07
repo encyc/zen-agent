@@ -34,6 +34,11 @@ from zenagent.cli.rpc.ops_browser import (
     close_host_browsers,
     register_host_slots,
 )
+from zenagent.cli.rpc.ops_ext import (
+    dispatch_host_async_op,
+    hello_app_extra,
+    prepare_new_slot,
+)
 from zenagent.cli.rpc.ops_project import ProjectOps
 from zenagent.cli.rpc.ops_runs import RunsOps
 from zenagent.cli.rpc.ops_session import (
@@ -189,6 +194,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                     "protocol_version": PROTOCOL_VERSION,
                     "active": self.slots.active.server.project if self.slots.active else "",
                     "projects": self.resident,
+                    **hello_app_extra(self),
                 }
             )
             return True
@@ -212,12 +218,8 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             if holder is not None and holder.server.sessions is not None:
                 await self._session_list(holder, request, request_id)
                 return True
-        if kind == "runs":
-            await self._runs_op(request, request_id)
-            return True
-        if kind == "automations":
-            await self._automations_op(request, request_id)
-            return True
+        if kind in ("runs", "automations", "ext"):
+            return await dispatch_host_async_op(self, kind, request, request_id)
         if kind == "approval":
             decision = request.get("decision")
             if decision in ("allow", "always", "deny") and self._approvals.resolve(
@@ -704,6 +706,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             key=key,
         )
         slot.server.approval_router = self._approvals
+        await prepare_new_slot(self, slot)
         return slot
 
     # -- project ops --------------------------------------------------------

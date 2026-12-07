@@ -61,6 +61,7 @@ export interface AgentEventFrame {
     | 'terminal'
     | 'browser'
     | 'automation_changed'
+    | 'ext_event'
   message?: MessageProjection
   assistant_event?: AssistantEvent
   new_messages?: (MessageView | ToolCallView)[]
@@ -100,9 +101,11 @@ export interface AgentEventFrame {
   /** True when `args` was clipped server-side (audit P2): the approver is
    *  seeing a prefix; the broker still checks the full command. */
   argsTruncated?: boolean
-  // terminal / browser extras
+  // terminal / browser / ext_event extras
   kind?: 'confirm' | 'output' | 'exit' | 'state' | 'frame'
-  data?: string
+  data?: string | Record<string, unknown>
+  ns?: string
+  event?: string
   code?: number | null
   session?: string
   // browser extras

@@ -172,6 +172,9 @@ class RuntimeSlot:
 
     async def close(self) -> None:
         """Deny pending prompts and close the runtime."""
+        from zenagent.cli.rpc.ops_ext import run_slot_close
+
         await self.server._shutdown()
+        await run_slot_close(self)
         self.runtime.ask_handler = None
         await self.runtime.close()

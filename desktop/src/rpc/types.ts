@@ -62,6 +62,7 @@ export const REQUEST_KINDS = [
   'cancel',
   'command',
   'commands',
+  'ext',
   'follow_up',
   'fs_exists',
   'fs_index',

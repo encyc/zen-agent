@@ -25,6 +25,7 @@ from zenagent.cli.rpc import protocol, reqlog
 from zenagent.cli.rpc.codec import serialize_event
 from zenagent.cli.rpc.errors import failure_frame
 from zenagent.cli.rpc.ops_browser import attach_browser_emitter, dispatch_server_ext_op
+from zenagent.cli.rpc.ops_ext import hello_app_extra
 from zenagent.cli.rpc.ops_config import ConfigOps
 from zenagent.cli.rpc.ops_files import FilesOps
 from zenagent.cli.rpc.ops_git import GitOps, dispatch_git_op
@@ -460,14 +461,7 @@ class RpcServer(
         kind = request.get("type")
         request_id = request.get("id")
         if kind == "hello":
-            self._send(
-                {
-                    "type": "result",
-                    "id": request_id,
-                    "ok": True,
-                    "protocol_version": PROTOCOL_VERSION,
-                }
-            )
+            self._send({"type": "result", "id": request_id, "ok": True, "protocol_version": PROTOCOL_VERSION, **hello_app_extra(self)})
             if self.chat is not None:
                 self.chat.on_frontend_ready()
             return True
@@ -585,7 +579,7 @@ class RpcServer(
             return True
         if kind in ("git_worktrees", "git_changes", "git_log", "git_show", "git_diff", "git_stage", "git_unstage", "git_discard", "git_commit"):
             return await dispatch_git_op(self, kind, request, request_id)
-        if kind in ("metrics", "rewind", "restore", "browser_watch", "browser_unwatch", "browser_input", "browser_key", "browser_text", "browser_takeover", "browser_dialog"):
+        if kind in ("ext", "metrics", "rewind", "restore", "browser_watch", "browser_unwatch", "browser_input", "browser_key", "browser_text", "browser_takeover", "browser_dialog"):
             return await dispatch_server_ext_op(self, kind, request, request_id)
         if kind == "secrets":
             await self._secrets(request, request_id)

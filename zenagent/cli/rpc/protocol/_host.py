@@ -105,6 +105,14 @@ class HostProjectOpenRequest(WireRequest):
     }
 
 
+class HostExtRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "ns": Field(STRING, required=True),
+        "op": Field(STRING, required=True),
+        "params": Field(record(ANY)),
+    }
+
+
 def _host_shapes() -> list[tuple[str, dict]]:
     return [
         shape("RunView", {
@@ -186,6 +194,7 @@ HOST_OPS: dict[str, OpSpec] = {
         "protocol_version": Field(INT),
         "active": Field(STRING),
         "projects": Field(list_of(ref("ResidentSlot"))),
+        "app": Field(STRING, optional=True),
     }),
     "shutdown": OpSpec("shutdown", NoFields, {}),
     "memory_state": OpSpec("memory_state", HostMemoryStateRequest, {
@@ -279,6 +288,9 @@ HOST_OPS: dict[str, OpSpec] = {
         "get": OpSpec("runs", HostRunsGetRequest, {
             "run": Field(ref("RunView"), nullable=True),
         }),
+    }),
+    "ext": OpSpec("ext", HostExtRequest, {
+        "data": Field(record(ANY)),
     }),
 }
 

@@ -13,6 +13,7 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from zenagent.app import browser_wiring
+from zenagent.cli.rpc.ops_ext import dispatch_server_ext
 from zenagent.cli.rpc.ops_history import dispatch_history_op
 
 __all__ = [
@@ -97,7 +98,9 @@ async def close_host_browsers(host: Any) -> None:
 async def dispatch_server_ext_op(
     server: Any, kind: str, request: dict, request_id: Any
 ) -> bool:
-    """Dispatch history (``metrics``/``rewind``/``restore``) and ``browser_*`` ops."""
+    """Dispatch history (``metrics``/``rewind``/``restore``), ``ext``, and ``browser_*`` ops."""
+    if kind == "ext":
+        return await dispatch_server_ext(server, request, request_id)
     if kind in ("metrics", "rewind", "restore"):
         return await dispatch_history_op(server, kind, request, request_id)
     return dispatch_browser_op(server, kind, request, request_id)

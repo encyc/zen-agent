@@ -225,6 +225,7 @@ async def run_headless(
     lang: str | None = None,
     goal_mode: bool = False,
     goal_check: str | None = None,
+    app=None,
 ) -> int:
     """Run one prompt to completion; returns the process exit code.
 
@@ -248,19 +249,25 @@ async def run_headless(
                 json_output=json_output,
             )
 
+    from dataclasses import replace
+
+    base_profile = app.main_profile if app is not None else AgentProfile()
+    effective_profile = replace(
+        base_profile,
+        mcp=base_profile.mcp and mcp,
+        skills=base_profile.skills and skills,
+        templates=False,
+        context_files=base_profile.context_files and context_files,
+    )
     options = RuntimeOptions(
         model_id=model_id,
         thinking=thinking,
         resume=resume,
         mcp_file=Path(mcp_file) if mcp_file else None,
         mcp_servers=mcp_servers,
-        profile=AgentProfile(
-            mcp=mcp,
-            skills=skills,
-            # A one-shot run never expands prompt templates.
-            templates=False,
-            context_files=context_files,
-        ),
+        profile=effective_profile,
+        coding_scaffolding=app.coding_scaffolding_default if app is not None else True,
+        app=app,
         extension_paths=list(extension_paths or []),
         read_only=read_only,
         allow_dangerous=allow_dangerous,
@@ -510,22 +517,28 @@ def _install_crash_hook() -> None:
     install_excepthook()
 
 
-def _launch_tui(args, mode: str) -> int:
+def _launch_tui(args, mode: str, *, app=None) -> int:
+    from dataclasses import replace
+
     missing = _missing_extra("textual", "rich")
     if missing:
         return _missing_extras("TUI", missing)
 
+    base_profile = app.main_profile if app is not None else AgentProfile()
     options = RuntimeOptions(
         model_id=args.model,
         resume=args.resume,
         mcp_servers=args.mcp_servers,
         mcp_file=args.mcp_file,
-        profile=AgentProfile(
-            mcp=not args.no_mcp,
-            skills=not args.no_skills,
-            templates=not args.no_templates,
-            context_files=not args.no_context_files,
+        profile=replace(
+            base_profile,
+            mcp=base_profile.mcp and not args.no_mcp,
+            skills=base_profile.skills and not args.no_skills,
+            templates=base_profile.templates and not args.no_templates,
+            context_files=base_profile.context_files and not args.no_context_files,
         ),
+        coding_scaffolding=app.coding_scaffolding_default if app is not None else True,
+        app=app,
         extension_paths=args.extension_paths or [],
         read_only=args.read_only,
         allow_dangerous=args.allow_dangerous,
@@ -612,7 +625,7 @@ def _launch_repl(args, mode: str) -> int:
         return 1
 
 
-def _dispatch_early_subcommand(raw: list[str]) -> int | None:
+def _dispatch_early_subcommand(raw: list[str], *, app=None) -> int | None:
     if not raw:
         return None
     head, rest = raw[0], raw[1:]
@@ -623,7 +636,7 @@ def _dispatch_early_subcommand(raw: list[str]) -> int | None:
     if head == "rpc":
         from zenagent.cli.rpc import main as rpc_main
 
-        return rpc_main(rest)
+        return rpc_main(rest, app=app)
     if head == "sessions":
         from zenagent.cli.sessionscmd import main as sessions_main
 
@@ -663,16 +676,36 @@ def _dispatch_early_subcommand(raw: list[str]) -> int | None:
     return None
 
 
-def main(argv: list[str] | None = None) -> int:
+def _resolve_cli_app(args, explicit_app):
+    from zenagent import project
+    from zenagent.app.app_spec import resolve_app_spec
+
+    try:
+        resolved = resolve_app_spec(explicit=explicit_app, cli_app=getattr(args, "app", None))
+        if resolved is not None:
+            project.configure_app_dirs(resolved.home_dir_name, resolved.project_dir_name)
+    except (ValueError, LookupError, TypeError) as exc:
+        print(f"zenagent: {exc}", file=sys.stderr)
+        return None, 2
+    return resolved, 0
+
+
+def _safe_install_crash_hook() -> None:
     try:
         _install_crash_hook()
     except Exception:  # noqa: BLE001, S110 - crash reporting must never break startup
         pass
-    raw = sys.argv[1:] if argv is None else list(argv)
-    early = _dispatch_early_subcommand(raw)
+
+
+def main(argv: list[str] | None = None, *, app=None) -> int:
+    _safe_install_crash_hook()
+    early = _dispatch_early_subcommand(sys.argv[1:] if argv is None else list(argv), app=app)
     if early is not None:
         return early
     args = build_parser().parse_args(argv)
+    resolved_app, err_code = _resolve_cli_app(args, app)
+    if err_code:
+        return err_code
     mode = resolve_mode(
         explicit=args.mode, assume_yes=args.yes, read_only=args.read_only
     )
@@ -737,7 +770,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         if sys.stdout.isatty() and not args.no_tui:
-            return _launch_tui(args, mode)
+            return _launch_tui(args, mode, app=resolved_app)
         return _launch_repl(args, mode)
     prompt_text, stdin_err = _resolve_headless_prompt(args.prompt)
     if stdin_err is not None:
@@ -778,6 +811,7 @@ def main(argv: list[str] | None = None) -> int:
                 lang=args.lang,
                 goal_mode=bool(args.goal),
                 goal_check=args.goal_check,
+                app=resolved_app,
             )
         )
     except KeyboardInterrupt:

@@ -25,13 +25,28 @@ def _stdout_line(text: str) -> None:
         sys.stdout.flush()
 
 
-async def _run(args) -> int:
+async def _run(args, *, app=None, stream_fn=None) -> int:
+    from dataclasses import replace
+
+    from zenagent import project
     from zenagent.app.agent_profile import AgentProfile
+    from zenagent.app.app_spec import resolve_app_spec
     from zenagent.app.bootstrap import prepare
     from zenagent.app.modes import resolve_mode
     from zenagent.app.runtime import RuntimeOptions
     from zenagent.cli.rpc.host import RpcHost, note_missing_key
+    from zenagent.cli.rpc.ops_ext import (
+        run_host_close,
+        run_host_start,
+        run_slot_start,
+    )
     from zenagent.cli.rpc.slot import RuntimeSlot
+
+    resolved_app = resolve_app_spec(explicit=app, cli_app=getattr(args, "app", None))
+    if resolved_app is not None:
+        project.configure_app_dirs(
+            resolved_app.home_dir_name, resolved_app.project_dir_name
+        )
 
     # Resolve the mode exactly like the other frontends: an explicit --mode
     # wins, then --read-only (plan), then --yes (auto). Passing the raw
@@ -40,6 +55,18 @@ async def _run(args) -> int:
     mode = resolve_mode(
         explicit=args.mode, assume_yes=args.yes, read_only=args.read_only
     )
+    base_profile = (
+        resolved_app.main_profile
+        if resolved_app is not None
+        else AgentProfile()
+    )
+    profile = replace(
+        base_profile,
+        mcp=base_profile.mcp and not args.no_mcp,
+        skills=base_profile.skills and not args.no_skills,
+        templates=base_profile.templates and not args.no_templates,
+        context_files=base_profile.context_files and not args.no_context_files,
+    )
     options = RuntimeOptions(
         root=Path.cwd(),
         model_id=args.model,
@@ -47,12 +74,7 @@ async def _run(args) -> int:
         resume=args.resume,
         mcp_file=Path(args.mcp_file) if args.mcp_file else None,
         mcp_servers=args.mcp_servers,
-        profile=AgentProfile(
-            mcp=not args.no_mcp,
-            skills=not args.no_skills,
-            templates=not args.no_templates,
-            context_files=not args.no_context_files,
-        ),
+        profile=profile,
         extension_paths=args.extension_paths or [],
         auto_compact=not args.no_auto_compact,
         read_only=args.read_only,
@@ -66,11 +88,25 @@ async def _run(args) -> int:
         trace=args.trace,
         metrics=args.metrics,
         memory=args.memory,
+        coding_scaffolding=(
+            resolved_app.coding_scaffolding_default
+            if resolved_app is not None
+            else True
+        ),
         builtin_browser=bool(getattr(args, "builtin_browser", False)),
+        app=resolved_app,
+    )
+    effective_stream_fn = (
+        stream_fn
+        if stream_fn is not None
+        else (resolved_app.stream_fn if resolved_app is not None else None)
     )
     try:
         prepared = await prepare(
-            options, assume_yes=args.yes, allow_missing_key=True
+            options,
+            stream_fn=effective_stream_fn,
+            assume_yes=args.yes,
+            allow_missing_key=True,
         )
     except KeyError as exc:
         print(f"zenagent: unknown model: {exc}", file=sys.stderr)
@@ -89,6 +125,7 @@ async def _run(args) -> int:
         read_line=_stdin_line,
         write_line=_stdout_line,
         assume_yes=args.yes,
+        stream_fn=effective_stream_fn,
         warn=lambda text: print(f"zenagent: {text}", file=sys.stderr),
     )
     watcher = None
@@ -96,6 +133,8 @@ async def _run(args) -> int:
         from zenagent.cli.rpc.automations import attach, detach
         from zenagent.cli.rpc.power_watch import PowerWatcher
 
+        await run_host_start(host)
+        await run_slot_start(initial)
         # The scheduler lives in THIS process on purpose (spec §7.4): when the
         # app closes, its schedules stop with it. ``attach`` takes the
         # machine-level lock, so a second `zen rpc` stays read-only.
@@ -111,6 +150,7 @@ async def _run(args) -> int:
                 await watch_task
             await detach()
     finally:
+        await run_host_close(host)
         await host.close()
 
 
@@ -127,7 +167,7 @@ def _ensure_utf8_stdio() -> None:
                 reconfigure(encoding="utf-8", errors=err_mode)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, app=None, stream_fn=None) -> int:
     _ensure_utf8_stdio()
     from zenagent.cli.flags import add_runtime_flags
 
@@ -157,10 +197,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         os.chdir(target.resolve())
     try:
-        return asyncio.run(_run(args))
+        return asyncio.run(_run(args, app=app, stream_fn=stream_fn))
     except KeyboardInterrupt:
         return 130
-    except ValueError as exc:
+    except (ValueError, LookupError, TypeError) as exc:
         # A bad programmatic value (e.g. an invalid mode supplied by an
         # embedder rather than through argparse choices) must be a clean
         # stderr line + exit 2, not a traceback.

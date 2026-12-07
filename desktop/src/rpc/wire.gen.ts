@@ -668,6 +668,12 @@ export interface BrowserDialogRequest {
   text?: string
 }
 
+export interface ExtRequest {
+  ns: string
+  op: string
+  params?: Record<string, unknown>
+}
+
 
 // ---- op results ----------------------------------------------------------
 
@@ -1024,6 +1030,13 @@ export interface BrowserDialogResult {
   id: string
   ok: true
 
+}
+
+export interface ExtResult {
+  type: 'result'
+  id: string
+  ok: true
+  data: Record<string, unknown>
 }
 
 
@@ -2063,6 +2076,7 @@ export interface HostHelloResult {
   protocol_version: number
   active: string
   projects: Array<ResidentSlot>
+  app?: string
 }
 
 export interface HostShutdownResult {
@@ -2450,6 +2464,19 @@ export interface HostRunsGetResult {
 export type HostRunsRequest =
   | HostRunsListRequest
   | HostRunsGetRequest
+
+export interface HostExtRequest {
+  ns: string
+  op: string
+  params?: Record<string, unknown>
+}
+
+export interface HostExtResult {
+  type: 'result'
+  id: string
+  ok: true
+  data: Record<string, unknown>
+}
 
 
 // ---- error codes (server emission vocabulary) -----------------------------
