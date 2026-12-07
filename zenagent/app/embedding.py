@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import contextlib
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from zenagent.agent.memory_store import format_memory_index
 from zenagent.agent.session import Session
@@ -98,6 +98,44 @@ def attach_session(
     return session
 
 
+def prompt_with_mode(runtime: Runtime, mode: str, base_prompt: str, base_report: Any) -> RenderedPrompt | str:
+    """Return prompt text with mode note (omitted when host/builder owns it)."""
+    from zenagent.app.modes import mode_prompt_note
+    from zenagent.prompts import RenderedBlock
+    from zenagent.providers.limits import estimate_text_tokens
+
+    opts = getattr(runtime, "_options", None)
+    if (opts is not None and opts.system_prompt is not None) or (
+        runtime.profile.system_prompt_builder is not None
+    ):
+        return base_prompt
+    note = mode_prompt_note(mode)
+    if base_report is not None:
+        blocks = base_report.blocks
+        if note:
+            blocks = blocks + (
+                RenderedBlock(
+                    id="mode_note",
+                    chars=len(note),
+                    cache_class="session",
+                    version=base_report.version,
+                    tokens=estimate_text_tokens(note),
+                ),
+            )
+        text = base_report.text if not note else f"{base_report.text}\n\n{note}"
+        runtime.prompt_report = RenderedPrompt(
+            text=text, blocks=blocks, version=base_report.version
+        )
+    return base_prompt if not note else f"{base_prompt}\n\n{note}"
+
+
+def refresh_prompt_on_mode_change(runtime: Runtime) -> None:
+    """Rebuild prompt when switching mode under ``system_prompt_builder``."""
+    if runtime.profile.system_prompt_builder is not None and hasattr(runtime, "agent"):
+        runtime._base_prompt = runtime._build_prompt(runtime._base_tools)
+        runtime.agent.system_prompt = runtime._prompt_with_mode()
+    elif hasattr(runtime, "agent") and runtime._base_prompt:
+        runtime.agent.system_prompt = runtime._prompt_with_mode()
 def _host_prompt(runtime: Runtime, override: str) -> RenderedPrompt:
     """Only the host's text: base blocks, context, skills and memory are off.
 

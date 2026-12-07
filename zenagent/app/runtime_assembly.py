@@ -153,6 +153,9 @@ def _rebind_cwd_tools(runtime: RuntimeLike, active_tools, wt_cwd: Path):
 def _build_task_tool(
     runtime: RuntimeLike, stream_fn, gate: PermissionGate | PermissionBroker
 ):
+    options = getattr(runtime, "_options", None)
+    app = getattr(options, "app", None)
+    sub_profiles = app.subagent_profile_map if app is not None else None
     return build_task_tool(
         model=lambda: runtime.agent.model,
         base_tools=base_tools(
@@ -180,6 +183,11 @@ def _build_task_tool(
         rebind_tools=lambda active, wt_cwd: _rebind_cwd_tools(
             runtime, active, wt_cwd
         ),
+        subagent_profiles=sub_profiles,
+        session_skills=lambda: skills_recompose.all_session_skills(runtime),
+        main_before_tool_call=runtime.profile.before_tool_call,
+        root=lambda: runtime.root,
+        max_skill_body_bytes=runtime.limits.max_body_bytes,
     )
 
 
@@ -341,7 +349,7 @@ async def _load_contributions(
         list(options.tools) if options.tools is not None else None
     )
     runtime.guard = ContextGuard(model.context_window)
-    if scaffold:
+    if scaffold or bool(options.app and options.app.subagent_profiles):
         runtime.task_tool = _build_task_tool(runtime, stream_fn, gate)
     runtime._recompose()
 

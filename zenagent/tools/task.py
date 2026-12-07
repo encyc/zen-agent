@@ -23,9 +23,10 @@ import contextlib
 import inspect
 import re
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from zenagent.agent.artifacts import ArtifactSink
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
@@ -50,6 +51,7 @@ from zenagent.prompts import render, tool_description
 from zenagent.prompts.registry import read_block
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn
+from zenagent.skills import build_skill_tool, skills_prompt_index
 from zenagent.types import TextContent
 
 __all__ = [
@@ -129,6 +131,11 @@ def build_task_tool(
     run_sink: object | None = None,
     cwd: Path | Callable[[], Path] | None = None,
     rebind_tools: Callable[[Sequence[AgentTool], Path], Sequence[AgentTool]] | None = None,
+    subagent_profiles: Mapping[str, Any] | None = None,
+    session_skills: Callable[[], Sequence[Any]] | None = None,
+    main_before_tool_call: Callable | None = None,
+    root: Path | Callable[[], Path] | None = None,
+    max_skill_body_bytes: int | None = None,
 ) -> TaskTool:
     """Build the per-run ``task`` tool (the child uses the parent's model).
 
@@ -222,7 +229,22 @@ def build_task_tool(
                 is_error=True,
                 error_kind="invalid_arguments",
             )
-        raw_name = str(args.get("name") or "task").strip() or "task"
+        raw_profile = args.get("profile")
+        profile_name = str(raw_profile).strip() if raw_profile is not None else ""
+        sub_profile = None
+        if profile_name:
+            if not subagent_profiles or profile_name not in subagent_profiles:
+                allowed_profiles = ", ".join(sorted(subagent_profiles or {})) or "(none)"
+                return ToolResultAgent(
+                    content=[TextContent(
+                        text=f"unknown subagent profile {profile_name!r}; available: {allowed_profiles}"
+                    )],
+                    is_error=True,
+                    error_kind="invalid_arguments",
+                )
+            sub_profile = subagent_profiles[profile_name]
+
+        raw_name = str(args.get("name") or (sub_profile.id if sub_profile is not None else "task")).strip() or "task"
         name = _SAFE_NAME.sub("_", raw_name)[:32]
         async_flag = bool(args.get("async"))
         prompt_body = f"[task: {name}]\n{prompt}"
@@ -233,7 +255,12 @@ def build_task_tool(
         live_key = _live(api_key)
         live_thinking = _live(thinking)
         model_arg = str(args.get("model") or "").strip()
-        if model_arg:
+        effective_model_ref = model_arg or (
+            str(sub_profile.model_override).strip()
+            if sub_profile is not None and sub_profile.model_override
+            else ""
+        )
+        if effective_model_ref:
             # Per-dispatch override: fail fast before any child runs, and let
             # thinking follow the resolved model, not the parent session's.
             if resolve_model is None:
@@ -245,7 +272,7 @@ def build_task_tool(
                     error_kind="invalid_arguments",
                 )
             try:
-                live_model, live_key = resolve_model(model_arg)
+                live_model, live_key = resolve_model(effective_model_ref)
             except ValueError as exc:
                 return ToolResultAgent(
                     content=[TextContent(text=str(exc))],
@@ -253,6 +280,12 @@ def build_task_tool(
                     error_kind="invalid_arguments",
                 )
             live_thinking = "high" if live_model.reasoning else "off"
+        if (
+            sub_profile is not None
+            and sub_profile.thinking_override is not None
+            and not model_arg
+        ):
+            live_thinking = sub_profile.thinking_override
         # The child's session id follows the dispatch's resolved model, frozen
         # here like the model itself — a background child keeps both even if
         # the session moves on.
@@ -260,7 +293,8 @@ def build_task_tool(
             session_id_for(live_model) if session_id_for is not None else None
         )
         available = _live(live_tools) if live_tools is not None else base_tools
-        auto = (_live(mode) or "") == "auto"
+        parent_mode = _live(mode) or ""
+        auto = parent_mode == "auto"
         worktree_flag = bool(args.get("worktree"))
         lease: WorktreeLease | None = None
         child_gate = before_tool_call
@@ -285,13 +319,90 @@ def build_task_tool(
                     f"You are running inside an isolated Git worktree at {lease.path}.\n"
                     f"{prompt}"
                 )
-            child_tools = [tool for tool in available if child_allowed(tool, auto=auto)]
-            child_system_prompt = render(
-                read_block("task_child_system"),
-                {
-                    "child_tools": ", ".join(tool.name for tool in child_tools) or "(none)",
-                },
-            )
+            if sub_profile is not None:
+                from zenagent.app.agent_profile import PromptBuildContext
+                from zenagent.app.permissions import compose_before_tool_call
+
+                child_gate = compose_before_tool_call(
+                    child_gate, sub_profile.before_tool_call
+                )
+                allow_skill_tool = bool(
+                    sub_profile.skills
+                    and (
+                        sub_profile.tools_allow is None
+                        or "read_skill" in sub_profile.tools_allow
+                    )
+                )
+                if sub_profile.tools_allow is not None:
+                    candidates = [
+                        tool for tool in available if tool.name in sub_profile.tools_allow
+                    ]
+                else:
+                    candidates = list(available)
+                by_name = {tool.name: tool for tool in candidates}
+                for extra in sub_profile.extra_tools:
+                    by_name[extra.name] = extra
+                sub_skills: list[Any] = []
+                if allow_skill_tool and session_skills is not None:
+                    all_skills = list(session_skills())
+                    if sub_profile.skill_filter is not None:
+                        sub_skills = [s for s in all_skills if sub_profile.skill_filter(s)]
+                    else:
+                        sub_skills = all_skills
+                if allow_skill_tool and sub_skills:
+                    by_name["read_skill"] = (
+                        build_skill_tool(sub_skills, max_body_bytes=max_skill_body_bytes)
+                        if max_skill_body_bytes is not None
+                        else build_skill_tool(sub_skills)
+                    )
+                else:
+                    sub_skills = []
+                    by_name.pop("read_skill", None)
+                child_tools = [
+                    tool for tool in by_name.values() if child_allowed(tool, auto=auto)
+                ]
+                eff_cwd = lease.path if lease is not None else (_live(cwd) if cwd is not None else Path.cwd())
+                eff_root = _live(root) if root is not None else eff_cwd
+                if sub_profile.system_prompt_builder is not None:
+                    child_system_prompt = sub_profile.system_prompt_builder(
+                        PromptBuildContext(
+                            cwd=Path(eff_cwd),
+                            root=Path(eff_root),
+                            tool_names=tuple(t.name for t in child_tools),
+                            mode=parent_mode or "ask",
+                            profile_id=sub_profile.id,
+                            is_subagent=True,
+                        )
+                    )
+                else:
+                    child_system_prompt = render(
+                        read_block("task_child_system"),
+                        {
+                            "child_tools": ", ".join(tool.name for tool in child_tools) or "(none)",
+                        },
+                    )
+                if allow_skill_tool and sub_skills:
+                    skill_block = skills_prompt_index(sub_skills)
+                    if skill_block:
+                        child_system_prompt = f"{child_system_prompt}\n\n{skill_block}"
+                if sub_profile.extra_prompt and sub_profile.extra_prompt.strip():
+                    child_system_prompt = (
+                        f"{child_system_prompt}\n\n{sub_profile.extra_prompt.strip()}"
+                    )
+            else:
+                if main_before_tool_call is not None:
+                    from zenagent.app.permissions import compose_before_tool_call
+
+                    child_gate = compose_before_tool_call(
+                        child_gate, main_before_tool_call
+                    )
+                child_tools = [tool for tool in available if child_allowed(tool, auto=auto)]
+                child_system_prompt = render(
+                    read_block("task_child_system"),
+                    {
+                        "child_tools": ", ".join(tool.name for tool in child_tools) or "(none)",
+                    },
+                )
 
             if async_flag:
                 if abort is not None and abort.aborted:
@@ -350,6 +461,7 @@ def build_task_tool(
                         "name": name,
                         "dispatched": True,
                         "model": live_model.id,
+                        **({"profile": sub_profile.id} if sub_profile is not None else {}),
                     },
                 )
 
@@ -408,49 +520,63 @@ def build_task_tool(
                     with contextlib.suppress(asyncio.CancelledError, Exception):
                         await abort_task
 
+            if sub_profile is not None:
+                details = {**details, "profile": sub_profile.id}
             return ToolResultAgent(content=[TextContent(text=text)], details=details)
         finally:
             if lease is not None and not handed_off:
                 with contextlib.suppress(Exception):
                     await asyncio.shield(finalize_isolated_worktree(lease))
 
+    properties: dict[str, Any] = {
+        "prompt": {
+            "type": "string",
+            "description": "Self-contained instructions for the child.",
+        },
+        "name": {
+            "type": "string",
+            "description": "Short CamelCase label for the child (default task).",
+        },
+        "async": {
+            "type": "boolean",
+            "description": (
+                "Dispatch in the background and return a task id at once; "
+                "collect the envelope later with the wait tool."
+            ),
+        },
+        "model": {
+            "type": "string",
+            "description": (
+                "Model for this child as provider/model-id (a bare id "
+                "is refused; the error names the close matches); "
+                "omit it to use this session's live model."
+            ),
+        },
+        "worktree": {
+            "type": "boolean",
+            "description": (
+                "Run this child in an isolated temporary Git worktree so "
+                "parallel edits do not touch the parent working tree."
+            ),
+        },
+    }
+    if subagent_profiles:
+        profile_notes = "; ".join(
+            f"{p.id}: {p.description or p.label or p.id}"
+            for p in subagent_profiles.values()
+        )
+        properties["profile"] = {
+            "type": "string",
+            "enum": list(subagent_profiles.keys()),
+            "description": f"Optional named subagent profile ({profile_notes}).",
+        }
+
     return TaskTool(
         name="task",
         description=tool_description("task"),
         parameters={
             "type": "object",
-            "properties": {
-                "prompt": {
-                    "type": "string",
-                    "description": "Self-contained instructions for the child.",
-                },
-                "name": {
-                    "type": "string",
-                    "description": "Short CamelCase label for the child (default task).",
-                },
-                "async": {
-                    "type": "boolean",
-                    "description": (
-                        "Dispatch in the background and return a task id at once; "
-                        "collect the envelope later with the wait tool."
-                    ),
-                },
-                "model": {
-                    "type": "string",
-                    "description": (
-                        "Model for this child as provider/model-id (a bare id "
-                        "is refused; the error names the close matches); "
-                        "omit it to use this session's live model."
-                    ),
-                },
-                "worktree": {
-                    "type": "boolean",
-                    "description": (
-                        "Run this child in an isolated temporary Git worktree so "
-                        "parallel edits do not touch the parent working tree."
-                    ),
-                },
-            },
+            "properties": properties,
             "required": ["prompt"],
         },
         execution_mode="sequential",

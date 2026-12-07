@@ -35,7 +35,11 @@ from zenagent.app import (
 )
 from zenagent.app import session_lease as leases
 from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.embedding import build_prompt
+from zenagent.app.embedding import (
+    build_prompt,
+    prompt_with_mode,
+    refresh_prompt_on_mode_change,
+)
 from zenagent.app.goal import GoalController
 from zenagent.app.metrics import MetricsSession
 from zenagent.app.modes import (
@@ -287,39 +291,13 @@ class Runtime:
         self.session.append_meta(mode_record(normalized))
         if self.gate is not None and hasattr(self.gate, "set_mode"):
             self.gate.set_mode(normalized)
-        if self.profile.system_prompt_builder is not None and hasattr(self, "agent"):
-            self._base_prompt = self._build_prompt(self._base_tools)
-            self.agent.system_prompt = self._prompt_with_mode()
-        elif hasattr(self, "agent") and self._base_prompt:
-            self.agent.system_prompt = self._prompt_with_mode()
+        refresh_prompt_on_mode_change(self)
         return normalized
 
     def _prompt_with_mode(self) -> str:
-        if (
-            self._options is not None and self._options.system_prompt is not None
-        ) or self.profile.system_prompt_builder is not None:
-            return self._base_prompt
-        note = mode_prompt_note(self._mode)
-        report = self._base_prompt_report
-        if report is not None:
-            blocks = report.blocks
-            if note:
-                blocks = blocks + (
-                    RenderedBlock(
-                        id="mode_note",
-                        chars=len(note),
-                        cache_class="session",
-                        version=report.version,
-                        tokens=estimate_text_tokens(note),
-                    ),
-                )
-            text = report.text if not note else f"{report.text}\n\n{note}"
-            self.prompt_report = RenderedPrompt(
-                text=text, blocks=blocks, version=report.version
-            )
-        if not note:
-            return self._base_prompt
-        return f"{self._base_prompt}\n\n{note}"
+        return prompt_with_mode(
+            self, self._mode, self._base_prompt, self._base_prompt_report
+        )
 
     def reload_api_key(self) -> bool:
         """Adopt a key the user saved from the app; true when the model has one.

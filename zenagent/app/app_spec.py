@@ -18,10 +18,6 @@ from typing import TYPE_CHECKING, Any, Protocol
 from zenagent.app.agent_profile import AgentProfile
 
 if TYPE_CHECKING:
-    from zenagent.app.chat import ChatController
-    from zenagent.app.command_types import CommandResult
-    from zenagent.app.commands import AppServices
-    from zenagent.app.runtime_types import RuntimeLike as Runtime
     from zenagent.providers.catalog import ProviderConfig
     from zenagent.providers.registry import StreamFn
 
@@ -79,8 +75,8 @@ class ExtSlotContext(Protocol):
     """Slot-scoped context passed to ``rpc_slot_handlers`` and slot hooks."""
 
     app: ZenAppSpec
-    runtime: Runtime
-    chat: ChatController | None
+    runtime: Any
+    chat: Any
 
     @property
     def root(self) -> Path: ...
@@ -122,7 +118,7 @@ class AppCommandSpec:
 
     name: str
     description: str
-    handler: Callable[[AppServices, str], Awaitable[CommandResult]]
+    handler: Callable[[Any, str], Awaitable[Any]]
 
 
 @dataclass(frozen=True)
