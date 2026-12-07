@@ -116,7 +116,12 @@ export function useTranscriptScroll({
   const observe = useCallback(() => {
     const scroller = scrollerRef.current
     if (scroller === null) return
-    const isProgrammatic = programmaticActive(programmatic.current, Date.now(), scroller.scrollTop)
+    const isProgrammatic = programmaticActive(
+      programmatic.current,
+      Date.now(),
+      scroller.scrollTop,
+      lastTop.current,
+    )
     // Landing ends the flight; the deadline is only the backstop.
     if (isProgrammatic && programmatic.current?.target !== null) programmatic.current = null
     const nextSnap = nextScrollSnapshot(snapRef.current, {

@@ -107,6 +107,9 @@ test('an instantaneous scroll is programmatic for one frame, never longer', () =
   const instant = { target: null, until: 16 }
   assert.equal(programmaticActive(instant, 10, 20), true)
   assert.equal(programmaticActive(instant, 20, 20), false)
+  // An upward user scroll inside the 1-frame tail-pin window is never swallowed.
+  assert.equal(programmaticActive(instant, 10, 200, 800), false)
+  assert.equal(programmaticActive(instant, 10, 846, 800), true)
 })
 
 test('the unseen count cannot survive a transcript swap', () => {

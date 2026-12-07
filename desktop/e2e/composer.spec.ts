@@ -324,6 +324,11 @@ test('a growing ask card stays in view while the reader follows the tail', async
     { kind: 'assistant', id: `a${index}`, text: '回复 '.repeat(60), timestamp: index * 2 + 2 },
   ]).flat()
   await boot(page, initialState({ transcript }))
+  const tailDistance = () =>
+    page.locator('[data-chat-scroll]').evaluate((el) =>
+      el.scrollHeight - el.scrollTop - el.clientHeight,
+    )
+  await expect.poll(tailDistance).toBeLessThanOrEqual(8)
   await emitEvent(page, {
     type: 'ask_request',
     request_id: 'q-grow',
@@ -338,10 +343,6 @@ test('a growing ask card stays in view while the reader follows the tail', async
   })
   const card = page.getByTestId('ask-card')
   await expect(card).toBeVisible()
-  const tailDistance = () =>
-    page.locator('[data-chat-scroll]').evaluate((el) =>
-      el.scrollHeight - el.scrollTop - el.clientHeight,
-    )
   await expect.poll(tailDistance).toBeLessThanOrEqual(8)
 
   // Selecting the free-text row grows the card by an input row. The card sits
@@ -396,7 +397,10 @@ test('composer menus open directly above their own trigger', async ({ page }) =>
   const modeChip = await mode.boundingBox()
   const modeMenu = await page.getByRole('menu').boundingBox()
   assert.ok(modeChip !== null && modeMenu !== null)
-  assert.ok(Math.abs(modeMenu.x - modeChip.x) <= 1, `mode menu x ${modeMenu.x} vs ${modeChip.x}`)
+  assert.ok(
+    Math.abs(modeMenu.x + modeMenu.width - (modeChip.x + modeChip.width)) <= 1,
+    `mode menu right ${modeMenu.x + modeMenu.width} vs ${modeChip.x + modeChip.width}`,
+  )
   assert.ok(
     modeChip.y - (modeMenu.y + modeMenu.height) <= 12,
     `mode menu gap ${modeChip.y - (modeMenu.y + modeMenu.height)}`,
@@ -408,8 +412,8 @@ test('composer menus open directly above their own trigger', async ({ page }) =>
   const modelMenu = await page.getByRole('menu').boundingBox()
   assert.ok(modelChip !== null && modelMenu !== null)
   assert.ok(
-    Math.abs(modelMenu.x + modelMenu.width - (modelChip.x + modelChip.width)) <= 1,
-    `model menu right ${modelMenu.x + modelMenu.width} vs ${modelChip.x + modelChip.width}`,
+    Math.abs(modelMenu.x - modelChip.x) <= 1,
+    `model menu x ${modelMenu.x} vs ${modelChip.x}`,
   )
   assert.ok(
     modelChip.y - (modelMenu.y + modelMenu.height) <= 12,
@@ -710,7 +714,7 @@ test('the native picker adds images and drops other files', async ({ page }) => 
     initialState({ dialogSelection: ['/tmp/a.png', '/tmp/b.txt'] }),
   )
   await page.getByRole('button', { name: '添加图片' }).click()
-  await expect(page.getByText('a.png')).toBeVisible()
+  await expect(page.locator('[data-composer-attachments]').getByTitle('a.png')).toBeVisible()
   await expect(page.getByText('b.txt')).toHaveCount(0)
 })
 

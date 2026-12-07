@@ -98,7 +98,7 @@ test('clicking the session already on screen also returns to the conversation', 
 test('starting a new conversation from the board returns to chat', async ({ page }) => {
   await boot(page, idleState())
   await openAutomations(page)
-  await page.getByRole('button', { name: '新会话', exact: true }).click()
+  await page.locator('[data-sidebar-new]').click()
   await expect(page.locator('[data-automations-page]')).toHaveCount(0)
   await expect(page.locator('[data-topbar-title]')).toBeVisible()
 })
@@ -114,7 +114,7 @@ test('the board keeps its title, exit and verbs pinned while scrolling', async (
   })
   await expect(page.locator('[data-stuck="true"]')).toBeVisible()
   await expect(page.locator('[data-back-to-chat]')).toBeInViewport()
-  await expect(page.getByRole('heading', { name: '自动化' })).toBeInViewport()
+  await expect(board.getByRole('heading', { name: '自动化' })).toBeInViewport()
   await expect(page.locator('[data-automations-create]')).toBeInViewport()
 })
 

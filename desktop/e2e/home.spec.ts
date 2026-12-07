@@ -117,10 +117,9 @@ test('the about update button waits while a turn is running', async ({ page }) =
     page.locator('[data-page="settings"]').getByRole('button', { name: '更新', exact: true }),
   ).toBeDisabled()
 })
-test('the sidebar brand keeps the ZEN wordmark in the DOM', async ({ page }) => {
+test('the topbar brand keeps the ZEN wordmark in the DOM', async ({ page }) => {
   await boot(page, initialState({ running: false }))
-  // The brand row is hidden on macOS; on other platforms the same mark shows.
-  await expect(page.locator('[data-shell-sidebar] [data-zen-wordmark]')).toHaveCount(1)
+  await expect(page.locator('[data-zen-wordmark]')).toHaveCount(1)
 })
 test('a waiting release lives in the sidebar notifications, not above the chat', async ({
   page,

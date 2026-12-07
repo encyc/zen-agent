@@ -114,10 +114,17 @@ export function programmaticActive(
   flight: ProgrammaticFlight | null,
   now: number,
   scrollTop: number,
+  lastScrollTop?: number,
 ): boolean {
   if (flight === null) return false
   if (now >= flight.until) return false
-  // An instantaneous jump has no target to watch for; its window is one frame.
-  if (flight.target === null) return true
+  // An instantaneous tail-pin (`target: null`) only ever advances scrollTop
+  // downward; an upward jump inside its 1-frame window is always the reader.
+  if (flight.target === null) {
+    if (lastScrollTop !== undefined && scrollTop < lastScrollTop - SCROLL_POSITION_EPSILON) {
+      return false
+    }
+    return true
+  }
   return Math.abs(scrollTop - flight.target) > SCROLL_POSITION_EPSILON
 }

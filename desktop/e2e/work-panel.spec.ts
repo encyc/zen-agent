@@ -45,6 +45,8 @@ test('the work panel opens on files and the git tab renders diff hunks', async (
   )
   await page.getByRole('button', { name: '打开工作面板' }).click()
   const panel = page.locator('[data-work-panel]')
+  await expect(panel.getByRole('tab', { name: '概览' })).toHaveAttribute('aria-selected', 'true')
+  await panel.getByRole('tab', { name: '文件' }).click()
   await expect(panel.getByRole('tab', { name: '文件' })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('button', { name: '打开工作面板标签' }).click()
   await panel.getByRole('menuitem', { name: 'Git' }).click()
@@ -78,8 +80,11 @@ test('the work panel opens on files and the git tab renders diff hunks', async (
   await page.getByRole('button', { name: '关闭 Git' }).click()
   await expect(panel).toHaveCount(0)
 
-  // Reopening always lands on files, never on the surface the user just shut.
+  // Reopening always lands on overview, never on the surface the user just shut.
   await page.getByRole('button', { name: '打开工作面板' }).click()
+  await expect(panel.getByRole('tab', { name: '概览' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('button', { name: '打开工作面板标签' }).click()
+  await panel.getByRole('menuitem', { name: '文件' }).click()
   await expect(panel.getByRole('tab', { name: '文件' })).toHaveAttribute('aria-selected', 'true')
   await expect(panel.getByRole('button', { name: 'README.md' })).toBeVisible()
   await expect(panel.getByRole('tab', { name: 'Git' })).toHaveCount(0)
@@ -300,6 +305,7 @@ test('the file tree paints type badges and the viewer shows a breadcrumb', async
 
   await page.getByRole('button', { name: '打开工作面板' }).click()
   const panel = page.locator('[data-work-panel]')
+  await panel.getByRole('tab', { name: '文件' }).click()
   await expect(panel.locator('[data-tone="blue"]', { hasText: 'MD' })).toBeVisible()
   await panel.getByRole('button', { name: 'src', exact: true }).click()
   await expect(panel.locator('[data-tone="blue"]', { hasText: 'TS' })).toBeVisible()

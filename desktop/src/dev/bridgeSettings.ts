@@ -287,9 +287,27 @@ const handleMcp: BridgeHandler = (ctx, payload) => {
   return { type: 'error', id: payload.id, message: 'unknown mcp op' }
 }
 
+const handlePrefs: BridgeHandler = (ctx, payload) => ({
+  type: 'result',
+  id: payload.id,
+  ok: true,
+  prefs: { ...(ctx.state.prefs ?? {}) },
+})
+
+const handleSetPref: BridgeHandler = (ctx, payload) => {
+  const next = { ...(ctx.state.prefs ?? {}) }
+  if (typeof payload.name === 'string') {
+    next[payload.name] = payload.value
+    ctx.state.prefs = next
+  }
+  return { type: 'result', id: payload.id, ok: true, prefs: next }
+}
+
 export const settingsHandlers: Record<string, BridgeHandler> = {
   secrets: handleSecrets,
   skills: handleSkills,
   limits: handleLimits,
   mcp: handleMcp,
+  prefs: handlePrefs,
+  set_pref: handleSetPref,
 }

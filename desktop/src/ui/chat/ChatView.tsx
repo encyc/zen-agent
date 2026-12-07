@@ -101,6 +101,7 @@ export function ChatView(props: ChatViewProps) {
   const chatWidth = useSettingsStore((state) => state.chatWidth)
   const setChatWidth = useSettingsStore((state) => state.setChatWidth)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
+  const flowRef = useRef<HTMLDivElement | null>(null)
   const tailRef = useRef<HTMLDivElement | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const askSeatRef = useRef<HTMLDivElement | null>(null)
@@ -356,6 +357,22 @@ export function ChatView(props: ChatViewProps) {
     // a branch flip swaps the ref without re-running the effect otherwise.
   }, [markProgrammatic, isEmpty, props.askCard, snapRef])
 
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (scroller === null) return
+    const observer = new ResizeObserver(() => {
+      if (snapRef.current.mode !== 'following') return
+      if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 1) return
+      markProgrammatic()
+      scroller.scrollTop = scroller.scrollHeight
+    })
+    observer.observe(scroller)
+    if (flowRef.current !== null) {
+      observer.observe(flowRef.current, { box: 'border-box' })
+    }
+    return () => observer.disconnect()
+  }, [markProgrammatic, isEmpty, snapRef])
+
   const revealEarlier = () => {
     const scroller = scrollerRef.current
     if (scroller === null) return
@@ -389,7 +406,7 @@ export function ChatView(props: ChatViewProps) {
             {askSeat}
           </>
         ) : (
-          <div className={css.flow} data-chat-flow>
+          <div ref={flowRef} className={css.flow} data-chat-flow>
             {earlier.visible && (
               <div className={css.earlierRow}>
                 <button
