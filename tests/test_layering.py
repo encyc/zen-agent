@@ -125,8 +125,22 @@ def test_mcp_never_imports_upward():
         bad = sorted(
             m
             for m in mods
-            if m.startswith(("zenagent.app", "zenagent.cli"))
+            if m.startswith(("zenagent.app", "zenagent.cli", "zenagent.browser"))
             or (m.startswith("zenagent.agent") and m != "zenagent.agent.protocol")
+        )
+        assert not bad, f"{name} imports {bad}"
+
+
+def test_browser_is_leaf():
+    """The built-in browser package stays a stdlib leaf with zero upward imports."""
+    for name, src in _py_sources(APP_DIR.parent / "browser").items():
+        mods = _imported_modules(src)
+        bad = sorted(
+            m
+            for m in mods
+            if m.startswith(
+                ("zenagent.app", "zenagent.cli", "zenagent.mcp", "zenagent.agent")
+            )
         )
         assert not bad, f"{name} imports {bad}"
 

@@ -29,6 +29,7 @@ __all__ = ["ConfigOps"]
 _BOOL_PREFS: dict[str, bool] = {
     "goal_pause_on_session_switch": False,
     "keep_awake": True,
+    "builtin_browser": True,
 }
 _SANDBOX_VALUES = ("auto", "workspace-write", "read-only", "off")
 
@@ -236,9 +237,19 @@ class ConfigOps:
             }
         )
 
-    def _prefs(self, request: dict, request_id) -> None:
+    async def _prefs(self, request: dict, request_id) -> None:
         """Read or update the small allowlist of runtime preferences."""
-        self._send(_handle_prefs(request, request_id))
+        frame = _handle_prefs(request, request_id)
+        if (
+            frame.get("type") == "result"
+            and request.get("type") == "set_pref"
+            and request.get("name") == "builtin_browser"
+            and getattr(self, "runtime", None) is not None
+        ):
+            from zenagent.cli.rpc.ops_browser import broadcast_browser_pref_reconfigure
+
+            frame["apply_pending"] = await broadcast_browser_pref_reconfigure(self)
+        self._send(frame)
 
     # -- sessions and commands ---------------------------------------------
 

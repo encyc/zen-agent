@@ -20,6 +20,7 @@ import type {
   Usage,
 } from '../rpc/types.ts'
 import { useChatStore } from './chatStore.ts'
+import { useBrowserStore } from './browserStore.ts'
 import { createDeltaCoalescer } from './deltaCoalescer.ts'
 import { applySubagentFrame } from './subagentLive.ts'
 import { wireAutomationEvents } from './automationNav.ts'
@@ -216,6 +217,24 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
     typeof tagged.session === 'string' && tagged.session !== '' ? tagged.session : null
   if (frame.type === 'event') {
     const event = frame.event
+    // Built-in browser frames/state must short-circuit BEFORE noteAgentEvent,
+    // deltaCoalescer, or useChatStore so 46 KB JPEG frames never enter chat
+    // stores and background sessions never hijack the visible panel.
+    if (event.type === 'browser') {
+      if (event.kind === 'state') {
+        if (
+          frameBelongsTo(frame, handling.get().project) &&
+          frameSessionBelongsTo(frame, useSessionStore.getState().currentPath)
+        ) {
+          useBrowserStore
+            .getState()
+            .applyStateEvent(event as unknown as Record<string, unknown>, {
+              allowAutoOpen: true,
+            })
+        }
+      }
+      return
+    }
     // Activity is host-wide: a run in a background slot, another project or a
     // detached window marks its sidebar row here, before the routing filters
     // below decide what may paint. A v2 server's frames carry no project tag,
@@ -273,6 +292,9 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
         void handling.get().refreshSessions()
       }
       return
+    }
+    if (event.type === 'agent_start') {
+      useBrowserStore.getState().resetRunAutoOpen()
     }
     primaryBufferedSession = session ?? useSessionStore.getState().currentPath
     deltaCoalescer.enqueue(PRIMARY_TARGET, event)

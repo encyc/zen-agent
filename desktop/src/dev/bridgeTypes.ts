@@ -48,6 +48,7 @@ export interface BridgeState extends PluginMockState, AutomationMockState, Trans
   models?: Record<string, unknown>[]
   secretsStored?: string[]
   prefs?: Record<string, unknown>
+  browserState?: Record<string, unknown>
   secretsModel?: Record<string, unknown>[]
   secretsSearch?: Record<string, unknown>[]
   secretTests?: Record<string, { connected: boolean; message: string }>

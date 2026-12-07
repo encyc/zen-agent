@@ -97,6 +97,24 @@ ZenAgent 手写实现 MCP 客户端（不依赖官方 SDK），支持 **stdio** 
 3. 改 `zenagent/mcp/builtin.py` 的 `COMPUTE_USE_VERSION` 一个常量，CHANGELOG 加一行。
 4. `bash scripts/check.sh` → `bash scripts/release-check.sh`。
 
+## 内置浏览器（桌面端）
+
+桌面端启动 `zen rpc` 时附带 `--builtin-browser` 开关。当用户偏好 `prefs.builtin_browser` 为开（默认开）、
+配置了标准 Chromium 的 stdio Playwright MCP（命令含 `@playwright/mcp`、`mcp-server-playwright` 或
+`playwright-mcp`，且未显式配置 `PLAYWRIGHT_MCP_CDP_ENDPOINT`、`--cdp-endpoint`、`--extension`、
+`--user-data-dir`、`--storage-state`、`--proxy-server` 或非 Chromium `--browser`），并且本机探测到
+Chrome / Chromium 或 Playwright 缓存浏览器时，zen 会认领该 Playwright MCP：
+
+- **无界面懒启动 + 右侧栏镜像**：首次调用浏览器工具时由运行时在回环随机端口启动无界面 Chrome
+  （按项目共享 `~/.zenagent/browser/<project_key>/profile`，并发冲突时自动降级到临时目录），画面通过
+  CDP screencast 实时渲染到右侧栏「浏览器」标签页，不再弹出独立窗口；页面静止零出帧，闲置 15 分钟自动退出。
+- **人工接管**：点击「接管」后可在画面上点击、滚轮、输入（含中文输入法）与粘贴，并代答页面 `alert/confirm/prompt`；
+  接管期间该会话的浏览器工具调用排队等待，按 `Esc` 交还并继续，点「停止本轮」或聊天栏停止按钮直接取消并退出接管。
+- **故障自愈与自动回退**：Chrome 崩溃后下一次调用在同端口自动拉起；预留端口被占时重试并换端口重启该 MCP server；
+  启动前找不到 Chrome 时不注入端点，运行期启动彻底失败时自动去掉端点重启该 MCP server 退回独立窗口。
+- **隐私边界**：画面帧与按键仅在内存中流转，绝不写入会话 JSONL、trace 或 `ZEN_RPC_LOG`；可在
+  **Settings → MCP → 内置** 随时关闭（空闲时重装配生效）。TUI / CLI / headless / ACP 行为完全不变。
+
 ## 工具怎么出现
 
 - 每个 MCP 工具暴露为 `mcp__<server>__<tool>`，例如 `mcp__files__read_text_file`。

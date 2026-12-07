@@ -74,6 +74,9 @@ class RuntimeOptions:
     #: bash/lsp tools create them lazily, so skipping the acquire would leave
     #: them unreleased.
     coding_scaffolding: bool = True
+    #: Desktop-only opt-in: claim a default Playwright MCP server and mirror
+    #: its headless Chrome inside the right panel.
+    builtin_browser: bool = False
 
 
 class RuntimeLike(Protocol):

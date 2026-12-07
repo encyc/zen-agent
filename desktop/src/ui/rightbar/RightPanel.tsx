@@ -21,6 +21,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { useStatusStore, useWorkPanelStore } from '../../state/stores'
+import { useBrowserStore } from '../../state/browserStore'
 import { useT } from '../../i18n/locale'
 import {
   RIGHTBAR_DEFAULT,
@@ -59,6 +60,9 @@ const TerminalPanel = lazy(() =>
 const GitPanel = lazy(() =>
   import('./GitPanel').then((module) => ({ default: module.GitPanel })),
 )
+const BrowserPanel = lazy(() =>
+  import('./BrowserPanel').then((module) => ({ default: module.BrowserPanel })),
+)
 
 export interface RightPanelProps {
   width: number
@@ -73,11 +77,31 @@ interface DragState {
   frame: number
 }
 
+function GlobeIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <circle cx="8" cy="8" r="6" />
+      <path d="M2.2 8h11.6M8 2a9.5 9.5 0 0 1 0 12M8 2a9.5 9.5 0 0 0 0 12" />
+    </svg>
+  )
+}
+
 const TOOL_TABS = [
   { kind: 'git', label: 'panel.git', Icon: BranchIcon },
   { kind: 'files', label: 'panel.files', Icon: FolderIcon },
   { kind: 'memory', label: 'panel.memory', Icon: SparkIcon },
   { kind: 'terminal', label: 'panel.terminal', Icon: TerminalIcon },
+  { kind: 'browser', label: 'panel.browser', Icon: GlobeIcon },
 ] as const
 
 function clampPanel(px: number): number {
@@ -250,7 +274,12 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
                   className={css.tabClose}
                   aria-label={t('panel.closeTab', { name: label })}
                   title={t('panel.closeTab', { name: label })}
-                  onClick={() => closeTab(tab.id)}
+                  onClick={() => {
+                    if (tab.kind === 'browser') {
+                      useBrowserStore.getState().markUserClosedTab()
+                    }
+                    closeTab(tab.id)
+                  }}
                 >
                   <XIcon size={11} />
                 </button>
@@ -337,6 +366,8 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
             <MemoryPanel />
           ) : activeTab.kind === 'files' ? (
             <FilesPanel />
+          ) : activeTab.kind === 'browser' ? (
+            <BrowserPanel />
           ) : (
             <GitPanel width={effectiveWidth} />
           )}

@@ -29,6 +29,11 @@ from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.codec import PROTOCOL_VERSION
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 from zenagent.cli.rpc.ops_automations import AutomationsOps
+from zenagent.cli.rpc.ops_browser import (
+    BROWSER_OPS,
+    close_host_browsers,
+    register_host_slots,
+)
 from zenagent.cli.rpc.ops_project import ProjectOps
 from zenagent.cli.rpc.ops_runs import RunsOps
 from zenagent.cli.rpc.ops_session import (
@@ -48,8 +53,19 @@ if TYPE_CHECKING:
 #: would answer the wrong conversation. Other kinds (project-level ops) fall
 #: through to the project/active rules as before.
 SESSION_ADDRESSED_KINDS = frozenset(
-    {"prompt", "steer", "follow_up", "cancel", "command",
-     "transcript", "status", "usage", "model", "mode"}
+    {
+        "prompt",
+        "steer",
+        "follow_up",
+        "cancel",
+        "command",
+        "transcript",
+        "status",
+        "usage",
+        "model",
+        "mode",
+        *BROWSER_OPS,
+    }
 )
 
 
@@ -375,6 +391,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         outranks the project field so a pending run in a background slot still
         resolves after the person switched away.
         """
+        register_host_slots(self)
         id_key = self._id_key(request)
         if prefer_id and id_key is not None:
             return self.slots.get(id_key)
@@ -798,6 +815,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             return
         self._closed = True
         self._terminal.close()
+        await close_host_browsers(self)
         await self.slots.close_all()
         self._approvals.clear()
 

@@ -27,6 +27,7 @@ from zenagent.agent.session import (
 from zenagent.agent.session_refs import resolve_session_reference
 from zenagent.agent.subagents_runtime import SubagentObserver
 from zenagent.app import (
+    browser_wiring,
     limits_apply,
     plugin_wiring,
     records,
@@ -609,6 +610,7 @@ class Runtime:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
+        await browser_wiring.close_browser(self)
         if self.mcp is not None:
             manager, self.mcp = self.mcp, None
             await manager.close()
@@ -764,6 +766,7 @@ class Runtime:
             # still fails stays dropped, like the inline handler always did.
             await self._flush_unpersisted(self.session)
             self._tail.clear()
+        await browser_wiring.on_session_switch(self)
         if path is not None:
             self._note_session_scope(Path(path))
             session = records.open_session(path, cwd=self.root)

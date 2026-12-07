@@ -105,6 +105,9 @@ class SlowCommandOps:
             )
             return True
         if self.busy:
+            from zenagent.app.browser_wiring import clear_takeover
+
+            clear_takeover(getattr(self, "runtime", None))
             self.agent.abort()
             self._send(
                 {"type": "result", "id": request_id, "ok": True, "cancelled": True}

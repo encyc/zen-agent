@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from zenagent.app import browser_wiring
 from zenagent.i18n import t
 from zenagent.mcp.config import (
     McpServerConfig,
@@ -183,8 +184,21 @@ async def start_mcp(
     the connected manager, because it has nowhere else to put the wait.
     """
     if not configs:
+        browser_wiring.set_browser(runtime, None)
         return None
-    manager = McpManager(configs, retry_interval_s=retry_interval_s)
+    effective_configs, browser_host = browser_wiring.prepare_browser_claim(
+        runtime, configs
+    )
+    browser_wiring.set_browser(runtime, browser_host)
+    if browser_host is not None:
+        manager = McpManager(
+            effective_configs,
+            retry_interval_s=retry_interval_s,
+            before_call=browser_host.before_call,
+            after_call=browser_host.after_call,
+        )
+    else:
+        manager = McpManager(effective_configs, retry_interval_s=retry_interval_s)
     if runtime is not None:
         runtime.begin_mcp_start(manager)
         return manager
@@ -222,6 +236,7 @@ async def reconfigure(runtime: Runtime) -> list[str]:
         user_configs = _load_runtime_mcp(runtime, options)
     assembly = assemble_plugins(user_configs=user_configs)
     old, runtime.mcp = runtime.mcp, None
+    await browser_wiring.close_browser(runtime)
     runtime.plugin_statuses = assembly.statuses
     runtime._plugin_skill_roots = assembly.skill_roots
     runtime._plugin_extension_files = assembly.extension_files
