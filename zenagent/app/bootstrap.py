@@ -96,6 +96,12 @@ async def prepare(
     Bootstrap warnings stay with the caller (each frontend formats them its
     own way).
     """
+    if options.app is not None:
+        from zenagent import project
+
+        project.configure_app_dirs(
+            options.app.home_dir_name, options.app.project_dir_name
+        )
     project_cwd = Path(options.root) if options.root is not None else None
     broker = build_broker_for(
         user_config=runtime_assembly.load_user_config(cwd=project_cwd),

@@ -1065,4 +1065,15 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _trace,
     ):
         registry.register(factory(services))
+    options = getattr(services.runtime, "_options", None)
+    app = getattr(options, "app", None)
+    if app is not None:
+        for cmd in app.commands:
+            registry.register(
+                Command(
+                    name=cmd.name,
+                    description=cmd.description,
+                    handler=cmd.handler,
+                )
+            )
     return registry

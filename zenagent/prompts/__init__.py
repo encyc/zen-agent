@@ -87,6 +87,7 @@ class PromptContext:
     include_extensions: bool = True
     include_mode: bool = True
     system_override: str | None = None
+    base_prompt_override: str | None = None
     root: Path | None = None
 
 
@@ -154,6 +155,17 @@ def compose_system(ctx: PromptContext) -> RenderedPrompt:
         blocks.append(
             RenderedBlock(
                 id="override",
+                chars=len(text),
+                cache_class="stable",
+                version=PROMPT_VERSION,
+                tokens=_block_tokens(text),
+            )
+        )
+    elif ctx.base_prompt_override is not None:
+        text = ctx.base_prompt_override
+        blocks.append(
+            RenderedBlock(
+                id="app_base",
                 chars=len(text),
                 cache_class="stable",
                 version=PROMPT_VERSION,

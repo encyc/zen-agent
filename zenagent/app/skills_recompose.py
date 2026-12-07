@@ -9,7 +9,9 @@ itself (bootstrap), plugin refresh and the limits knobs are separate slices.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from weakref import WeakKeyDictionary
 
 from zenagent import settings
 from zenagent.agent.memory_store import MemoryStore
@@ -36,7 +38,10 @@ if TYPE_CHECKING:
 
 __all__ = [
     "active_skills",
+    "all_session_skills",
+    "apply_skill_filter",
     "change_note",
+    "effective_skill_roots",
     "recompose",
     "reconcile",
     "reconcile_async",
@@ -44,6 +49,35 @@ __all__ = [
     "refresh_skills",
     "signature",
 ]
+
+_ALL_SESSION_SKILLS: WeakKeyDictionary[Any, list[Any]] = WeakKeyDictionary()
+
+
+def all_session_skills(runtime: Runtime) -> list[Any]:
+    """All active skills discovered for ``runtime`` before profile filtering."""
+    return list(_ALL_SESSION_SKILLS.get(runtime, getattr(runtime, "skills", ())))
+
+
+def effective_skill_roots(runtime: Runtime) -> list[Path]:
+    """Skill discovery roots for ``runtime``, honoring ``ZenAppSpec``."""
+    options = getattr(runtime, "_options", None)
+    app = getattr(options, "app", None)
+    include_shared = app.include_shared_agent_skills if app is not None else True
+    app_roots = [Path(p) for p in app.skill_roots] if app is not None else []
+    return [
+        *default_skill_roots(runtime.root, include_shared=include_shared),
+        *app_roots,
+        *runtime._plugin_skill_roots,
+    ]
+
+
+def apply_skill_filter(runtime: Runtime, skills: list[Any]) -> list[Any]:
+    """Store full active skills for subagents and return main-profile visible skills."""
+    _ALL_SESSION_SKILLS[runtime] = list(skills)
+    predicate = getattr(runtime.profile, "skill_filter", None)
+    if predicate is None:
+        return list(skills)
+    return [skill for skill in skills if predicate(skill)]
 
 
 def active_skills(skills: list) -> list:
@@ -225,10 +259,8 @@ def refresh_skills(runtime: Runtime) -> list[str]:
     """
     if not runtime.skills_enabled:
         return []
-    skills, warnings = discover_skills(
-        [*default_skill_roots(runtime.root), *runtime._plugin_skill_roots]
-    )
-    skills = active_skills(skills)
+    skills, warnings = discover_skills(effective_skill_roots(runtime))
+    skills = apply_skill_filter(runtime, active_skills(skills))
     for warning in warnings:
         runtime._note(f"skills {warning}")
     if signature(skills) == signature(runtime.skills):
@@ -258,10 +290,8 @@ def rediscover(runtime: Runtime) -> list[str]:
     notes: list[str] = []
 
     if runtime.profile.skills:
-        skills, warnings = discover_skills(
-            [*default_skill_roots(runtime.root), *runtime._plugin_skill_roots]
-        )
-        skills = active_skills(skills)
+        skills, warnings = discover_skills(effective_skill_roots(runtime))
+        skills = apply_skill_filter(runtime, active_skills(skills))
         for warning in warnings:
             runtime._note(f"skills {warning}")
         if signature(skills) != signature(runtime.skills):

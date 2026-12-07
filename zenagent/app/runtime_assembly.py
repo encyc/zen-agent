@@ -32,11 +32,13 @@ from zenagent.app.goal import GoalLimits
 from zenagent.app.goal_verifier import CheckVerifier, ModelVerifier
 from zenagent.app.journal import attach_journal, journal_for, load_backup_policy
 from zenagent.app.metrics import MetricsSession
+from zenagent.app.agent_profile import AgentProfile
 from zenagent.app.modes import resolve_mode
 from zenagent.app.permissions import (
     PermissionBroker,
     PermissionGate,
     build_permission_gate,
+    compose_before_tool_call,
 )
 from zenagent.app.runtime_types import RuntimeLike, RuntimeOptions
 from zenagent.app.safety import GuardPolicy
@@ -63,7 +65,7 @@ from zenagent.extensions import load_extensions
 from zenagent.i18n import t
 from zenagent.llm_hints import HintCache
 from zenagent.providers.catalog import Model, ProviderConfig, load_catalog
-from zenagent.skills import default_skill_roots, discover_skills
+from zenagent.skills import discover_skills
 from zenagent.templates import default_template_roots, discover_templates
 from zenagent.tools import base_tools
 from zenagent.tools.task import build_task_tool
@@ -189,6 +191,10 @@ def _resolve_model_and_gate(
     gate: PermissionGate | PermissionBroker | None,
     allow_missing_key: bool,
 ) -> tuple[Model, str, PermissionGate | PermissionBroker]:
+    if options.app is not None:
+        project.configure_app_dirs(
+            options.app.home_dir_name, options.app.project_dir_name
+        )
     requested = (
         Path(options.root).expanduser()
         if options.root is not None
@@ -198,7 +204,11 @@ def _resolve_model_and_gate(
     if not runtime.cwd.is_dir():
         raise RuntimeError(f"project root is not a directory: {runtime.cwd}")
     runtime.root = project.find_project_root(runtime.cwd)
-    runtime.profile = options.profile
+    runtime.profile = (
+        options.app.main_profile
+        if options.app is not None and options.profile == AgentProfile()
+        else options.profile
+    )
     runtime.user_config = load_user_config(cwd=runtime.root)
     runtime.memory_enabled, runtime.memory_source = memory_switch.resolve(
         flag=options.memory,
@@ -297,14 +307,14 @@ async def _load_contributions(
     acquire_clients()
     assembly = await plugin_wiring.boot_contributions(runtime, options)
 
+    runtime._options = options
     if runtime.profile.skills and options.tools is None:
         skills, warnings = discover_skills(
-            [
-                *default_skill_roots(runtime.root),
-                *(assembly.skill_roots if assembly else []),
-            ]
+            skills_recompose.effective_skill_roots(runtime)
         )
-        runtime.skills = skills_recompose.active_skills(skills)
+        runtime.skills = skills_recompose.apply_skill_filter(
+            runtime, skills_recompose.active_skills(skills)
+        )
         runtime.warnings.extend(f"skills {warning}" for warning in warnings)
 
     if runtime.profile.templates:
@@ -326,7 +336,6 @@ async def _load_contributions(
     runtime._extension_prompt = loaded.prompt_text
     runtime._extension_sections = tuple(loaded.sections.items())
 
-    runtime._options = options
     runtime.auto_compact = options.auto_compact
     runtime._custom_tools = (
         list(options.tools) if options.tools is not None else None
@@ -361,7 +370,9 @@ async def _attach_agent_and_subscribers(
         thinking=thinking,
         session_id=session_id_for(model),
         stream_fn=stream_fn,
-        before_tool_call=gate.before_tool_call,
+        before_tool_call=compose_before_tool_call(
+            gate.before_tool_call, runtime.profile.before_tool_call
+        ),
         transform_context=runtime._transform_context,
         loop_guard_threshold=runtime.limits.loop_guard_threshold,
         max_result_bytes=runtime.limits.max_result_bytes,

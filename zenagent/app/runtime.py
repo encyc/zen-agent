@@ -287,12 +287,17 @@ class Runtime:
         self.session.append_meta(mode_record(normalized))
         if self.gate is not None and hasattr(self.gate, "set_mode"):
             self.gate.set_mode(normalized)
-        if hasattr(self, "agent") and self._base_prompt:
+        if self.profile.system_prompt_builder is not None and hasattr(self, "agent"):
+            self._base_prompt = self._build_prompt(self._base_tools)
+            self.agent.system_prompt = self._prompt_with_mode()
+        elif hasattr(self, "agent") and self._base_prompt:
             self.agent.system_prompt = self._prompt_with_mode()
         return normalized
 
     def _prompt_with_mode(self) -> str:
-        if self._options is not None and self._options.system_prompt is not None:
+        if (
+            self._options is not None and self._options.system_prompt is not None
+        ) or self.profile.system_prompt_builder is not None:
             return self._base_prompt
         note = mode_prompt_note(self._mode)
         report = self._base_prompt_report

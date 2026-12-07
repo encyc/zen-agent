@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from zenagent.agent.memory_store import format_memory_index
 from zenagent.agent.session import Session
 from zenagent.app import records
+from zenagent.app.agent_profile import PromptBuildContext
 from zenagent.context_files import discover_context_files, load_context_files
 from zenagent.prompts import PromptContext, RenderedPrompt, compose_system
 
@@ -39,6 +40,18 @@ def build_prompt(runtime: Runtime, tools: list) -> RenderedPrompt:
         if runtime.memory_store is not None and runtime.memory_enabled
         else ""
     )
+    base_override: str | None = None
+    if runtime.profile.system_prompt_builder is not None:
+        base_override = runtime.profile.system_prompt_builder(
+            PromptBuildContext(
+                cwd=runtime.cwd,
+                root=runtime.root,
+                tool_names=tuple(tool.name for tool in tools),
+                mode=runtime.mode,
+                profile_id=runtime.profile.id,
+                is_subagent=False,
+            )
+        )
     return compose_system(
         PromptContext(
             cwd=runtime.cwd,
@@ -54,6 +67,7 @@ def build_prompt(runtime: Runtime, tools: list) -> RenderedPrompt:
             extension_sections=runtime._extension_sections,
             include_context=runtime.profile.context_files,
             include_mode=False,
+            base_prompt_override=base_override,
         )
     )
 
