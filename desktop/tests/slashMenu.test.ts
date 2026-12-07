@@ -88,3 +88,20 @@ test('Enter runs an exact no-argument command instead of completing it', () => {
     null,
   )
 })
+
+test('slashEntries completes argument values from RPC commands[].args', () => {
+  const argCommands = [
+    { name: 'sandbox', description: 'OS sandbox', args: ['status', 'auto', 'on', 'off'] },
+    { name: 'mode', description: 'Approval mode', args: ['plan', 'ask', 'auto'] },
+  ]
+  const allArgs = slashEntries(argCommands, [], '/sandbox ')
+  assert.deepEqual(
+    allArgs.map((e) => e.name),
+    ['sandbox status', 'sandbox auto', 'sandbox on', 'sandbox off'],
+  )
+  const filtered = slashEntries(argCommands, [], '/sandbox o')
+  assert.deepEqual(
+    filtered.map((e) => e.name),
+    ['sandbox on', 'sandbox off'],
+  )
+})
