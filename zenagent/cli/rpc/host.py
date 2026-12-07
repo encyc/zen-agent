@@ -32,7 +32,7 @@ from zenagent.cli.rpc.ops_automations import AutomationsOps
 from zenagent.cli.rpc.ops_browser import (
     BROWSER_OPS,
     close_host_browsers,
-    dispatch_host_pref,
+    register_host_slots,
 )
 from zenagent.cli.rpc.ops_project import ProjectOps
 from zenagent.cli.rpc.ops_runs import RunsOps
@@ -240,9 +240,12 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         if kind == "session" and request.get("op") in ("new", "fork", "import"):
             await self._session_switch(request, request_id)
             return True
-        handled = await dispatch_host_pref(self, str(kind or ""), request, request_id, line)
-        if handled is not None:
-            return handled
+        if kind in ("memory_state", "memory_set"):
+            slot = self._slot_for(request)
+            if slot is not None:
+                return await slot.server._handle_line(line)
+            self._memory_switch_op(request, request_id, kind)
+            return True
         slot = self._slot_for(request, prefer_id=kind in ("approval", "ask"))
         if slot is None:
             self._send(
@@ -388,6 +391,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         outranks the project field so a pending run in a background slot still
         resolves after the person switched away.
         """
+        register_host_slots(self)
         id_key = self._id_key(request)
         if prefer_id and id_key is not None:
             return self.slots.get(id_key)

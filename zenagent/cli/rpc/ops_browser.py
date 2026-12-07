@@ -10,18 +10,19 @@ awaiting CDP I/O, so a hung page or open JS dialog can never block
 from __future__ import annotations
 
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from zenagent.app import browser_wiring
-from zenagent.cli.rpc.ops_config import _handle_prefs
 from zenagent.cli.rpc.ops_history import dispatch_history_op
 
 __all__ = [
     "BROWSER_OPS",
     "attach_browser_emitter",
+    "broadcast_browser_pref_reconfigure",
     "close_host_browsers",
     "dispatch_browser_op",
-    "dispatch_host_pref",
     "dispatch_server_ext_op",
+    "register_host_slots",
 ]
 
 BROWSER_OPS = frozenset(
@@ -43,6 +44,32 @@ _OFF_STATE: dict[str, Any] = {
 }
 
 _MAX_INPUT_BATCH = 256
+_SERVER_HOSTS: WeakKeyDictionary[Any, Any] = WeakKeyDictionary()
+
+
+def register_host_slots(host: Any) -> None:
+    """Remember ``host`` for all currently resident slot servers."""
+    for slot in host.slots.values():
+        _SERVER_HOSTS[slot.server] = host
+
+
+async def broadcast_browser_pref_reconfigure(server: Any) -> bool:
+    """Reconfigure every sibling slot in ``server``'s host (else ``server`` alone).
+
+    Returns ``True`` when at least one slot deferred apply until idle.
+    """
+    host = _SERVER_HOSTS.get(server)
+    targets = (
+        [slot.server for slot in list(host.slots.values())]
+        if host is not None
+        else [server]
+    )
+    any_pending = False
+    for target in targets:
+        apply_now = getattr(target, "_apply_or_defer", None)
+        if apply_now is not None and not await apply_now():
+            any_pending = True
+    return any_pending
 
 
 def attach_browser_emitter(server: Any) -> None:
@@ -67,53 +94,13 @@ async def close_host_browsers(host: Any) -> None:
     )
 
 
-async def dispatch_host_pref(
-    host: Any, kind: str, request: dict, request_id: Any, line: str
-) -> bool | None:
-    """Handle host-level pref ops (``builtin_browser`` broadcast and memory switch).
-
-    Returns ``None`` when ``kind`` is not a host pref op; otherwise returns the
-    ``_handle_line`` continuation boolean.
-    """
-    if kind == "set_pref" and request.get("name") == "builtin_browser":
-        frame = _handle_prefs(request, request_id)
-        if frame.get("type") == "result":
-            any_pending = False
-            for slot in list(host.slots.values()):
-                applied = await slot.server._apply_or_defer()
-                if not applied:
-                    any_pending = True
-            frame["apply_pending"] = any_pending
-        host._send(frame)
-        return True
-    if kind in ("memory_state", "memory_set"):
-        slot = host._slot_for(request)
-        if slot is not None:
-            return await slot.server._handle_line(line)
-        host._memory_switch_op(request, request_id, kind)
-        return True
-    return None
-
-
 async def dispatch_server_ext_op(
-    server: Any, kind: object, request: dict, request_id: Any
-) -> bool | None:
+    server: Any, kind: str, request: dict, request_id: Any
+) -> bool:
     """Dispatch history (``metrics``/``rewind``/``restore``) and ``browser_*`` ops."""
-    if not isinstance(kind, str):
-        return None
     if kind in ("metrics", "rewind", "restore"):
         return await dispatch_history_op(server, kind, request, request_id)
-    if kind in (
-        "browser_watch",
-        "browser_unwatch",
-        "browser_input",
-        "browser_key",
-        "browser_text",
-        "browser_takeover",
-        "browser_dialog",
-    ):
-        return dispatch_browser_op(server, kind, request, request_id)
-    return None
+    return dispatch_browser_op(server, kind, request, request_id)
 
 
 def dispatch_browser_op(server: Any, kind: str, request: dict, request_id: Any) -> bool:

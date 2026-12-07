@@ -190,14 +190,15 @@ async def start_mcp(
         runtime, configs
     )
     browser_wiring.set_browser(runtime, browser_host)
-    before_hook = browser_host.before_call if browser_host is not None else None
-    after_hook = browser_host.after_call if browser_host is not None else None
-    manager = McpManager(
-        effective_configs,
-        retry_interval_s=retry_interval_s,
-        before_call=before_hook,
-        after_call=after_hook,
-    )
+    if browser_host is not None:
+        manager = McpManager(
+            effective_configs,
+            retry_interval_s=retry_interval_s,
+            before_call=browser_host.before_call,
+            after_call=browser_host.after_call,
+        )
+    else:
+        manager = McpManager(effective_configs, retry_interval_s=retry_interval_s)
     if runtime is not None:
         runtime.begin_mcp_start(manager)
         return manager

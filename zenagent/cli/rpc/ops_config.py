@@ -246,10 +246,9 @@ class ConfigOps:
             and request.get("name") == "builtin_browser"
             and getattr(self, "runtime", None) is not None
         ):
-            apply_now = getattr(self, "_apply_or_defer", None)
-            if apply_now is not None:
-                applied = await apply_now()
-                frame["apply_pending"] = not applied
+            from zenagent.cli.rpc.ops_browser import broadcast_browser_pref_reconfigure
+
+            frame["apply_pending"] = await broadcast_browser_pref_reconfigure(self)
         self._send(frame)
 
     # -- sessions and commands ---------------------------------------------

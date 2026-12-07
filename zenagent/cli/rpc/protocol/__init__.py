@@ -216,6 +216,11 @@ _ENVELOPE_ONLY = (
     "git_stage",
     "git_unstage",
     "git_discard",
+    "browser_unwatch",
+    "browser_input",
+    "browser_key",
+    "browser_text",
+    "browser_dialog",
 )
 _ENVELOPE_ONLY_SUBS = {
     ("secrets", "set"),
