@@ -25,7 +25,6 @@ from zenagent.app.agent_profile import AgentProfile
 from zenagent.app.appearance import THEME_CHOICES
 from zenagent.app.bootstrap import prepare
 from zenagent.app.command_policy import DEFERRED_COMMANDS
-from zenagent.app.modes import describe_modes
 from zenagent.app.permissions import (
     render_approval_prompt,
 )
@@ -48,6 +47,11 @@ from zenagent.cli.render import (
     status_line,
     tool_progress_line,
     tool_result_line,
+)
+from zenagent.cli.repl_ops import (
+    handle_repl_local_slash,
+    make_subagent_observer,
+    print_approval_diff,
 )
 from zenagent.cli.theme import (
     DEFAULT_THEME,
@@ -91,6 +95,11 @@ class _EventPrinter:
         self._progress_open = False
         self._last_progress_at = 0.0
 
+    def reset(self) -> None:
+        self._clear_progress()
+        self._builder = TranscriptBuilder()
+        self._line_open = False
+
     def __call__(self, event: AgentEvent) -> None:
         # Facts come from the card: the builder settles statuses the way the
         # TUI/RPC views do; the live print stays line-per-event.
@@ -117,6 +126,24 @@ class _EventPrinter:
                 self._close_line()
                 self.console.print("[grey50]· thought[/grey50]", highlight=False)
             return
+        if event.type == "retry_attempt" and event.retry is not None:
+            self._clear_progress()
+            self._close_line()
+            retry = event.retry
+            reason = getattr(retry.message, "error_message", None) or "transient error"
+            self.print(
+                f"· retrying ({retry.attempt}/{retry.max_retries}) in "
+                f"{retry.delay_s:.1f}s: {reason}"
+            )
+            return
+        if event.type == "context_compacted" and event.compaction is not None:
+            self._clear_progress()
+            self._close_line()
+            info = event.compaction
+            self.print(
+                f"· compacted context ({info.before_messages} → {info.after_messages} messages)"
+            )
+            return
         if event.type == "tool_execution_end":
             self._clear_progress()
             self._close_line()
@@ -127,13 +154,21 @@ class _EventPrinter:
                 event.duration_ms,
                 status=card.status if card is not None else None,
             )
+            details = getattr(event.result, "details", None) or {}
             if self.console is not None:
                 self.console.print(line, highlight=False)
-                diff = getattr(event.result, "details", {}).get("diff")
+                diff = details.get("diff")
                 if diff:
                     self.console.print(render_diff(diff, self.theme), highlight=False)
             else:
                 self.print(line)
+            branch = details.get("worktree_branch")
+            wt_path = details.get("worktree_path")
+            if branch:
+                files = details.get("worktree_files") or []
+                file_note = f" ({len(files)} files)" if isinstance(files, list) and files else ""
+                path_note = f" · {wt_path}" if wt_path else ""
+                self.print(f"  worktree: {branch}{file_note}{path_note}")
             return
         if event.type == "message_end":
             self._clear_progress()
@@ -189,6 +224,25 @@ def _saved_language() -> str | None:
 
 
 
+def _emit_run_summary(chat, agent, runtime, print_fn: PrintFn) -> None:
+    for notice in chat.take_notices():
+        print_fn(notice.text)
+    error = chat.status.last_error
+    if error:
+        chat.clear_last_error()
+        print_fn(t("repl.run_error", error=error))
+    print_fn(
+        status_line(
+            model_id=agent.model.id,
+            thinking=agent.thinking,
+            messages=len(agent.messages),
+            usage=aggregate_usage(agent.messages),
+            context_window=agent.model.context_window,
+            session_name=runtime.session.path.name,
+        )
+    )
+
+
 async def repl(
     model_id: str | None = None,
     resume: str | Path | None = None,
@@ -215,6 +269,8 @@ async def repl(
     templates: bool = True,
     extension_paths: list[str] | None = None,
     read_only: bool = False,
+    assume_yes: bool = False,
+    sandbox_mode: str | None = None,
     mode: str = "ask",
     theme: str | None = None,
     lang: str | None = None,
@@ -240,6 +296,7 @@ async def repl(
         allow_outside=list(allow_outside or []),
         allow_destructive=allow_destructive,
         allow_protected=allow_protected,
+        sandbox_mode=sandbox_mode,
         mode=mode,
         retries=retries,
         api_key=api_key,
@@ -251,11 +308,16 @@ async def repl(
         memory=memory,
     )
     try:
-        prepared = await prepare(options, stream_fn=stream_fn)
+        prepared = await prepare(
+            options,
+            stream_fn=stream_fn,
+            assume_yes=assume_yes,
+            allow_missing_key=True,
+        )
     except KeyError as exc:
         print("zenagent: " + t("repl.unknown_model", model=exc), file=sys.stderr)
         return 1
-    except (RuntimeError, LookupError) as exc:
+    except (RuntimeError, LookupError, ValueError) as exc:
         print(f"zenagent: {exc}", file=sys.stderr)
         return 1
     runtime = prepared.runtime
@@ -268,7 +330,6 @@ async def repl(
         print(f"zenagent: {warning}", file=sys.stderr)
 
     agent = runtime.agent
-    mcp_manager = runtime.mcp
     skill_list = list(runtime.skills)
     template_list = list(runtime.templates)
     template_by_name = {template.name: template for template in template_list}
@@ -294,7 +355,7 @@ async def repl(
 
     model_values = [
         (
-            candidate.id,
+            f"{provider_id}/{candidate.id}",
             f"{provider_id} · "
             + ("ready" if api_key_for(runtime.catalog, candidate) else "no API key"),
         )
@@ -314,20 +375,6 @@ async def repl(
         )
         return entries
 
-    def set_mode(argument: str) -> str:
-        requested = argument.strip()
-        if requested:
-            runtime.set_mode(requested)  # ValueError drives the user-facing message
-        return t("cmdmsg.mode_set", mode=runtime.mode, modes=describe_modes())
-
-    async def refresh_mcp(force: bool = False) -> None:
-        """Reconnect failed servers and swap refreshed tools into the agent."""
-        if mcp_manager is None:
-            return
-        for warning in await runtime.refresh_mcp(force=force):
-            print_fn(f"mcp: {warning}")
-        print_fn(f"mcp: tools updated ({len(agent.tools)} available)")
-
     def _refresh_lists() -> None:
         """Re-read the rosters the slash layer uses, then say so."""
         nonlocal skill_list, template_list, template_by_name, extension_commands
@@ -343,17 +390,6 @@ async def repl(
                 templates=len(template_list),
             )
         )
-
-    async def reload_runtime() -> None:
-        """Re-discover skills, templates and extensions without restarting."""
-        nonlocal skill_list, template_list, template_by_name, extension_commands
-        if agent.is_streaming:
-            print_fn("cannot reload while the agent is working")
-            return
-        notes = await runtime.reconcile_async()
-        _refresh_lists()
-        for note in notes:
-            print_fn(note)
 
     console = Console() if sys.stdout.isatty() else None
     theme_warnings: list[str] = []
@@ -416,16 +452,14 @@ async def repl(
         nonlocal skill_list, template_list, template_by_name, extension_commands
         if name in ("exit", "quit"):
             return "exit"
+        if await handle_repl_local_slash(
+            name, argument, chat=chat, runtime=runtime, print_fn=print_fn
+        ):
+            return None
         if name == "theme" and argument.strip():
             # The REPL keeps its legacy theme names (`mono`, `solarized`, a JSON
             # path); the shared command only knows auto/dark/light.
             set_theme(argument)
-            return None
-        if name == "doctor":
-            # The TUI only points at `zen doctor`; the REPL can run it inline.
-            from zenagent.cli.doctor import run_doctor
-
-            await run_doctor(print_fn=print_fn)
             return None
         if name == "mcp" and argument.strip().lower().startswith("retry"):
             before = [tool.name for tool in agent.tools]
@@ -463,7 +497,11 @@ async def repl(
                 return None
             print_fn(t("repl.unknown_command", command=name))
             return None
-        result = await commands.dispatch(name, argument)
+        try:
+            result = await commands.dispatch(name, argument)
+        except Exception as exc:  # noqa: BLE001 - a command error must not kill the REPL
+            print_fn(f"/{name}: {exc}")
+            return None
         if result.show_help:
             print_help()
             return None
@@ -475,6 +513,7 @@ async def repl(
             keybindings=active_keybindings,
             set_theme=set_theme,
             set_language=set_language,
+            on_display_reset=printer.reset,
         )
         if name == "reload":
             _refresh_lists()
@@ -484,6 +523,11 @@ async def repl(
         printer(event)
 
     agent.subscribe(on_event)
+    if runtime.missing_api_key:
+        print_fn(
+            f"zenagent: {t('runtime.missing_key', model=agent.model.id, env=runtime.missing_api_key)} "
+            "(use /model <provider/id> to switch)"
+        )
     if console is not None:
         console.print(
             f"[grey50]{runtime.session.path.name}[/grey50] · "
@@ -635,6 +679,7 @@ async def repl(
         """
         _begin_interaction()
         try:
+            print_approval_diff(tool_name, arguments, print_fn)
             print_fn(render_approval_prompt(tool_name, arguments, verdict))
             try:
                 answer = (await _interaction_line()).strip().lower()
@@ -650,6 +695,16 @@ async def repl(
 
     was_busy = [False]
 
+    def _on_chat_change() -> None:
+        if chat.busy:
+            was_busy[0] = True
+        elif was_busy[0]:
+            was_busy[0] = False
+            _emit_run_summary(chat, agent, runtime, print_fn)
+
+    chat.on_change = _on_chat_change
+    runtime.subagent_observer = make_subagent_observer(print_fn)
+
     async def reap() -> None:
         """Print the status line once the current run (if any) finishes."""
         if chat.busy:
@@ -659,25 +714,7 @@ async def repl(
             return
         await chat.wait_for_idle()
         was_busy[0] = False
-        # Out-of-band lines (auto-compaction dividers) and provider failures
-        # are part of the run's outcome: the TUI renders them in the transcript
-        # and the error banner; the REPL must not swallow them.
-        for notice in chat.take_notices():
-            print_fn(notice.text)
-        error = chat.status.last_error
-        if error:
-            chat.clear_last_error()
-            print_fn(t("repl.run_error", error=error))
-        print_fn(
-            status_line(
-                model_id=agent.model.id,
-                thinking=agent.thinking,
-                messages=len(agent.messages),
-                usage=aggregate_usage(agent.messages),
-                context_window=agent.model.context_window,
-                session_name=runtime.session.path.name,
-            )
-        )
+        _emit_run_summary(chat, agent, runtime, print_fn)
 
     runtime.ask_handler = ask_user
     broker.set_confirm(confirm_via_stdin)

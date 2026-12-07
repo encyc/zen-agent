@@ -156,6 +156,12 @@ def serialize_event(event: AgentEvent) -> dict:
         error = retry.message.error_message
         if error:
             payload["error"] = str(error)[:_PARTIAL_RESULT_CHARS]
+    compaction = getattr(event, "compaction", None)
+    if compaction is not None:
+        payload["compaction_reason"] = compaction.reason
+        payload["dropped_messages"] = compaction.dropped_messages
+        payload["before_messages"] = compaction.before_messages
+        payload["after_messages"] = compaction.after_messages
     message = getattr(event, "message", None)
     if message is not None:
         # The canonical turn content: clients that do not reassemble deltas
@@ -187,6 +193,10 @@ def serialize_event(event: AgentEvent) -> dict:
     duration = getattr(event, "duration_ms", None)
     if duration is not None:
         payload["duration_ms"] = duration
+    for timing_field in ("started_at", "first_token_at", "turns"):
+        timing_val = getattr(event, timing_field, None)
+        if timing_val is not None:
+            payload[timing_field] = timing_val
     tool_stats = getattr(event, "tool_stats", None)
     if tool_stats:
         payload["tool_stats"] = tool_stats

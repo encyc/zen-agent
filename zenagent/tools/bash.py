@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
@@ -40,6 +41,7 @@ from zenagent.tools.jobs import (
 from zenagent.tools.sandbox import (
     SandboxError,
     SandboxPolicy,
+    SandboxSetting,
     is_sandbox_denial,
     resolve_active_policy,
 )
@@ -106,6 +108,8 @@ async def _bash(
     *,
     max_output_bytes: int = MAX_OUTPUT_BYTES,
     base_cwd: Path | None = None,
+    sandbox_mode: SandboxSetting | None = None,
+    extra_writable: Iterable[Path] = (),
 ) -> ToolResultAgent:
     command = args["command"]
     is_async = args.get("async", False)
@@ -121,7 +125,11 @@ async def _bash(
     # the writable roots.
     sandbox_root = base_cwd if base_cwd is not None else Path.cwd()
     try:
-        policy = resolve_active_policy(sandbox_root)
+        policy = resolve_active_policy(
+            sandbox_root,
+            setting=sandbox_mode,
+            extra_writable=extra_writable,
+        )
     except SandboxError as exc:
         return text_result(str(exc), is_error=True, error_kind="sandbox_error")
     if is_async:
@@ -250,7 +258,11 @@ async def _bash(
 
 
 def build_bash_tool(
-    max_output_bytes: int | None = None, *, cwd: Path | None = None
+    max_output_bytes: int | None = None,
+    *,
+    cwd: Path | None = None,
+    sandbox_mode: SandboxSetting | None = None,
+    extra_writable: Iterable[Path] = (),
 ) -> AgentTool:
     """The ``bash`` tool with its own output budget and default directory.
 
@@ -259,6 +271,7 @@ def build_bash_tool(
     existing caller (and test) uses.
     """
     budget = MAX_OUTPUT_BYTES if max_output_bytes is None else max_output_bytes
+    extra_roots = tuple(extra_writable)
 
     async def execute(
         tool_call_id: str, args: dict, abort: AbortToken | None, on_update=None
@@ -270,6 +283,8 @@ def build_bash_tool(
             on_update,
             max_output_bytes=budget,
             base_cwd=cwd,
+            sandbox_mode=sandbox_mode,
+            extra_writable=extra_roots,
         )
 
     return AgentTool(

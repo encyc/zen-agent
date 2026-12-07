@@ -19,7 +19,7 @@ from zenagent.app.records import drop_orphan_tool_results
 from zenagent.clock import now_ms
 from zenagent.types import Message, TextContent, ToolResultMessage, UserMessage
 
-__all__ = ["RewindState", "build_checkpoint_tools"]
+__all__ = ["RewindState", "build_checkpoint_tools", "list_branches"]
 
 _CHECKPOINT_DESCRIPTION = (
     "Mark a checkpoint before exploring: the goal of the investigation. "
@@ -79,6 +79,18 @@ class RewindState:
         self.rewind_call_id = ""
         self.armed = False
         self.recorded = False
+
+    def status(self) -> dict:
+        """Serializable snapshot of the live single-slot rewind state."""
+        return {
+            "active": self.checkpoint_index is not None,
+            "checkpoint_index": self.checkpoint_index,
+            "goal": self.goal,
+            "armed": self.armed,
+            "recorded": self.recorded,
+            "rewind_index": self.rewind_index,
+            "report": self.report,
+        }
 
     # -- projection ---------------------------------------------------------
 
@@ -148,6 +160,46 @@ class RewindState:
         # Cutting the abandoned span can orphan a tool result (the rewind
         # call's own result, or a sibling call's in a multi-tool turn).
         return drop_orphan_tool_results(rebuilt)
+
+
+def list_branches(session) -> list[dict]:
+    """Persisted ``branch`` records from ``session`` (oldest to newest)."""
+    if session is None:
+        return []
+    import json
+
+    from zenagent.app.records import BRANCH
+
+    records = getattr(session, "records", None)
+    if not records and hasattr(session, "path") and session.path.is_file():
+        loaded: list[dict] = []
+        try:
+            for raw in session.path.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    parsed = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(parsed, dict):
+                    loaded.append(parsed)
+        except OSError:
+            loaded = []
+        records = loaded
+    branches: list[dict] = []
+    for rec in records or []:
+        if isinstance(rec, dict) and rec.get("kind") == BRANCH:
+            branches.append(
+                {
+                    "timestamp": int(rec.get("timestamp") or 0),
+                    "goal": str(rec.get("goal") or ""),
+                    "from_index": rec.get("from_index"),
+                    "to_index": rec.get("to_index"),
+                    "report": str(rec.get("report") or ""),
+                }
+            )
+    return branches
 
 
 def build_checkpoint_tools(agent_getter, state: RewindState) -> list[AgentTool]:

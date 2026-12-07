@@ -176,3 +176,17 @@ def test_report_never_leaks_credential_values(monkeypatch):
     assert "sk-super-secret" not in report
     assert "DEEPSEEK_API_KEY is set" in report
     assert "zenagent diagnostics" in report
+
+
+def test_doctor_reports_sandbox_status(tmp_path, monkeypatch):
+    from zenagent import settings
+    from zenagent.cli import doctor
+
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    monkeypatch.setattr(doctor, "config_path", lambda: tmp_path / "config.toml")
+    settings.clear_cache()
+
+    checks = {check.name: check for check in doctor.collect_checks(env={})}
+    assert "sandbox" in checks
+    assert checks["sandbox"].detail
+

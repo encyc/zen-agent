@@ -41,6 +41,7 @@ import {
 } from '../columns'
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '../icons'
 import { NAV_GROUPS, NAV_ITEMS, type Tab } from './settingsNav'
+import { RuntimeDiagnostics } from './RuntimeDiagnostics'
 import type { MessageKey } from '../../i18n/messages'
 import { useDismiss } from '../useDismiss'
 import { ZenWordmark } from '../ZenWordmark'
@@ -543,7 +544,7 @@ export function SettingsPage() {
   const sandboxBackendLabel =
     sandboxBackend === 'seatbelt'
       ? 'macOS Seatbelt'
-      : sandboxBackend === 'bubblewrap'
+      : sandboxBackend === 'bwrap' || sandboxBackend === 'bubblewrap'
         ? 'Linux Bubblewrap'
         : sandboxBackend
   const sandboxDetail =
@@ -907,13 +908,16 @@ export function SettingsPage() {
           )}
 
           {tab === 'about' && (
-            <div className={css.aboutHero}>
-              <ZenWordmark height={28} />
-              <div className={css.aboutVersion}>
-                {t('settings.aboutVersion', { version: __APP_VERSION__ })}
+            <>
+              <div className={css.aboutHero}>
+                <ZenWordmark height={28} />
+                <div className={css.aboutVersion}>
+                  {t('settings.aboutVersion', { version: __APP_VERSION__ })}
+                </div>
+                {__UPDATE_ENABLED__ && <UpdateCheckButton />}
               </div>
-              {__UPDATE_ENABLED__ && <UpdateCheckButton />}
-            </div>
+              <RuntimeDiagnostics />
+            </>
           )}
         </div>
       </main>

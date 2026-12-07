@@ -156,6 +156,24 @@ class SessionArchiveRequest(WireRequest):
     }
 
 
+class SessionForkRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"path": Field(STRING)}
+
+
+class SessionRenameRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "path": Field(STRING, required=True),
+        "title": Field(STRING, required=True),
+    }
+
+
+class SessionPinRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "path": Field(STRING, required=True),
+        "pinned": Field(BOOL, required=True),
+    }
+
+
 class _TranscriptPaging(WireRequest):
     """`limit`/`before` page the snapshot; a malformed cursor is ignored
     (paging is an optimization — the handler's _optional_count), not an
@@ -321,6 +339,14 @@ class MemorySetRequest(WireRequest):
         "enabled": Field(BOOL, required=True),
         "project": Field(STRING),
     }
+
+
+class MetricsHistoryRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"limit": Field(INT)}
+
+
+class RestoreApplyRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"run": Field(STRING)}
 
 
 # --- op registry ------------------------------------------------------------
@@ -596,7 +622,18 @@ OPS: dict[str, OpSpec] = {
     "sessions": Field(list_of(ref("SessionSummary"))),
 }),
 "new": OpSpec("session", NoFields, {"path": Field(STRING)}),
-"fork": OpSpec("session", NoFields, {"path": Field(STRING)}),
+"fork": OpSpec("session", SessionForkRequest, {
+    "path": Field(STRING),
+    "opened": Field(BOOL),
+}),
+"rename": OpSpec("session", SessionRenameRequest, {
+    "path": Field(STRING),
+    "title": Field(STRING),
+}),
+"pin": OpSpec("session", SessionPinRequest, {
+    "path": Field(STRING),
+    "pinned": Field(BOOL),
+}),
 "resume": OpSpec("session", SessionPathRequest, {"path": Field(STRING)}),
 "import": OpSpec("session", SessionPathRequest, {"path": Field(STRING)}),
 "undo": OpSpec("session", NoFields, {
@@ -629,6 +666,36 @@ OPS: dict[str, OpSpec] = {
 "clear_continuations": OpSpec("session", NoFields, {"cleared": Field(INT)}),
 "clear_pending": OpSpec("session", NoFields, {"cleared": Field(INT)}),
 "clear_todos": OpSpec("session", NoFields, {"cleared": Field(INT)}),
+    }),
+    "metrics": OpSpec("metrics", NoFields, {}, subs={
+        "current": OpSpec("metrics", NoFields, {
+            "path": Field(STRING, nullable=True),
+            "metrics": Field(record(ANY), nullable=True),
+        }),
+        "history": OpSpec("metrics", MetricsHistoryRequest, {
+            "path": Field(STRING),
+            "runs": Field(list_of(record(ANY))),
+        }),
+    }),
+    "rewind": OpSpec("rewind", NoFields, {}, subs={
+        "status": OpSpec("rewind", NoFields, {"state": Field(record(ANY))}),
+        "branches": OpSpec("rewind", NoFields, {
+            "branches": Field(list_of(ref("RewindBranchRow"))),
+        }),
+        "clear": OpSpec("rewind", NoFields, {
+            "cleared": Field(BOOL),
+            "state": Field(record(ANY)),
+        }),
+    }),
+    "restore": OpSpec("restore", NoFields, {}, subs={
+        "list": OpSpec("restore", MetricsHistoryRequest, {
+            "runs": Field(list_of(ref("RestoreRunRow"))),
+        }),
+        "apply": OpSpec("restore", RestoreApplyRequest, {
+            "run": Field(STRING, nullable=True),
+            "restored": Field(list_of(STRING)),
+            "skipped": Field(list_of(record(ANY))),
+        }),
     }),
 }
 
@@ -668,6 +735,13 @@ EVENT_FIELDS: dict[str, Field] = {
     "tool_stats": Field(record(ANY), optional=True),
     "partial_result": Field(STRING, optional=True),
     "duration_ms": Field(INT, optional=True),
+    "started_at": Field(INT, optional=True),
+    "first_token_at": Field(INT, optional=True),
+    "turns": Field(INT, optional=True),
+    "compaction_reason": Field(STRING, optional=True),
+    "dropped_messages": Field(INT, optional=True),
+    "before_messages": Field(INT, optional=True),
+    "after_messages": Field(INT, optional=True),
     # ``agent_end`` only: why the run closed and the reason behind it.
     "termination": Field(STRING, optional=True),
     "detail": Field(STRING, optional=True),
@@ -686,6 +760,7 @@ EVENT_TYPES: tuple[str, ...] = (
     "tool_execution_update",
     "tool_execution_end",
     "retry_attempt",
+    "context_compacted",
 )
 
 

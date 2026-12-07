@@ -83,12 +83,16 @@ TUI 与 REPL **共用同一个** `CommandRegistry`（`zenagent/app/commands.py`�
 | `/usage` | 本会话的 token 与花费总计 |
 | `/context` | 上下文窗口占用情况 |
 | `/todo` | 查看 todo 列表：TUI 打开可编辑浮层（与模型 `todo` 工具共用 `<session>.todo.json`），REPL 打印只读文本 |
-| `/memory` | 查看与编辑项目记忆库（TUI 面板 / REPL 文本） |
+| `/memory` | 查看与编辑项目记忆库（`on`/`off` 开关，TUI 面板 / REPL 文本） |
+| `/sandbox` | 查看或切换 OS 执行沙箱模式（`status` / `auto` / `workspace-write` / `read-only` / `off`） |
+| `/metrics` | 查看当前与近期落盘的运行指标（turns / tools / tokens / spend） |
+| `/checkpoints` | 查看模型侧上下文 rewind checkpoint 与历史分支，或 `/checkpoints clear` 清除当前投影 |
 | `/secrets` | 管理 provider API key（设置/清除/连通测试；`/secrets <ENV>` 直达该行。TUI 面板 / REPL 文本列表） |
 | `/plugins` | 浏览已装插件与内置目录：enter 开关、i 安装、x 卸载（TUI 面板 / REPL 文本列表） |
 | `/limits` | 编辑预算旋钮（[limits] 等表：回合数、上下文、花费；enter 改值、r 重置。TUI 面板 / REPL 文本列表） |
 | `/runs` | 查看项目 run 账本（每次 agent 运行一条记录：状态、时长、花费；enter 看单条详情） |
 | `/worktrees` | 查看 git worktree 全景（只读；切换需用 `--cwd` 重启） |
+| `/review` | 打开 Git 变更审阅面板（diff、暂存、丢弃确认、提交与日志） |
 | `/goal` | 设置/查看/控制会话目标：`/goal <objective>`、`/goal --check "<cmd>" --budget N <objective>`、`/goal pause|resume|clear` |
 | `/jobs` | 列出还在跑的后台作业与后台子代理，或 `/jobs kill <id>` 终止一个（`bg_N` 是 bash 作业，`task_N` 是子代理；子代理先温和中止、5 秒后硬取消） |
 | `/hotkeys` | 显示当前键位 |

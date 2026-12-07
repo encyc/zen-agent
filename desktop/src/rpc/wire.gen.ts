@@ -28,6 +28,7 @@ export interface ToolRow {
 export interface CommandEntry {
   name: string
   description: string
+  args?: Array<string>
 }
 
 /** One row of a directory listing (folders first, sorted). */
@@ -272,6 +273,9 @@ export interface GoalView {
   last_verdict: string | null
   last_reason: string
   updated_at: number
+  max_turns?: number
+  max_tokens?: number
+  max_wall_seconds?: number
 }
 
 /** A rendered user/assistant/skill turn. */
@@ -512,6 +516,24 @@ export interface PluginCatalogRow {
   description: string
   requires_runtime: string | null
   installed: boolean
+}
+
+/** One persisted context rewind branch record. */
+export interface RewindBranchRow {
+  timestamp: number
+  goal: string
+  from_index: number | null
+  to_index: number | null
+  report: string
+}
+
+/** One snapshot journal run available for workspace restore. */
+export interface RestoreRunRow {
+  run: string
+  session: string
+  started: string
+  files: number
+  paths: Array<string>
 }
 
 
@@ -1494,6 +1516,7 @@ export interface SessionNewResult {
 
 export interface SessionForkRequest {
   op: string
+  path?: string
 }
 
 export interface SessionForkResult {
@@ -1501,6 +1524,35 @@ export interface SessionForkResult {
   id: string
   ok: true
   path: string
+  opened: boolean
+}
+
+export interface SessionRenameRequest {
+  op: string
+  path: string
+  title: string
+}
+
+export interface SessionRenameResult {
+  type: 'result'
+  id: string
+  ok: true
+  path: string
+  title: string
+}
+
+export interface SessionPinRequest {
+  op: string
+  path: string
+  pinned: boolean
+}
+
+export interface SessionPinResult {
+  type: 'result'
+  id: string
+  ok: true
+  path: string
+  pinned: boolean
 }
 
 export interface SessionResumeRequest {
@@ -1678,6 +1730,8 @@ export type SessionRequest =
   | SessionListRequest
   | SessionNewRequest
   | SessionForkRequest
+  | SessionRenameRequest
+  | SessionPinRequest
   | SessionResumeRequest
   | SessionImportRequest
   | SessionUndoRequest
@@ -1694,10 +1748,120 @@ export type SessionRequest =
   | SessionClearTodosRequest
 
 
+// ---- metrics (sub-op family) ---------------------------------------------
+
+
+export interface MetricsCurrentRequest {
+  op: string
+}
+
+export interface MetricsCurrentResult {
+  type: 'result'
+  id: string
+  ok: true
+  path: string | null
+  metrics: Record<string, unknown> | null
+}
+
+export interface MetricsHistoryRequest {
+  op: string
+  limit?: number
+}
+
+export interface MetricsHistoryResult {
+  type: 'result'
+  id: string
+  ok: true
+  path: string
+  runs: Array<Record<string, unknown>>
+}
+
+export type MetricsRequest =
+  | MetricsCurrentRequest
+  | MetricsHistoryRequest
+
+
+// ---- rewind (sub-op family) ---------------------------------------------
+
+
+export interface RewindStatusRequest {
+  op: string
+}
+
+export interface RewindStatusResult {
+  type: 'result'
+  id: string
+  ok: true
+  state: Record<string, unknown>
+}
+
+export interface RewindBranchesRequest {
+  op: string
+}
+
+export interface RewindBranchesResult {
+  type: 'result'
+  id: string
+  ok: true
+  branches: Array<RewindBranchRow>
+}
+
+export interface RewindClearRequest {
+  op: string
+}
+
+export interface RewindClearResult {
+  type: 'result'
+  id: string
+  ok: true
+  cleared: boolean
+  state: Record<string, unknown>
+}
+
+export type RewindRequest =
+  | RewindStatusRequest
+  | RewindBranchesRequest
+  | RewindClearRequest
+
+
+// ---- restore (sub-op family) ---------------------------------------------
+
+
+export interface RestoreListRequest {
+  op: string
+  limit?: number
+}
+
+export interface RestoreListResult {
+  type: 'result'
+  id: string
+  ok: true
+  runs: Array<RestoreRunRow>
+}
+
+export interface RestoreApplyRequest {
+  op: string
+  run?: string
+}
+
+export interface RestoreApplyResult {
+  type: 'result'
+  id: string
+  ok: true
+  run: string | null
+  restored: Array<string>
+  skipped: Array<Record<string, unknown>>
+}
+
+export type RestoreRequest =
+  | RestoreListRequest
+  | RestoreApplyRequest
+
+
 // ---- events (flat wire truth) ---------------------------------------------
 
 
-export type AgentEventType = 'agent_start' | 'agent_end' | 'turn_start' | 'turn_end' | 'message_start' | 'message_update' | 'message_end' | 'tool_execution_start' | 'tool_execution_update' | 'tool_execution_end' | 'retry_attempt'
+export type AgentEventType = 'agent_start' | 'agent_end' | 'turn_start' | 'turn_end' | 'message_start' | 'message_update' | 'message_end' | 'tool_execution_start' | 'tool_execution_update' | 'tool_execution_end' | 'retry_attempt' | 'context_compacted'
 
 /** The flat wire truth of `codec.serialize_event`: `type` discriminates,
  * every other key is conditional on it. Handwritten per-event unions in
@@ -1722,6 +1886,13 @@ export interface AgentEventWire {
   tool_stats?: Record<string, unknown>
   partial_result?: string
   duration_ms?: number
+  started_at?: number
+  first_token_at?: number
+  turns?: number
+  compaction_reason?: string
+  dropped_messages?: number
+  before_messages?: number
+  after_messages?: number
   termination?: string
   detail?: string
 }
@@ -1755,10 +1926,9 @@ export interface RunView {
 
 /** One resident session slot of the host's hello/project answers. */
 export interface ResidentSlot {
-  project: string
   key: string
+  root: string
   session: string
-  active: boolean
 }
 
 /** One automation run (RunRecord.to_json). */

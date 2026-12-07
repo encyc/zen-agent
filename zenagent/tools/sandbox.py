@@ -360,7 +360,12 @@ def default_policy(
         writable.extend(git_roots)
         denied_w_dirs.extend(git_dw_dirs)
         denied_w_files.extend(git_dw_files)
-        writable.extend(extra_writable)
+        for extra in extra_writable:
+            resolved_extra = Path(extra).expanduser().resolve()
+            if not _is_forbidden_writable_root(
+                resolved_extra, home=home, denied_dirs=denied_dirs
+            ):
+                writable.append(resolved_extra)
     writable.append(tmp)
 
     return SandboxPolicy(
@@ -638,15 +643,22 @@ def _resolve_setting(setting: str) -> SandboxMode:
     )
 
 
-def sandbox_status() -> dict[str, str | None]:
+def sandbox_status(
+    *, override_setting: SandboxSetting | None = None
+) -> dict[str, str | None]:
     """Current persisted setting, effective mode, host backend and env override."""
     persisted = configured_sandbox_mode()
     raw_env = os.environ.get("ZENAGENT_SANDBOX", "").strip()
     env_override = raw_env or None
     backend = available_backend()
     backend_name = backend.name if backend is not None else ""
+    source_setting = (
+        override_setting
+        if override_setting is not None
+        else (raw_env.lower() if raw_env else persisted)
+    )
     try:
-        effective = _resolve_setting(raw_env.lower() if raw_env else persisted)
+        effective = _resolve_setting(source_setting)
     except SandboxError:
         effective = "off"
     return {
@@ -661,23 +673,49 @@ def resolve_active_policy(
     workspace: Path,
     *,
     mode: SandboxMode | None = None,
+    setting: SandboxSetting | None = None,
     allow_network: bool | None = None,
+    extra_writable: Iterable[Path] = (),
 ) -> SandboxPolicy:
     """Resolve the effective :class:`SandboxPolicy`.
 
-    Precedence: explicit ``mode`` argument > ``ZENAGENT_SANDBOX`` env var >
-    persisted ``settings.json`` ``prefs.sandbox_mode`` (defaults to ``auto``,
-    which enables ``workspace-write`` whenever an OS backend is available and
-    degrades cleanly to ``off`` otherwise).
+    Precedence: explicit ``mode`` argument > explicit ``setting`` (CLI
+    ``--sandbox``) > ``ZENAGENT_SANDBOX`` env var > persisted ``settings.json``
+    ``prefs.sandbox_mode`` (defaults to ``auto``, which enables
+    ``workspace-write`` whenever an OS backend is available and degrades
+    cleanly to ``off`` otherwise).
     """
     if mode is not None:
-        return default_policy(workspace, mode=mode, allow_network=allow_network)
+        return default_policy(
+            workspace,
+            mode=mode,
+            allow_network=allow_network,
+            extra_writable=extra_writable,
+        )
+    if setting is not None:
+        effective = _resolve_setting(setting.strip().lower())
+        return default_policy(
+            workspace,
+            mode=effective,
+            allow_network=allow_network,
+            extra_writable=extra_writable,
+        )
     raw = os.environ.get("ZENAGENT_SANDBOX", "").strip().lower()
     if raw:
         effective = _resolve_setting(raw)
-        return default_policy(workspace, mode=effective, allow_network=allow_network)
+        return default_policy(
+            workspace,
+            mode=effective,
+            allow_network=allow_network,
+            extra_writable=extra_writable,
+        )
     effective = _resolve_setting(configured_sandbox_mode())
-    return default_policy(workspace, mode=effective, allow_network=allow_network)
+    return default_policy(
+        workspace,
+        mode=effective,
+        allow_network=allow_network,
+        extra_writable=extra_writable,
+    )
 
 
 def is_sandbox_denial(exit_code: int | None, output: str) -> bool:

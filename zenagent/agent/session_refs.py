@@ -7,6 +7,7 @@ at.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -31,7 +32,9 @@ def resolve_session_reference(reference: str | Path) -> Path | None:
     if not _SESSION_ID_PATTERN.fullmatch(text):
         return None
     name = f"{text}.jsonl"
-    for directory in project.all_session_dirs():
+    override = os.environ.get("ZENAGENT_SESSIONS_DIR", "").strip()
+    dirs = ([Path(override).expanduser()] if override else []) + project.all_session_dirs()
+    for directory in dirs:
         candidate = directory / name
         if candidate.is_file():
             return candidate

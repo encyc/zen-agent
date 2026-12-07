@@ -67,6 +67,16 @@ class RetryAttempt:
 
 
 @dataclass
+class CompactionNotice:
+    """Mid-run or automatic context compaction summary emitted by the loop."""
+
+    reason: str
+    dropped_messages: int
+    before_messages: int
+    after_messages: int
+
+
+@dataclass
 class AgentEvent:
     """UI-facing event emitted by the agent loop."""
 
@@ -82,6 +92,7 @@ class AgentEvent:
         "tool_execution_update",
         "tool_execution_end",
         "retry_attempt",
+        "context_compacted",
     ]
     message: Message | None = None
     assistant_event: AssistantEvent | None = None
@@ -93,6 +104,8 @@ class AgentEvent:
     #: The swallowed attempt's bookkeeping, attached to ``retry_attempt``
     #: events.
     retry: RetryAttempt | None = None
+    #: Summary attached to ``compaction`` events.
+    compaction: CompactionNotice | None = None
     is_error: bool = False
     duration_ms: int | None = None
     #: Wall clock (ms) when a tool call began, attached to

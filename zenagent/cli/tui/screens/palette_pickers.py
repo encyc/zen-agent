@@ -73,12 +73,21 @@ class SessionPicker(PaletteScreen[SessionAction]):
         "d": "delete",
         "e": "export",
         "r": "rename",
+        "a": "archive",
+        "v": "toggle_archived",
         "t": "toggle_scope",
     }
 
-    def __init__(self, entries: list[SessionEntry], *, scope: str = "project") -> None:
+    def __init__(
+        self,
+        entries: list[SessionEntry],
+        *,
+        scope: str = "project",
+        archived_only: bool = False,
+    ) -> None:
         self.entries = entries
         self.scope = scope
+        self.archived_only = archived_only
         items = []
         for entry in entries:
             marker = f"{'★' if entry.pinned else ' '}{'●' if entry.current else ' '}"
@@ -104,11 +113,17 @@ class SessionPicker(PaletteScreen[SessionAction]):
         scope_hint = t(
             "tui.picker.scope_all" if scope == "all" else "tui.picker.scope_project"
         )
+        title = (
+            f"{t('tui.picker.sessions')} (archived)"
+            if archived_only
+            else t("tui.picker.sessions")
+        )
+        archive_hint = "a unarchive · v active" if archived_only else "a archive · v archived"
         super().__init__(
-            title=t("tui.picker.sessions"),
+            title=title,
             items=items,
             placeholder=t("tui.picker.sessions_search"),
-            footer=t("tui.picker.session_footer", scope_hint=scope_hint),
+            footer=f"{t('tui.picker.session_footer', scope_hint=scope_hint)} · {archive_hint}",
         )
 
     def _highlighted_path(self) -> Path | None:
@@ -132,6 +147,13 @@ class SessionPicker(PaletteScreen[SessionAction]):
 
     def action_rename(self) -> None:
         self.dismiss(SessionAction("rename", self._highlighted_path()))
+
+    def action_archive(self) -> None:
+        kind = "unarchive" if self.archived_only else "archive"
+        self.dismiss(SessionAction(kind, self._highlighted_path()))
+
+    def action_toggle_archived(self) -> None:
+        self.dismiss(SessionAction("toggle-archived"))
 
     def action_toggle_scope(self) -> None:
         self.dismiss(SessionAction("toggle-scope"))

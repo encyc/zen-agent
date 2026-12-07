@@ -181,6 +181,15 @@ def _render_queued(ctx: SegmentContext) -> Text | None:
     return Text(" · ".join(parts), style=palette.ACCENT if status.running else palette.MUTED)
 
 
+def _render_sandbox(ctx: SegmentContext) -> Text | None:
+    from zenagent.tools.sandbox import sandbox_status
+
+    info = sandbox_status()
+    effective = info["sandbox_effective"] or "off"
+    style = palette.WARN if effective == "off" else palette.MUTED
+    return Text(f"sbx:{effective}", style=style)
+
+
 def _render_session(ctx: SegmentContext) -> Text | None:
     name = ctx.status.session_name
     if not name:
@@ -193,6 +202,7 @@ SEGMENTS: dict[str, Renderer] = {
     "model": _render_model,
     "thinking": _render_thinking,
     "mode": _render_mode,
+    "sandbox": _render_sandbox,
     "path": _render_path,
     "git": _render_git,
     "tokens": _render_tokens,

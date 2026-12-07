@@ -184,6 +184,9 @@ class GoalView:
     last_verdict: str | None
     last_reason: str
     updated_at: int
+    max_turns: int = 0
+    max_tokens: int = 0
+    max_wall_seconds: float = 0.0
 
 
 

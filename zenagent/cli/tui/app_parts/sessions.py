@@ -6,6 +6,20 @@ from zenagent.cli.tui.widgets.transcript import TranscriptView
 from zenagent.i18n import t
 
 
+def _apply_simple_action(app, kind: str, target) -> bool:
+    if kind == "export":
+        exported = app.sessions.export(target)
+        app.notify(t("tui.app.exported", path=exported))
+        return True
+    if kind in ("archive", "unarchive"):
+        archived = kind == "archive"
+        app.sessions.set_archived(target, archived)
+        app._refresh_status()
+        app.notify(f"{'archived' if archived else 'unarchived'}: {target.name}")
+        return True
+    return False
+
+
 class SessionsMixin:
     """Session actions. State (``_session_scope``, ``_viewing``) stays on the App."""
 
@@ -42,9 +56,8 @@ class SessionsMixin:
                 self._reset_after_switch()
             self._refresh_status()
             self.notify(t("tui.app.session_trashed"))
-        elif action.kind == "export":
-            exported = self.sessions.export(target)
-            self.notify(t("tui.app.exported", path=exported))
+        elif _apply_simple_action(self, action.kind, target):
+            return
         elif action.kind == "rename":
             name = await self._prompt_rename(session_title(target))
             if name is None:

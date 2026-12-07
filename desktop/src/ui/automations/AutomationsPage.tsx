@@ -123,6 +123,11 @@ export function AutomationsPage() {
       .getState()
       .client()
       .send({ type: 'set_pref', name: 'keep_awake', value })
+      .then((frame) => {
+        if (frame.type === 'error' || ('ok' in frame && frame.ok === false)) {
+          setKeepAwake(!value)
+        }
+      })
       .catch(() => setKeepAwake(!value)) // a lost write snaps back, visibly
   }
 

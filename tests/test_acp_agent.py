@@ -50,11 +50,18 @@ async def test_initialize_advertises_only_implemented_capabilities(agent):
     assert result["protocolVersion"] == 1
     assert result["agentCapabilities"]["loadSession"] is True
     assert result["agentCapabilities"]["promptCapabilities"]["image"] is True
+    assert result["agentCapabilities"]["mcpCapabilities"] == {
+        "http": True,
+        "sse": False,
+    }
     assert result["agentCapabilities"]["sessionCapabilities"] == {
         "close": {},
         # Advertised because session/new now sends configOptions and
         # session/set_config_option changes them.
         "options": {},
+        "list": {},
+        "resume": {},
+        "fork": {},
     }
     assert result["authMethods"] == []
     assert result["agentInfo"]["name"] == "zen"

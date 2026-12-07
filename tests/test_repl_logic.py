@@ -213,11 +213,19 @@ async def test_unknown_model_returns_one():
     assert code == 1
 
 
-async def test_missing_key_returns_one(monkeypatch):
+async def test_missing_key_starts_keyless_with_hint(monkeypatch, isolated_sessions):
     for name in ("ZAI_CODING_CN_API_KEY", "DEEPSEEK_API_KEY", "OPENCODE_API_KEY"):
         monkeypatch.delenv(name, raising=False)
-    code = await repl("zai-coding-cn/glm-5.3", stream_fn=scripted_stream(), input_fn=scripted_input(), mcp=False)
-    assert code == 1
+    lines: list[str] = []
+    code = await repl(
+        "zai-coding-cn/glm-5.3",
+        stream_fn=scripted_stream(),
+        input_fn=scripted_input("/exit"),
+        print_fn=lambda *a, **k: lines.append("".join(str(x) for x in a)),
+        mcp=False,
+    )
+    assert code == 0
+    assert any("ZAI_CODING_CN_API_KEY" in line for line in lines), lines
 
 
 # ---------------------------------------------------------------------------
@@ -1106,3 +1114,123 @@ async def test_printer_marks_a_timed_out_tool_via_the_builder():
     line = "\n".join(out)
     assert "✗" in line and "timed_out" in line, line
     assert not line.lstrip().startswith("✓"), line
+
+
+async def test_repl_starts_keyless_and_prints_hint(tmp_path, monkeypatch, isolated_sessions):
+    """REPL accepts keyless startup like TUI/RPC/ACP and advises /model."""
+    from zenagent import settings
+
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    settings.clear_cache()
+    for env in (
+        "ZAI_API_KEY",
+        "ZAI_CODING_API_KEY",
+        "ZAI_CODING_CN_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+    ):
+        monkeypatch.delenv(env, raising=False)
+
+    lines: list[str] = []
+    code = await repl(
+        "zai-coding-cn/glm-5.3",
+        stream_fn=scripted_stream(0.0, "hi"),
+        input_fn=scripted_input("/exit"),
+        print_fn=lambda *a, **k: lines.append("".join(str(x) for x in a)),
+        api_key=None,
+        mcp=False,
+    )
+    assert code == 0
+    assert any("/model" in line or "API" in line or "KEY" in line for line in lines), lines
+
+
+async def test_repl_model_tab_completion_uses_provider_qualified_refs(
+    monkeypatch, isolated_sessions
+):
+    """Tab completion for /model must supply provider/model-id refs."""
+    captured: dict = {}
+
+    def fake_reader(**kwargs):
+        captured.update(kwargs)
+        return scripted_input("/exit")
+
+    monkeypatch.setattr("zenagent.cli.repl._make_default_reader", fake_reader)
+    code = await repl(
+        "zai-coding-cn/glm-5.3",
+        stream_fn=scripted_stream(0.0, "hi"),
+        input_fn=None,
+        print_fn=lambda *a, **k: None,
+        api_key="k",
+        mcp=False,
+    )
+    assert code == 0
+    values = captured["extra_values"]["/model"]
+    assert values and all("/" in ref for ref, _ in values)
+
+
+async def test_repl_slash_command_exception_does_not_crash_and_desktop_is_deferred(
+    monkeypatch, isolated_sessions
+):
+    from zenagent.app.command_policy import DEFERRED_COMMANDS
+
+    assert "desktop" in DEFERRED_COMMANDS
+
+    def boom_dispatch(name, arg):
+        raise RuntimeError("boom in command")
+
+    lines: list[str] = []
+    from zenagent.app import commands as cmd_mod
+
+    orig_build = cmd_mod.build_default_commands
+
+    def patched_build(services):
+        reg = orig_build(services)
+        orig = reg.dispatch
+
+        async def _dispatch(name, argument=""):
+            if name == "tools":
+                raise RuntimeError("boom in command")
+            return await orig(name, argument)
+
+        reg.dispatch = _dispatch
+        return reg
+
+    monkeypatch.setattr("zenagent.app.bootstrap.build_default_commands", patched_build)
+    code = await repl(
+        "zai-coding-cn/glm-5.3",
+        stream_fn=scripted_stream(0.0, "hi"),
+        input_fn=scripted_input("/tools", "/exit"),
+        print_fn=lambda *a, **k: lines.append("".join(str(x) for x in a)),
+        api_key="k",
+        mcp=False,
+    )
+    assert code == 0
+    assert any("boom in command" in line for line in lines), lines
+
+
+def test_render_command_result_handles_secrets_target_and_display_reset():
+    from types import SimpleNamespace
+
+    from zenagent.app.command_types import CommandResult
+    from zenagent.cli.render import render_command_result
+
+    lines: list[str] = []
+    reset_called: list[bool] = []
+    services = SimpleNamespace(
+        runtime=SimpleNamespace(catalog={}, model=None),
+        models=SimpleNamespace(current_ref=lambda: "p/m"),
+        chat=SimpleNamespace(last_assistant_text=lambda: ""),
+    )
+    render_command_result(
+        CommandResult(screen="display-reset", reset_transcript=True),
+        name="fresh",
+        services=services,
+        print_fn=lines.append,
+        keybindings=None,
+        set_theme=lambda _: None,
+        set_language=lambda _: None,
+        on_display_reset=lambda: reset_called.append(True),
+    )
+    assert reset_called == [True]
+

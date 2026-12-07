@@ -291,3 +291,63 @@ async def test_set_config_option_mode_switches_runtime(make_session):
     options = session.set_config_option("mode", "plan")
     assert session.runtime.mode == "plan"
     assert _option(options, "mode")["currentValue"] == "plan"
+    kinds = [u["sessionUpdate"] for u in session.connection.updates]
+    assert "config_option_update" in kinds
+    assert "current_mode_update" in kinds
+
+
+async def test_set_mode_emits_both_mode_and_config_option_updates(make_session):
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    session.set_mode("auto")
+    kinds = [u["sessionUpdate"] for u in session.connection.updates]
+    assert "current_mode_update" in kinds
+    assert "config_option_update" in kinds
+
+
+async def test_loop_detected_emits_detail_and_end_turn(make_session):
+    from zenagent.events import AgentEvent
+
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    session._on_event(
+        AgentEvent(
+            type="agent_end",
+            termination="loop_detected",
+            detail="repeated bash error 5 times",
+        )
+    )
+    session._flush_run_failure("loop_detected")
+    chunks = [
+        u["content"]["text"]
+        for u in session.connection.updates
+        if u["sessionUpdate"] == "agent_message_chunk"
+    ]
+    assert any("repeated bash error 5 times" in c for c in chunks)
+
+
+async def test_retry_attempt_emits_thought_notice(make_session):
+    from zenagent.events import AgentEvent, RetryAttempt
+    from zenagent.types import AssistantMessage, Usage
+
+    session = await make_session([[("text", "ok"), ("end", "stop")]])
+    msg = AssistantMessage(
+        content=[],
+        provider="p",
+        model="m",
+        usage=Usage(),
+        stop_reason="error",
+        error_message="429 rate limit",
+        timestamp=0,
+    )
+    session._on_event(
+        AgentEvent(
+            type="retry_attempt",
+            retry=RetryAttempt(attempt=1, max_retries=3, delay_s=1.5, message=msg),
+        )
+    )
+    thoughts = [
+        u["content"]["text"]
+        for u in session.connection.updates
+        if u["sessionUpdate"] == "agent_thought_chunk"
+    ]
+    assert any("1/3" in text and "429 rate limit" in text for text in thoughts)
+

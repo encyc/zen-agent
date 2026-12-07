@@ -127,10 +127,9 @@ def _host_shapes() -> list[tuple[str, dict]]:
             "error": Field(STRING, nullable=True),
         }, doc="One ledger run (RunRecord.to_json minus the storage envelope)."),
         shape("ResidentSlot", {
-            "project": Field(STRING),
             "key": Field(STRING),
+            "root": Field(STRING),
             "session": Field(STRING),
-            "active": Field(BOOL),
         }, doc="One resident session slot of the host's hello/project answers."),
         shape("AutomationRunView", {
             "runId": Field(STRING),

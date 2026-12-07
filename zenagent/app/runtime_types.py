@@ -38,6 +38,9 @@ class RuntimeOptions:
     allow_outside: list[str] = field(default_factory=list)
     allow_destructive: bool = False
     allow_protected: bool = False
+    #: Process-level OS sandbox override (``--sandbox``): ``None`` defers to
+    #: ``ZENAGENT_SANDBOX`` / ``settings.json`` ``prefs.sandbox_mode`` / ``auto``.
+    sandbox_mode: str | None = None
     mode: str | None = None
     retries: int = 0
     #: Explicit key override (REPL/SDK embedders); skips the catalog lookup.

@@ -88,6 +88,7 @@ export interface AppState {
   setMode(mode: Mode): Promise<void>
   setThinking(level: string): Promise<void>
   newSession(): Promise<void>
+  retrySession(): Promise<void>
   forkSession(path?: string): Promise<void>
   openSession(path: string): Promise<void>
   deleteSession(path: string): Promise<void>

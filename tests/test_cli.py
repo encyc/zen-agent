@@ -1045,3 +1045,91 @@ def test_list_sessions_with_a_prompt_is_rejected(capsys):
     """-p must not be silently ignored by the list-sessions exit path."""
     assert cli_main.main(["-p", "hi", "--list-sessions"]) == 1
     assert "--list-sessions cannot be combined with -p/--prompt" in capsys.readouterr().err
+
+
+def test_headless_json_emits_structured_error_on_pre_run_failures(
+    monkeypatch, tmp_path, capsys
+):
+    """Pre-run failures in --json mode still emit a valid 7-field JSON object."""
+    import json
+
+    # 1. Invalid --cwd
+    rc = cli_main.main(["-p", "hi", "--json", "--cwd", str(tmp_path / "missing-dir")])
+    assert rc == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+    assert payload["termination"] == "error"
+    assert "missing-dir" in (payload["error"] or "")
+    assert set(payload) >= {"ok", "text", "usage", "messages", "error", "termination", "detail"}
+
+    # 2. Missing --image
+    rc = cli_main.main(["-p", "hi", "--json", "--image", str(tmp_path / "nope.png")])
+    assert rc == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+    assert "nope.png" in (payload["error"] or "")
+
+    # 3. Bad config ValueError (no unhandled traceback)
+    def bad_config(*a, **k):
+        raise ValueError("bad config value")
+
+    monkeypatch.setattr("zenagent.app.runtime_assembly.load_user_config", bad_config)
+    rc = cli_main.main(["-p", "hi", "--json"])
+    assert rc == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+    assert "bad config value" in (payload["error"] or "")
+
+
+async def test_headless_passes_limits_compact_threshold(monkeypatch):
+    from zenagent.config import UserConfig
+    from zenagent.limits import Limits
+
+    monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
+    monkeypatch.setattr(
+        "zenagent.app.runtime_assembly.load_user_config",
+        lambda *a, **k: UserConfig(limits=Limits(compact_threshold=0.62)),
+    )
+    captured: dict = {}
+    _patch_bootstrap(monkeypatch, fake_stream("ok"), captured)
+
+    seen_threshold: list = []
+
+    async def fake_compact(agent, session, *, threshold=0.85, print_fn=None):
+        seen_threshold.append(threshold)
+        return False
+
+    monkeypatch.setattr(cli_main, "maybe_auto_compact", fake_compact)
+    rc = await cli_main.run_headless("hi")
+    assert rc == 0
+    assert seen_threshold == [0.62]
+
+
+async def test_non_interactive_broker_preserves_cli_flag_hints(tmp_path):
+    from pathlib import Path
+
+    from zenagent.app.permissions import PermissionBroker, build_permission_gate
+    from zenagent.app.safety import GuardPolicy
+    from zenagent.config import UserConfig
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    outside = Path.home() / "zen-outside-probe.txt"
+    gate = build_permission_gate(
+        interactive=False,
+        assume_yes=False,
+        mode="ask",
+        policy=GuardPolicy.from_config(UserConfig(), cwd=ws),
+    )
+    broker = PermissionBroker.wrap(gate)
+
+    allowed, reason = await broker.check("write_file", {"path": str(ws / "a.txt"), "content": "x"})
+    assert not allowed
+    assert "--yes" in reason
+
+    allowed_out, reason_out = await broker.check(
+        "write_file", {"path": str(outside), "content": "x"}
+    )
+    assert not allowed_out
+    assert "--allow-outside" in reason_out
+

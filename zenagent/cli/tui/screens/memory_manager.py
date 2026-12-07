@@ -81,21 +81,29 @@ class MemoryManager(DialogScreen[None]):
         ("a", "add", "Add"),
         ("e", "edit", "Edit"),
         ("x", "delete", "Delete"),
+        ("m", "toggle_memory", "Toggle memory"),
         ("escape", "close", "Close"),
     ]
 
-    def __init__(self, store: MemoryStore) -> None:
+    def __init__(self, store: MemoryStore, *, runtime=None) -> None:
         super().__init__()
         self.store = store
+        self.runtime = runtime
         #: Entries behind the option rows; the highlight index maps into this.
         self._entries: list[MemoryEntry] = []
 
+    def _title_text(self) -> str:
+        base = t("tui.dialog.memory_manager", count=len(self._entries))
+        if self.runtime is None:
+            return base
+        state = "on" if getattr(self.runtime, "memory_enabled", False) else "off"
+        source = getattr(self.runtime, "memory_source", "default")
+        return f"{base} · {state} ({source}) · [m] toggle"
+
     def compose(self) -> ComposeResult:
         with Vertical(id="dialog"):
-            yield Static(
-                t("tui.dialog.memory_manager", count=len(self.store.list_entries())),
-                id="dialog-title",
-            )
+            self._entries = self.store.list_entries()
+            yield Static(self._title_text(), id="dialog-title")
             with Vertical(id="dialog-body"):
                 yield OptionList(id="memory-list")
             yield Static(t("tui.dialog.memory_hint"), id="dialog-hint")
@@ -110,6 +118,7 @@ class MemoryManager(DialogScreen[None]):
         self._entries = self.store.list_entries()
         if not self._entries:
             option_list.add_option(Option(t("cmdmsg.memory_empty"), disabled=True))
+            self.query_one("#dialog-title", Static).update(self._title_text())
             return
         for entry in self._entries:
             option_list.add_option(Option(f"{entry.id}  {entry.title}  {entry.updated}"))
@@ -117,8 +126,25 @@ class MemoryManager(DialogScreen[None]):
         # select the first row so e/x work the moment the panel opens.
         if option_list.highlighted is None:
             option_list.highlighted = 0
-        self.query_one("#dialog-title", Static).update(
-            t("tui.dialog.memory_manager", count=len(self._entries))
+        self.query_one("#dialog-title", Static).update(self._title_text())
+
+    def action_toggle_memory(self) -> None:
+        if self.runtime is None:
+            return
+        from zenagent.app import memory_switch
+
+        enabled = not bool(getattr(self.runtime, "memory_enabled", False))
+        memory_switch.set_project_enabled(self.runtime.root, enabled)
+        self.runtime.memory_enabled = enabled
+        self.runtime.memory_source = "pref"
+        self.runtime.reconcile()
+        self.query_one("#dialog-title", Static).update(self._title_text())
+        self.notify(
+            t(
+                "tui.settings.memory_set",
+                state=t("tui.settings.memory_on" if enabled else "tui.settings.memory_off"),
+            ),
+            timeout=3,
         )
 
     def _selected(self) -> MemoryEntry | None:

@@ -35,6 +35,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     adopt_parser.add_argument("session", help="path to a legacy session JSONL")
 
+    archive_parser = subcommands.add_parser("archive", help="archive a session")
+    archive_parser.add_argument("session", help="session path or id")
+
+    unarchive_parser = subcommands.add_parser("unarchive", help="unarchive a session")
+    unarchive_parser.add_argument("session", help="session path or id")
+
+    delete_parser = subcommands.add_parser(
+        "delete", help="move a session transcript into .trash"
+    )
+    delete_parser.add_argument("session", help="session path or id")
+    delete_parser.add_argument(
+        "--yes", action="store_true", help="confirm moving the session to .trash"
+    )
+
     return parser
 
 
@@ -92,10 +106,68 @@ def _adopt(target: str) -> int:
     return 0
 
 
+def _resolve_target(target: str) -> Path | None:
+    from zenagent.agent.session import sessions_dir
+    from zenagent.agent.session_refs import resolve_session_reference
+
+    direct = Path(target).expanduser()
+    if direct.is_file():
+        return direct.resolve()
+    local = sessions_dir() / f"{target}.jsonl"
+    if local.is_file():
+        return local.resolve()
+    return resolve_session_reference(target)
+
+
+def _archive(target: str, *, archived: bool) -> int:
+    from zenagent.agent.session_sidecars import set_session_archived
+
+    path = _resolve_target(target)
+    if path is None or not path.is_file():
+        print(f"zenagent: session not found: {target}", file=sys.stderr)
+        return 1
+    set_session_archived(path, archived)
+    verb = "archived" if archived else "unarchived"
+    print(f"{verb}: {path}")
+    return 0
+
+
+def _delete(target: str, *, assume_yes: bool) -> int:
+    import time
+
+    from zenagent.agent.subagents import trash_task_dir
+
+    if not assume_yes:
+        print(
+            "zenagent: refusing to delete session without --yes",
+            file=sys.stderr,
+        )
+        return 2
+    path = _resolve_target(target)
+    if path is None or not path.is_file():
+        print(f"zenagent: session not found: {target}", file=sys.stderr)
+        return 1
+    trash = path.parent / ".trash"
+    trash.mkdir(parents=True, exist_ok=True)
+    dest = trash / path.name
+    if dest.exists():
+        dest = trash / f"{path.stem}-{time.strftime('%H%M%S')}.jsonl"
+    path.replace(dest)
+    trash_task_dir(path, trash)
+    print(f"trashed: {path} -> {dest}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.action == "list":
         return _list(args.all, args.json, archived_only=args.archived)
     if args.action == "adopt":
         return _adopt(args.session)
+    if args.action == "archive":
+        return _archive(args.session, archived=True)
+    if args.action == "unarchive":
+        return _archive(args.session, archived=False)
+    if args.action == "delete":
+        return _delete(args.session, assume_yes=args.yes)
     return 2

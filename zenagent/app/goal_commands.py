@@ -53,13 +53,26 @@ def run_goal_command(
 def _goal_status(view: GoalView | None) -> str:
     if view is None:
         return t("cmdmsg.goal_none")
+    turns = (
+        f"{view.turns_used}/{view.max_turns}" if view.max_turns > 0 else view.turns_used
+    )
+    tokens = (
+        f"{view.tokens_used}/{view.max_tokens}"
+        if view.max_tokens > 0
+        else view.tokens_used
+    )
+    wall = (
+        f"{int(view.wall_seconds)}/{int(view.max_wall_seconds)}"
+        if view.max_wall_seconds > 0
+        else int(view.wall_seconds)
+    )
     return t(
         "cmdmsg.goal_status",
         objective=view.objective,
         status=view.status,
         check=view.check or "-",
-        turns=view.turns_used,
-        tokens=view.tokens_used,
-        wall=int(view.wall_seconds),
+        turns=turns,
+        tokens=tokens,
+        wall=wall,
         last=f"{view.last_verdict or 'none'} — {view.last_reason or 'no verdict yet'}",
     )

@@ -108,6 +108,22 @@ def _diff_preview_lines(lines: list[str]) -> list[str]:
     ]
 
 
+def _format_task_detail(details: dict) -> str:
+    parts = [
+        str(details.get("name") or ""),
+        str(details.get("status") or ""),
+    ]
+    cost = details.get("cost")
+    if isinstance(cost, (int, float)) and cost:
+        parts.append(f"${cost:.4f}")
+    branch = details.get("worktree_branch")
+    if isinstance(branch, str) and branch:
+        files = details.get("worktree_files")
+        suffix = f" ({len(files)} files)" if isinstance(files, list) and files else ""
+        parts.append(f"wt:{branch}{suffix}")
+    return "  ·  ".join(part for part in parts if part)
+
+
 class ToolCard(Static):
     """A collapsed card is one head row; write/edit add a bounded diff preview.
 
@@ -258,14 +274,7 @@ class ToolCard(Static):
             )
 
         if name == "task":
-            parts = [
-                str(details.get("name") or ""),
-                str(details.get("status") or ""),
-            ]
-            cost = details.get("cost")
-            if isinstance(cost, (int, float)) and cost:
-                parts.append(f"${cost:.4f}")
-            return "  ·  ".join(part for part in parts if part)
+            return _format_task_detail(details)
 
         if name == "todo":
             op = details.get("op")

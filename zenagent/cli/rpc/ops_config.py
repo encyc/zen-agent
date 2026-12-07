@@ -26,7 +26,10 @@ logger = logging.getLogger(__name__)
 __all__ = ["ConfigOps"]
 
 
-_BOOL_PREFS = ("goal_pause_on_session_switch",)
+_BOOL_PREFS: dict[str, bool] = {
+    "goal_pause_on_session_switch": False,
+    "keep_awake": True,
+}
 _SANDBOX_VALUES = ("auto", "workspace-write", "read-only", "off")
 
 
@@ -61,7 +64,10 @@ def _handle_prefs(request: dict, request_id) -> dict:
         "type": "result",
         "id": request_id,
         "ok": True,
-        "prefs": {name: bool(settings.get_pref(name, False)) for name in _BOOL_PREFS},
+        "prefs": {
+            name: bool(settings.get_pref(name, default))
+            for name, default in _BOOL_PREFS.items()
+        },
         **sandbox_status(),
     }
 
@@ -88,13 +94,20 @@ class ConfigOps:
         return {"type": "result", "id": request_id, "ok": True, "models": entries}
 
     def _commands_result(self, request_id) -> dict:
-        """The built-in slash-command catalog (name + description)."""
+        """The built-in slash-command catalog (name + description + arg hints)."""
+        from zenagent.app.slash_args import argument_values
+
         catalog = []
         if self.commands is not None:
-            catalog = [
-                {"name": command.name, "description": command.description}
-                for command in self.commands.names()
-            ]
+            for command in self.commands.names():
+                entry: dict = {
+                    "name": command.name,
+                    "description": command.description,
+                }
+                vals = [value for value, _ in argument_values(command.name)]
+                if vals:
+                    entry["args"] = vals
+                catalog.append(entry)
         return {"type": "result", "id": request_id, "ok": True, "commands": catalog}
 
     def _model(self, request: dict, request_id) -> bool:
@@ -279,7 +292,7 @@ class ConfigOps:
         applied_model_ref = None
         switch_error = None
         if result.model and self.models is not None:
-            switch = self.models.switch(result.model)
+            switch = _switch_model(self.models, self.runtime, self.chat, result.model)
             if switch.ok:
                 applied_model = self.agent.model.id
                 applied_model_ref = model_ref(self.agent.model)

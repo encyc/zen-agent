@@ -143,6 +143,7 @@ class SettingsPanel(ModalScreen[None]):
             (
                 ("goal-pause", "tui.settings.goal_pause"),
                 ("memory", "tui.settings.memory"),
+                ("sandbox", "tui.settings.sandbox"),
                 ("sidebar", "tui.settings.sidebar"),
                 ("clear", "tui.settings.clear"),
                 ("export", "tui.settings.export"),
@@ -190,6 +191,19 @@ class SettingsPanel(ModalScreen[None]):
                 if self._app.runtime.memory_enabled
                 else "tui.settings.memory_off"
             )
+        if value == "sandbox":
+            from zenagent.tools.sandbox import sandbox_status
+
+            override = getattr(
+                getattr(self._app.runtime, "_options", None), "sandbox_mode", None
+            )
+            info = sandbox_status(override_setting=override)
+            note = f"{info['sandbox_mode']} → {info['sandbox_effective']}"
+            if override:
+                note += f" (--sandbox={override})"
+            elif info["sandbox_env_override"]:
+                note += f" (env={info['sandbox_env_override']})"
+            return note
         if value == "sidebar":
             return "ctrl+b"
         if value == "search-provider":
@@ -330,7 +344,16 @@ class SettingsPanel(ModalScreen[None]):
     #: Rows that edit through the dropdown; ``Enter`` shows every option with
     #: the current one marked, ↑/↓ moves, ``Enter`` applies, ``Esc`` cancels.
     _CHOICE_ROWS: ClassVar[frozenset[str]] = frozenset(
-        {"theme", "language", "thinking", "model", "search-provider", "goal-pause"}
+        {
+            "theme",
+            "language",
+            "thinking",
+            "model",
+            "search-provider",
+            "goal-pause",
+            "memory",
+            "sandbox",
+        }
     )
 
     #: Rows whose editor is a bottom-anchored palette. The page hides while
@@ -361,6 +384,12 @@ class SettingsPanel(ModalScreen[None]):
                 if settings_module.get_pref("goal_pause_on_session_switch", False)
                 else "off"
             )
+        if row_value == "memory":
+            return "on" if self._app.runtime.memory_enabled else "off"
+        if row_value == "sandbox":
+            from zenagent.tools.sandbox import configured_sandbox_mode
+
+            return configured_sandbox_mode()
         return None
 
     def _options_for(self, row_value: str) -> list[tuple[str, str, object]]:
@@ -403,6 +432,13 @@ class SettingsPanel(ModalScreen[None]):
             return [
                 (t("tui.settings.memory_on"), "", "on"),
                 (t("tui.settings.memory_off"), "", "off"),
+            ]
+        if row_value == "sandbox":
+            return [
+                ("auto", t("arg.sandbox.auto"), "auto"),
+                ("workspace-write", t("arg.sandbox.workspace-write"), "workspace-write"),
+                ("read-only", t("arg.sandbox.read-only"), "read-only"),
+                ("off", t("arg.sandbox.off"), "off"),
             ]
         return []
 
@@ -455,6 +491,10 @@ class SettingsPanel(ModalScreen[None]):
                 ),
                 timeout=3,
             )
+        elif row_value == "sandbox":
+            settings_module.set_pref("sandbox_mode", str(token))
+            app.notify(t("tui.settings.sandbox_set", mode=str(token)), timeout=3)
+            app._refresh_status()
 
     # -- dropdown -----------------------------------------------------------
 

@@ -67,8 +67,22 @@ def tool_locations(name: str, arguments: dict, cwd: Path) -> list[dict]:
 
 
 def content_blocks(result: object) -> list[dict]:
-    """ACP ``content`` entries for a tool result."""
+    """ACP ``content`` entries for a tool result (including structured diffs)."""
     blocks: list[dict] = []
+    details = getattr(result, "details", None)
+    if isinstance(details, dict):
+        path = details.get("path")
+        new_text = details.get("new_text")
+        if isinstance(path, str) and path and isinstance(new_text, str):
+            old_text = details.get("old_text")
+            blocks.append(
+                {
+                    "type": "diff",
+                    "path": path,
+                    "oldText": old_text if isinstance(old_text, str) else None,
+                    "newText": new_text,
+                }
+            )
     for block in getattr(result, "content", []) or []:
         if isinstance(block, TextContent):
             blocks.append(
@@ -86,6 +100,36 @@ def content_blocks(result: object) -> list[dict]:
                 }
             )
     return blocks
+
+
+def turn_usage(before: object, after: object) -> dict | None:
+    """Delta token usage between turn start and end in ACP v1 shape.
+
+    Returns ``None`` when no tokens were recorded (e.g. test stubs with zero
+    usage) so responses stay minimal and backward-compatible.
+    """
+    inp = max(0, int(getattr(after, "input", 0)) - int(getattr(before, "input", 0)))
+    out = max(0, int(getattr(after, "output", 0)) - int(getattr(before, "output", 0)))
+    cache_read = max(
+        0, int(getattr(after, "cache_read", 0)) - int(getattr(before, "cache_read", 0))
+    )
+    cache_write = max(
+        0,
+        int(getattr(after, "cache_write", 0)) - int(getattr(before, "cache_write", 0)),
+    )
+    total = inp + out + cache_read + cache_write
+    if total <= 0:
+        return None
+    payload: dict[str, int] = {
+        "inputTokens": inp,
+        "outputTokens": out,
+        "totalTokens": total,
+    }
+    if cache_read > 0:
+        payload["cachedReadTokens"] = cache_read
+    if cache_write > 0:
+        payload["cachedWriteTokens"] = cache_write
+    return payload
 
 
 def plan_update(result: object) -> dict | None:
@@ -131,8 +175,6 @@ def stop_reason(termination: str | None) -> str:
         return "max_tokens"
     if termination == "aborted":
         return "cancelled"
-    if termination == "loop_detected":
-        return "refusal"
     return "end_turn"
 
 
@@ -143,6 +185,9 @@ MODES = ("plan", "ask", "auto")
 #: ZenAgent thinking levels as ACP option values. ``off`` comes first because
 #: it is the state a non-reasoning model is stuck in.
 THINKING_CHOICES = ("off", "low", "medium", "high", "max")
+
+#: ZenAgent OS sandbox modes as ACP configOption values.
+SANDBOX_CHOICES = ("auto", "on", "off")
 
 
 def select_option(

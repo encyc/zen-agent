@@ -40,6 +40,62 @@ ARG_VALUES: dict[str, list[tuple[str, str]]] = {
     ],
     "/mcp": [("retry", "arg.mcp.retry")],
     "/images": [("clear", "arg.images.clear")],
+    "/sandbox": [
+        ("status", "arg.sandbox.status"),
+        ("auto", "arg.sandbox.auto"),
+        ("workspace-write", "arg.sandbox.workspace-write"),
+        ("read-only", "arg.sandbox.read-only"),
+        ("off", "arg.sandbox.off"),
+    ],
+    "/memory": [
+        ("on", "arg.memory.on"),
+        ("off", "arg.memory.off"),
+        ("add", "arg.memory.add"),
+        ("edit", "arg.memory.edit"),
+        ("rm", "arg.memory.rm"),
+    ],
+    "/desktop": [
+        ("status", "arg.desktop.status"),
+        ("on", "arg.desktop.on"),
+        ("off", "arg.desktop.off"),
+        ("raw", "arg.desktop.raw"),
+    ],
+    "/goal": [
+        ("status", "arg.goal.status"),
+        ("pause", "arg.goal.pause"),
+        ("resume", "arg.goal.resume"),
+        ("clear", "arg.goal.clear"),
+    ],
+    "/sessions": [
+        ("all", "arg.sessions.all"),
+        ("archived", "arg.sessions.archived"),
+        ("switch", "arg.sessions.switch"),
+        ("archive", "arg.sessions.archive"),
+        ("unarchive", "arg.sessions.unarchive"),
+        ("delete", "arg.sessions.delete"),
+    ],
+    "/pin": [
+        ("on", "arg.pin.on"),
+        ("off", "arg.pin.off"),
+    ],
+    "/shake": [
+        ("images", "arg.shake.images"),
+        ("tools", "arg.shake.tools"),
+    ],
+    "/jobs": [
+        ("kill", "arg.jobs.kill"),
+    ],
+    "/export": [
+        ("md", "arg.export.md"),
+        ("html", "arg.export.html"),
+    ],
+    "/search": [
+        ("status", "arg.search.status"),
+        ("provider", "arg.search.provider"),
+    ],
+    "/checkpoints": [
+        ("clear", "arg.checkpoints.clear"),
+    ],
 }
 
 
