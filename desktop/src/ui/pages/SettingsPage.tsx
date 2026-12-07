@@ -40,8 +40,15 @@ import {
   clampChatWidth,
 } from '../columns'
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '../icons'
-import { NAV_GROUPS, NAV_ITEMS, type Tab } from './settingsNav'
+import { NAV_GROUPS, NAV_ITEMS } from './settingsNav'
 import type { MessageKey } from '../../i18n/messages'
+import {
+  filterBuiltinIds,
+  mergeExtensionItems,
+  resolveText,
+  useShellConfig,
+  type SettingsSectionSpec,
+} from '../../shell/index.ts'
 import { useDismiss } from '../useDismiss'
 import { ZenWordmark } from '../ZenWordmark'
 import css from './SettingsPage.module.css'
@@ -446,13 +453,10 @@ export function SettingsPage() {
   const setView = useSettingsStore((state) => state.setView)
   const settingsTab = useSettingsStore((state) => state.settingsTab)
 
-  const initialTab: Tab = NAV_ITEMS.some((item) => item.id === settingsTab)
-    ? (settingsTab as Tab)
-    : 'appearance'
-  const [tab, setTab] = useState<Tab>(initialTab)
+  const [tab, setTab] = useState<string>(settingsTab || 'appearance')
   useEffect(() => {
-    if (NAV_ITEMS.some((item) => item.id === settingsTab)) {
-      setTab(settingsTab as Tab)
+    if (settingsTab !== '') {
+      setTab(settingsTab)
     }
   }, [settingsTab])
   const [query, setQuery] = useState('')
@@ -580,9 +584,37 @@ export function SettingsPage() {
     media.addEventListener('change', onChange)
     return () => media.removeEventListener('change', onChange)
   }, [])
+  const shellConfig = useShellConfig()
+  const customSections = shellConfig.slots?.settingsSections
+  const resolvedItems = useMemo(() => {
+    const builtins = filterBuiltinIds(NAV_ITEMS, shellConfig.features?.builtinSettingsTabs).map(
+      (item) => ({
+        id: item.id as string,
+        label: t(item.labelKey),
+        hint: t(item.hintKey),
+        icon: item.icon,
+        group: item.group as string,
+        keywords: item.keywords.map((key) => t(key)),
+        custom: undefined as SettingsSectionSpec | undefined,
+      }),
+    )
+    const extensions = (customSections ?? []).map((sec) => ({
+      id: sec.id,
+      label: resolveText(sec.label, sec.id),
+      hint: resolveText(sec.hint, ''),
+      icon: sec.icon,
+      group: sec.group,
+      keywords: [...(sec.keywords ?? [])],
+      custom: sec,
+    }))
+    return mergeExtensionItems(builtins, extensions)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shellConfig.features?.builtinSettingsTabs, customSections, locale])
+
   const contentRef = useRef<HTMLElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
-  const active = NAV_ITEMS.find((item) => item.id === tab) ?? NAV_ITEMS[0]
+  const active = resolvedItems.find((item) => item.id === tab) ?? resolvedItems[0]
+  const effectiveTab = active?.custom === undefined ? active?.id : ''
 
   // pi focuses the rail search without letting it scroll the content column,
   // and resets that column before paint whenever the destination changes.
@@ -594,23 +626,33 @@ export function SettingsPage() {
   }, [tab])
 
   const needle = query.trim().toLowerCase()
-  const groups = useMemo(
-    () =>
-      NAV_GROUPS.map((group) => ({
+  const groups = useMemo(() => {
+    const groupOrder: { id: string; label: string }[] = NAV_GROUPS.map((group) => ({
+      id: group.id,
+      label: t(group.labelKey),
+    }))
+    for (const item of resolvedItems) {
+      if (!groupOrder.some((g) => g.id === item.group)) {
+        groupOrder.push({
+          id: item.group,
+          label: resolveText(item.custom?.groupLabel, item.group),
+        })
+      }
+    }
+    return groupOrder
+      .map((group) => ({
         ...group,
-        items: NAV_ITEMS.filter(
+        items: resolvedItems.filter(
           (item) =>
             item.group === group.id &&
             (needle === '' ||
-              [t(item.labelKey), ...item.keywords.map((key) => t(key))].some((text) =>
-                text.toLowerCase().includes(needle),
-              )),
+              [item.label, ...item.keywords].some((text) => text.toLowerCase().includes(needle))),
         ),
-      })).filter((group) => group.items.length > 0),
+      }))
+      .filter((group) => group.items.length > 0)
     // t is recreated per render; the query and locale drive the result.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [needle, locale],
-  )
+  }, [needle, locale, resolvedItems])
 
   return (
     <div className={css.shell} data-page="settings">
@@ -641,17 +683,17 @@ export function SettingsPage() {
           ) : (
             groups.map((group) => (
               <div key={group.id} className={css.navGroup}>
-                <div className={css.navGroupLabel}>{t(group.labelKey)}</div>
+                <div className={css.navGroupLabel}>{group.label}</div>
                 {group.items.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     className={css.navItem}
-                    data-active={item.id === tab || undefined}
+                    data-active={item.id === active?.id || undefined}
                     onClick={() => setTab(item.id)}
                   >
                     <span className={css.navIcon}>{item.icon}</span>
-                    <span className={css.navLabel}>{t(item.labelKey)}</span>
+                    <span className={css.navLabel}>{item.label}</span>
                   </button>
                 ))}
               </div>
@@ -674,17 +716,20 @@ export function SettingsPage() {
 
       <main className={css.content} ref={contentRef}>
         <div className={`${css.contentInner} ${css.contentEnter}`}>
-          <header className={css.pageHeader}>
-            <span className={css.pageIcon} aria-hidden>
-              {active.icon}
-            </span>
-            <div className={css.pageHeading}>
-              <h1 className={css.sectionTitle}>{t(active.labelKey)}</h1>
-              <p className={css.pageSubtitle}>{t(active.hintKey)}</p>
-            </div>
-          </header>
+          {active !== undefined && (
+            <header className={css.pageHeader}>
+              <span className={css.pageIcon} aria-hidden>
+                {active.icon}
+              </span>
+              <div className={css.pageHeading}>
+                <h1 className={css.sectionTitle}>{active.label}</h1>
+                {active.hint !== '' && <p className={css.pageSubtitle}>{active.hint}</p>}
+              </div>
+            </header>
+          )}
+          {active?.custom !== undefined && <active.custom.render />}
 
-          {tab === 'appearance' && (
+          {effectiveTab === 'appearance' && (
             <div className={css.stack}>
               <Card title={t('settings.interface')}>
                 <Row wide title={t('settings.themePalette')} detail={t('settings.themePaletteHint')}>
@@ -746,43 +791,43 @@ export function SettingsPage() {
             </div>
           )}
 
-          {tab === 'models' && (
+          {effectiveTab === 'models' && (
             <Suspense fallback={null}>
               <ModelSettings />
             </Suspense>
           )}
 
-          {tab === 'skills' && (
+          {effectiveTab === 'skills' && (
             <Suspense fallback={null}>
               <SkillSettings />
             </Suspense>
           )}
 
-          {tab === 'limits' && (
+          {effectiveTab === 'limits' && (
             <Suspense fallback={null}>
               <LimitSettings />
             </Suspense>
           )}
 
-          {tab === 'mcp' && (
+          {effectiveTab === 'mcp' && (
             <Suspense fallback={null}>
               <McpSettings />
             </Suspense>
           )}
 
-          {tab === 'plugins' && (
+          {effectiveTab === 'plugins' && (
             <Suspense fallback={null}>
               <PluginSettings />
             </Suspense>
           )}
 
-          {tab === 'projects' && (
+          {effectiveTab === 'projects' && (
             <Suspense fallback={null}>
               <ProjectSettings />
             </Suspense>
           )}
 
-          {tab === 'conversation' && (
+          {effectiveTab === 'conversation' && (
             <div className={css.stack}>
               <Card
                 title={t('settings.chatDisplay')}
@@ -915,7 +960,7 @@ export function SettingsPage() {
             </div>
           )}
 
-          {tab === 'about' && (
+          {effectiveTab === 'about' && (
             <div className={css.aboutHero}>
               <ZenWordmark height={28} />
               <div className={css.aboutVersion}>

@@ -70,6 +70,19 @@ export function initialState(): Promise<InitialState> {
 
 type EventHandler = (frame: ServerFrame) => void
 
+export interface ExtTarget {
+  project?: string
+  session?: string
+}
+
+export interface ExtEventNotification {
+  ns: string
+  op: string
+  data: Record<string, unknown>
+  project?: string
+  session?: string
+}
+
 /** Kinds whose request must stay session-free: host-level ops that route by
  * other fields, and `terminal`, whose `session` is a shell token — tagging it
  * would break every terminal op. Caller-set `session` fields always win. */
@@ -282,6 +295,7 @@ export class RpcClient {
       payload.type !== 'hello' &&
       payload.type !== 'project' &&
       !PROJECT_OVERRIDE_EXEMPT.has(String(payload.type)) &&
+      !('project' in payload) &&
       this.project !== null
     // Session-scoped requests name the on-screen session so the host serves
     // this session's slot even when another one is active. A caller that
@@ -301,6 +315,70 @@ export class RpcClient {
         id,
       },
       timeoutMs: timeoutMs ?? null,
+    })
+  }
+
+  /** Invoke a Host- or Slot-scoped ``ext`` RPC operation. */
+  async ext<T = Record<string, unknown>>(
+    ns: string,
+    op: string,
+    params?: Record<string, unknown>,
+    target?: ExtTarget,
+  ): Promise<T> {
+    const frame = await this.send<Record<string, unknown>>({
+      type: 'ext',
+      ns,
+      op,
+      ...(params !== undefined ? { params } : {}),
+      ...(target?.project !== undefined ? { project: target.project } : {}),
+      ...(target?.session !== undefined ? { session: target.session } : {}),
+    })
+    if (frame.type === 'error' || frame.ok === false) {
+      const msg = typeof frame.message === 'string' && frame.message !== ''
+        ? frame.message
+        : `ext ${ns}.${op} failed`
+      const err = new Error(msg) as Error & {
+        code?: string
+        params?: Record<string, unknown>
+      }
+      if (typeof frame.code === 'string') err.code = frame.code
+      if (frame.params !== null && typeof frame.params === 'object') {
+        err.params = frame.params as Record<string, unknown>
+      }
+      throw err
+    }
+    return (frame.data ?? {}) as T
+  }
+
+  /** Subscribe to ``ext_event`` frames matching ``ns`` (and optional ``op``). */
+  onExtEvent(
+    ns: string,
+    op: string | null,
+    handler: (event: ExtEventNotification) => void,
+  ): () => void {
+    return this.onFrame((frame) => {
+      if (frame.type !== 'event') return
+      const ev = frame.event
+      if (ev.type !== 'ext_event') return
+      const raw = ev.data
+      if (raw === null || typeof raw !== 'object') return
+      const record = raw as Record<string, unknown>
+      const eventNs = typeof record.ns === 'string' ? record.ns : ''
+      const eventOp = typeof record.op === 'string' ? record.op : ''
+      if (eventNs !== ns) return
+      if (op !== null && eventOp !== op) return
+      const rawData = record.data
+      const data =
+        rawData !== null && typeof rawData === 'object'
+          ? (rawData as Record<string, unknown>)
+          : {}
+      handler({
+        ns: eventNs,
+        op: eventOp,
+        data,
+        ...(typeof frame.project === 'string' ? { project: frame.project } : {}),
+        ...(typeof frame.session === 'string' ? { session: frame.session } : {}),
+      })
     })
   }
 

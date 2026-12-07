@@ -234,6 +234,7 @@ export type WorkPanelTabKind =
   | 'terminal'
   | 'browser'
   | 'subagent'
+  | (string & {})
 
 export interface WorkPanelTab {
   id: string
@@ -276,7 +277,7 @@ interface WorkPanelState {
   setOverviewOpen(open: boolean): void
   toggleOverview(): void
   toggleFullscreen(): void
-  showTab(kind: 'git' | 'files' | 'memory' | 'terminal' | 'browser'): void
+  showTab(kind: string): void
   openFile(path: string): void
   consumeFileRequest(): void
   activate(id: string): void

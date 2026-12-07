@@ -6,7 +6,8 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import type { ToolNode } from '../../state/chatStore'
 import { useAppStore } from '../../state/appStore'
-import { useWorkPanelStore } from '../../state/stores'
+import { useSessionStore, useWorkPanelStore } from '../../state/stores'
+import { useShellSlots } from '../../shell/index.ts'
 import { useT } from '../../i18n/locale'
 import type { FsReadResult, WorkspaceFile } from '../../rpc/types'
 import { toWorkspacePath } from '../../shared/workspacePath.ts'
@@ -208,6 +209,13 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
       .catch(() => setImageState('error'))
   }, [open, imagePath, hasInline])
 
+  const inlineRenderer = useShellSlots().chatInlineRenderer
+  const currentSessionPath = useSessionStore((state) => state.currentPath)
+  const inlineContent = inlineRenderer?.({
+    kind: 'tool',
+    node,
+    sessionPath: currentSessionPath,
+  })
   return (
     <div
       ref={rootRef}
@@ -357,6 +365,7 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
           )}
         </div>
       )}
+      {inlineContent != null && <div data-chat-inline-slot="tool">{inlineContent}</div>}
       {zoomPane !== null && target !== null && zoomSrc !== null && (
         <ImageLightbox src={zoomSrc} alt={target.path} mount={zoomPane} onClose={() => setZoomPane(null)} />
       )}

@@ -34,6 +34,7 @@ import { parseBootOverride } from './state/bootMode'
 import { SessionPanes } from './ui/panes/SessionPanes'
 import { SIDEBAR_DEFAULT, RIGHTBAR_DEFAULT, clampChatWidth } from './ui/columns'
 import { PixelDial } from './ui/PixelDial'
+import { useShellSlots } from './shell/index.ts'
 import css from './App.module.css'
 
 const SIDEBAR_KEY = 'zen.sidebar.width'
@@ -90,7 +91,9 @@ function stripText(
 
 export function App() {
   const t = useT()
+  const slots = useShellSlots()
   const connection = useAppStore((state) => state.connection)
+  const projectRoot = useAppStore((state) => state.project)
   const switching = useAppStore((state) => state.switching)
   const connect = useAppStore((state) => state.connect)
   const collapsed = useSettingsStore((state) => state.sidebarCollapsed)
@@ -289,8 +292,8 @@ export function App() {
     )
   }
 
-  if (view === 'automations') {
-    return (
+  const readyContent =
+    view === 'automations' ? (
       <AppFrame
         sidebarOpen={bootOverride !== null ? false : !collapsed}
         sidebarWidth={sidebarWidth}
@@ -329,87 +332,91 @@ export function App() {
           <AutomationsPage />
         </Suspense>
       </AppFrame>
-    )
-  }
-
-  if (view === 'settings') {
-    return (
+    ) : view === 'settings' ? (
       <Suspense fallback={null}>
         <SettingsPage />
       </Suspense>
+    ) : (
+      <>
+        <AppFrame
+          sidebarOpen={bootOverride !== null ? false : !collapsed}
+          sidebarWidth={sidebarWidth}
+          onSidebarWidth={(width) => {
+            setSidebarWidth(width)
+            persistWidth(SIDEBAR_KEY, width)
+          }}
+          onSidebarToggle={() => setCollapsed(!collapsed)}
+          rightbarOpen={rightbarOpen}
+          rightbarWidth={rightbarWidth}
+          fullscreen={rightbarFullscreen}
+          topbar={
+            <ConversationTopbar
+              collapsed={collapsed}
+              sidebarWidth={sidebarWidth}
+              detached={bootOverride !== null}
+              onToggleSidebar={() => setCollapsed(!collapsed)}
+            />
+          }
+          sidebar={bootOverride === null ? <Sidebar /> : null}
+          rightbar={
+            <Suspense fallback={null}>
+              <RightPanel
+                width={rightbarWidth}
+                onWidth={(width) => {
+                  setRightbarWidth(width)
+                  persistWidth(RIGHTBAR_KEY, width)
+                }}
+                onClose={() => useWorkPanelStore.getState().closePanel()}
+              />
+            </Suspense>
+          }
+        >
+          <>
+            {openPanes.length >= 2 ? (
+              <SessionPanes />
+            ) : (
+              <>
+                <SessionView key={sessionPath ?? 'none'} sessionPath={sessionPath} />
+                {!rightbarOpen && overviewOpen && (
+                  <Suspense fallback={null}>
+                    <OverviewSurface mode="compact" />
+                  </Suspense>
+                )}
+                {composable && <ComposerDock />}
+              </>
+            )}
+          </>
+          {switching !== null && (
+            <div
+              className={css.switchingBar}
+              data-switching={switching.path}
+              role="status"
+              aria-live="polite"
+              title={stripText(switching, sessions, t)}
+            >
+              {/* A project switch replaces the runtime without unmounting the shell:
+                  the old conversation keeps painting until the new snapshot lands
+                  and this strip is the only chrome that says "working". A session
+                  bind (first write on an unheld view) says "preparing" instead. */}
+              <span className={css.switchingLabel}>{stripText(switching, sessions, t)}</span>
+            </div>
+          )}
+        </AppFrame>
+        <Suspense fallback={null}>
+          <CommandPalette />
+        </Suspense>
+      </>
+    )
+
+  const StartupGate = slots.startupGate
+  if (StartupGate !== undefined) {
+    return (
+      <StartupGate connection={connection} projectRoot={projectRoot}>
+        {readyContent}
+      </StartupGate>
     )
   }
-  return (
-    <>
-      <AppFrame
-      sidebarOpen={bootOverride !== null ? false : !collapsed}
-      sidebarWidth={sidebarWidth}
-      onSidebarWidth={(width) => {
-        setSidebarWidth(width)
-        persistWidth(SIDEBAR_KEY, width)
-      }}
-      onSidebarToggle={() => setCollapsed(!collapsed)}
-      rightbarOpen={rightbarOpen}
-      rightbarWidth={rightbarWidth}
-      fullscreen={rightbarFullscreen}
-      topbar={
-        <ConversationTopbar
-          collapsed={collapsed}
-          sidebarWidth={sidebarWidth}
-          detached={bootOverride !== null}
-          onToggleSidebar={() => setCollapsed(!collapsed)}
-        />
-      }
-      sidebar={bootOverride === null ? <Sidebar /> : null}
-      rightbar={
-        <Suspense fallback={null}>
-          <RightPanel
-            width={rightbarWidth}
-            onWidth={(width) => {
-              setRightbarWidth(width)
-              persistWidth(RIGHTBAR_KEY, width)
-            }}
-            onClose={() => useWorkPanelStore.getState().closePanel()}
-          />
-        </Suspense>
-      }
-    >
-        <>
-          {openPanes.length >= 2 ? (
-            <SessionPanes />
-          ) : (
-            <>
-              <SessionView key={sessionPath ?? 'none'} sessionPath={sessionPath} />
-              {!rightbarOpen && overviewOpen && (
-                <Suspense fallback={null}>
-                  <OverviewSurface mode="compact" />
-                </Suspense>
-              )}
-              {composable && <ComposerDock />}
-            </>
-          )}
-        </>
-      {switching !== null && (
-        <div
-          className={css.switchingBar}
-          data-switching={switching.path}
-          role="status"
-          aria-live="polite"
-          title={stripText(switching, sessions, t)}
-        >
-          {/* A project switch replaces the runtime without unmounting the shell:
-              the old conversation keeps painting until the new snapshot lands
-              and this strip is the only chrome that says "working". A session
-              bind (first write on an unheld view) says "preparing" instead. */}
-          <span className={css.switchingLabel}>{stripText(switching, sessions, t)}</span>
-        </div>
-      )}
-      </AppFrame>
-      <Suspense fallback={null}>
-      <CommandPalette />
-      </Suspense>
-    </>
-  )
+  return readyContent
 }
 
 /** The composer floats over the center column; the pane carries the dock's

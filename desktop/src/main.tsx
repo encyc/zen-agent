@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles/tokens.css'
 import './styles/themes.css'
 import './styles/base.css'
-import { App } from './App'
+import { ZenShellApp } from './shell/index.ts'
 import { ErrorBoundary } from './ErrorBoundary'
 import { BOOT_REVEAL_FALLBACK_MS } from './state/shellWindow.ts'
 import { showShellWindow } from './state/windowShow.ts'
@@ -32,7 +32,7 @@ async function bootstrap(root: HTMLElement): Promise<void> {
   createRoot(root).render(
     <React.StrictMode>
       <ErrorBoundary>
-        <App />
+        <ZenShellApp />
       </ErrorBoundary>
     </React.StrictMode>,
   )

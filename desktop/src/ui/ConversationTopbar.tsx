@@ -19,6 +19,7 @@ import { captureChatState } from './pages/navigation'
 import { PixelDial } from './PixelDial'
 import { ZenWordmark } from './ZenWordmark'
 import { Tooltip } from './primitives'
+import { useShellConfig } from '../shell/index.ts'
 import css from './ConversationTopbar.module.css'
 
 interface ConversationTopbarProps {
@@ -33,6 +34,15 @@ interface ConversationTopbarProps {
 
 export function ConversationTopbar(props: ConversationTopbarProps) {
   const t = useT()
+  const shellConfig = useShellConfig()
+  const TopbarRight = shellConfig.slots?.topbarRight
+  const brand = shellConfig.brand
+  const brandLogo =
+    brand?.logo === undefined
+      ? <PixelDial size={16} />
+      : typeof brand.logo === 'function'
+        ? brand.logo({ size: 16 })
+        : brand.logo
   const sessions = useSessionStore((state) => state.sessions)
   const currentPath = useSessionStore((state) => state.currentPath)
   const current = sessions.find((session) => session.path === currentPath) ?? null
@@ -95,9 +105,13 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
       >
         <div className={css.brand} data-tauri-drag-region>
           <div className={css.brandMark} aria-hidden>
-            <PixelDial size={16} />
+            {brandLogo}
           </div>
-          <ZenWordmark height={12} />
+          {brand?.title !== undefined ? (
+            <span className={css.titleStatic}>{brand.title}</span>
+          ) : (
+            <ZenWordmark height={12} />
+          )}
         </div>
         <div className={css.leftActions}>
           {!props.detached && (
@@ -189,6 +203,7 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
       </div>
 
       <div className={css.right}>
+        {TopbarRight !== undefined && <TopbarRight />}
         {!rightbarOpen && props.pageTitle === undefined && (
           <Tooltip
             label={overviewOpen ? t('panel.overview.hide') : t('panel.overview.show')}

@@ -41,6 +41,7 @@ import {
   XIcon,
 } from '../icons'
 import { OverviewSurface } from './OverviewSurface'
+import { filterBuiltinIds, resolveText, useShellConfig } from '../../shell/index.ts'
 import css from './RightPanel.module.css'
 
 // Only the active tab's panel ships in the rail chunk; the other four load on
@@ -110,6 +111,21 @@ function clampPanel(px: number): number {
 
 export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
   const t = useT()
+  const shellConfig = useShellConfig()
+  const customTabs = shellConfig.slots?.rightbarTabs ?? []
+  const allowedBuiltins = filterBuiltinIds(TOOL_TABS, shellConfig.features?.builtinRightbarTabs)
+  const launcherItems = [
+    ...allowedBuiltins.map((entry) => ({
+      id: entry.kind,
+      label: t(entry.label),
+      Icon: entry.Icon,
+    })),
+    ...customTabs.map((entry) => ({
+      id: entry.id,
+      label: resolveText(entry.label, entry.id),
+      Icon: entry.icon,
+    })),
+  ]
   const status = useStatusStore((state) => state.status)
   const tabs = useWorkPanelStore((state) => state.tabs)
   const activeId = useWorkPanelStore((state) => state.activeId)
@@ -141,11 +157,15 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
 
   const labelFor = (tab: (typeof tabs)[number]): string => {
     if (tab.kind === 'subagent') return subagentName(tab.callId, tab.name)
+    const custom = customTabs.find((entry) => entry.id === tab.kind)
+    if (custom !== undefined) return resolveText(custom.label, custom.id)
     const tool = TOOL_TABS.find((entry) => entry.kind === tab.kind)
     return tool === undefined ? tab.kind : t(tool.label)
   }
 
   const iconFor = (kind: string) => {
+    const custom = customTabs.find((entry) => entry.id === kind)
+    if (custom !== undefined) return custom.icon
     const tool = TOOL_TABS.find((entry) => entry.kind === kind)
     return tool?.Icon ?? BotIcon
   }
@@ -316,21 +336,21 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
           </button>
           {launcher && (
             <div className={css.launcher} role="menu">
-              {TOOL_TABS.map(({ kind, label, Icon }) => (
+              {launcherItems.map(({ id, label, Icon }) => (
                 <button
-                  key={kind}
+                  key={id}
                   type="button"
                   role="menuitem"
                   className={css.launcherRow}
-                  data-launcher-item={kind}
+                  data-launcher-item={id}
                   onClick={() => {
-                    showTab(kind)
+                    showTab(id)
                     setLauncher(false)
                   }}
                 >
                   <Icon size={13} />
-                  <span>{t(label)}</span>
-                  {tabs.some((entry) => entry.id === kind) && (
+                  <span>{label}</span>
+                  {tabs.some((entry) => entry.id === id) && (
                     <span className={css.launcherOpen} />
                   )}
                 </button>
@@ -368,9 +388,18 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
             <FilesPanel />
           ) : activeTab.kind === 'browser' ? (
             <BrowserPanel />
-          ) : (
+          ) : activeTab.kind === 'git' ? (
             <GitPanel width={effectiveWidth} />
-          )}
+          ) : (() => {
+            const CustomTab = customTabs.find((entry) => entry.id === activeTab.kind)
+            return CustomTab !== undefined ? (
+              <CustomTab.render
+                tabId={activeTab.id}
+                effectiveWidth={effectiveWidth}
+                fullscreen={fullscreen}
+              />
+            ) : null
+          })()}
         </Suspense>
       </div>
     </div>

@@ -10,7 +10,8 @@
 import { memo, useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import clsx from 'clsx'
 import type { AssistantNode } from '../../state/chatStore'
-import { useSettingsStore, useWorkPanelStore } from '../../state/stores'
+import { useSessionStore, useSettingsStore, useWorkPanelStore } from '../../state/stores'
+import { useShellSlots } from '../../shell/index.ts'
 import { useT } from '../../i18n/locale'
 import { copyText } from '../clipboard'
 import { ChevronRightIcon, SparkIcon } from '../icons'
@@ -46,6 +47,9 @@ export const AssistantNodeView = memo(function AssistantNodeView({
   anchor?: string
 }) {
   const t = useT()
+  const inlineRenderer = useShellSlots().chatInlineRenderer
+  const sessionPath = useSessionStore((state) => state.currentPath)
+  const inlineContent = inlineRenderer?.({ kind: 'assistant', node, sessionPath })
   const showThinking = useSettingsStore((state) => state.showThinking)
   const autoCollapseThinking = useSettingsStore((state) => state.autoCollapseThinking)
   const labels = { copy: t('chat.copy'), copied: t('chat.copied') }
@@ -135,6 +139,7 @@ export const AssistantNodeView = memo(function AssistantNodeView({
       {duration !== '' && !node.streaming && (
         <div className={css.meta}>{duration}</div>
       )}
+      {inlineContent != null && <div data-chat-inline-slot="assistant">{inlineContent}</div>}
       {!node.streaming && (
         <TurnActions text={node.text} canRetry={canRetry} onRetry={onRetry} />
       )}

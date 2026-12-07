@@ -19,14 +19,25 @@ import {
 import { Notifications } from './Notifications'
 import { captureChatState } from './pages/navigation'
 import { SidebarCoding } from './SidebarCoding'
+import { useShellConfig } from '../shell/index.ts'
 import css from './Sidebar.module.css'
 
 export function Sidebar() {
+  const config = useShellConfig()
+  const SidebarBody = config.slots?.sidebarBody
+  const SidebarFooter = config.slots?.sidebarFooter
+
   return (
     <div className={css.root} data-shell-sidebar>
       <TopNav />
 
-      <SidebarCoding />
+      {SidebarBody !== undefined ? (
+        <SidebarBody defaultBody={<SidebarCoding />} />
+      ) : (
+        <SidebarCoding />
+      )}
+
+      {SidebarFooter !== undefined && <SidebarFooter />}
 
       <Footer />
     </div>
@@ -35,55 +46,71 @@ export function Sidebar() {
 
 function TopNav() {
   const t = useT()
+  const features = useShellConfig().features
+  const showNewChat = features?.newChatButton !== false
+  const showAutomations = features?.automationsNav !== false
+  const showPlugins = features?.pluginsNav !== false
   const view = useSettingsStore((state) => state.view)
   const setView = useSettingsStore((state) => state.setView)
   const openSettings = useSettingsStore((state) => state.openSettings)
   const newSession = useAppStore((state) => state.newSession)
   const automationsActive = view === 'automations'
 
+  if (!showNewChat && !showAutomations && !showPlugins) {
+    return null
+  }
+
   return (
     <div className={css.navWrap}>
-      <button
-        type="button"
-        className={css.newChatButton}
-        data-sidebar-new
-        onClick={() => {
-          showConversation()
-          void newSession()
-        }}
-      >
-        <PlusIcon size={14} />
-        <span>{t('sidebar.new')}</span>
-      </button>
-
-      <div className={css.navList}>
+      {showNewChat && (
         <button
           type="button"
-          className={automationsActive ? `${css.navRow} ${css.navRowActive}` : css.navRow}
-          data-sidebar-nav="automations"
-          aria-current={automationsActive ? 'page' : undefined}
+          className={css.newChatButton}
+          data-sidebar-new
           onClick={() => {
-            captureChatState()
-            setView('automations')
+            showConversation()
+            void newSession()
           }}
         >
-          <ActivityIcon size={14} />
-          <span>{t('panel.automations.title')}</span>
+          <PlusIcon size={14} />
+          <span>{t('sidebar.new')}</span>
         </button>
+      )}
 
-        <button
-          type="button"
-          className={css.navRow}
-          data-sidebar-nav="plugins"
-          onClick={() => {
-            captureChatState()
-            openSettings('plugins')
-          }}
-        >
-          <BotIcon size={14} />
-          <span>{t('panel.overview.plugins')}</span>
-        </button>
-      </div>
+      {(showAutomations || showPlugins) && (
+        <div className={css.navList}>
+          {showAutomations && (
+            <button
+              type="button"
+              className={automationsActive ? `${css.navRow} ${css.navRowActive}` : css.navRow}
+              data-sidebar-nav="automations"
+              aria-current={automationsActive ? 'page' : undefined}
+              onClick={() => {
+                captureChatState()
+                setView('automations')
+              }}
+            >
+              <ActivityIcon size={14} />
+              <span>{t('panel.automations.title')}</span>
+            </button>
+          )}
+
+          {showPlugins && (
+            <button
+              type="button"
+              className={css.navRow}
+              data-sidebar-nav="plugins"
+              onClick={() => {
+                captureChatState()
+                openSettings('plugins')
+              }}
+            >
+              <BotIcon size={14} />
+              <span>{t('panel.overview.plugins')}</span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
