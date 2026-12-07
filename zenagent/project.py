@@ -33,12 +33,15 @@ __all__ = [
     "ProjectMeta",
     "ProjectRelocation",
     "all_session_dirs",
+    "app_dir_name",
+    "configure_app_dirs",
     "find_project_root",
     "legacy_sessions_dir",
     "load_project_meta",
     "project_backups_dir",
     "project_config_path",
     "project_dir",
+    "project_dotdir_name",
     "project_key",
     "project_key_for_session",
     "project_mcp_path",
@@ -46,17 +49,79 @@ __all__ = [
     "project_sessions_dir",
     "projects_root",
     "relocate_project",
+    "reset_app_dirs",
     "write_project_meta",
     "zenagent_home",
 ]
 
 _HASH_LENGTH = 8
 _SLUG_KEEP = re.compile(r"[^a-z0-9._-]+")
+_HOME_DIR_NAME = ".zenagent"
+_PROJECT_DIR_NAME = ".zenagent"
+_DIRS_CONFIGURED = False
+
+
+def _validate_dotdir_name(name: str, *, label: str) -> str:
+    if (
+        not isinstance(name, str)
+        or len(name) < 2
+        or not name.startswith(".")
+        or "/" in name
+        or "\\" in name
+        or ".." in name
+        or any(ch.isspace() for ch in name)
+    ):
+        raise ValueError(
+            f"{label} must be a single-segment hidden directory name starting with '.' (got {name!r})"
+        )
+    return name
+
+
+def configure_app_dirs(
+    home_dir_name: str = ".zenagent",
+    project_dir_name: str | None = None,
+) -> None:
+    """Configure the process-wide app home and project dotdir names."""
+    global _HOME_DIR_NAME, _PROJECT_DIR_NAME, _DIRS_CONFIGURED
+    home_name = _validate_dotdir_name(home_dir_name, label="home_dir_name")
+    proj_name = (
+        home_name
+        if project_dir_name is None
+        else _validate_dotdir_name(project_dir_name, label="project_dir_name")
+    )
+    if _DIRS_CONFIGURED and (
+        home_name != _HOME_DIR_NAME or proj_name != _PROJECT_DIR_NAME
+    ):
+        raise RuntimeError(
+            f"app directories already configured as ({_HOME_DIR_NAME!r}, {_PROJECT_DIR_NAME!r}); "
+            f"cannot switch to ({home_name!r}, {proj_name!r}) in the same process"
+        )
+    _HOME_DIR_NAME = home_name
+    _PROJECT_DIR_NAME = proj_name
+    _DIRS_CONFIGURED = True
+
+
+def reset_app_dirs() -> None:
+    """Reset app directory names back to defaults (for test cleanup only)."""
+    global _HOME_DIR_NAME, _PROJECT_DIR_NAME, _DIRS_CONFIGURED
+    _HOME_DIR_NAME = ".zenagent"
+    _PROJECT_DIR_NAME = ".zenagent"
+    _DIRS_CONFIGURED = False
+
+
+def app_dir_name() -> str:
+    """Current machine-wide state directory name under ``$HOME``."""
+    return _HOME_DIR_NAME
+
+
+def project_dotdir_name() -> str:
+    """Current per-project dot-directory name under ``<root>/``."""
+    return _PROJECT_DIR_NAME
 
 
 def zenagent_home() -> Path:
     """Machine-wide state directory (tests monkeypatch this single point)."""
-    return Path.home() / ".zenagent"
+    return Path.home() / _HOME_DIR_NAME
 
 
 def projects_root() -> Path:
@@ -114,13 +179,13 @@ def project_backups_dir(cwd: Path | str | None = None) -> Path:
 
 
 def project_config_path(cwd: Path | str | None = None) -> Path:
-    """Committable project config override: ``<root>/.zenagent/config.toml``."""
-    return find_project_root(cwd) / ".zenagent" / "config.toml"
+    """Committable project config override: ``<root>/<dotdir>/config.toml``."""
+    return find_project_root(cwd) / _PROJECT_DIR_NAME / "config.toml"
 
 
 def project_mcp_path(cwd: Path | str | None = None) -> Path:
-    """Committable project MCP definitions: ``<root>/.zenagent/mcp.json``."""
-    return find_project_root(cwd) / ".zenagent" / "mcp.json"
+    """Committable project MCP definitions: ``<root>/<dotdir>/mcp.json``."""
+    return find_project_root(cwd) / _PROJECT_DIR_NAME / "mcp.json"
 
 
 @dataclass

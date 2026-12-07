@@ -69,10 +69,12 @@ _DEV_ONLY, _PRE_RELEASE, _FINAL, _POST_RELEASE = 0, 1, 2, 3
 
 def cache_path() -> Path:
     """Where the last PyPI answer is cached."""
+    from zenagent.project import zenagent_home
+
     override = os.environ.get("ZENAGENT_UPDATE_CACHE_PATH")
     if override:
         return Path(override)
-    return Path.home() / ".zenagent" / "update.json"
+    return zenagent_home() / "update.json"
 
 
 def is_disabled() -> bool:

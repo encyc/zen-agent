@@ -33,7 +33,9 @@ _ACTIONS = frozenset(DEFAULT_KEYBINDINGS)
 
 
 def keybindings_path() -> Path:
-    return Path.home() / ".zenagent" / "keybindings.json"
+    from zenagent.project import zenagent_home
+
+    return zenagent_home() / "keybindings.json"
 
 
 def load_keybindings(

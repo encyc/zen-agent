@@ -1,0 +1,80 @@
+import importlib
+from pathlib import Path
+
+import pytest
+
+from zenagent import context_files, project, settings, skills, templates
+from zenagent.agent.memory_store import MemoryStore
+from zenagent.app import safety
+from zenagent.mcp import config as mcp_config
+from zenagent.plugins import discovery as plugin_discovery
+
+
+def test_configure_app_dirs_redirects_all_state_and_project_paths(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.delenv("ZENAGENT_SETTINGS_PATH", raising=False)
+    # Reload modules whose path helpers are monkeypatched by autouse fixtures in conftest.
+    importlib.reload(project)
+    importlib.reload(settings)
+    importlib.reload(plugin_discovery)
+    try:
+        project.configure_app_dirs(".lingqi")
+        assert project.app_dir_name() == ".lingqi"
+        assert project.project_dotdir_name() == ".lingqi"
+        assert project.zenagent_home() == tmp_path / ".lingqi"
+        assert settings.settings_path() == tmp_path / ".lingqi" / "settings.json"
+        assert settings.config_path() == tmp_path / ".lingqi" / "config.toml"
+        assert mcp_config.config_path() == tmp_path / ".lingqi" / "mcp.json"
+        assert (
+            plugin_discovery.installed_root()
+            == tmp_path / ".lingqi" / "plugins" / "installed"
+        )
+        repo = tmp_path / "book"
+        (repo / ".git").mkdir(parents=True)
+        assert project.project_config_path(repo) == repo / ".lingqi" / "config.toml"
+        assert project.project_mcp_path(repo) == repo / ".lingqi" / "mcp.json"
+        assert MemoryStore(repo).memory_dir == repo / ".lingqi" / "memory"
+        roots_no_shared = skills.default_skill_roots(repo, include_shared=False)
+        assert roots_no_shared == [
+            repo / ".lingqi" / "skills",
+            tmp_path / ".lingqi" / "skills",
+        ]
+        assert templates.default_template_roots(repo) == [
+            repo / ".lingqi" / "commands",
+            tmp_path / ".lingqi" / "commands",
+        ]
+        (repo / ".lingqi").mkdir(parents=True, exist_ok=True)
+        (repo / ".lingqi" / "AGENTS.md").write_text("novel rules", encoding="utf-8")
+        assert context_files.discover_context_files(repo) == [
+            repo / ".lingqi" / "AGENTS.md"
+        ]
+    finally:
+        project.reset_app_dirs()
+
+
+def test_configure_app_dirs_rejects_conflicting_reconfigure():
+    try:
+        project.configure_app_dirs(".lingqi")
+        project.configure_app_dirs(".lingqi")  # idempotent
+        with pytest.raises(RuntimeError):
+            project.configure_app_dirs(".other")
+    finally:
+        project.reset_app_dirs()
+
+
+def test_app_home_dir_is_protected_by_safety_and_readable_for_skills(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    try:
+        project.configure_app_dirs(".lingqi")
+        repo = tmp_path / "book"
+        repo.mkdir()
+        policy = safety.GuardPolicy(workspace=repo)
+        secret = tmp_path / ".lingqi" / "settings.json"
+        skill_doc = tmp_path / ".lingqi" / "skills" / "plot" / "SKILL.md"
+        assert safety.classify_write_path(secret, policy)[0] == "protected"
+        assert safety.classify_read_path(secret, policy)[0] == "protected"
+        assert safety.classify_read_path(skill_doc, policy)[0] == "outside"
+    finally:
+        project.reset_app_dirs()

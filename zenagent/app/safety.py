@@ -228,12 +228,19 @@ def _is_under(path: Path, roots: Iterable[Path]) -> bool:
     return any(path.is_relative_to(root) for root in roots)
 
 
+def _protected_home_dirs() -> tuple[str, ...]:
+    app_dir = project.app_dir_name()
+    if app_dir in _PROTECTED_HOME_DIRS:
+        return _PROTECTED_HOME_DIRS
+    return (app_dir, *_PROTECTED_HOME_DIRS)
+
+
 def _protected_roots() -> tuple[Path, ...]:
     """Credential locations under the *current* home, resolved per call."""
     home = Path.home()
     return tuple(
         _resolved(home / relative)
-        for relative in (*_PROTECTED_HOME_DIRS, *_PROTECTED_HOME_FILES)
+        for relative in (*_protected_home_dirs(), *_PROTECTED_HOME_FILES)
     )
 
 
@@ -262,11 +269,12 @@ def _is_protected_read(path: Path) -> bool:
     """
     if not _is_protected(path):
         return False
-    root = _resolved(Path.home() / ".zenagent")
-    if not path.is_relative_to(root):
-        return True
-    parts = path.relative_to(root).parts
-    return not (parts and parts[0] in _READABLE_ZENAGENT_SUBDIRS)
+    for home_name in { ".zenagent", project.app_dir_name() }:
+        root = _resolved(Path.home() / home_name)
+        if path.is_relative_to(root):
+            parts = path.relative_to(root).parts
+            return not (parts and parts[0] in _READABLE_ZENAGENT_SUBDIRS)
+    return True
 
 
 def workspace_root(cwd: Path | str | None = None) -> Path:

@@ -15,7 +15,9 @@ __all__ = ["discover_plugins", "installed_root"]
 
 
 def installed_root() -> Path:
-    return Path.home() / ".zenagent" / "plugins" / "installed"
+    from zenagent.project import zenagent_home
+
+    return zenagent_home() / "plugins" / "installed"
 
 
 def discover_plugins(

@@ -96,7 +96,10 @@ def default_template_roots(cwd: Path) -> list[Path]:
     Like skills, the project directory is the nearest ``.git`` ancestor, so
     subdirectory launches still see the repository's templates.
     """
-    from zenagent.project import find_project_root
+    from zenagent.project import find_project_root, project_dotdir_name, zenagent_home
 
     root = find_project_root(cwd)
-    return [root / ".zenagent" / "commands", Path.home() / ".zenagent" / "commands"]
+    return [
+        root / project_dotdir_name() / "commands",
+        zenagent_home() / "commands",
+    ]

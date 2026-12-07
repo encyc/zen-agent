@@ -51,9 +51,13 @@ def discover_context_files(start: Path) -> list[Path]:
         # No project boundary: do not inherit instructions from / or $HOME.
         ancestors = [Path(start).resolve()]
 
+    from zenagent.project import project_dotdir_name
+
+    dotdir = project_dotdir_name()
+    names = ("AGENTS.md", "CLAUDE.md", f"{dotdir}/AGENTS.md")
     found: list[Path] = []
     for directory in reversed(ancestors):  # root first, cwd last
-        for name in CONTEXT_FILE_NAMES:
+        for name in names:
             candidate = directory / name
             if candidate.is_file():
                 found.append(candidate)

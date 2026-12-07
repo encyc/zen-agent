@@ -344,9 +344,17 @@ def default_policy(
     home = Path.home().expanduser().resolve()
     tmp = sandbox_temp_dir()
 
-    denied_dirs = _logical_and_resolved(home / rel for rel in _PROTECTED_HOME_DIRS)
+    from zenagent.project import app_dir_name
+
+    app_dir = app_dir_name()
+    protected_dirs = (
+        _PROTECTED_HOME_DIRS
+        if app_dir in _PROTECTED_HOME_DIRS
+        else (app_dir, *_PROTECTED_HOME_DIRS)
+    )
+    denied_dirs = _logical_and_resolved(home / rel for rel in protected_dirs)
     denied_files = _logical_and_resolved(home / rel for rel in _PROTECTED_HOME_FILES)
-    zen_home = home / ".zenagent"
+    zen_home = home / app_dir
     readable = _safe_readable_subdirs(zen_home, denied_dirs)
 
     writable: list[Path] = []

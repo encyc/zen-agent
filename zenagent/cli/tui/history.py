@@ -15,7 +15,9 @@ __all__ = ["PromptHistory", "default_history_path"]
 
 def default_history_path() -> Path:
     """Where the TUI persists prompts across sessions."""
-    return Path.home() / ".zenagent" / "tui-history.jsonl"
+    from zenagent.project import zenagent_home
+
+    return zenagent_home() / "tui-history.jsonl"
 
 
 class PromptHistory:

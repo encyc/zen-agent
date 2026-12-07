@@ -121,8 +121,10 @@ class MemoryStore:
     """Read/write access to one project's memory library."""
 
     def __init__(self, root: Path) -> None:
+        from zenagent.project import project_dotdir_name
+
         self.root = Path(root)
-        self.memory_dir = self.root / MEMORY_DIR
+        self.memory_dir = self.root / project_dotdir_name() / "memory"
         self.entries_dir = self.memory_dir / "entries"
         self.journal_path = self.memory_dir / "journal.jsonl"
 

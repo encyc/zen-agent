@@ -50,14 +50,18 @@ _cache: dict | None = None
 
 def settings_path() -> Path:
     """``ZENAGENT_SETTINGS_PATH`` overrides the location (tests, sandboxes)."""
+    from zenagent.project import zenagent_home
+
     override = os.environ.get("ZENAGENT_SETTINGS_PATH")
     if override:
         return Path(override)
-    return Path.home() / ".zenagent" / "settings.json"
+    return zenagent_home() / "settings.json"
 
 
 def config_path() -> Path:
-    return Path.home() / ".zenagent" / "config.toml"
+    from zenagent.project import zenagent_home
+
+    return zenagent_home() / "config.toml"
 
 
 class SettingsStore:

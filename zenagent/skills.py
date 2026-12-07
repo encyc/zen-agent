@@ -339,28 +339,27 @@ def skills_prompt_index(
     return render(read_block("skills"), {"entries": entries})
 
 
-def default_skill_roots(cwd: Path) -> list[Path]:
+def default_skill_roots(cwd: Path, *, include_shared: bool = True) -> list[Path]:
     """Project skills first (they override global ones), then the user's.
 
     The project directory is the nearest ancestor with a ``.git`` marker, so
     opening the agent in a subdirectory still finds the repository's skills.
 
-    Four roots in two tiers. ``.zenagent`` is zen's own layout and wins; the
-    ``.agents`` tier is the cross-harness convention (Codex, Cursor, Copilot and
-    Gemini CLI read it), so a library shared with those tools is discovered
-    without symlinking it into every harness's directory. Within one tier the
-    project root beats the user root.
+    Four roots in two tiers. ``.zenagent`` (or active app dotdir) is own layout
+    and wins; the ``.agents`` tier is the cross-harness convention (Codex,
+    Cursor, Copilot and Gemini CLI read it), disabled when ``include_shared=False``.
     """
-    from zenagent.project import find_project_root, zenagent_home
+    from zenagent.project import find_project_root, project_dotdir_name, zenagent_home
 
     root = find_project_root(cwd)
     home = Path.home()
-    return [
-        root / ".zenagent" / "skills",
-        root / ".agents" / "skills",
-        zenagent_home() / "skills",
-        home / ".agents" / "skills",
-    ]
+    roots = [root / project_dotdir_name() / "skills"]
+    if include_shared:
+        roots.append(root / ".agents" / "skills")
+    roots.append(zenagent_home() / "skills")
+    if include_shared:
+        roots.append(home / ".agents" / "skills")
+    return roots
 
 
 def skill_source(path: Path, roots: list[Path]) -> str:
