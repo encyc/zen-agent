@@ -21,6 +21,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { useStatusStore, useWorkPanelStore } from '../../state/stores'
+import { useBrowserStore } from '../../state/browserStore'
 import { useT } from '../../i18n/locale'
 import {
   RIGHTBAR_DEFAULT,
@@ -33,6 +34,7 @@ import {
   BranchIcon,
   ExpandIcon,
   FolderIcon,
+  GlobeIcon,
   ListIcon,
   PlusIcon,
   SparkIcon,
@@ -59,6 +61,9 @@ const TerminalPanel = lazy(() =>
 const GitPanel = lazy(() =>
   import('./GitPanel').then((module) => ({ default: module.GitPanel })),
 )
+const BrowserPanel = lazy(() =>
+  import('./BrowserPanel').then((module) => ({ default: module.BrowserPanel })),
+)
 
 export interface RightPanelProps {
   width: number
@@ -78,6 +83,7 @@ const TOOL_TABS = [
   { kind: 'files', label: 'panel.files', Icon: FolderIcon },
   { kind: 'memory', label: 'panel.memory', Icon: SparkIcon },
   { kind: 'terminal', label: 'panel.terminal', Icon: TerminalIcon },
+  { kind: 'browser', label: 'panel.browser', Icon: GlobeIcon },
 ] as const
 
 function clampPanel(px: number): number {
@@ -250,7 +256,12 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
                   className={css.tabClose}
                   aria-label={t('panel.closeTab', { name: label })}
                   title={t('panel.closeTab', { name: label })}
-                  onClick={() => closeTab(tab.id)}
+                  onClick={() => {
+                    if (tab.kind === 'browser') {
+                      useBrowserStore.getState().markUserClosedTab()
+                    }
+                    closeTab(tab.id)
+                  }}
                 >
                   <XIcon size={11} />
                 </button>
@@ -337,6 +348,8 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
             <MemoryPanel />
           ) : activeTab.kind === 'files' ? (
             <FilesPanel />
+          ) : activeTab.kind === 'browser' ? (
+            <BrowserPanel />
           ) : (
             <GitPanel width={effectiveWidth} />
           )}

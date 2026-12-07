@@ -5,6 +5,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import clsx from 'clsx'
 import { useAppStore, type McpLayer, type McpServerInput } from '../../state/appStore'
+import {
+  loadBuiltinBrowserPref,
+  setBuiltinBrowserPref,
+  useBrowserStore,
+} from '../../state/browserStore'
 import { useMcpStore } from '../../state/stores'
 import { useLocale, useT } from '../../i18n/locale'
 import { frameErrorNotice } from '../../rpc/frames'
@@ -467,10 +472,24 @@ export function McpSettings() {
   const refreshMcp = useAppStore((state) => state.refreshMcp)
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [browserBusy, setBrowserBusy] = useState(false)
+  const builtinBrowser = useBrowserStore((state) => state.builtinEnabled)
+  const browserPending = useBrowserStore((state) => state.applyPending)
 
   useEffect(() => {
     void refreshMcp()
+    void loadBuiltinBrowserPref(useAppStore.getState().client()).catch(() => {})
   }, [refreshMcp])
+
+  const toggleBuiltinBrowser = async () => {
+    if (browserBusy) return
+    setBrowserBusy(true)
+    try {
+      await setBuiltinBrowserPref(useAppStore.getState().client(), !builtinBrowser)
+    } finally {
+      setBrowserBusy(false)
+    }
+  }
 
   const refresh = async () => {
     if (busy) return
@@ -506,21 +525,54 @@ export function McpSettings() {
           <div className={css.problem}>{t('settings.mcpProblem', { message: problem })}</div>
         ) : null}
 
-        {builtin.length > 0 ? (
-          <section className={css.builtinSection} data-builtin-section>
-            <div className={css.cardHeadline}>
-              <div className={css.headCopy}>
-                <h3 className={css.cardHeading}>{t('settings.builtinSection')}</h3>
-                <p className={css.cardCaption}>{t('settings.builtinSectionCaption')}</p>
+        <section className={css.builtinSection} data-builtin-section>
+          <div className={css.cardHeadline}>
+            <div className={css.headCopy}>
+              <h3 className={css.cardHeading}>{t('settings.builtinSection')}</h3>
+              <p className={css.cardCaption}>{t('settings.builtinSectionCaption')}</p>
+            </div>
+          </div>
+          <div className={css.builtinList}>
+            {builtin.map((row) => (
+              <BuiltinCard key={row.id} row={row} />
+            ))}
+            <div
+              className={css.server}
+              data-builtin-browser-row
+              data-enabled={builtinBrowser ? 'true' : 'false'}
+            >
+              <span className={css.monogram} aria-hidden>
+                B
+              </span>
+              <div className={css.copy}>
+                <div className={css.name}>
+                  <span>{t('browser.settingTitle')}</span>
+                </div>
+                <div className={css.endpoint}>{t('browser.settingDesc')}</div>
+                {browserPending ? (
+                  <div className={css.meta}>
+                    <span className={css.keys}>
+                      {builtinBrowser ? t('browser.pendingBuiltin') : t('browser.pendingExternal')}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+              <div className={css.actions}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={builtinBrowser}
+                  className={css.action}
+                  disabled={browserBusy}
+                  data-builtin-browser-toggle
+                  onClick={() => void toggleBuiltinBrowser()}
+                >
+                  {builtinBrowser ? t('settings.builtinDisable') : t('settings.builtinEnable')}
+                </button>
               </div>
             </div>
-            <div className={css.builtinList}>
-              {builtin.map((row) => (
-                <BuiltinCard key={row.id} row={row} />
-              ))}
-            </div>
-          </section>
-        ) : null}
+          </div>
+        </section>
 
         {adding ? <AddServer onDone={() => setAdding(false)} /> : null}
 

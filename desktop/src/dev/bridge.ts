@@ -9,6 +9,7 @@
  * `bridgeTypes.ts`. */
 
 import { handleAutomations } from './bridge-automations.ts'
+import { browserHandlers } from './bridgeBrowser.ts'
 import { createInternals } from './bridgeInternals.ts'
 import { chatHandlers } from './bridgeChat.ts'
 import { gitHandlers } from './bridgeGit.ts'
@@ -28,6 +29,7 @@ const handlers: Record<string, BridgeHandler> = {
   ...workspaceHandlers,
   ...gitHandlers,
   ...projectHandlers,
+  ...browserHandlers,
   plugins: (ctx, payload) => handlePlugins(ctx.state, payload),
   automations: (ctx, payload) => handleAutomations(ctx.state, payload),
 }
