@@ -2,62 +2,58 @@
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--ds-space-8);
   height: var(--ds-toolbar-height);
-  /* Reserves the fixed work-panel toggle's seat so it never covers the
-     actions; the collapsed sidebar keeps the traffic-light inset. */
-  padding: 0 var(--ds-space-36) 0 var(--ds-space-12);
+  padding: 0 var(--ds-space-12) 0 0;
   flex: none;
   z-index: var(--ds-z-bar);
-  /* No rule under the bar: the transcript's own top air is the divider. */
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--ds-surface-canvas) 92%, transparent),
-    transparent
-  );
-  --ct-lead-inset: 12px;
-  transition: padding-left var(--ds-transition-duration) var(--ds-ease-in-out);
+  background: transparent;
 }
 
-html[data-platform='darwin'] .root {
-  --ct-lead-inset: 88px;
-}
-
-/* The expanded sidebar owns the traffic lights and its own collapse control;
-   the conversation bar only reserves the seat once the dock is gone. */
-.root[data-collapsed] {
-  padding-left: calc(var(--ct-lead-inset) + var(--ds-space-36));
-}
-
-.left {
+.sidebarSlot {
   display: flex;
   align-items: center;
   gap: var(--ds-space-8);
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: none;
+  height: 100%;
+  padding: 0 var(--ds-space-10) 0 var(--ds-space-14);
+  transition: width var(--ds-motion-glide) var(--ds-ease-spring-soft);
 }
 
-/* Out of flow so the title lane keeps one offset at every animation frame;
-   only the button's own opacity and left edge move with the sidebar. */
-.lead {
-  position: absolute;
-  left: calc(var(--ct-lead-inset) - 36px);
-  top: 0;
-  bottom: 0;
+html[data-platform='darwin'] .sidebarSlot {
+  padding-left: var(--ds-space-78);
+}
+
+.brand {
   display: flex;
   align-items: center;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    left var(--ds-transition-duration-fast) var(--ds-ease-in-out),
-    opacity var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+  gap: var(--ds-space-8);
+  flex: 1;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
 }
 
-.root[data-collapsed] .lead {
-  left: var(--ct-lead-inset);
-  opacity: 1;
-  pointer-events: auto;
+html[data-platform='darwin'] .brand {
+  display: none;
+}
+
+.brandMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb);
+  color: var(--ds-mark-ink);
+}
+
+.leftActions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex: none;
 }
 
 .titleWrap {
@@ -66,6 +62,7 @@ html[data-platform='darwin'] .root {
   gap: var(--ds-space-6);
   flex: 1 1 auto;
   min-width: 0;
+  padding-left: var(--ds-space-4);
   overflow: hidden;
   white-space: nowrap;
 }
@@ -109,6 +106,14 @@ html[data-platform='darwin'] .root {
   font-weight: 600;
   letter-spacing: -0.008em;
   line-height: var(--ds-font-14);
+}
+
+.titleStatic {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary);
 }
 
 /* Click-to-edit: paints and measures exactly like the plain title so the
@@ -160,7 +165,7 @@ html[data-platform='darwin'] .root {
 .right {
   display: flex;
   align-items: center;
-  gap: var(--ds-space-8);
+  gap: var(--ds-space-4);
   flex: 0 0 auto;
   justify-content: flex-end;
 }
@@ -189,6 +194,10 @@ html[data-platform='darwin'] .root {
   color: var(--dsw-alias-label-primary);
 }
 
+.button[data-active] {
+  color: var(--dsw-alias-label-primary);
+}
+
 .button:active {
   transform: scale(0.9);
 }
@@ -200,4 +209,10 @@ html[data-platform='darwin'] .root {
   background: var(--ds-tint-accent);
   color: var(--dsw-alias-state-business-primary);
   transition: color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebarSlot {
+    transition: none;
+  }
 }

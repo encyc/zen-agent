@@ -21,6 +21,8 @@ interface AppFrameProps {
   onSidebarToggle(): void
   rightbarOpen: boolean
   rightbarWidth: number
+  /** Optional full-width top banner spanning above all three columns. */
+  topbar?: ReactNode
   /** The work panel's fullscreen: the center column is not rendered at all
    * (chat, room pages and composer) and the rail fills the rest. */
   fullscreen?: boolean
@@ -86,6 +88,8 @@ export function AppFrame(props: AppFrameProps) {
     [cols.sidebar, props.onSidebarWidth, viewport],
   )
 
+  const hasTopbar = !fullscreen && props.topbar !== undefined && props.topbar !== null
+
   return (
     <div
       ref={frameRef}
@@ -98,9 +102,11 @@ export function AppFrame(props: AppFrameProps) {
             }px)`,
       }}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
+      data-has-topbar={hasTopbar || undefined}
       data-fullscreen={fullscreen || undefined}
       data-dragging={dragging || undefined}
     >
+      {hasTopbar && <div className={css.topbarRow}>{props.topbar}</div>}
       {!fullscreen && (
         <div className={css.sidebarCol}>
           {props.sidebar}

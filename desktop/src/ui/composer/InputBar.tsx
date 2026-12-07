@@ -23,8 +23,9 @@ import { ApprovalPanel } from '../approval/ApprovalPanel'
 import { GoalChip } from '../chat/GoalChip'
 import { GoalPanel } from '../chat/GoalPanel'
 import { pickImagePaths } from './pickImages'
+import { extractClipboardImages, readClipboardImages } from './pasteImages'
 import { useImageDrop } from './useImageDrop'
-import { TodoDock, PendingDock, ContinuingDock, ContextMeter } from './Docks'
+import { ChangedFilesDock, TodoDock, PendingDock, ContinuingDock, ContextMeter } from './Docks'
 import { ModelMenu, ModeMenu } from './Menus'
 import {
   ComposerAttachments,
@@ -299,6 +300,7 @@ export function InputBar() {
       <PendingDock />
       <ContinuingDock />
       <TodoDock />
+      <ChangedFilesDock />
       {goal !== null && (
         <div className={css.goalDock}>
           <GoalChip view={goal} onOpen={() => setGoalOpen((open) => !open)} />
@@ -323,6 +325,15 @@ export function InputBar() {
         }}
         onCaret={setCursor}
         onKeyDown={onKeyDown}
+        onPaste={(event) => {
+          const files = extractClipboardImages(event.clipboardData)
+          if (files.length === 0) return
+          const hasText = event.clipboardData.getData('text/plain').trim() !== ''
+          if (!hasText) event.preventDefault()
+          void readClipboardImages(files).then(({ dataUrls }) => {
+            if (dataUrls.length > 0) addImages(dataUrls)
+          })
+        }}
         primary={primary}
         secondary={
           busy && draft.trim() !== ''
@@ -370,8 +381,26 @@ export function InputBar() {
                 <PlusIcon size={14} />
               </button>
             </Tooltip>
+            <span className={css.anchor}>
+              <ModelChip model={model} thinking={thinking} onOpen={() => setMenu({ kind: 'model' })} />
+              {menu.kind === 'model' && (
+                <div className={css.menuLayer}>
+                  <ModelMenu
+                    thinking={thinking}
+                    onThinkingPick={(level) => {
+                      void useAppStore.getState().setThinking(level)
+                    }}
+                    onClose={() => setMenu({ kind: null })}
+                  />
+                </div>
+              )}
+            </span>
+          </>
+        }
+        trailing={
+          <>
             <div className={css.modes}>
-              <span className={css.anchor}>
+              <span className={css.anchor} data-align="right">
                 <ModeChip mode={mode} onOpen={() => setMenu({ kind: 'mode' })} />
                 {menu.kind === 'mode' && (
                   <div className={css.menuLayer}>
@@ -387,25 +416,7 @@ export function InputBar() {
                 )}
               </span>
             </div>
-          </>
-        }
-        trailing={
-          <>
             <ContextMeter />
-            <span className={css.anchor} data-align="right">
-              <ModelChip model={model} thinking={thinking} onOpen={() => setMenu({ kind: 'model' })} />
-              {menu.kind === 'model' && (
-                <div className={css.menuLayer}>
-                  <ModelMenu
-                    thinking={thinking}
-                    onThinkingPick={(level) => {
-                      void useAppStore.getState().setThinking(level)
-                    }}
-                    onClose={() => setMenu({ kind: null })}
-                  />
-                </div>
-              )}
-            </span>
           </>
         }
       />

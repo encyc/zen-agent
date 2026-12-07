@@ -445,8 +445,17 @@ export function SettingsPage() {
   const setContextUsageDisplay = useSettingsStore((state) => state.setContextUsageDisplay)
   const setEnterToSend = useSettingsStore((state) => state.setEnterToSend)
   const setView = useSettingsStore((state) => state.setView)
+  const settingsTab = useSettingsStore((state) => state.settingsTab)
 
-  const [tab, setTab] = useState<Tab>('appearance')
+  const initialTab: Tab = NAV_ITEMS.some((item) => item.id === settingsTab)
+    ? (settingsTab as Tab)
+    : 'appearance'
+  const [tab, setTab] = useState<Tab>(initialTab)
+  useEffect(() => {
+    if (NAV_ITEMS.some((item) => item.id === settingsTab)) {
+      setTab(settingsTab as Tab)
+    }
+  }, [settingsTab])
   const [query, setQuery] = useState('')
   const [goalPauseOnLeave, setGoalPauseOnLeave] = useState(false)
   const [sandboxMode, setSandboxMode] = useState<'auto' | 'workspace-write' | 'read-only' | 'off'>(

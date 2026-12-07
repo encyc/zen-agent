@@ -449,6 +449,78 @@
   transition: stroke-dashoffset var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 
+/* ---- changed files summary bar -------------------------------------------- */
+
+.changedFilesDock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-8);
+  width: 100%;
+  padding: var(--ds-space-6) var(--ds-space-10);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
+  font-size: var(--ds-font-12);
+}
+
+.changedFilesSummary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-6);
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.changedFilesSummary:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.changedFilesPlus {
+  color: var(--dsw-alias-state-success-primary);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.changedFilesMinus {
+  color: var(--dsw-alias-state-error-primary);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.changedFilesChevron {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.changedFilesAction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-5);
+  flex: none;
+  height: 24px;
+  padding: 0 var(--ds-space-8);
+  border: 1px solid var(--ds-hairline-strong);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-surface-canvas);
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-12);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    border-color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.changedFilesAction:hover {
+  background: var(--ds-surface-hover);
+}
+
 .contextValue {
   font-weight: 600;
   white-space: nowrap;

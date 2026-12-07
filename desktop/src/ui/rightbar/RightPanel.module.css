@@ -57,7 +57,7 @@ html[data-work-panel-resizing] * {
   align-items: center;
   gap: var(--ds-space-8);
   height: var(--ds-toolbar-height);
-  padding: 0 var(--ds-space-44) 0 var(--ds-space-10);
+  padding: 0 var(--ds-space-10);
   background: transparent;
 }
 

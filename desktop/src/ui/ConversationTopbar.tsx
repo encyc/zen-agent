@@ -1,7 +1,6 @@
-/** Conversation chrome: project crumb · inline-rename title on the left, the
- * terminal and search on the right. The bar is a Tauri drag region; each control
- * is its own hit target. Session actions (undo, compact) live in the sidebar's
- * current-row menu, not here. */
+/** Unified full-width app top banner: macOS traffic lights + sidebar toggle +
+ * search on the left, project crumb · inline-rename session title in the middle,
+ * and overview + right-panel toggles on the right — all centered on one bar. */
 
 import { useState, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useAppStore } from '../state/appStore'
@@ -9,17 +8,27 @@ import { inFlightSessions, useAutomationsStore } from '../state/automationsStore
 import { goAutomations } from '../state/automationNav'
 import { usePaletteStore, useSessionStore, useWorkPanelStore } from '../state/stores'
 import { useT } from '../i18n/locale'
-import { FolderIcon, PanelLeftIcon, SearchIcon, TerminalIcon } from './icons'
+import {
+  FolderIcon,
+  ListIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
+  SearchIcon,
+} from './icons'
 import { captureChatState } from './pages/navigation'
+import { PixelDial } from './PixelDial'
+import { ZenWordmark } from './ZenWordmark'
 import { Tooltip } from './primitives'
 import css from './ConversationTopbar.module.css'
 
 interface ConversationTopbarProps {
   collapsed: boolean
-  /** A detached session window has no sidebar: the expand seat would point
-   * at nothing, so it stays hidden. */
+  sidebarWidth: number
+  /** A detached session window has no sidebar: the toggle seat stays hidden. */
   detached?: boolean
-  onExpandSidebar(): void
+  /** Optional static title (e.g. Automations view) replacing the session crumb. */
+  pageTitle?: string
+  onToggleSidebar(): void
 }
 
 export function ConversationTopbar(props: ConversationTopbarProps) {
@@ -28,6 +37,9 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
   const currentPath = useSessionStore((state) => state.currentPath)
   const current = sessions.find((session) => session.path === currentPath) ?? null
   const renameSession = useAppStore((state) => state.renameSession)
+  const rightbarOpen = useWorkPanelStore((state) => state.open)
+  const overviewOpen = useWorkPanelStore((state) => state.overviewOpen)
+  const toggleOverview = useWorkPanelStore((state) => state.toggleOverview)
   const origin = current?.origin ?? ''
   const automationTasks = useAutomationsStore((state) => state.tasks)
   const originRun = origin === 'automation'
@@ -50,9 +62,6 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
     setEditing(false)
     if (!commit) return
     const next = inputRef.current?.value.trim() ?? ''
-    // The bar only ever renames the session it shows; nothing on screen, no
-    // rename. The listed row wins, the view's path is the fallback while the
-    // list is still catching up.
     const path = current?.path ?? currentPath
     if (next !== '' && next !== title && path !== null) {
       void renameSession(path, next)
@@ -69,6 +78,8 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
     }
   }
 
+  const sidebarExpanded = !props.collapsed && !props.detached
+
   return (
     <div
       className={css.root}
@@ -77,99 +88,143 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
       data-tauri-drag-region
       data-collapsed={props.collapsed || undefined}
     >
-      <div className={css.left} data-tauri-drag-region>
-        {/* Out of flow: the expanded sidebar paints its own collapse control,
-            so this seat only appears while the sidebar is collapsed. */}
-        <div className={css.lead} aria-hidden={!props.collapsed || props.detached}>
+      <div
+        className={css.sidebarSlot}
+        style={sidebarExpanded ? { width: props.sidebarWidth } : undefined}
+        data-tauri-drag-region
+      >
+        <div className={css.brand} data-tauri-drag-region>
+          <div className={css.brandMark} aria-hidden>
+            <PixelDial size={16} />
+          </div>
+          <ZenWordmark height={12} />
+        </div>
+        <div className={css.leftActions}>
           {!props.detached && (
+            <Tooltip label="⌘B" side="bottom">
+              <button
+                type="button"
+                className={css.button}
+                onClick={props.onToggleSidebar}
+                aria-label={props.collapsed ? t('topbar.expandSidebar') : 'toggle sidebar'}
+              >
+                <PanelLeftIcon size={15} />
+              </button>
+            </Tooltip>
+          )}
+          <Tooltip label="⌘K" side="bottom">
             <button
               type="button"
               className={css.button}
-              onClick={props.onExpandSidebar}
-              aria-label={t('topbar.expandSidebar')}
-              tabIndex={props.collapsed ? undefined : -1}
+              aria-label={t('topbar.search')}
+              onClick={() => usePaletteStore.getState().openPalette()}
             >
-              <PanelLeftIcon size={15} />
+              <SearchIcon size={14} />
             </button>
-          )}
-        </div>
-        <div className={css.titleWrap} data-tauri-drag-region>
-          {origin === 'automation' && (
-            <button
-              type="button"
-              className={css.originChip}
-              data-topbar-origin
-              title={t('automations.originChip')}
-              onClick={() => {
-                // The board replaces the conversation: remember where it was so
-                // coming back restores the scroll position, like the sidebar's
-                // own switch does.
-                captureChatState()
-                goAutomations()
-              }}
-            >
-              {originRun !== null
-                ? t('automations.originChipLive', { n: originRun.runNumber })
-                : t('automations.originChip')}
-            </button>
-          )}
-          {current?.project ? (
-            <>
-              <span className={css.project} data-topbar-project>
-                <FolderIcon size={12} />
-                <span className={css.projectName}>{current.project}</span>
-              </span>
-              <span className={css.sep} data-topbar-sep aria-hidden>
-                /
-              </span>
-            </>
-          ) : null}
-          {editing ? (
-            <input
-              ref={inputRef}
-              className={css.titleInput}
-              aria-label={t('topbar.title')}
-              defaultValue={title}
-              spellCheck={false}
-              autoFocus
-              onBlur={() => finishEditing(false)}
-              onKeyDown={onTitleKeyDown}
-            />
-          ) : (
-            <h1 className={css.titleHeading}>
-              <button
-                type="button"
-                className={css.titleButton}
-                data-topbar-title
-                aria-label={t('topbar.rename')}
-                onClick={startEditing}
-                title={title}
-              >
-                {title}
-              </button>
-            </h1>
-          )}
+          </Tooltip>
         </div>
       </div>
+
+      <div className={css.titleWrap} data-tauri-drag-region>
+        {props.pageTitle !== undefined ? (
+          <h1 className={css.titleHeading}>
+            <span className={css.titleStatic}>{props.pageTitle}</span>
+          </h1>
+        ) : (
+          <>
+            {origin === 'automation' && (
+              <button
+                type="button"
+                className={css.originChip}
+                data-topbar-origin
+                title={t('automations.originChip')}
+                onClick={() => {
+                  captureChatState()
+                  goAutomations()
+                }}
+              >
+                {originRun !== null
+                  ? t('automations.originChipLive', { n: originRun.runNumber })
+                  : t('automations.originChip')}
+              </button>
+            )}
+            {current?.project ? (
+              <>
+                <span className={css.project} data-topbar-project>
+                  <FolderIcon size={12} />
+                  <span className={css.projectName}>{current.project}</span>
+                </span>
+                <span className={css.sep} data-topbar-sep aria-hidden>
+                  /
+                </span>
+              </>
+            ) : null}
+            {editing ? (
+              <input
+                ref={inputRef}
+                className={css.titleInput}
+                aria-label={t('topbar.title')}
+                defaultValue={title}
+                spellCheck={false}
+                autoFocus
+                onBlur={() => finishEditing(false)}
+                onKeyDown={onTitleKeyDown}
+              />
+            ) : (
+              <h1 className={css.titleHeading}>
+                <button
+                  type="button"
+                  className={css.titleButton}
+                  data-topbar-title
+                  aria-label={t('topbar.rename')}
+                  onClick={startEditing}
+                  title={title}
+                >
+                  {title}
+                </button>
+              </h1>
+            )}
+          </>
+        )}
+      </div>
+
       <div className={css.right}>
-        <Tooltip label={t('panel.terminal')}>
+        {!rightbarOpen && props.pageTitle === undefined && (
+          <Tooltip
+            label={overviewOpen ? t('panel.overview.hide') : t('panel.overview.show')}
+            side="bottom"
+            align="end"
+          >
+            <button
+              type="button"
+              className={css.button}
+              aria-label={overviewOpen ? t('panel.overview.hide') : t('panel.overview.show')}
+              aria-pressed={overviewOpen}
+              data-active={overviewOpen || undefined}
+              onClick={toggleOverview}
+            >
+              <ListIcon size={15} />
+            </button>
+          </Tooltip>
+        )}
+        <Tooltip
+          label={rightbarOpen ? t('panel.close') : t('panel.overview.expand')}
+          side="bottom"
+          align="end"
+        >
           <button
             type="button"
             className={css.button}
-            aria-label={t('panel.terminal')}
-            onClick={() => useWorkPanelStore.getState().showTab('terminal')}
+            aria-label={t('panel.open')}
+            aria-expanded={rightbarOpen}
+            data-active={rightbarOpen || undefined}
+            onClick={() => {
+              const panel = useWorkPanelStore.getState()
+              if (panel.open) panel.closePanel()
+              else panel.openHome()
+            }}
           >
-            <TerminalIcon size={15} />
-          </button>
-        </Tooltip>
-        <Tooltip label="⌘K">
-          <button
-            type="button"
-            className={css.button}
-            aria-label={t('topbar.search')}
-            onClick={() => usePaletteStore.getState().openPalette()}
-          >
-            <SearchIcon size={15} />
+            <PanelRightIcon size={15} />
           </button>
         </Tooltip>
       </div>

@@ -54,13 +54,15 @@ export function Tooltip({
   label,
   children,
   side = 'top',
+  align = 'center',
 }: {
   label: string
   children: ReactNode
   side?: 'top' | 'bottom'
+  align?: 'center' | 'end'
 }) {
   return (
-    <span className={css.tooltipHost} data-side={side}>
+    <span className={css.tooltipHost} data-side={side} data-align={align}>
       {children}
       <span className={css.tooltip} role="tooltip">{label}</span>
     </span>

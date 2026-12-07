@@ -198,6 +198,12 @@
   top: calc(100% + 6px);
 }
 
+.tooltipHost[data-align='end'] .tooltip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 .tooltipHost:hover .tooltip,
 .tooltipHost:focus-within .tooltip {
   opacity: 1;

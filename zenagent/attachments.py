@@ -8,11 +8,18 @@ actually a text file wastes a round trip and a confusing provider error.
 from __future__ import annotations
 
 import base64
+import binascii
 from pathlib import Path
 
 from zenagent.types import ImageContent
 
-__all__ = ["MAX_IMAGE_BYTES", "images_to_wire", "read_image_argument", "sniff_image_mime"]
+__all__ = [
+    "MAX_IMAGE_BYTES",
+    "images_to_wire",
+    "read_image_argument",
+    "read_image_data_url",
+    "sniff_image_mime",
+]
 
 #: Largest attachment accepted (per image).
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -59,6 +66,31 @@ def read_image_argument(path: Path, max_bytes: int = MAX_IMAGE_BYTES) -> ImageCo
     mime = sniff_image_mime(data)
     if mime is None:
         raise ValueError(f"{target} does not look like a png/jpeg/gif/webp image")
+    return ImageContent(data=base64.b64encode(data).decode("ascii"), mime_type=mime)
+
+
+def read_image_data_url(
+    data_url: str, max_bytes: int = MAX_IMAGE_BYTES
+) -> ImageContent:
+    """Decode a ``data:image/...;base64,...`` URL (e.g. clipboard paste) as an
+    :class:`ImageContent` block with the same size and magic-byte checks."""
+    if not data_url.startswith("data:") or ";base64," not in data_url:
+        raise ValueError("image data URL must be a base64 data: URL")
+    _header, encoded = data_url.split(";base64,", 1)
+    # Fast pre-check before allocating the decoded buffer.
+    if len(encoded) > ((max_bytes + 2) // 3) * 4 + 4:
+        raise ValueError(f"pasted image exceeds the {max_bytes}-byte limit")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError(f"invalid base64 image data: {exc}") from exc
+    if len(data) > max_bytes:
+        raise ValueError(
+            f"pasted image is {len(data)} bytes; the limit is {max_bytes}"
+        )
+    mime = sniff_image_mime(data)
+    if mime is None:
+        raise ValueError("pasted image does not look like a png/jpeg/gif/webp image")
     return ImageContent(data=base64.b64encode(data).decode("ascii"), mime_type=mime)
 
 

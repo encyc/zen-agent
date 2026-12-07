@@ -18,8 +18,28 @@ test('toggleFullscreen flips the flag only', () => {
 })
 
 test('closePanel leaves fullscreen for the next open', () => {
-  useWorkPanelStore.setState({ open: true, fullscreen: true })
+  useWorkPanelStore.setState({ open: true, fullscreen: true, homeOpen: true })
   useWorkPanelStore.getState().closePanel()
   assert.equal(useWorkPanelStore.getState().open, false)
   assert.equal(useWorkPanelStore.getState().fullscreen, false)
+  assert.equal(useWorkPanelStore.getState().homeOpen, false)
+})
+
+test('openHome opens the expanded overview and tool switches leave homeOpen', () => {
+  useWorkPanelStore.getState().openHome()
+  assert.equal(useWorkPanelStore.getState().open, true)
+  assert.equal(useWorkPanelStore.getState().homeOpen, true)
+
+  useWorkPanelStore.getState().showTab('git')
+  assert.equal(useWorkPanelStore.getState().open, true)
+  assert.equal(useWorkPanelStore.getState().homeOpen, false)
+  assert.equal(useWorkPanelStore.getState().activeId, 'git')
+})
+
+test('toggleOverview flips the compact overview rail visibility', () => {
+  useWorkPanelStore.setState({ overviewOpen: true })
+  useWorkPanelStore.getState().toggleOverview()
+  assert.equal(useWorkPanelStore.getState().overviewOpen, false)
+  useWorkPanelStore.getState().setOverviewOpen(true)
+  assert.equal(useWorkPanelStore.getState().overviewOpen, true)
 })

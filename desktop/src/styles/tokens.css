@@ -39,16 +39,15 @@
   --ds-font-16: calc(16px * var(--ds-font-scale));
   --ds-font-28: calc(28px * var(--ds-font-scale));
   --ds-font-32: calc(32px * var(--ds-font-scale));
-  /* One radius vocabulary: a control sits two steps inside a card, a card two
-     inside a surface, and a surface two inside the floating pane. The gaps are
-     deliberate — a corner is either nested or it is not. */
+  /* One radius vocabulary unified to macOS's 10px window curvature so nested
+     surfaces (window, center pane, composer, cards) share one crisp corner. */
   --ds-radius-micro: 4px;
-  --ds-radius-small: 7px;
-  --ds-radius-control: 10px;
-  --ds-radius-card: 14px;
-  --ds-radius-surface: 18px;
-  --ds-radius-panel: 24px;
-  --ds-radius-window: 30px;
+  --ds-radius-small: 6px;
+  --ds-radius-control: 8px;
+  --ds-radius-card: 10px;
+  --ds-radius-surface: 10px;
+  --ds-radius-panel: 10px;
+  --ds-radius-window: 10px;
   --ds-radius-full: 999px;
   /* Surfaces that name their intent rather than their size. The knob is the
      composer: it sits inside the pane but keeps the pill shape of the switch

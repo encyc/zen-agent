@@ -11,14 +11,16 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useAppStore } from '../../state/appStore'
+import { useGitStore } from '../../state/gitStore'
 import { canPromotePending, queuedNewestFirst } from '../../state/pending'
-import { useSettingsStore, useStatusStore } from '../../state/stores'
+import { useSettingsStore, useStatusStore, useWorkPanelStore } from '../../state/stores'
 import type { PendingMessage } from '../../rpc/types'
 import { useT } from '../../i18n/locale'
 import { dataLabel } from '../../i18n/messages'
 import { formatCompactTokens } from '../format'
 import { usePresence, PRESENCE_LEAVE_MS } from '../presence'
-import { CheckIcon, ChevronDownIcon, XIcon } from '../icons'
+import { BranchIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, XIcon } from '../icons'
+import { summarizeGitChanges } from '../rightbar/gitChanges'
 import { contextMeterView } from './contextUsage'
 import { flattenTodos, todoProgress, type TodoStatus, type TodoTask } from './todos'
 import css from './Docks.module.css'
@@ -27,6 +29,28 @@ import css from './Docks.module.css'
 // useSyncExternalStore see a new snapshot on every read (render loop).
 const NO_TODOS: never[] = []
 const NO_PENDING: never[] = []
+
+export function ChangedFilesDock() {
+  const t = useT()
+  const changes = useGitStore((state) => state.changes)
+  const diff = useMemo(() => summarizeGitChanges(changes), [changes])
+  if (diff.files === 0) return null
+  const openReview = () => useWorkPanelStore.getState().showTab('git')
+  return (
+    <div className={css.changedFilesDock} data-changed-files-dock>
+      <button type="button" className={css.changedFilesSummary} onClick={openReview}>
+        <span>{t('composer.filesChanged', { count: diff.files })}</span>
+        <span className={css.changedFilesPlus}>+{diff.plus}</span>
+        <span className={css.changedFilesMinus}>-{diff.minus}</span>
+        <ChevronRightIcon size={12} className={css.changedFilesChevron} />
+      </button>
+      <button type="button" className={css.changedFilesAction} onClick={openReview}>
+        <BranchIcon size={12} />
+        <span>{t('composer.review')}</span>
+      </button>
+    </div>
+  )
+}
 
 export function TodoDock() {
   const t = useT()

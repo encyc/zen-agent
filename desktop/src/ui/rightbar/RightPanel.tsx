@@ -33,11 +33,13 @@ import {
   BranchIcon,
   ExpandIcon,
   FolderIcon,
+  ListIcon,
   PlusIcon,
   SparkIcon,
   TerminalIcon,
   XIcon,
 } from '../icons'
+import { OverviewSurface } from './OverviewSurface'
 import css from './RightPanel.module.css'
 
 // Only the active tab's panel ships in the rail chunk; the other four load on
@@ -87,8 +89,10 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
   const status = useStatusStore((state) => state.status)
   const tabs = useWorkPanelStore((state) => state.tabs)
   const activeId = useWorkPanelStore((state) => state.activeId)
+  const homeOpen = useWorkPanelStore((state) => state.homeOpen)
   const fullscreen = useWorkPanelStore((state) => state.fullscreen)
   const toggleFullscreen = useWorkPanelStore((state) => state.toggleFullscreen)
+  const openHome = useWorkPanelStore((state) => state.openHome)
   const showTab = useWorkPanelStore((state) => state.showTab)
   const activate = useWorkPanelStore((state) => state.activate)
   const closeTab = useWorkPanelStore((state) => state.closeTab)
@@ -202,10 +206,27 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
       />
       <div className={css.header} data-work-panel-header>
         <div className={css.tabs} role="tablist">
+          <div
+            className={css.tabWrap}
+            data-active={homeOpen || undefined}
+            role="presentation"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={homeOpen}
+              className={css.tab}
+              title={t('panel.overview')}
+              onClick={openHome}
+            >
+              <ListIcon size={13} />
+              <span className={css.tabLabel}>{t('panel.overview')}</span>
+            </button>
+          </div>
           {tabs.map((tab) => {
             const Icon = iconFor(tab.kind)
             const label = labelFor(tab)
-            const selected = tab.id === activeTab?.id
+            const selected = !homeOpen && tab.id === activeTab?.id
             return (
               <div
                 key={tab.id}
@@ -302,11 +323,13 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
           {/* The shell survives tab switches: hiding the pane keeps xterm's
               buffer (and the PTY) alive while another tab is on screen. */}
           {tabs.some((tab) => tab.kind === 'terminal') && (
-            <div className={css.terminalPane} hidden={activeTab?.kind !== 'terminal'}>
-              <TerminalPanel active={activeTab?.kind === 'terminal'} />
+            <div className={css.terminalPane} hidden={homeOpen || activeTab?.kind !== 'terminal'}>
+              <TerminalPanel active={!homeOpen && activeTab?.kind === 'terminal'} />
             </div>
           )}
-          {activeTab === undefined || activeTab.kind === 'terminal' ? null : activeTab.kind === 'subagent' ? (
+          {homeOpen ? (
+            <OverviewSurface mode="expanded" />
+          ) : activeTab === undefined || activeTab.kind === 'terminal' ? null : activeTab.kind === 'subagent' ? (
             <SubagentTranscript
               target={{ callId: activeTab.callId ?? '', name: activeTab.name ?? '' }}
             />

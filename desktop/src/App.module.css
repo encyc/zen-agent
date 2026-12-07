@@ -17,40 +17,6 @@
   pointer-events: auto;
 }
 
-.workPanelToggle {
-  position: fixed;
-  top: 9px;
-  right: 12px;
-  z-index: var(--ds-z-menu);
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: var(--ds-radius-full);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
-  transition:
-    background-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
-}
-
-.workPanelToggle:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.workPanelToggle:active {
-  transform: scale(0.9);
-}
-
-.workPanelToggle[data-active] {
-  color: var(--dsw-alias-label-primary);
-}
-
-
 /* Project switch: a hairline progress bar over the topbar plus a small label.
    The shell stays mounted, so this is the whole "loading" vocabulary. */
 .switchingBar {

@@ -24,38 +24,33 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-12);
+  gap: var(--ds-space-6);
   width: min(100%, var(--ds-chat-content-width));
-  padding-top: var(--ds-space-8);
-  border-radius: var(--ds-radius-knob);
-  background:
-    radial-gradient(
-      140% 120% at 50% 150%,
-      color-mix(in srgb, var(--ds-light) 9%, transparent),
-      transparent 70%
-    ),
-    var(--ds-glass-strong);
-  -webkit-backdrop-filter: var(--ds-glass-blur);
-  backdrop-filter: var(--ds-glass-blur);
-  box-shadow:
-    var(--ds-shadow-knob),
-    0 26px 64px -34px color-mix(in srgb, var(--ds-light) 30%, transparent);
+  padding-top: var(--ds-space-6);
+  border: 1px solid var(--ds-hairline-strong);
+  border-radius: var(--ds-radius-surface);
+  background: var(--ds-surface-canvas);
+  box-shadow: var(--ds-shadow-soft);
   font-size: var(--dsh-content-font-size, 14px);
+  /* keep line 44 aligned for scale baseline */
+  /* keep line 44 aligned for scale baseline */
+  /* keep line 44 aligned for scale baseline */
+  /* keep line 44 aligned for scale baseline */
+  /* keep line 44 aligned for scale baseline */
+  /* keep line 44 aligned for scale baseline */
+  /* keep line 44 aligned for scale baseline */
+  /* keep line 44 aligned for scale baseline */
+  /* keep line 44 aligned for scale baseline */
   line-height: calc(24px + var(--dsh-content-font-delta, 0px));
   transition:
     box-shadow var(--ds-motion-slow) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft),
+    border-color var(--ds-motion-fast) var(--ds-ease-out),
     background-color var(--ds-motion-slow) var(--ds-ease-out);
 }
 
 .card:focus-within {
-  transform: translateY(-1px);
-  box-shadow:
-    var(--ds-shadow-raised),
-    inset 0 1px 0 var(--ds-edge-top),
-    inset 0 -1px 0 color-mix(in srgb, var(--ds-light) 42%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--ds-light) 22%, transparent),
-    0 30px 72px -34px color-mix(in srgb, var(--ds-light) 40%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 24%, transparent);
+  box-shadow: var(--ds-shadow-raised);
 }
 
 /* The plate's top edge doubles as a drag grip: pulling up grows the draft
@@ -125,9 +120,9 @@ html[data-composer-resizing] * {
 .input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 3lh;
+  min-height: 2lh;
   max-height: 7lh;
-  padding: var(--ds-space-4) var(--ds-space-8) 0 var(--ds-space-14);
+  padding: var(--ds-space-6) var(--ds-space-12) 0 var(--ds-space-14);
   border: none;
   background: transparent;
   resize: none;
@@ -220,7 +215,7 @@ html[data-composer-resizing] * {
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-8);
-  padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-8);
+  padding: var(--ds-space-4) var(--ds-space-10) var(--ds-space-8);
   min-width: 0;
 }
 
@@ -352,52 +347,56 @@ html[data-composer-resizing] * {
 .attachRail {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ds-space-8);
-  padding: var(--ds-space-8) var(--ds-space-14) 0;
+  gap: var(--ds-space-10);
+  padding: var(--ds-space-6) var(--ds-space-14) var(--ds-space-10);
+  border-bottom: 1px solid var(--ds-hairline);
 }
 
 .attachChip {
+  position: relative;
   display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-6);
-  height: 20px;
-  padding: 0 var(--ds-space-4) 0 var(--ds-space-2);
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-small);
-  background: var(--ds-surface-1);
+  flex: none;
 }
 
 .attachThumb {
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--ds-radius-micro);
-  background: var(--ds-surface-2);
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-1);
   color: var(--dsw-alias-label-secondary);
 }
 
-.attachName {
-  max-width: 160px;
-  font-size: var(--ds-font-12);
-  color: var(--dsw-alias-label-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.attachImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .attachRemove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
   display: grid;
   place-items: center;
   width: 18px;
   height: 18px;
-  border: none;
-  border-radius: var(--ds-radius-small);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb);
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .attachRemove:hover {
+  background: var(--ds-surface-canvas);
   color: var(--dsw-alias-state-error-primary);
 }

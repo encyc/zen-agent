@@ -53,3 +53,19 @@ def test_sniff_image_mime_is_public_and_ignores_the_extension():
     assert sniff_image_mime(PNG) == "image/png"
     assert sniff_image_mime(b"RIFF\x00\x00\x00\x00WAVEjunk") is None  # RIFF, but not WEBP
     assert sniff_image_mime(b"definitely not an image") is None
+
+
+def test_read_image_data_url_decodes_and_validates():
+    from zenagent.attachments import read_image_data_url
+
+    url = f"data:image/png;base64,{base64.b64encode(PNG).decode('ascii')}"
+    block = read_image_data_url(url)
+    assert block.mime_type == "image/png"
+    assert base64.b64decode(block.data) == PNG
+
+    bad_url = f"data:image/png;base64,{base64.b64encode(b'not an image').decode('ascii')}"
+    with pytest.raises(ValueError, match="does not look like"):
+        read_image_data_url(bad_url)
+
+    with pytest.raises(ValueError, match="limit"):
+        read_image_data_url(url, max_bytes=4)

@@ -3,9 +3,31 @@
  * transcript's (usually absolute) tool paths. */
 
 import type { ChatNode } from '../../state/chatStore.ts'
-import type { GitFileChange } from '../../rpc/types.ts'
+import type { GitChangesPayload, GitFileChange } from '../../rpc/types.ts'
 import { collectFileChanges } from './review.ts'
 import { toWorkspacePath } from '../../shared/workspacePath.ts'
+
+export interface DiffTotals {
+  files: number
+  plus: number
+  minus: number
+}
+
+/** Sums unique changed files and line deltas across staged, unstaged and untracked entries. */
+export function summarizeGitChanges(changes: GitChangesPayload | null): DiffTotals {
+  if (changes === null || !changes.is_repo || changes.files.length === 0) {
+    return { files: 0, plus: 0, minus: 0 }
+  }
+  const seen = new Set<string>()
+  let plus = 0
+  let minus = 0
+  for (const file of changes.files) {
+    seen.add(file.path)
+    if (typeof file.plus === 'number') plus += file.plus
+    if (typeof file.minus === 'number') minus += file.minus
+  }
+  return { files: seen.size + changes.untracked_more, plus, minus }
+}
 
 export interface GroupedChanges {
   staged: GitFileChange[]

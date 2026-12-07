@@ -55,6 +55,18 @@ html[data-platform='darwin'] .brand {
   height: 18px;
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  margin-left: auto;
+  flex: none;
+}
+
+html[data-platform='darwin'] .headerActions {
+  margin-left: 0;
+}
+
 .iconButton {
   display: grid;
   place-items: center;
@@ -595,17 +607,43 @@ html[data-platform='darwin'] .brand {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ds-space-8);
+  gap: var(--ds-space-6);
   /* Pin the foot when the scrollable project list is folded away. */
   flex: none;
   margin: auto var(--ds-space-10) var(--ds-space-8);
-  padding: var(--ds-space-8) var(--ds-space-6) var(--ds-space-6);
+  padding: var(--ds-space-6) var(--ds-space-2) var(--ds-space-4);
+}
+
+.settingsButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--ds-space-8);
+  border: none;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-13);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.settingsButton:hover {
+  background: var(--ds-surface-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .footerActions {
   display: flex;
   align-items: center;
   gap: var(--ds-space-2);
+  flex: none;
 }
 
 .footerButton {
@@ -659,11 +697,48 @@ html[data-platform='darwin'] .brand {
 }
 
 
-/* The automations nav row: a full-width, left-aligned label row (not the
- * footer's square icon button). */
+/* Primary new-conversation button and quick nav rows at the top of the rail. */
 .navWrap {
-  padding: 0 var(--ds-space-10) var(--ds-space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-6);
+  padding: var(--ds-space-2) var(--ds-space-10) var(--ds-space-10);
 }
+
+.newChatButton {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  width: 100%;
+  height: 34px;
+  padding: 0 var(--ds-space-10);
+  border: none;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-13);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+}
+
+.newChatButton:hover {
+  background: var(--ds-surface-3);
+}
+
+.newChatButton:active {
+  transform: scale(0.99);
+}
+
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
 .navRow {
   display: flex;
   align-items: center;

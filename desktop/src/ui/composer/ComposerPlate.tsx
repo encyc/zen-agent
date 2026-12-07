@@ -12,6 +12,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { useAppStore } from '../../state/appStore'
+import type { FsReadResult } from '../../rpc/types'
+import { toWorkspacePath } from '../../shared/workspacePath'
 import { useT } from '../../i18n/locale'
 import type { TokenBox } from '../../state/mentions'
 import { FileIcon, SendArrowUpIcon, StopIcon, XIcon } from '../icons'
@@ -53,6 +56,7 @@ export interface ComposerPlateProps {
   onChange(value: string, caret: number): void
   onCaret(position: number): void
   onKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>): void
+  onPaste?(event: React.ClipboardEvent<HTMLTextAreaElement>): void
   primary: ComposerPrimary
   secondary?: ComposerSecondary
   menu?: ReactNode
@@ -111,6 +115,7 @@ export function ComposerPlate({
   onChange,
   onCaret,
   onKeyDown,
+  onPaste,
   primary,
   secondary,
   menu,
@@ -263,6 +268,7 @@ export function ComposerPlate({
             onSelect={(event) => onCaret(event.currentTarget.selectionStart)}
             onClick={(event) => onCaret(event.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
             placeholder={placeholder}
             rows={1}
             spellCheck={false}
@@ -346,27 +352,66 @@ export function ComposerAttachments({
   items,
   onRemove,
 }: {
-  items: readonly { id: string; name: string }[]
+  items: readonly { id: string; name: string; path?: string; previewUrl?: string }[]
   onRemove(id: string): void
 }) {
   return (
-    <div className={css.attachRail}>
+    <div className={css.attachRail} data-composer-attachments>
       {items.map((item) => (
-        <div key={item.id} className={css.attachChip}>
-          <span className={css.attachThumb} aria-hidden>
-            <FileIcon size={12} />
-          </span>
-          <span className={css.attachName}>{item.name}</span>
-          <button
-            type="button"
-            className={css.attachRemove}
-            aria-label="remove attachment"
-            onClick={() => onRemove(item.id)}
-          >
-            <XIcon size={10} />
-          </button>
-        </div>
+        <AttachmentThumb key={item.id} item={item} onRemove={onRemove} />
       ))}
+    </div>
+  )
+}
+
+function AttachmentThumb({
+  item,
+  onRemove,
+}: {
+  item: { id: string; name: string; path?: string; previewUrl?: string }
+  onRemove(id: string): void
+}) {
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
+  const src = item.previewUrl ?? loadedUrl
+
+  useEffect(() => {
+    if (item.previewUrl !== undefined || item.path === undefined || item.path.startsWith('data:')) {
+      return
+    }
+    let live = true
+    const rel = toWorkspacePath(item.path, useAppStore.getState().project)
+    useAppStore
+      .getState()
+      .client()
+      .send<FsReadResult>({ type: 'fs_read', path: rel }, 5000)
+      .then((result) => {
+        if (live && result.ok === true && result.file.kind === 'image') {
+          setLoadedUrl(result.file.data_url)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [item.path, item.previewUrl])
+
+  return (
+    <div className={css.attachChip} title={item.name}>
+      <span className={css.attachThumb}>
+        {src !== null ? (
+          <img src={src} alt={item.name} className={css.attachImg} />
+        ) : (
+          <FileIcon size={16} />
+        )}
+      </span>
+      <button
+        type="button"
+        className={css.attachRemove}
+        aria-label="remove attachment"
+        onClick={() => onRemove(item.id)}
+      >
+        <XIcon size={10} />
+      </button>
     </div>
   )
 }

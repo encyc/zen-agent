@@ -33,7 +33,6 @@ import { listenSessionDetached } from './state/detachWindow'
 import { parseBootOverride } from './state/bootMode'
 import { SessionPanes } from './ui/panes/SessionPanes'
 import { SIDEBAR_DEFAULT, RIGHTBAR_DEFAULT, clampChatWidth } from './ui/columns'
-import { PanelRightIcon } from './ui/icons'
 import { PixelDial } from './ui/PixelDial'
 import css from './App.module.css'
 
@@ -50,6 +49,9 @@ const AutomationsPage = lazy(() =>
 )
 const RightPanel = lazy(() =>
   import('./ui/rightbar/RightPanel').then((module) => ({ default: module.RightPanel })),
+)
+const OverviewSurface = lazy(() =>
+  import('./ui/rightbar/OverviewSurface').then((module) => ({ default: module.OverviewSurface })),
 )
 const CommandPalette = lazy(() =>
   import('./ui/palette/CommandPalette').then((module) => ({ default: module.CommandPalette })),
@@ -117,6 +119,7 @@ export function App() {
 
   const [sidebarWidth, setSidebarWidth] = useState(() => loadWidth(SIDEBAR_KEY, SIDEBAR_DEFAULT))
   const rightbarOpen = useWorkPanelStore((state) => state.open)
+  const overviewOpen = useWorkPanelStore((state) => state.overviewOpen)
   const rightbarFullscreen = useWorkPanelStore((state) => state.open && state.fullscreen)
   const [rightbarWidth, setRightbarWidth] = useState(() => loadWidth(RIGHTBAR_KEY, RIGHTBAR_DEFAULT))
 
@@ -295,10 +298,20 @@ export function App() {
           setSidebarWidth(width)
           persistWidth(SIDEBAR_KEY, width)
         }}
-        onSidebarToggle={() => setCollapsed(true)}
+        onSidebarToggle={() => setCollapsed(!collapsed)}
         rightbarOpen={rightbarOpen}
         rightbarWidth={rightbarWidth}
-        sidebar={bootOverride === null ? <Sidebar onCollapse={() => setCollapsed(true)} /> : null}
+        fullscreen={rightbarFullscreen}
+        topbar={
+          <ConversationTopbar
+            collapsed={collapsed}
+            sidebarWidth={sidebarWidth}
+            detached={bootOverride !== null}
+            pageTitle={t('panel.automations.title')}
+            onToggleSidebar={() => setCollapsed(!collapsed)}
+          />
+        }
+        sidebar={bootOverride === null ? <Sidebar /> : null}
         rightbar={
           <Suspense fallback={null}>
             <RightPanel
@@ -307,7 +320,7 @@ export function App() {
                 setRightbarWidth(width)
                 persistWidth(RIGHTBAR_KEY, width)
               }}
-              onClose={() => undefined}
+              onClose={() => useWorkPanelStore.getState().closePanel()}
             />
           </Suspense>
         }
@@ -335,11 +348,19 @@ export function App() {
         setSidebarWidth(width)
         persistWidth(SIDEBAR_KEY, width)
       }}
-      onSidebarToggle={() => setCollapsed(true)}
+      onSidebarToggle={() => setCollapsed(!collapsed)}
       rightbarOpen={rightbarOpen}
       rightbarWidth={rightbarWidth}
       fullscreen={rightbarFullscreen}
-      sidebar={bootOverride === null ? <Sidebar onCollapse={() => setCollapsed(true)} /> : null}
+      topbar={
+        <ConversationTopbar
+          collapsed={collapsed}
+          sidebarWidth={sidebarWidth}
+          detached={bootOverride !== null}
+          onToggleSidebar={() => setCollapsed(!collapsed)}
+        />
+      }
+      sidebar={bootOverride === null ? <Sidebar /> : null}
       rightbar={
         <Suspense fallback={null}>
           <RightPanel
@@ -354,33 +375,19 @@ export function App() {
       }
     >
         <>
-          <ConversationTopbar
-            collapsed={collapsed}
-            detached={bootOverride !== null}
-            onExpandSidebar={() => setCollapsed(false)}
-          />
           {openPanes.length >= 2 ? (
             <SessionPanes />
           ) : (
             <>
               <SessionView key={sessionPath ?? 'none'} sessionPath={sessionPath} />
+              {!rightbarOpen && overviewOpen && (
+                <Suspense fallback={null}>
+                  <OverviewSurface mode="compact" />
+                </Suspense>
+              )}
               {composable && <ComposerDock />}
             </>
           )}
-          <button
-            type="button"
-            className={css.workPanelToggle}
-            aria-label={t('panel.open')}
-            aria-expanded={rightbarOpen}
-            data-active={rightbarOpen || undefined}
-            onClick={() => {
-              const panel = useWorkPanelStore.getState()
-              if (panel.open) panel.closePanel()
-              else panel.openPanel()
-            }}
-          >
-            <PanelRightIcon size={15} />
-          </button>
         </>
       {switching !== null && (
         <div

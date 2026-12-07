@@ -691,7 +691,7 @@ class RpcServer(
                 "id": request_id,
                 "message": "images must be a list of file paths",
             }
-        from zenagent.attachments import read_image_argument
+        from zenagent.attachments import read_image_argument, read_image_data_url
 
         if not self.agent.model.supports_vision:
             return None, {
@@ -702,7 +702,10 @@ class RpcServer(
         blocks = []
         for path in raw:
             try:
-                blocks.append(read_image_argument(Path(path)))
+                if path.startswith("data:"):
+                    blocks.append(read_image_data_url(path))
+                else:
+                    blocks.append(read_image_argument(Path(path)))
             except ValueError as exc:
                 return None, failure_frame(
                     request_id,
@@ -710,7 +713,7 @@ class RpcServer(
                     message="image read failed",
                     exc=exc,
                     op="read",
-                    path=path,
+                    path="clipboard" if path.startswith("data:") else path,
                 )
         return blocks, None
 

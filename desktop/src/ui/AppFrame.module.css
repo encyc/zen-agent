@@ -9,12 +9,24 @@
   position: relative;
   isolation: isolate;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
   width: 100%;
   background: var(--ds-surface-window);
   transition:
     grid-template-columns var(--ds-motion-glide) var(--ds-ease-spring-soft),
     background-color var(--ds-motion-calm) var(--ds-ease-out);
+}
+
+.frame[data-has-topbar] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.topbarRow {
+  position: relative;
+  z-index: var(--ds-z-bar);
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 /* The bloom: light pooled in the room, not a decorative gradient. It follows
@@ -61,6 +73,10 @@
   transition: background-color var(--ds-motion-calm) var(--ds-ease-out);
 }
 
+.frame[data-has-topbar] .centerCol {
+  margin-top: 0;
+}
+
 .rightbarCol {
   position: relative;
   z-index: var(--ds-z-shell);
@@ -71,6 +87,10 @@
   border-radius: var(--ds-radius-panel);
   background: var(--ds-surface-raised);
   box-shadow: var(--ds-shadow-canvas);
+}
+
+.frame[data-has-topbar] .rightbarCol {
+  margin-top: 0;
 }
 
 /* Hover-reveal drag handles between the columns. The grip is a short lit
@@ -84,6 +104,10 @@
   transform: translateX(-50%);
   cursor: col-resize;
   z-index: var(--ds-z-grip);
+}
+
+.frame[data-has-topbar] .handle {
+  top: var(--ds-toolbar-height);
 }
 
 .handle::after {

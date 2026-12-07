@@ -1,46 +1,30 @@
-/** The sidebar shell: a brand header, the conversation body, and the footer. */
+/** The sidebar shell: primary new-conversation action, quick nav rows
+ * (Automations / Plugins), the conversation body, and the footer. Top window
+ * controls live in the unified app banner above the three columns. */
 
+import { useAppStore } from '../state/appStore'
 import { useSettingsStore } from '../state/stores'
+import { showConversation } from '../state/viewNav'
 import { useT } from '../i18n/locale'
 import { Tooltip } from './primitives'
 import {
   ActivityIcon,
+  BotIcon,
   MonitorIcon,
   MoonIcon,
-  PanelLeftIcon,
+  PlusIcon,
   SettingsIcon,
   SunIcon,
 } from './icons'
 import { Notifications } from './Notifications'
 import { captureChatState } from './pages/navigation'
-import { PixelDial } from './PixelDial'
-import { ZenWordmark } from './ZenWordmark'
 import { SidebarCoding } from './SidebarCoding'
 import css from './Sidebar.module.css'
 
-export function Sidebar(props: { onCollapse(): void }) {
+export function Sidebar() {
   return (
     <div className={css.root} data-shell-sidebar>
-      <div className={css.header} data-tauri-drag-region>
-        <div className={css.brand} data-tauri-drag-region>
-          <div className={css.brandMark} aria-hidden>
-            <PixelDial size={18} />
-          </div>
-          <ZenWordmark height={13} />
-        </div>
-        <Tooltip label="⌘B">
-          <button
-            type="button"
-            className={css.iconButton}
-            aria-label="toggle sidebar"
-            onClick={props.onCollapse}
-          >
-            <PanelLeftIcon size={15} />
-          </button>
-        </Tooltip>
-      </div>
-
-      <AutomationsNav />
+      <TopNav />
 
       <SidebarCoding />
 
@@ -49,38 +33,69 @@ export function Sidebar(props: { onCollapse(): void }) {
   )
 }
 
-function AutomationsNav() {
+function TopNav() {
   const t = useT()
   const view = useSettingsStore((state) => state.view)
   const setView = useSettingsStore((state) => state.setView)
-  const active = view === 'automations'
+  const openSettings = useSettingsStore((state) => state.openSettings)
+  const newSession = useAppStore((state) => state.newSession)
+  const automationsActive = view === 'automations'
+
   return (
     <div className={css.navWrap}>
       <button
         type="button"
-        className={active ? `${css.navRow} ${css.navRowActive}` : css.navRow}
-        data-sidebar-nav="automations"
-        aria-current={active ? 'page' : undefined}
+        className={css.newChatButton}
+        data-sidebar-new
         onClick={() => {
-          captureChatState()
-          setView('automations')
+          showConversation()
+          void newSession()
         }}
       >
-        <ActivityIcon size={14} />
-        <span>{t('panel.automations.title')}</span>
+        <PlusIcon size={14} />
+        <span>{t('sidebar.new')}</span>
       </button>
+
+      <div className={css.navList}>
+        <button
+          type="button"
+          className={automationsActive ? `${css.navRow} ${css.navRowActive}` : css.navRow}
+          data-sidebar-nav="automations"
+          aria-current={automationsActive ? 'page' : undefined}
+          onClick={() => {
+            captureChatState()
+            setView('automations')
+          }}
+        >
+          <ActivityIcon size={14} />
+          <span>{t('panel.automations.title')}</span>
+        </button>
+
+        <button
+          type="button"
+          className={css.navRow}
+          data-sidebar-nav="plugins"
+          onClick={() => {
+            captureChatState()
+            openSettings('plugins')
+          }}
+        >
+          <BotIcon size={14} />
+          <span>{t('panel.overview.plugins')}</span>
+        </button>
+      </div>
     </div>
   )
 }
 
 function Footer() {
   const t = useT()
-  const setView = useSettingsStore((state) => state.setView)
+  const openSettings = useSettingsStore((state) => state.openSettings)
   const theme = useSettingsStore((state) => state.theme)
   const setTheme = useSettingsStore((state) => state.setTheme)
-  const openSettings = () => {
+  const onOpenSettings = () => {
     captureChatState()
-    setView('settings')
+    openSettings('appearance')
   }
 
   // One compact button that walks the three climates; the settings card owns
@@ -99,17 +114,16 @@ function Footer() {
 
   return (
     <div className={css.footer} data-sidebar-footer>
+      <button
+        type="button"
+        className={css.settingsButton}
+        aria-label={t('settings.title')}
+        onClick={onOpenSettings}
+      >
+        <SettingsIcon size={14} />
+        <span>{t('settings.title')}</span>
+      </button>
       <div className={css.footerActions}>
-        <Tooltip label={t('settings.title')}>
-          <button
-            type="button"
-            className={css.footerButton}
-            aria-label={t('settings.title')}
-            onClick={openSettings}
-          >
-            <SettingsIcon size={14} />
-          </button>
-        </Tooltip>
         <Tooltip label={`${t('menu.theme')}: ${themeLabel}`}>
           <button
             type="button"
@@ -122,7 +136,6 @@ function Footer() {
         </Tooltip>
         <Notifications />
       </div>
-      <span className={css.version}>v{__APP_VERSION__}</span>
     </div>
   )
 }

@@ -261,11 +261,19 @@ let fileRequestSeq = 0
 interface WorkPanelState {
   open: boolean
   fullscreen: boolean
+  /** Compact right overview card shown on the conversation canvas while the
+   * expanded split panel is closed. */
+  overviewOpen: boolean
+  /** Expanded overview launcher view inside the docked right panel. */
+  homeOpen: boolean
   tabs: WorkPanelTab[]
   activeId: string
   fileRequest: FileOpenRequest | null
   openPanel(): void
+  openHome(): void
   closePanel(): void
+  setOverviewOpen(open: boolean): void
+  toggleOverview(): void
   toggleFullscreen(): void
   showTab(kind: 'git' | 'files' | 'memory' | 'terminal'): void
   openFile(path: string): void
@@ -282,6 +290,8 @@ function withTab(tabs: WorkPanelTab[], tab: WorkPanelTab): WorkPanelTab[] {
 export const useWorkPanelStore = create<WorkPanelState>((set) => ({
   open: false,
   fullscreen: false,
+  overviewOpen: load('zen.overview.open', true),
+  homeOpen: false,
   tabs: [GIT_TAB, FILES_TAB],
   activeId: FILES_TAB.id,
   fileRequest: null,
@@ -290,22 +300,36 @@ export const useWorkPanelStore = create<WorkPanelState>((set) => ({
   openPanel: () =>
     set((state) => ({
       open: true,
+      homeOpen: false,
       tabs: withTab(state.tabs, FILES_TAB),
       activeId: FILES_TAB.id,
     })),
+  openHome: () => set({ open: true, homeOpen: true }),
   // Session-scoped flag (never persisted): closing the panel also leaves
   // fullscreen so the next open starts as a normal docked rail.
-  closePanel: () => set({ open: false, fullscreen: false }),
+  closePanel: () => set({ open: false, fullscreen: false, homeOpen: false }),
+  setOverviewOpen: (overviewOpen) => {
+    persist('zen.overview.open', overviewOpen)
+    set({ overviewOpen })
+  },
+  toggleOverview: () =>
+    set((state) => {
+      const overviewOpen = !state.overviewOpen
+      persist('zen.overview.open', overviewOpen)
+      return { overviewOpen }
+    }),
   toggleFullscreen: () => set((state) => ({ fullscreen: !state.fullscreen })),
   showTab: (kind) =>
     set((state) => ({
       open: true,
+      homeOpen: false,
       tabs: withTab(state.tabs, { id: kind, kind }),
       activeId: kind,
     })),
   openFile: (path) =>
     set((state) => ({
       open: true,
+      homeOpen: false,
       tabs: withTab(state.tabs, FILES_TAB),
       activeId: FILES_TAB.id,
       fileRequest: { path, nonce: (fileRequestSeq += 1) },
@@ -313,13 +337,14 @@ export const useWorkPanelStore = create<WorkPanelState>((set) => ({
   consumeFileRequest: () => set({ fileRequest: null }),
   activate: (id) =>
     set((state) =>
-      state.tabs.some((tab) => tab.id === id) ? { open: true, activeId: id } : state,
+      state.tabs.some((tab) => tab.id === id) ? { open: true, homeOpen: false, activeId: id } : state,
     ),
   openSubagent: (target) =>
     set((state) => {
       const id = `subagent:${target.callId}`
       return {
         open: true,
+        homeOpen: false,
         tabs: withTab(state.tabs, {
           id,
           kind: 'subagent',
@@ -333,7 +358,7 @@ export const useWorkPanelStore = create<WorkPanelState>((set) => ({
     set((state) => {
       const tabs = state.tabs.filter((tab) => tab.id !== id)
       // Closing the last tab closes the rail: an empty dock has nothing to show.
-      if (tabs.length === 0) return { tabs, activeId: '', open: false }
+      if (tabs.length === 0) return { tabs, activeId: '', open: false, homeOpen: false }
       if (tabs.some((tab) => tab.id === state.activeId)) return { tabs }
       const fallback = tabs.find((tab) => tab.id === FILES_TAB.id) ?? tabs[tabs.length - 1]
       return { tabs, activeId: fallback.id }
@@ -510,6 +535,8 @@ export interface AttachmentImage {
   id: string
   path: string
   name: string
+  /** Inline preview URL (present immediately for clipboard data: URLs). */
+  previewUrl?: string
 }
 
 interface ComposerState {
@@ -524,11 +551,24 @@ interface ComposerState {
 let imageSeq = 0
 
 function makeImages(paths: string[]): AttachmentImage[] {
-  return paths.map((path) => ({
-    id: `img${(imageSeq += 1)}`,
-    path,
-    name: path.split('/').pop() ?? path,
-  }))
+  return paths.map((path) => {
+    const seq = (imageSeq += 1)
+    if (path.startsWith('data:')) {
+      const match = /^data:image\/([a-z0-9+.-]+);base64,/i.exec(path)
+      const ext = match !== null ? match[1].replace('jpeg', 'jpg') : 'png'
+      return {
+        id: `img${seq}`,
+        path,
+        name: `image-${seq}.${ext}`,
+        previewUrl: path,
+      }
+    }
+    return {
+      id: `img${seq}`,
+      path,
+      name: path.split(/[\\/]/).pop() ?? path,
+    }
+  })
 }
 
 export const useComposerStore = create<ComposerState>((set) => ({
@@ -578,6 +618,7 @@ interface SettingsState {
   contextUsageDisplay: ContextUsageDisplay
   enterToSend: boolean
   view: AppView
+  settingsTab: string
   setTheme(theme: ThemeMode): void
   setThemeId(themeId: ThemeId): void
   setLocale(locale: Locale): void
@@ -592,6 +633,7 @@ interface SettingsState {
   setContextUsageDisplay(display: ContextUsageDisplay): void
   setEnterToSend(enabled: boolean): void
   setView(view: AppView): void
+  openSettings(tab?: string): void
 }
 
 function load<T>(key: string, fallback: T): T {
@@ -635,6 +677,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     : 'remaining',
   enterToSend: load('zen.composer.enterToSend', true),
   view: 'chat',
+  settingsTab: 'appearance',
   setTheme: (theme) => {
     persist('zen.theme', theme)
     set({ theme })
@@ -689,6 +732,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     set({ enterToSend })
   },
   setView: (view) => set({ view }),
+  openSettings: (tab = 'appearance') => set({ view: 'settings', settingsTab: tab }),
 }))
 
 export function currentPending(status: StatusResult | null): PendingMessage[] {

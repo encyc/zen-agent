@@ -25,12 +25,12 @@ test('the parity layer carries the shell font stack, ramp, radii and the 760px b
   // pixels off the ladder (10/14/18/20/24 used to do exactly that).
   for (const [name, px] of [
     ['micro', '4px'],
-    ['small', '7px'],
-    ['control', '10px'],
-    ['card', '14px'],
-    ['surface', '18px'],
-    ['panel', '24px'],
-    ['window', '30px'],
+    ['small', '6px'],
+    ['control', '8px'],
+    ['card', '10px'],
+    ['surface', '10px'],
+    ['panel', '10px'],
+    ['window', '10px'],
   ]) {
     assert.match(css, new RegExp(`--ds-radius-${name}:\\s*${px};`))
   }
