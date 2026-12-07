@@ -18,6 +18,7 @@ import sys
 import time
 from collections import deque
 from pathlib import Path
+from typing import Any
 
 from rich.console import Console
 
@@ -243,6 +244,45 @@ def _emit_run_summary(chat, agent, runtime, print_fn: PrintFn) -> None:
     )
 
 
+def _build_repl_options(**kw: Any) -> RuntimeOptions:
+    from dataclasses import replace
+
+    app = kw["app"]
+    base_profile = app.main_profile if app is not None else AgentProfile()
+    return RuntimeOptions(
+        model_id=kw["model_id"],
+        thinking=kw["thinking"],
+        resume=kw["resume"],
+        mcp_file=Path(kw["mcp_file"]) if kw["mcp_file"] else None,
+        mcp_servers=kw["mcp_servers"],
+        profile=replace(
+            base_profile,
+            mcp=base_profile.mcp and kw["mcp"],
+            skills=base_profile.skills and kw["skills"],
+            templates=base_profile.templates and kw["templates"],
+            context_files=base_profile.context_files and kw["context_files"],
+        ),
+        coding_scaffolding=app.coding_scaffolding_default if app is not None else True,
+        app=app,
+        extension_paths=list(kw["extension_paths"] or []),
+        read_only=kw["read_only"],
+        allow_dangerous=kw["allow_dangerous"],
+        allow_outside=list(kw["allow_outside"] or []),
+        allow_destructive=kw["allow_destructive"],
+        allow_protected=kw["allow_protected"],
+        sandbox_mode=kw["sandbox_mode"],
+        mode=kw["mode"],
+        retries=kw["retries"],
+        api_key=kw["api_key"],
+        trace=kw["trace"],
+        metrics=Path(kw["metrics"]) if kw["metrics"] else None,
+        auto_compact=kw["auto_compact"],
+        tools=kw["tools"],
+        mcp_retry_interval_s=kw["mcp_retry_interval_s"],
+        memory=kw["memory"],
+    )
+
+
 async def repl(
     model_id: str | None = None,
     resume: str | Path | None = None,
@@ -278,34 +318,19 @@ async def repl(
     thinking: str | None = None,
     images: list[Path] | None = None,
     memory: bool | None = None,
+    app: Any | None = None,
 ) -> int:
     """Run the interactive loop; returns the process exit code."""
     set_locale(resolve_language(lang, pref=_saved_language()))
-    options = RuntimeOptions(
-        model_id=model_id,
-        thinking=thinking,
-        resume=resume,
-        mcp_file=Path(mcp_file) if mcp_file else None,
-        mcp_servers=mcp_servers,
-        profile=AgentProfile(
-            mcp=mcp, skills=skills, templates=templates, context_files=context_files
-        ),
-        extension_paths=list(extension_paths or []),
-        read_only=read_only,
-        allow_dangerous=allow_dangerous,
-        allow_outside=list(allow_outside or []),
-        allow_destructive=allow_destructive,
-        allow_protected=allow_protected,
-        sandbox_mode=sandbox_mode,
-        mode=mode,
-        retries=retries,
-        api_key=api_key,
-        trace=trace,
-        metrics=Path(metrics) if metrics else None,
-        auto_compact=auto_compact,
-        tools=tools,
-        mcp_retry_interval_s=mcp_retry_interval_s,
-        memory=memory,
+    options = _build_repl_options(
+        model_id=model_id, thinking=thinking, resume=resume, mcp_file=mcp_file,
+        mcp_servers=mcp_servers, mcp=mcp, skills=skills, templates=templates,
+        context_files=context_files, app=app, extension_paths=extension_paths,
+        read_only=read_only, allow_dangerous=allow_dangerous, allow_outside=allow_outside,
+        allow_destructive=allow_destructive, allow_protected=allow_protected,
+        sandbox_mode=sandbox_mode, mode=mode, retries=retries, api_key=api_key,
+        trace=trace, metrics=metrics, auto_compact=auto_compact, tools=tools,
+        mcp_retry_interval_s=mcp_retry_interval_s, memory=memory,
     )
     try:
         prepared = await prepare(
@@ -357,7 +382,11 @@ async def repl(
         (
             f"{provider_id}/{candidate.id}",
             f"{provider_id} · "
-            + ("ready" if api_key_for(runtime.catalog, candidate) else "no API key"),
+            + (
+                "ready"
+                if api_key_for(runtime.catalog, candidate) is not None
+                else "no API key"
+            ),
         )
         for provider_id, provider in runtime.catalog.items()
         for candidate in provider.models

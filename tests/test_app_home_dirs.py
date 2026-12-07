@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from zenagent import config as user_config
 from zenagent import context_files, project, settings, skills, templates
 from zenagent.agent.memory_store import MemoryStore
 from zenagent.app import safety
@@ -24,6 +25,16 @@ def test_configure_app_dirs_redirects_all_state_and_project_paths(tmp_path, monk
         assert project.zenagent_home() == tmp_path / ".lingqi"
         assert settings.settings_path() == tmp_path / ".lingqi" / "settings.json"
         assert settings.config_path() == tmp_path / ".lingqi" / "config.toml"
+        assert user_config.config_path() == tmp_path / ".lingqi" / "config.toml"
+        (tmp_path / ".zenagent").mkdir(parents=True, exist_ok=True)
+        (tmp_path / ".zenagent" / "config.toml").write_text(
+            'default_model = "anthropic/claude-sonnet-4-6"\n', encoding="utf-8"
+        )
+        (tmp_path / ".lingqi").mkdir(parents=True, exist_ok=True)
+        (tmp_path / ".lingqi" / "config.toml").write_text(
+            'default_model = "lingqi/pro"\n', encoding="utf-8"
+        )
+        assert user_config.load_user_config().default_model == "lingqi/pro"
         assert mcp_config.config_path() == tmp_path / ".lingqi" / "mcp.json"
         assert (
             plugin_discovery.installed_root()

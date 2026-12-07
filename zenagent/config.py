@@ -64,7 +64,9 @@ PRUNE_TARGET = 0.70
 
 def config_path() -> Path:
     """Default config location."""
-    return Path.home() / ".zenagent" / "config.toml"
+    from zenagent.project import app_dir_name
+
+    return Path.home() / app_dir_name() / "config.toml"
 
 
 #: Provider keys accepted inside ``[providers.custom.<id>]``.

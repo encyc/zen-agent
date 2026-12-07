@@ -2,6 +2,7 @@
  * node --test loads this file directly to pin zh/en parity. */
 import { automationsEn, automationsZh } from './messages-automations.ts'
 import { browserEn, browserZh } from './messages-browser.ts'
+import { extEn, extZh } from './messages-ext.ts'
 import { pluginsEn, pluginsZh } from './messages-plugins.ts'
 import { settingsEn, settingsZh } from './messages-settings.ts'
 import { panesEn, panesZh } from './messages-panes.ts'
@@ -20,6 +21,7 @@ export const zh = {
   ...pluginsZh,
   ...automationsZh,
   ...browserZh,
+  ...extZh,
   'brand.subtitle': '桌面端',
   'sidebar.search': '搜索会话',
   'sidebar.new': '新会话',
@@ -116,9 +118,6 @@ export const zh = {
   'rpc.error.sessionInvalid': '会话请求不完整或不受支持',
   'rpc.error.limitsFailed': '设置未能保存，请检查配置文件',
   'rpc.error.configFailed': '配置读取失败，请检查配置文件',
-  'rpc.error.extFailed': '扩展请求失败，详情见服务端日志',
-  'rpc.error.extInvalidRequest': '扩展请求格式无效或参数缺失',
-  'rpc.error.extUnknownOp': '未注册的扩展操作',
   'rpc.error.mcpFailed': 'MCP 请求失败，详情见服务端日志',
   'rpc.error.projectFailed': '项目操作失败',
   'rpc.error.projectBusy': '项目正在使用中：请先切换到其他项目',
@@ -455,6 +454,7 @@ export const en: Record<MessageKey, string> = {
   ...pluginsEn,
   ...automationsEn,
   ...browserEn,
+  ...extEn,
   'brand.subtitle': 'Desktop',
   'sidebar.search': 'Search sessions',
   'sidebar.new': 'New session',
@@ -553,9 +553,6 @@ export const en: Record<MessageKey, string> = {
   'rpc.error.sessionInvalid': 'The session request is incomplete or unsupported',
   'rpc.error.limitsFailed': 'The setting could not be saved; check the config file',
   'rpc.error.configFailed': 'The config file could not be read; check it',
-  'rpc.error.extFailed': 'The extension request failed; see the server log',
-  'rpc.error.extInvalidRequest': 'The extension request is malformed or missing parameters',
-  'rpc.error.extUnknownOp': 'The extension operation is not registered',
   'rpc.error.mcpFailed': 'The MCP request failed; see the server log',
   'rpc.error.projectFailed': 'The project operation failed',
   'rpc.error.projectBusy': 'The project is in use: switch to another project first',

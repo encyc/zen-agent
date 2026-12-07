@@ -166,12 +166,18 @@ class _HostContext:
         project: str | Path | None = None,
         session: str | Path | None = None,
     ) -> ExtSlotContext | None:
-        probe: dict[str, Any] = {}
-        if project is not None:
-            probe["project"] = str(project)
+        slot = None
         if session is not None:
-            probe["session"] = str(session)
-        slot = self._host._slot_for(probe)
+            slot = self._host._session_holder(
+                str(session), str(project) if project is not None else None
+            )
+        elif project is not None:
+            from zenagent.project import find_project_root, project_key
+
+            key = project_key(find_project_root(Path(project)))
+            slot = self._host.slots.active_for(key)
+        else:
+            slot = self._host.slots.active
         if slot is None:
             return None
         return _SlotContext(self.app, slot.server)
@@ -395,9 +401,7 @@ async def dispatch_host_async_op(
 
 
 async def prepare_new_slot(host: Any, slot: Any) -> None:
-    overrides = host_provider_overrides(host)
-    if overrides:
-        slot.runtime.catalog.update(overrides)
+    del host
     try:
         await run_slot_start(slot)
     except Exception:

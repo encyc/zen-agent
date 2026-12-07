@@ -581,7 +581,7 @@ def _launch_tui(args, mode: str, *, app=None) -> int:
         return 2
 
 
-def _launch_repl(args, mode: str) -> int:
+def _launch_repl(args, mode: str, *, app=None) -> int:
     missing = _missing_extra("rich", "prompt_toolkit")
     if missing:
         return _missing_extras("REPL", missing)
@@ -618,6 +618,7 @@ def _launch_repl(args, mode: str) -> int:
                 metrics=args.metrics,
                 images=args.images,
                 retries=args.retries,
+                app=app,
             )
         )
     except KeyboardInterrupt:
@@ -771,7 +772,7 @@ def main(argv: list[str] | None = None, *, app=None) -> int:
             return 1
         if sys.stdout.isatty() and not args.no_tui:
             return _launch_tui(args, mode, app=resolved_app)
-        return _launch_repl(args, mode)
+        return _launch_repl(args, mode, app=resolved_app)
     prompt_text, stdin_err = _resolve_headless_prompt(args.prompt)
     if stdin_err is not None:
         return _emit_headless_error(stdin_err, json_output=bool(args.json))

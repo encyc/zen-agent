@@ -8,17 +8,17 @@
     "zenagent.app.runtime.Runtime": {
       "public": 23,
       "attrs": 68,
-      "wmc": 90
+      "wmc": 82
     },
     "zenagent.cli.rpc.host.RpcHost": {
       "public": 4,
       "attrs": 11,
-      "wmc": 266
+      "wmc": 265
     },
     "zenagent.cli.rpc.server.RpcServer": {
       "public": 10,
       "attrs": 22,
-      "wmc": 539
+      "wmc": 533
     },
     "zenagent.cli.tui.app.ZenAgentApp": {
       "public": 80,
@@ -32,7 +32,7 @@
       "lines": 265
     },
     "zenagent/cli/main.py::main": {
-      "cx": 34,
+      "cx": 33,
       "lines": 120
     },
     "zenagent/cli/render.py::render_command_result": {
@@ -40,12 +40,12 @@
       "lines": 41
     },
     "zenagent/cli/repl.py::repl": {
-      "cx": 130,
-      "lines": 582
+      "cx": 126,
+      "lines": 571
     },
     "zenagent/cli/rpc/host.py::RpcHost._handle_line": {
-      "cx": 32,
-      "lines": 95
+      "cx": 31,
+      "lines": 92
     },
     "zenagent/cli/rpc/ops_session.py::SessionOps._session_op": {
       "cx": 73,
@@ -53,7 +53,7 @@
     },
     "zenagent/cli/rpc/server.py::RpcServer._handle_line": {
       "cx": 49,
-      "lines": 181
+      "lines": 174
     },
     "zenagent/cli/tui/widgets/tool_card.py::ToolCard._family_detail": {
       "cx": 58,

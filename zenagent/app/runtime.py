@@ -323,6 +323,7 @@ class Runtime:
         assume_yes: bool = False,
         gate: PermissionGate | PermissionBroker | None = None,
         allow_missing_key: bool = False,
+        provider_overrides: dict[str, ProviderConfig] | None = None,
     ) -> Runtime:
         from zenagent.app.runtime_assembly import assemble
 
@@ -334,6 +335,7 @@ class Runtime:
             assume_yes=assume_yes,
             gate=gate,
             allow_missing_key=allow_missing_key,
+            provider_overrides=provider_overrides,
         )
         return runtime
 

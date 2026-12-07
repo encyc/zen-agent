@@ -198,6 +198,7 @@ def _resolve_model_and_gate(
     assume_yes: bool,
     gate: PermissionGate | PermissionBroker | None,
     allow_missing_key: bool,
+    provider_overrides: dict[str, ProviderConfig] | None = None,
 ) -> tuple[Model, str, PermissionGate | PermissionBroker]:
     if options.app is not None:
         project.configure_app_dirs(
@@ -223,7 +224,9 @@ def _resolve_model_and_gate(
         config_value=runtime.user_config.memory_enabled,
         root=runtime.root,
     )
-    base_catalog = apply_app_providers(load_catalog(), options.app)
+    base_catalog = apply_app_providers(
+        load_catalog(), options.app, runtime_overrides=provider_overrides
+    )
     runtime.catalog = apply_user_config(
         base_catalog, runtime.user_config, runtime.warnings
     )
@@ -464,6 +467,7 @@ async def assemble(
     assume_yes: bool = False,
     gate: PermissionGate | PermissionBroker | None = None,
     allow_missing_key: bool = False,
+    provider_overrides: dict[str, ProviderConfig] | None = None,
 ) -> None:
     """Assemble one runtime from ``options`` (the body of ``Runtime.bootstrap``).
 
@@ -481,13 +485,22 @@ async def assemble(
         assume_yes=assume_yes,
         gate=gate,
         allow_missing_key=allow_missing_key,
+        provider_overrides=provider_overrides,
     )
     runtime.session = (
         attach_session(runtime, options.session_path, options.resume)
         if options.session_path is not None
         else runtime._open_session(options.resume)
     )
-    scaffold = options.coding_scaffolding
+    scaffold = (
+        options.coding_scaffolding
+        if options.coding_scaffolding is not None
+        else (
+            options.app.coding_scaffolding_default
+            if options.app is not None
+            else True
+        )
+    )
     try:
         await _load_contributions(
             runtime,

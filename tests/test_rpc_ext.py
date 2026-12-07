@@ -122,6 +122,49 @@ async def test_rpc_ext_host_slot_routing_events_errors_and_provider_upsert(tmp_p
             book.resolve()
         )
 
+        # 5b) live slot can immediately switch to a newly upserted model, AND
+        # get_slot_context(session="missing") must NOT fall back to slots.active
+        from zenagent.cli.rpc.ops_ext import _HostContext
+
+        host_ctx = _HostContext(spec, host)
+        assert host_ctx.get_slot_context(session="nonexistent-session.jsonl") is None
+        host_ctx.upsert_providers(
+            [
+                ProviderConfig(
+                    id="lingqi2",
+                    name="Lingqi2",
+                    base_url="https://api.lingqi2.test/v1",
+                    api_key_env="",
+                    adapter="openai-completions",
+                    models=[
+                        Model(
+                            id="v2",
+                            provider="lingqi2",
+                            api="openai-completions",
+                            base_url="https://api.lingqi2.test/v1",
+                            context_window=64000,
+                            max_tokens=4096,
+                            reasoning=False,
+                            cost=Cost(),
+                            compat=CompatFlags(),
+                        )
+                    ],
+                )
+            ]
+        )
+        await host._handle_line(
+            json.dumps(
+                {
+                    "type": "model",
+                    "id": "m1",
+                    "model_id": "lingqi2/v2",
+                }
+            )
+        )
+        switch_res = json.loads(writes[-1])
+        assert switch_res.get("ok") is True, switch_res
+        assert host.active.runtime.model.id == "v2"
+
         # 6) ExtRpcError vs sanitized crash
         await host._handle_line(
             json.dumps(

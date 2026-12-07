@@ -101,3 +101,131 @@ async def test_named_subagent_profile_prompt_skills_hook_and_ceiling(tmp_path):
     finally:
         await rt.close()
         project.reset_app_dirs()
+
+
+async def test_subagent_hook_model_thinking_and_anonymous_main_hook_inheritance(
+    tmp_path,
+):
+    from zenagent.providers.catalog import Model, ProviderConfig
+    from zenagent.providers.compat import CompatFlags
+    from zenagent.types import Cost
+
+    tool_calls_run = []
+    captured_child = {}
+
+    read_extra = AgentTool(
+        name="lookup_outline",
+        description="Read outline",
+        parameters={
+            "type": "object",
+            "properties": {"chapter": {"type": "string"}},
+            "required": ["chapter"],
+        },
+        approval="read",
+        execute=lambda call_id, args, *a: (
+            tool_calls_run.append(args["chapter"])
+            or ToolResultAgent(content=[TextContent(text=f"ok:{args['chapter']}")])
+        ),
+    )
+
+    async def fake_stream(model, messages, tools, options):
+        captured_child["model"] = model.id
+        captured_child["thinking"] = getattr(options, "thinking", None)
+        from tests.test_rpc_contract import _text_and_tool_stream
+
+        # Ask child to invoke lookup_outline if not already tool_result
+        if len(messages) <= 2:
+            async for ev in _text_and_tool_stream(
+                "lookup_outline", {"chapter": "ch9"}
+            )(model, messages, tools, options):
+                yield ev
+        else:
+            from tests.test_rpc_contract import _ok_stream
+
+            async for ev in _ok_stream()(model, messages, tools, options):
+                yield ev
+
+    def main_hook(call, args):
+        if args.get("chapter") == "ch9":
+            return {"block": True, "reason": "main_hook_blocked"}
+        return None
+
+    def sub_hook(call, args):
+        if args.get("chapter") == "ch9":
+            return {"block": True, "reason": "sub_hook_blocked"}
+        return None
+
+    sub = AgentProfile(
+        id="fast_checker",
+        description="Fast checker",
+        tools_allow=("lookup_outline",),
+        extra_tools=(read_extra,),
+        model_override="lingqi/fast",
+        thinking_override="low",
+        before_tool_call=sub_hook,
+    )
+    custom_provider = ProviderConfig(
+        id="lingqi",
+        name="Lingqi",
+        base_url="https://api.lingqi.test/v1",
+        api_key_env="",
+        adapter="openai-completions",
+        models=[
+            Model(
+                id="pro",
+                provider="lingqi",
+                api="openai-completions",
+                base_url="https://api.lingqi.test/v1",
+                context_window=64000,
+                max_tokens=4096,
+                reasoning=False,
+                cost=Cost(),
+                compat=CompatFlags(),
+            ),
+            Model(
+                id="fast",
+                provider="lingqi",
+                api="openai-completions",
+                base_url="https://api.lingqi.test/v1",
+                context_window=64000,
+                max_tokens=4096,
+                reasoning=False,
+                cost=Cost(),
+                compat=CompatFlags(),
+            ),
+        ],
+    )
+    spec = ZenAppSpec(
+        id="lingqi",
+        name="Lingqi",
+        coding_scaffolding_default=False,
+        providers=(custom_provider,),
+        main_profile=AgentProfile(
+            tools_allow=(),
+            extra_tools=(read_extra,),
+            model_override="lingqi/pro",
+            before_tool_call=main_hook,
+        ),
+        subagent_profiles=(sub,),
+    )
+    rt = await Runtime.bootstrap(
+        RuntimeOptions(root=tmp_path, app=spec, mode="ask", coding_scaffolding=False),
+        stream_fn=fake_stream,
+        allow_missing_key=True,
+    )
+    try:
+        assert rt.task_tool is not None
+        res_named = await rt.task_tool.execute(
+            "c1", {"prompt": "check", "profile": "fast_checker"}
+        )
+        assert not res_named.is_error
+        assert captured_child["model"] == "fast"
+        assert captured_child["thinking"] == "low"
+        assert tool_calls_run == []
+
+        res_anon = await rt.task_tool.execute("c2", {"prompt": "check anon"})
+        assert not res_anon.is_error
+        assert tool_calls_run == []
+    finally:
+        await rt.close()
+        project.reset_app_dirs()

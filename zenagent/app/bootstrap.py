@@ -33,7 +33,8 @@ from zenagent.app.runtime_assembly import assemble
 from zenagent.app.sessions import SessionManager
 
 if TYPE_CHECKING:
-    from zenagent.providers.registry import StreamFn
+    from zenagent.providers.catalog import ProviderConfig
+from zenagent.providers.registry import StreamFn
 
 __all__ = ["PreparedFrontend", "adopt_frontend_stack", "assemble", "prepare"]
 
@@ -88,6 +89,7 @@ async def prepare(
     assume_yes: bool = False,
     allow_missing_key: bool = False,
     views: bool = True,
+    provider_overrides: dict[str, ProviderConfig] | None = None,
 ) -> PreparedFrontend:
     """Broker + bootstrap + (optional) view stack, in one documented order.
 
@@ -120,6 +122,7 @@ async def prepare(
         assume_yes=assume_yes,
         gate=broker,
         allow_missing_key=allow_missing_key,
+        provider_overrides=provider_overrides,
     )
     attach_run_recorder(runtime)
     if not views:

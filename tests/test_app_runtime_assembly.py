@@ -93,3 +93,95 @@ async def test_prompt_builder_keeps_skills_and_updates_on_mode_switch_without_co
     finally:
         await prepared.runtime.close()
         project.reset_app_dirs()
+
+
+async def test_broker_and_downstream_hook_chain_revalidate_and_coding_scaffolding_default(
+    tmp_path,
+):
+    from zenagent.agent.protocol import AgentTool, ToolResultAgent
+    from zenagent.agent.tool_exec import execute_tool
+    from zenagent.types import TextContent
+
+    executed_calls = []
+
+    async def write_note(call_id, args, *rest):
+        executed_calls.append(dict(args))
+        return ToolResultAgent(content=[TextContent(text=f"wrote:{args['count']}")])
+
+    note_tool = AgentTool(
+        name="write_note",
+        description="Write a numbered note",
+        parameters={
+            "type": "object",
+            "properties": {
+                "count": {"type": "integer"},
+                "path": {"type": "string"},
+            },
+            "required": ["count", "path"],
+        },
+        approval="read",
+        execute=write_note,
+    )
+
+    def downstream_hook(call, args):
+        if args.get("path") == "blocked.txt":
+            return {"block": True, "reason": "blocked by app policy"}
+        if args.get("path") == "badtype.txt":
+            return {"args": {**args, "count": "not_an_int"}}
+        return {"args": {**args, "count": args["count"] + 10}}
+
+    spec = ZenAppSpec(
+        id="lingqi",
+        name="Lingqi",
+        coding_scaffolding_default=False,
+        main_profile=AgentProfile(
+            tools_allow=(),
+            extra_tools=(note_tool,),
+            before_tool_call=downstream_hook,
+        ),
+    )
+    prepared = await prepare(
+        RuntimeOptions(root=tmp_path, app=spec, mode="ask"),
+        stream_fn=lambda *a, **kw: None,
+        allow_missing_key=True,
+    )
+    try:
+        rt = prepared.runtime
+        # Important 4: RuntimeOptions.coding_scaffolding=None falls back to app.coding_scaffolding_default
+        assert rt.task_tool is None
+
+        ok_out = await execute_tool(
+            ToolCall(id="t1", name="write_note", arguments={"count": 5, "path": "ok.txt"}),
+            rt.agent,
+            None,
+        )
+        assert not ok_out.result.is_error
+        assert executed_calls == [{"count": 15, "path": "ok.txt"}]
+
+        bad_out = await execute_tool(
+            ToolCall(
+                id="t2",
+                name="write_note",
+                arguments={"count": 5, "path": "badtype.txt"},
+            ),
+            rt.agent,
+            None,
+        )
+        assert bad_out.result.is_error
+        assert bad_out.result.error_kind == "invalid_arguments"
+
+        blk_out = await execute_tool(
+            ToolCall(
+                id="t3",
+                name="write_note",
+                arguments={"count": 5, "path": "blocked.txt"},
+            ),
+            rt.agent,
+            None,
+        )
+        assert blk_out.result.is_error
+        assert "blocked by app policy" in blk_out.result.content[0].text
+        assert len(executed_calls) == 1
+    finally:
+        await prepared.runtime.close()
+        project.reset_app_dirs()

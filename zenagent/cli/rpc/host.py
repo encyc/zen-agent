@@ -37,6 +37,7 @@ from zenagent.cli.rpc.ops_browser import (
 from zenagent.cli.rpc.ops_ext import (
     dispatch_host_async_op,
     hello_app_extra,
+    host_provider_overrides,
     prepare_new_slot,
 )
 from zenagent.cli.rpc.ops_project import ProjectOps
@@ -692,6 +693,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                 stream_fn=self._stream_fn,
                 assume_yes=self._assume_yes,
                 allow_missing_key=True,
+                provider_overrides=host_provider_overrides(self),
             )
         except SessionLeaseBusy as exc:
             raise Refusal(str(exc), code="session_lease_busy") from exc
