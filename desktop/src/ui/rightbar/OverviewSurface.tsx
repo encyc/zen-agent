@@ -29,6 +29,11 @@ import {
   XIcon,
 } from '../icons'
 import { RunningMark } from '../RunningMark'
+import {
+  mergeExtensionItems,
+  resolveText,
+  useShellConfig,
+} from '../../shell/index.ts'
 import css from './OverviewSurface.module.css'
 
 const NO_SUBAGENTS: SubagentView[] = []
@@ -73,54 +78,101 @@ export function OverviewSurface(props: { mode: 'compact' | 'expanded' }) {
     openSettings('plugins')
   }
 
-  const tools = [
-    {
-      id: 'review',
-      label: t('panel.overview.review'),
-      Icon: BranchIcon,
-      onClick: () => showTab('git'),
-      badge:
-        diff.files > 0 ? (
-          <span className={css.diffStat}>
-            <span className={css.diffPlus}>+{diff.plus}</span>
-            <span className={css.diffMinus}>-{diff.minus}</span>
-          </span>
-        ) : null,
-      chevron: false,
-    },
-    {
-      id: 'files',
-      label: t('panel.files'),
-      Icon: FolderIcon,
-      onClick: () => showTab('files'),
-      badge: null,
-      chevron: false,
-    },
-    {
-      id: 'terminal',
-      label: t('panel.terminal'),
-      Icon: TerminalIcon,
-      onClick: () => showTab('terminal'),
-      badge: null,
-      chevron: false,
-    },
-    {
-      id: 'memory',
-      label: t('panel.memory'),
-      Icon: SparkIcon,
-      onClick: () => showTab('memory'),
-      badge: null,
-      chevron: false,
-    },
-    {
-      id: 'plugins',
-      label: t('panel.overview.plugins'),
-      Icon: BotIcon,
-      onClick: openPlugins,
-      badge: null,
-      chevron: true,
-    },
-  ].filter((tool) => props.mode === 'compact' || matches(tool.label))
+  const shellConfig = useShellConfig()
+  const allowedRightbar = shellConfig.features?.builtinRightbarTabs
+  const allowRightbar = (kind: string) =>
+    allowedRightbar === undefined || allowedRightbar.includes(kind)
+  const allowPlugins =
+    shellConfig.features?.pluginsNav !== false &&
+    (shellConfig.features?.builtinSettingsTabs === undefined ||
+      shellConfig.features.builtinSettingsTabs.includes('plugins'))
+
+  const builtinTools = [
+    ...(allowRightbar('git')
+      ? [
+          {
+            id: 'git',
+            label: t('panel.overview.review'),
+            Icon: BranchIcon,
+            onClick: () => showTab('git'),
+            badge:
+              diff.files > 0 ? (
+                <span className={css.diffStat}>
+                  <span className={css.diffPlus}>+{diff.plus}</span>
+                  <span className={css.diffMinus}>-{diff.minus}</span>
+                </span>
+              ) : null,
+            chevron: false,
+          },
+        ]
+      : []),
+    ...(allowRightbar('files')
+      ? [
+          {
+            id: 'files',
+            label: t('panel.files'),
+            Icon: FolderIcon,
+            onClick: () => showTab('files'),
+            badge: null,
+            chevron: false,
+          },
+        ]
+      : []),
+    ...(allowRightbar('terminal')
+      ? [
+          {
+            id: 'terminal',
+            label: t('panel.terminal'),
+            Icon: TerminalIcon,
+            onClick: () => showTab('terminal'),
+            badge: null,
+            chevron: false,
+          },
+        ]
+      : []),
+    ...(allowRightbar('memory')
+      ? [
+          {
+            id: 'memory',
+            label: t('panel.memory'),
+            Icon: SparkIcon,
+            onClick: () => showTab('memory'),
+            badge: null,
+            chevron: false,
+          },
+        ]
+      : []),
+    ...(allowPlugins
+      ? [
+          {
+            id: 'plugins',
+            label: t('panel.overview.plugins'),
+            Icon: BotIcon,
+            onClick: openPlugins,
+            badge: null,
+            chevron: true,
+          },
+        ]
+      : []),
+  ]
+  const customToolEntries = (shellConfig.slots?.rightbarTabs ?? []).map((entry) => ({
+    id: entry.id,
+    label: resolveText(entry.label, entry.id),
+    Icon: entry.icon,
+    onClick: () => showTab(entry.id),
+    badge: null,
+    chevron: false,
+  }))
+  const tools = mergeExtensionItems<{
+    id: string
+    label: string
+    Icon: React.ComponentType<{ size?: number }>
+    onClick: () => void
+    badge: React.ReactNode
+    chevron: boolean
+  }>(builtinTools, customToolEntries).filter(
+    (tool) => props.mode === 'compact' || matches(tool.label),
+  )
 
   const filteredSubagents =
     props.mode === 'compact'

@@ -17,6 +17,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentType,
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
@@ -41,7 +42,12 @@ import {
   XIcon,
 } from '../icons'
 import { OverviewSurface } from './OverviewSurface'
-import { filterBuiltinIds, resolveText, useShellConfig } from '../../shell/index.ts'
+import {
+  filterBuiltinIds,
+  mergeExtensionItems,
+  resolveText,
+  useShellConfig,
+} from '../../shell/index.ts'
 import css from './RightPanel.module.css'
 
 // Only the active tab's panel ships in the rail chunk; the other four load on
@@ -114,18 +120,24 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
   const shellConfig = useShellConfig()
   const customTabs = shellConfig.slots?.rightbarTabs ?? []
   const allowedBuiltins = filterBuiltinIds(TOOL_TABS, shellConfig.features?.builtinRightbarTabs)
-  const launcherItems = [
-    ...allowedBuiltins.map((entry) => ({
-      id: entry.kind,
+  const allowedBuiltinSet = new Set<string>(allowedBuiltins.map((entry) => entry.kind))
+  const launcherItems = mergeExtensionItems<{
+    id: string
+    label: string
+    Icon: ComponentType<{ size?: number }>
+  }>(
+    allowedBuiltins.map((entry) => ({
+      id: entry.kind as string,
       label: t(entry.label),
       Icon: entry.Icon,
     })),
-    ...customTabs.map((entry) => ({
+    customTabs.map((entry) => ({
       id: entry.id,
       label: resolveText(entry.label, entry.id),
       Icon: entry.icon,
     })),
-  ]
+  )
+  const allowedTabIds = new Set<string>(launcherItems.map((entry) => entry.id))
   const status = useStatusStore((state) => state.status)
   const tabs = useWorkPanelStore((state) => state.tabs)
   const activeId = useWorkPanelStore((state) => state.activeId)
@@ -149,7 +161,10 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
     return () => document.removeEventListener('mousedown', close)
   }, [launcher])
 
-  const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0]
+  const visibleTabs = tabs.filter(
+    (tab) => tab.kind === 'subagent' || allowedTabIds.has(tab.kind),
+  )
+  const activeTab = visibleTabs.find((tab) => tab.id === activeId) ?? visibleTabs[0]
   const subagentName = (callId: string | undefined, fallback: string | undefined) =>
     status?.subagents?.find((entry) => entry.call_id === callId)?.name ||
     fallback ||
@@ -267,7 +282,7 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
               <span className={css.tabLabel}>{t('panel.overview')}</span>
             </button>
           </div>
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const Icon = iconFor(tab.kind)
             const label = labelFor(tab)
             const selected = !homeOpen && tab.id === activeTab?.id
@@ -371,34 +386,47 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
         <Suspense fallback={null}>
           {/* The shell survives tab switches: hiding the pane keeps xterm's
               buffer (and the PTY) alive while another tab is on screen. */}
-          {tabs.some((tab) => tab.kind === 'terminal') && (
-            <div className={css.terminalPane} hidden={homeOpen || activeTab?.kind !== 'terminal'}>
-              <TerminalPanel active={!homeOpen && activeTab?.kind === 'terminal'} />
-            </div>
-          )}
+          {allowedBuiltinSet.has('terminal') &&
+            visibleTabs.some((tab) => tab.kind === 'terminal') && (
+              <div className={css.terminalPane} hidden={homeOpen || activeTab?.kind !== 'terminal'}>
+                <TerminalPanel active={!homeOpen && activeTab?.kind === 'terminal'} />
+              </div>
+            )}
           {homeOpen ? (
             <OverviewSurface mode="expanded" />
-          ) : activeTab === undefined || activeTab.kind === 'terminal' ? null : activeTab.kind === 'subagent' ? (
-            <SubagentTranscript
-              target={{ callId: activeTab.callId ?? '', name: activeTab.name ?? '' }}
-            />
-          ) : activeTab.kind === 'memory' ? (
-            <MemoryPanel />
-          ) : activeTab.kind === 'files' ? (
-            <FilesPanel />
-          ) : activeTab.kind === 'browser' ? (
-            <BrowserPanel />
-          ) : activeTab.kind === 'git' ? (
-            <GitPanel width={effectiveWidth} />
-          ) : (() => {
+          ) : activeTab === undefined ? null : (() => {
             const CustomTab = customTabs.find((entry) => entry.id === activeTab.kind)
-            return CustomTab !== undefined ? (
-              <CustomTab.render
-                tabId={activeTab.id}
-                effectiveWidth={effectiveWidth}
-                fullscreen={fullscreen}
-              />
-            ) : null
+            if (CustomTab !== undefined) {
+              return (
+                <CustomTab.render
+                  key={activeTab.id}
+                  tabId={activeTab.id}
+                  effectiveWidth={effectiveWidth}
+                  fullscreen={fullscreen}
+                />
+              )
+            }
+            if (activeTab.kind === 'terminal') return null
+            if (activeTab.kind === 'subagent') {
+              return (
+                <SubagentTranscript
+                  target={{ callId: activeTab.callId ?? '', name: activeTab.name ?? '' }}
+                />
+              )
+            }
+            if (activeTab.kind === 'memory' && allowedBuiltinSet.has('memory')) {
+              return <MemoryPanel />
+            }
+            if (activeTab.kind === 'files' && allowedBuiltinSet.has('files')) {
+              return <FilesPanel />
+            }
+            if (activeTab.kind === 'browser' && allowedBuiltinSet.has('browser')) {
+              return <BrowserPanel />
+            }
+            if (activeTab.kind === 'git' && allowedBuiltinSet.has('git')) {
+              return <GitPanel width={effectiveWidth} />
+            }
+            return null
           })()}
         </Suspense>
       </div>

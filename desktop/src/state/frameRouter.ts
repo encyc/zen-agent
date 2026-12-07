@@ -220,6 +220,7 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
     // Built-in browser frames/state must short-circuit BEFORE noteAgentEvent,
     // deltaCoalescer, or useChatStore so 46 KB JPEG frames never enter chat
     // stores and background sessions never hijack the visible panel.
+    if (event.type === 'ext_event') return
     if (event.type === 'browser') {
       if (event.kind === 'state') {
         if (

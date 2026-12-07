@@ -34,7 +34,7 @@ import { parseBootOverride } from './state/bootMode'
 import { SessionPanes } from './ui/panes/SessionPanes'
 import { SIDEBAR_DEFAULT, RIGHTBAR_DEFAULT, clampChatWidth } from './ui/columns'
 import { PixelDial } from './ui/PixelDial'
-import { useShellSlots } from './shell/index.ts'
+import { useShellConfig, useShellSlots } from './shell/index.ts'
 import css from './App.module.css'
 
 const SIDEBAR_KEY = 'zen.sidebar.width'
@@ -457,13 +457,21 @@ function ComposerDock() {
 
 function BootScreen() {
   const t = useT()
+  const rawLogo = useShellConfig().brand?.logo
+  const BrandLogo = typeof rawLogo === 'function' ? rawLogo : null
+  const logoNode =
+    rawLogo === undefined
+      ? <PixelDial size={64} />
+      : BrandLogo !== null
+        ? <BrandLogo size={64} />
+        : (rawLogo as React.ReactNode)
   return (
     <div className={css.bootScreen}>
       {/* The one moment the shell is allowed to perform: the dial assembles
           while the runtime comes up, then the conversation takes the stage. */}
       <div className={css.bootMark} aria-hidden>
         <span className={css.bootBloom} />
-        <PixelDial size={64} />
+        {logoNode}
       </div>
       <span>{t('connection.starting')}</span>
     </div>

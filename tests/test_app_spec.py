@@ -72,3 +72,34 @@ def test_resolve_app_spec_precedence_and_entry_point_factory(monkeypatch):
     assert resolve_app_spec(env={"ZENAGENT_APP": "lingqi"}) is ep_spec
     with pytest.raises(LookupError, match="missing-app"):
         load_app_spec("missing-app")
+
+
+def test_empty_app_selector_is_refused_before_any_entry_point_scan(monkeypatch):
+    """``--app=`` (an unset shell variable, typically) must not mean "no app".
+
+    Resolving it to None boots plain ``zen`` with no warning: the silent
+    fallback the spec rules out.
+    """
+    called = []
+    monkeypatch.setattr(
+        "zenagent.app.app_spec.entry_points", lambda **kw: called.append(kw) or []
+    )
+    for empty in ("", "   "):
+        with pytest.raises(LookupError, match="non-empty"):
+            resolve_app_spec(cli_app=empty)
+    assert called == []  # refused before any entry-point scan
+
+    # A spec handed in code outranks the flag, an empty one included.
+    explicit_spec = ZenAppSpec(id="direct", name="Direct")
+    assert resolve_app_spec(explicit=explicit_spec, cli_app="") is explicit_spec
+
+
+def test_zen_and_zen_rpc_exit_2_on_an_empty_app_flag(monkeypatch, capsys):
+    """Both entry points refuse ``--app=`` before booting anything."""
+    from zenagent.cli import main as cli_main
+    from zenagent.cli.rpc import cli as rpc_cli
+
+    monkeypatch.setattr(cli_main, "_install_crash_hook", lambda: None)
+    assert cli_main.main(["--app="]) == 2
+    assert rpc_cli.main(["--app="]) == 2
+    assert capsys.readouterr().err.count("--app needs a non-empty app id") == 2

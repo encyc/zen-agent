@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from pathlib import Path
 
 from zenagent.cli.completion import ReplCompleter
 from zenagent.cli.keybindings import build_key_bindings
@@ -42,7 +41,9 @@ def _make_default_reader(
     from prompt_toolkit import PromptSession
     from prompt_toolkit.history import FileHistory
 
-    history = Path.home() / ".zenagent" / "history"
+    from zenagent.project import zenagent_home
+
+    history = zenagent_home() / "history"
     history.parent.mkdir(parents=True, exist_ok=True)
     commands = dict(extra_commands or {})
     session = PromptSession(

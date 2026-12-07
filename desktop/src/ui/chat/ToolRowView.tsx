@@ -365,7 +365,9 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
           )}
         </div>
       )}
-      {inlineContent != null && <div data-chat-inline-slot="tool">{inlineContent}</div>}
+      {inlineContent !== null && inlineContent !== undefined && inlineContent !== false && (
+        <div data-chat-inline-slot="tool">{inlineContent}</div>
+      )}
       {zoomPane !== null && target !== null && zoomSrc !== null && (
         <ImageLightbox src={zoomSrc} alt={target.path} mount={zoomPane} onClose={() => setZoomPane(null)} />
       )}

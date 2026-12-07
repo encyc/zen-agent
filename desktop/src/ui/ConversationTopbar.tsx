@@ -37,12 +37,14 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
   const shellConfig = useShellConfig()
   const TopbarRight = shellConfig.slots?.topbarRight
   const brand = shellConfig.brand
+  const rawLogo = brand?.logo
+  const BrandLogo = typeof rawLogo === 'function' ? rawLogo : null
   const brandLogo =
-    brand?.logo === undefined
+    rawLogo === undefined
       ? <PixelDial size={16} />
-      : typeof brand.logo === 'function'
-        ? brand.logo({ size: 16 })
-        : brand.logo
+      : BrandLogo !== null
+        ? <BrandLogo size={16} />
+        : (rawLogo as React.ReactNode)
   const sessions = useSessionStore((state) => state.sessions)
   const currentPath = useSessionStore((state) => state.currentPath)
   const current = sessions.find((session) => session.path === currentPath) ?? null

@@ -26,7 +26,10 @@ _log_dir: Path | None = None
 
 
 def crash_log_dir() -> Path:
-    return Path.home() / ".zenagent" / "logs"
+    """Crash logs live beside the active app's other state."""
+    from zenagent.project import zenagent_home
+
+    return zenagent_home() / "logs"
 
 
 def write_crash_log(
@@ -58,20 +61,29 @@ def write_crash_log(
 
 
 def install_excepthook(directory: Path | None = None) -> Path:
-    """Install a crash-log excepthook once; returns the log directory."""
+    """Install a crash-log excepthook once; returns the log directory.
+
+    The hook is installed at startup, but the directory it writes to is
+    resolved when a crash actually happens unless one is pinned here: a
+    downstream app activates its own state directory later, so capturing the
+    path at install time would send that app's crash log to the default
+    product's ``~/.zenagent/logs``.
+    """
     global _installed, _log_dir
-    if _installed and _log_dir is not None:
-        return _log_dir  # already installed: keep the first directory
-    target = Path(directory) if directory is not None else crash_log_dir()
-    _log_dir = target
+    if _installed:
+        # already installed: a pinned hook keeps its directory
+        return _log_dir if _log_dir is not None else crash_log_dir()
+    pinned = Path(directory) if directory is not None else None
+    _log_dir = pinned
     previous = sys.excepthook
 
     def _hook(exc_type, exc_value, exc_tb) -> None:
         if issubclass(exc_type, KeyboardInterrupt):
             previous(exc_type, exc_value, exc_tb)
             return
+        target = _log_dir if _log_dir is not None else crash_log_dir()
         try:
-            path = write_crash_log(exc_type, exc_value, exc_tb, _log_dir)
+            path = write_crash_log(exc_type, exc_value, exc_tb, target)
             print(f"zenagent: crash log written to {path}", file=sys.stderr)
         except Exception as exc:  # noqa: BLE001 - never fail while reporting a failure
             print(f"zenagent: could not write crash log: {exc}", file=sys.stderr)
@@ -79,4 +91,4 @@ def install_excepthook(directory: Path | None = None) -> Path:
 
     sys.excepthook = _hook
     _installed = True
-    return target
+    return pinned if pinned is not None else crash_log_dir()

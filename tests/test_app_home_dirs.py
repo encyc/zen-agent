@@ -89,3 +89,72 @@ def test_app_home_dir_is_protected_by_safety_and_readable_for_skills(
         assert safety.classify_read_path(skill_doc, policy)[0] == "outside"
     finally:
         project.reset_app_dirs()
+
+
+def _restore_dynamic_home(monkeypatch):
+    """Point ``zenagent_home()`` back at the real formula.
+
+    conftest pins it for isolation; these tests need the app's directory name
+    to be what decides where machine state goes.
+    """
+    monkeypatch.setattr(
+        project, "zenagent_home", lambda: Path.home() / project.app_dir_name()
+    )
+
+
+def test_crash_log_follows_the_app_home_when_the_hook_was_installed_earlier(
+    tmp_path, monkeypatch
+):
+    """A crash log must land in the active app's home, not the default one.
+
+    The excepthook is installed at startup; a downstream app activates its own
+    state directory afterwards. The hook therefore resolves its directory when
+    a crash happens, not when it is installed.
+    """
+    import sys
+
+    from zenagent import crash
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    _restore_dynamic_home(monkeypatch)
+    monkeypatch.setattr(crash, "_installed", False)
+    monkeypatch.setattr(crash, "_log_dir", None)
+    original = sys.excepthook
+    try:
+        crash.install_excepthook()  # installed while the default home is active
+        project.configure_app_dirs(".lingqi")  # the app activates afterwards
+        try:
+            raise RuntimeError("boom")
+        except RuntimeError:
+            sys.excepthook(*sys.exc_info())
+        app_logs = list((tmp_path / ".lingqi" / "logs").glob("crash-*.log"))
+        assert len(app_logs) == 1
+        assert "boom" in app_logs[0].read_text(encoding="utf-8")
+        assert not (tmp_path / ".zenagent").exists()
+    finally:
+        sys.excepthook = original
+        crash._installed = False
+        crash._log_dir = None
+        project.reset_app_dirs()
+
+
+def test_repl_history_follows_the_app_home(tmp_path, monkeypatch):
+    """The prompt history is app state too: two products must not share it."""
+    import prompt_toolkit
+
+    from zenagent.cli import interaction
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    _restore_dynamic_home(monkeypatch)
+    histories = []
+    monkeypatch.setattr(
+        prompt_toolkit, "PromptSession", lambda **kw: histories.append(kw["history"])
+    )
+    try:
+        project.configure_app_dirs(".lingqi")
+        interaction._make_default_reader(completion=False, extra_commands={})
+        assert [Path(h.filename) for h in histories] == [
+            tmp_path / ".lingqi" / "history"
+        ]
+    finally:
+        project.reset_app_dirs()

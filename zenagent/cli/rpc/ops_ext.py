@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import logging
 from collections.abc import Sequence
 from pathlib import Path
@@ -12,6 +13,7 @@ from weakref import WeakKeyDictionary
 
 from zenagent.app.app_spec import ExtRpcError, ExtSlotContext, ZenAppSpec
 from zenagent.cli.rpc.errors import error_frame
+from zenagent.project import find_project_root, project_key
 from zenagent.providers.catalog import ProviderConfig
 
 if TYPE_CHECKING:
@@ -54,15 +56,51 @@ def host_provider_overrides(host: Any) -> dict[str, ProviderConfig]:
     return dict(_HOST_PROVIDER_OVERRIDES.get(host, {}))
 
 
-def _emit_loop_safe(send_fn, payload: dict[str, Any]) -> None:
+def _running_loop() -> asyncio.AbstractEventLoop | None:
+    """The event loop serving the caller, or ``None`` when no loop is running."""
     try:
-        loop = asyncio.get_running_loop()
+        return asyncio.get_running_loop()
     except RuntimeError:
-        loop = None
-    if loop is not None:
+        return None
+
+
+def _emit_loop_safe(
+    send_fn,
+    payload: dict[str, Any],
+    loop: asyncio.AbstractEventLoop | None,
+    *,
+    is_closed=None,
+) -> None:
+    """Deliver one frame from whichever thread the emitter happens to be on.
+
+    A handler may spawn a worker thread and push an ``ext_event`` from it.
+    Writing straight to the transport there would interleave with the event
+    loop's own frames, so a frame raised off-loop is handed to
+    ``loop.call_soon_threadsafe`` and written by the loop thread instead.
+    If the owning loop is already closed, drop the frame rather than writing
+    from a worker thread into a torn-down transport.
+    """
+    if is_closed is not None and is_closed():
+        return
+    if loop is None:
         send_fn(payload)
         return
-    send_fn(payload)
+    if loop.is_closed():
+        logger.debug("dropping ext_event on closed event loop")
+        return
+    if _running_loop() is loop:
+        send_fn(payload)
+        return
+
+    def _deliver() -> None:
+        if is_closed is not None and is_closed():
+            return
+        send_fn(payload)
+
+    try:
+        loop.call_soon_threadsafe(_deliver)
+    except RuntimeError:
+        logger.debug("dropping ext_event after loop shutdown")
 
 
 def _upsert_into_runtime(runtime: Any, providers: Sequence[ProviderConfig]) -> None:
@@ -74,9 +112,19 @@ def _upsert_into_runtime(runtime: Any, providers: Sequence[ProviderConfig]) -> N
 
 
 class _SlotContext:
-    def __init__(self, app: ZenAppSpec, server: Any) -> None:
+    def __init__(
+        self,
+        app: ZenAppSpec,
+        server: Any,
+        loop: asyncio.AbstractEventLoop | None = None,
+    ) -> None:
         self.app = app
         self._server = server
+        # The loop that owns every frame this context emits. Recorded here,
+        # on the loop thread, because emit_event may later run on a worker
+        # thread where no loop is running; a context derived from another one
+        # (see get_slot_context) keeps the parent's loop.
+        self._loop = loop or _running_loop()
 
     @property
     def runtime(self) -> Runtime:
@@ -104,8 +152,6 @@ class _SlotContext:
     def emit_event(
         self, ns: str, event: str, data: dict[str, Any] | None = None
     ) -> None:
-        if getattr(self._server, "_closed", False):
-            return
         _emit_loop_safe(
             self._server._send,
             {
@@ -117,6 +163,8 @@ class _SlotContext:
                     "data": dict(data) if data is not None else {},
                 },
             },
+            self._loop,
+            is_closed=lambda: bool(getattr(self._server, "_closed", False)),
         )
 
 
@@ -124,6 +172,7 @@ class _HostContext:
     def __init__(self, app: ZenAppSpec, host: Any) -> None:
         self.app = app
         self._host = host
+        self._loop = _running_loop()  # see _SlotContext: emit_event may run off-loop
 
     @property
     def active_root(self) -> Path | None:
@@ -139,8 +188,6 @@ class _HostContext:
     def emit_event(
         self, ns: str, event: str, data: dict[str, Any] | None = None
     ) -> None:
-        if getattr(self._host, "_closed", False):
-            return
         _emit_loop_safe(
             self._host._send,
             {
@@ -152,14 +199,31 @@ class _HostContext:
                     "data": dict(data) if data is not None else {},
                 },
             },
+            self._loop,
+            is_closed=lambda: bool(getattr(self._host, "_closed", False)),
         )
 
     def upsert_providers(self, providers: Sequence[ProviderConfig]) -> None:
-        cache = _HOST_PROVIDER_OVERRIDES.setdefault(self._host, {})
-        for provider in providers:
-            cache[provider.id] = provider
-        for slot in list(self._host.slots.values()):
-            _upsert_into_runtime(slot.runtime, providers)
+        items = list(providers)
+
+        def _apply() -> None:
+            cache = _HOST_PROVIDER_OVERRIDES.setdefault(self._host, {})
+            for provider in items:
+                cache[provider.id] = provider
+            for slot in list(self._host.slots.values()):
+                _upsert_into_runtime(slot.runtime, items)
+
+        if (
+            self._loop is not None
+            and not self._loop.is_closed()
+            and _running_loop() is not self._loop
+        ):
+            try:
+                self._loop.call_soon_threadsafe(_apply)
+            except RuntimeError:
+                logger.debug("dropping upsert_providers after loop shutdown")
+            return
+        _apply()
 
     def get_slot_context(
         self,
@@ -172,15 +236,74 @@ class _HostContext:
                 str(session), str(project) if project is not None else None
             )
         elif project is not None:
-            from zenagent.project import find_project_root, project_key
-
             key = project_key(find_project_root(Path(project)))
             slot = self._host.slots.active_for(key)
         else:
             slot = self._host.slots.active
         if slot is None:
             return None
-        return _SlotContext(self.app, slot.server)
+        return _SlotContext(self.app, slot.server, loop=self._loop)
+
+
+class _StandaloneHostContext:
+    """Host-level context for a ``RpcServer`` with no ``RpcHost`` above it.
+
+    Standalone is the single-slot shape (unit tests, direct embedders), so the
+    one slot stands in for the host: it is the active root and the only
+    resident project, and its catalog is all ``upsert_providers`` has to
+    refresh.
+    """
+
+    def __init__(self, app: ZenAppSpec, server: Any) -> None:
+        self.app = app
+        self._server = server
+        self._slot = _SlotContext(app, server)
+
+    @property
+    def active_root(self) -> Path:
+        return self._slot.root
+
+    @property
+    def resident_projects(self) -> tuple[dict[str, str], ...]:
+        root_str = self._server.project or str(self._slot.root)
+        key_str = self._server.project_key or project_key(self._slot.root)
+        return (
+            {
+                "key": key_str,
+                "root": root_str,
+                "session": str(self._server.runtime.session.path),
+            },
+        )
+
+    def emit_event(
+        self, ns: str, event: str, data: dict[str, Any] | None = None
+    ) -> None:
+        self._slot.emit_event(ns, event, data)
+
+    def upsert_providers(self, providers: Sequence[ProviderConfig]) -> None:
+        self._slot.upsert_providers(providers)
+
+    def get_slot_context(
+        self,
+        project: str | Path | None = None,
+        session: str | Path | None = None,
+    ) -> ExtSlotContext | None:
+        """The one slot when the selectors name it; there is no other to fall back to."""
+        own_key = self._server.project_key or project_key(self._slot.root)
+        if (
+            project is not None
+            and project_key(find_project_root(Path(project))) != own_key
+        ):
+            return None
+        if session is not None:
+            live = getattr(self._server.runtime, "session", None)
+            try:
+                target = str(Path(session).expanduser().resolve())
+            except (OSError, RuntimeError, ValueError):
+                return None
+            if live is None or target != str(Path(live.path).expanduser().resolve()):
+                return None
+        return self._slot
 
 
 def _parse_ext_request(
@@ -235,7 +358,21 @@ async def _invoke_handler(
         data = result
     else:
         data = {"value": result}
-    send_fn({"type": "result", "id": request_id, "ok": True, "data": data})
+    frame = {"type": "result", "id": request_id, "ok": True, "data": data}
+    try:
+        # Encode here, inside the error boundary, with the transport's own
+        # settings: whatever this accepts is exactly what RpcHost._send and
+        # RpcServer._send put on the wire, and what it rejects (a
+        # self-referential dict) they would raise on after error handling had
+        # closed, leaving the request with no frame at all.
+        json.dumps(frame, ensure_ascii=False, default=str)
+    except Exception:
+        logger.exception(
+            "ext handler returned an unencodable result: ns=%s op=%s", ns, op
+        )
+        send_fn(error_frame(request_id, "extension request failed", "ext_failed"))
+        return
+    send_fn(frame)
 
 
 async def dispatch_host_ext(host: Any, request: dict[str, Any], request_id: Any) -> bool:
@@ -324,6 +461,20 @@ async def dispatch_server_ext(
                 server._send,
                 slot_handler,
                 _SlotContext(app, server),
+                params,
+                request_id,
+                ns=ns,
+                op=op,
+            )
+            return True
+        # A server only sees "ext" when no RpcHost wraps it, so it is the
+        # whole host and answers host-level ops too (spec 5.5.2).
+        host_handler = app.rpc_host_handlers.get(ns, {}).get(op)
+        if host_handler is not None:
+            await _invoke_handler(
+                server._send,
+                host_handler,
+                _StandaloneHostContext(app, server),
                 params,
                 request_id,
                 ns=ns,

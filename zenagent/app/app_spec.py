@@ -246,6 +246,12 @@ def resolve_app_spec(
     """Resolve the active ``ZenAppSpec`` without ever auto-hijacking default zen."""
     if explicit is not None:
         return explicit
+    if isinstance(cli_app, str) and not cli_app.strip():
+        # An explicitly empty selector (``--app=``, typically an unset shell
+        # variable) must fail loudly: resolving it to None would boot plain zen
+        # for a caller that asked for a product, the one fallback the spec
+        # forbids.
+        raise LookupError("--app needs a non-empty app id")
     selector = cli_app.strip() if isinstance(cli_app, str) else ""
     if not selector:
         source = os.environ if env is None else env

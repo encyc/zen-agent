@@ -22,7 +22,7 @@ export interface ShellFeaturesConfig {
   builtinSettingsTabs?: readonly string[]
 }
 
-export type ShellSlotProps = Record<string, never>
+export type ShellSlotProps = object
 
 export interface StartupGateProps {
   connection: string

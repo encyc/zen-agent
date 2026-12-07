@@ -96,7 +96,11 @@ test('RpcClient.ext sends ext payload, respects explicit target, and throws on e
   assert.equal(sent[0]?.op, 'tree')
   assert.deepEqual(sent[0]?.params, { depth: 2 })
   assert.equal(sent[0]?.project, '/override/proj')
-  assert.equal(sent[0]?.session, '/default/session.jsonl')
+  assert.equal(sent[0]?.session, undefined)
+
+  await client.ext('lingqi.doc', 'tree', { depth: 1 })
+  assert.equal(sent[1]?.project, '/default/proj')
+  assert.equal(sent[1]?.session, '/default/session.jsonl')
 
   nextMode = 'err'
   await assert.rejects(

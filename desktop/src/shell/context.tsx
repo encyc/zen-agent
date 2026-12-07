@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react'
 import type { ExtEventNotification, ExtTarget } from '../rpc/client.ts'
 import { useAppStore } from '../state/appStore'
 import { useSessionStore } from '../state/stores'
@@ -66,5 +74,12 @@ export function useExtEvent(
   handler: (event: ExtEventNotification) => void,
 ): void {
   const { onExtEvent } = useShellRpc()
-  useEffect(() => onExtEvent(ns, op, handler), [onExtEvent, ns, op, handler])
+  const handlerRef = useRef(handler)
+  useEffect(() => {
+    handlerRef.current = handler
+  }, [handler])
+  useEffect(
+    () => onExtEvent(ns, op, (event) => handlerRef.current(event)),
+    [onExtEvent, ns, op],
+  )
 }

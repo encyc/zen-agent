@@ -727,7 +727,7 @@ export function SettingsPage() {
               </div>
             </header>
           )}
-          {active?.custom !== undefined && <active.custom.render />}
+          {active?.custom !== undefined && <active.custom.render key={active.id} />}
 
           {effectiveTab === 'appearance' && (
             <div className={css.stack}>
@@ -962,7 +962,11 @@ export function SettingsPage() {
 
           {effectiveTab === 'about' && (
             <div className={css.aboutHero}>
-              <ZenWordmark height={28} />
+              {shellConfig.brand?.title !== undefined ? (
+                <h2 className={css.sectionTitle}>{shellConfig.brand.title}</h2>
+              ) : (
+                <ZenWordmark height={28} />
+              )}
               <div className={css.aboutVersion}>
                 {t('settings.aboutVersion', { version: __APP_VERSION__ })}
               </div>

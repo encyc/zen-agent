@@ -305,6 +305,7 @@ export class RpcClient {
     const tagSession =
       !SESSION_TAG_EXEMPT.has(String(payload.type)) &&
       !('session' in payload) &&
+      !('project' in payload) &&
       typeof session === 'string' &&
       session !== ''
     return bridge.invoke<T>('rpc_send', {

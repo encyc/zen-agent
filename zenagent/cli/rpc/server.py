@@ -767,6 +767,7 @@ class RpcServer(
     # -- project state -----------------------------------------------------
 
     async def _shutdown(self) -> None:
+        self._closed = True
         # A client that disconnects mid-approval will never answer: deny the
         # outstanding requests first so the run cannot stall for the full
         # approval timeout during shutdown.

@@ -139,7 +139,9 @@ export const AssistantNodeView = memo(function AssistantNodeView({
       {duration !== '' && !node.streaming && (
         <div className={css.meta}>{duration}</div>
       )}
-      {inlineContent != null && <div data-chat-inline-slot="assistant">{inlineContent}</div>}
+      {inlineContent !== null && inlineContent !== undefined && inlineContent !== false && (
+        <div data-chat-inline-slot="assistant">{inlineContent}</div>
+      )}
       {!node.streaming && (
         <TurnActions text={node.text} canRetry={canRetry} onRetry={onRetry} />
       )}
