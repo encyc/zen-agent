@@ -3,14 +3,22 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased
+## v0.19.4 — 2026-12-07
+
+**Desktop Built-in Browser for Playwright MCP, session-scoped stdio MCP working directories, and aligned navigation timeouts.**
 
 ### Added
 
 - **Built-in Browser for Desktop Playwright MCP (`zenagent/browser/`, `BrowserPanel.tsx`).**
-  - Claims default Chromium Playwright MCP servers in desktop sessions (`--builtin-browser` + `prefs.builtin_browser`) by launching headless Chrome lazily on a loopback CDP port and mirroring the active page into the right-hand **Browser** panel with zero new Python dependencies, zero Rust shell changes, and zero CSP relaxation.
-  - Supports human takeover (pointer, scroll, keyboard + IME composition, clipboard paste, JS `alert/confirm/prompt` dialogs) with queued agent tool calls, capture-phase `Esc` release, explicit stop-run cancellation, per-project locked profile with temp fallback, same-port crash recovery, port-rotation recovery, and automatic fallback to an independent window when headless launch fails.
+  - Claims default Chromium Playwright MCP servers in desktop sessions (`--builtin-browser` + `prefs.builtin_browser`) by launching headless Chrome lazily on a loopback CDP port (discovering the DevTools endpoint from Chrome stderr or `DevToolsActivePort` with strict port verification and continuous stderr draining) and mirroring the active page into the right-hand **Browser** panel with zero new Python dependencies, zero Rust shell changes, and zero CSP relaxation.
+  - Supports human takeover (pointer, scroll, keyboard + IME composition, clipboard paste, JS `alert/confirm/prompt` dialogs) with queued agent tool calls, capture-phase `Esc` release, explicit stop-run cancellation, per-project locked profile with temporary fallback, same-port crash recovery, port-rotation recovery, and automatic fallback to an independent window when headless launch fails.
   - Keeps frames and keystrokes strictly in memory (never persisted to session JSONL, trace, or `ZEN_RPC_LOG`) and leaves TUI/CLI/headless/ACP behavior unchanged.
+
+### Fixed
+
+- **Stdio MCP working directory propagation (`zenagent/mcp/schema.py`, `config.py`, `plugin_wiring.py`).** Stdio MCP servers now inherit each session runtime's `cwd` instead of the `zen rpc` host's initial process directory, so relative output paths and sandbox allowed roots stay aligned with the active project after switching projects.
+- **Playwright MCP call timeout alignment (`zenagent/mcp/manager.py`, `browser_wiring.py`).** Added per-server `McpServerConfig.timeout_s` support and set claimed Playwright MCP servers to `65.0s` (above Playwright's 60s default navigation timeout) to eliminate premature 30s transport timeouts on slow-loading pages.
+- **Desktop changed-files review bar (`Docks.tsx`).** Show the changed-files review bar only after run completion and allow dismissing it.
 
 ## v0.19.3 — 2026-12-07
 
