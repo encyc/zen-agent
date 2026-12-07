@@ -59,6 +59,7 @@ export interface AgentEventFrame {
     | 'ask_request'
     | 'ask_cancel'
     | 'terminal'
+    | 'browser'
     | 'automation_changed'
   message?: MessageProjection
   assistant_event?: AssistantEvent
@@ -99,11 +100,23 @@ export interface AgentEventFrame {
   /** True when `args` was clipped server-side (audit P2): the approver is
    *  seeing a prefix; the broker still checks the full command. */
   argsTruncated?: boolean
-  // terminal extras
-  kind?: 'confirm' | 'output' | 'exit'
+  // terminal / browser extras
+  kind?: 'confirm' | 'output' | 'exit' | 'state' | 'frame'
   data?: string
   code?: number | null
   session?: string
+  // browser extras
+  phase?: 'off' | 'starting' | 'live' | 'unavailable'
+  url?: string
+  title?: string
+  takeover?: boolean
+  waiting_calls?: number
+  dialog?: { kind: string; message: string } | null
+  viewport?: { width: number; height: number }
+  temp_profile?: boolean
+  seq?: number
+  width?: number
+  height?: number
   risk?: string | null
   target?: string | null
   reason?: string | null

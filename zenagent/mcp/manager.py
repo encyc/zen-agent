@@ -13,7 +13,9 @@ import asyncio
 import contextlib
 import re
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.mcp.client import (
@@ -63,6 +65,10 @@ class _Server:
     last_attempt: float = 0.0
 
 
+BeforeCallHook = Callable[[str, str, Any], Awaitable[None]]
+AfterCallHook = Callable[[str, str, str], None]
+
+
 class McpManager:
     """Owns every configured server's connection and derived tool definitions."""
 
@@ -72,10 +78,14 @@ class McpManager:
         *,
         timeout_s: float = 30.0,
         retry_interval_s: float = 10.0,
+        before_call: BeforeCallHook | None = None,
+        after_call: AfterCallHook | None = None,
     ) -> None:
         self._servers = {name: _Server(config=config) for name, config in configs.items()}
         self._timeout_s = timeout_s
         self._retry_interval_s = retry_interval_s
+        self._before_call = before_call
+        self._after_call = after_call
         self._closed = False
 
     # -- introspection ------------------------------------------------------
@@ -137,6 +147,19 @@ class McpManager:
                 continue
             server.tools = tools
         return before != [tool.name for tool in self.tool_defs()]
+
+    async def restart_server(self, name: str, config: McpServerConfig) -> bool:
+        """Replace one server's config and reconnect only that server."""
+        state = self._servers.get(name)
+        if state is None or self._closed:
+            return False
+        state.config = config
+        old_client, state.client = state.client, None
+        if old_client is not None:
+            with contextlib.suppress(Exception):
+                await old_client.close()
+        warning = await self._connect(name)
+        return warning is None and state.client is not None
 
     async def close(self) -> None:
         self._closed = True
@@ -221,11 +244,22 @@ class McpManager:
         notifies the server with ``notifications/cancelled``.
         """
         if abort is None:
-            return await self._call(server, tool, arguments)
+            if self._before_call is not None:
+                await self._before_call(server, tool, None)
+            result = await self._call(server, tool, arguments)
+            self._notify_after_call(server, tool, result)
+            return result
         if abort.aborted:
             raise McpAborted(f"{tool}: aborted before the call started")
 
-        work = asyncio.create_task(self._call(server, tool, arguments))
+        async def _guarded_call() -> McpCallResult:
+            if self._before_call is not None:
+                await self._before_call(server, tool, abort)
+            res = await self._call(server, tool, arguments)
+            self._notify_after_call(server, tool, res)
+            return res
+
+        work = asyncio.create_task(_guarded_call())
         abort_task = asyncio.create_task(abort.wait())
         try:
             done, _pending = await asyncio.wait(
@@ -237,10 +271,27 @@ class McpManager:
                     await work
                 raise McpAborted(f"{tool}: cancelled by user abort")
             return await work
+        except asyncio.CancelledError as exc:
+            if abort.aborted:
+                raise McpAborted(f"{tool}: cancelled by user abort") from exc
+            raise
         finally:
             abort_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await abort_task
+
+    def _notify_after_call(
+        self, server: str, tool: str, result: McpCallResult
+    ) -> None:
+        if self._after_call is None:
+            return
+        text = "\n".join(
+            str(item.get("text", ""))
+            for item in result.content
+            if isinstance(item, dict) and item.get("type") == "text"
+        )
+        with contextlib.suppress(Exception):
+            self._after_call(server, tool, text)
 
     async def _call(self, server: str, tool: str, arguments: dict) -> McpCallResult:
         state = self._servers.get(server)

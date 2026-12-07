@@ -349,6 +349,36 @@ class RestoreApplyRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"run": Field(STRING)}
 
 
+class BrowserInputRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "events": Field(list_of(record(ANY)), required=True),
+    }
+
+
+class BrowserKeyRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "event_type": Field(one_of("down", "up"), required=True),
+        "key": Field(STRING, required=True),
+        "code": Field(STRING),
+        "modifiers": Field(ANY),
+    }
+
+
+class BrowserTextRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"text": Field(STRING, required=True)}
+
+
+class BrowserTakeoverRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"on": Field(BOOL, required=True)}
+
+
+class BrowserDialogRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "accept": Field(BOOL, required=True),
+        "text": Field(STRING),
+    }
+
+
 # --- op registry ------------------------------------------------------------
 
 OPS: dict[str, OpSpec] = {
@@ -492,6 +522,7 @@ OPS: dict[str, OpSpec] = {
         "sandbox_effective": Field(one_of("off", "workspace-write", "read-only"), optional=True),
         "sandbox_backend": Field(STRING, optional=True),
         "sandbox_env_override": Field(STRING, optional=True, nullable=True),
+        "apply_pending": Field(BOOL, optional=True),
     }),
     "approval": OpSpec("approval", ApprovalResolutionRequest, {}),
     "ask": OpSpec("ask", AskResolutionRequest, {}),
@@ -697,6 +728,17 @@ OPS: dict[str, OpSpec] = {
             "skipped": Field(list_of(record(ANY))),
         }),
     }),
+    "browser_watch": OpSpec("browser_watch", NoFields, {
+        "state": Field(record(ANY)),
+    }),
+    "browser_unwatch": OpSpec("browser_unwatch", NoFields, {}),
+    "browser_input": OpSpec("browser_input", BrowserInputRequest, {}),
+    "browser_key": OpSpec("browser_key", BrowserKeyRequest, {}),
+    "browser_text": OpSpec("browser_text", BrowserTextRequest, {}),
+    "browser_takeover": OpSpec("browser_takeover", BrowserTakeoverRequest, {
+        "state": Field(record(ANY)),
+    }),
+    "browser_dialog": OpSpec("browser_dialog", BrowserDialogRequest, {}),
 }
 
 

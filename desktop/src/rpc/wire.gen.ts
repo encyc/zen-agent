@@ -644,6 +644,30 @@ export interface AskRequest {
   answers?: unknown
 }
 
+export interface BrowserInputRequest {
+  events: Array<Record<string, unknown>>
+}
+
+export interface BrowserKeyRequest {
+  event_type: 'down' | 'up'
+  key: string
+  code?: string
+  modifiers?: unknown
+}
+
+export interface BrowserTextRequest {
+  text: string
+}
+
+export interface BrowserTakeoverRequest {
+  on: boolean
+}
+
+export interface BrowserDialogRequest {
+  accept: boolean
+  text?: string
+}
+
 
 // ---- op results ----------------------------------------------------------
 
@@ -936,6 +960,7 @@ export interface SetPrefResult {
   sandbox_effective?: 'off' | 'workspace-write' | 'read-only'
   sandbox_backend?: string
   sandbox_env_override?: string | null
+  apply_pending?: boolean
 }
 
 export interface ApprovalResult {
@@ -946,6 +971,55 @@ export interface ApprovalResult {
 }
 
 export interface AskResult {
+  type: 'result'
+  id: string
+  ok: true
+
+}
+
+export interface BrowserWatchResult {
+  type: 'result'
+  id: string
+  ok: true
+  state: Record<string, unknown>
+}
+
+export interface BrowserUnwatchResult {
+  type: 'result'
+  id: string
+  ok: true
+
+}
+
+export interface BrowserInputResult {
+  type: 'result'
+  id: string
+  ok: true
+
+}
+
+export interface BrowserKeyResult {
+  type: 'result'
+  id: string
+  ok: true
+
+}
+
+export interface BrowserTextResult {
+  type: 'result'
+  id: string
+  ok: true
+
+}
+
+export interface BrowserTakeoverResult {
+  type: 'result'
+  id: string
+  ok: true
+  state: Record<string, unknown>
+}
+
+export interface BrowserDialogResult {
   type: 'result'
   id: string
   ok: true

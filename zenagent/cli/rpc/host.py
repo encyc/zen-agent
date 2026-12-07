@@ -29,6 +29,11 @@ from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.codec import PROTOCOL_VERSION
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 from zenagent.cli.rpc.ops_automations import AutomationsOps
+from zenagent.cli.rpc.ops_browser import (
+    BROWSER_OPS,
+    close_host_browsers,
+    dispatch_host_pref,
+)
 from zenagent.cli.rpc.ops_project import ProjectOps
 from zenagent.cli.rpc.ops_runs import RunsOps
 from zenagent.cli.rpc.ops_session import (
@@ -48,8 +53,19 @@ if TYPE_CHECKING:
 #: would answer the wrong conversation. Other kinds (project-level ops) fall
 #: through to the project/active rules as before.
 SESSION_ADDRESSED_KINDS = frozenset(
-    {"prompt", "steer", "follow_up", "cancel", "command",
-     "transcript", "status", "usage", "model", "mode"}
+    {
+        "prompt",
+        "steer",
+        "follow_up",
+        "cancel",
+        "command",
+        "transcript",
+        "status",
+        "usage",
+        "model",
+        "mode",
+        *BROWSER_OPS,
+    }
 )
 
 
@@ -224,12 +240,9 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         if kind == "session" and request.get("op") in ("new", "fork", "import"):
             await self._session_switch(request, request_id)
             return True
-        if kind in ("memory_state", "memory_set"):
-            slot = self._slot_for(request)
-            if slot is not None:
-                return await slot.server._handle_line(line)
-            self._memory_switch_op(request, request_id, kind)
-            return True
+        handled = await dispatch_host_pref(self, str(kind or ""), request, request_id, line)
+        if handled is not None:
+            return handled
         slot = self._slot_for(request, prefer_id=kind in ("approval", "ask"))
         if slot is None:
             self._send(
@@ -798,6 +811,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             return
         self._closed = True
         self._terminal.close()
+        await close_host_browsers(self)
         await self.slots.close_all()
         self._approvals.clear()
 

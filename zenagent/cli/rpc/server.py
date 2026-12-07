@@ -24,10 +24,10 @@ from zenagent.app.views import usage_total
 from zenagent.cli.rpc import protocol, reqlog
 from zenagent.cli.rpc.codec import serialize_event
 from zenagent.cli.rpc.errors import failure_frame
+from zenagent.cli.rpc.ops_browser import attach_browser_emitter, dispatch_server_ext_op
 from zenagent.cli.rpc.ops_config import ConfigOps
 from zenagent.cli.rpc.ops_files import FilesOps
 from zenagent.cli.rpc.ops_git import GitOps, dispatch_git_op
-from zenagent.cli.rpc.ops_history import dispatch_history_op
 from zenagent.cli.rpc.ops_plugins import PluginsOps
 from zenagent.cli.rpc.ops_secrets import SecretsOps
 from zenagent.cli.rpc.ops_session import SessionOps
@@ -212,6 +212,7 @@ class RpcServer(
             # the server, so a watching client gets pushed row patches instead
             # of re-reading the transcript.
             runtime.subagent_observer = self.on_subagent_event
+        attach_browser_emitter(self)
 
     # -- wire ---------------------------------------------------------------
 
@@ -584,8 +585,8 @@ class RpcServer(
             return True
         if kind in ("git_worktrees", "git_changes", "git_log", "git_show", "git_diff", "git_stage", "git_unstage", "git_discard", "git_commit"):
             return await dispatch_git_op(self, kind, request, request_id)
-        if kind in ("metrics", "rewind", "restore"):
-            return await dispatch_history_op(self, kind, request, request_id)
+        if (ext := await dispatch_server_ext_op(self, kind, request, request_id)) is not None:
+            return ext
         if kind == "secrets":
             await self._secrets(request, request_id)
             return True
@@ -593,7 +594,7 @@ class RpcServer(
             await self._skills(request, request_id)
             return True
         if kind in ("prefs", "set_pref"):
-            self._prefs(request, request_id)
+            await self._prefs(request, request_id)
             return True
         if kind == "limits":
             # A refused write (bad value, hand-mangled file) is a normal,

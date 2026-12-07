@@ -66,6 +66,7 @@ async def _run(args) -> int:
         trace=args.trace,
         metrics=args.metrics,
         memory=args.memory,
+        builtin_browser=bool(getattr(args, "builtin_browser", False)),
     )
     try:
         prepared = await prepare(
@@ -139,6 +140,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="run the automation scheduler in this process (off: this host "
         "still reads and edits task definitions, but never fires them)",
+    )
+    parser.add_argument(
+        "--builtin-browser",
+        action="store_true",
+        help="claim a default Playwright MCP server and mirror its headless "
+        "Chrome in the desktop right panel",
     )
     args = parser.parse_args(argv)
     if args.cwd:
