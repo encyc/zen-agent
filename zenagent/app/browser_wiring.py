@@ -32,6 +32,9 @@ __all__ = [
 
 _HOSTS: WeakKeyDictionary[Any, BrowserHost] = WeakKeyDictionary()
 _EMITTERS: WeakKeyDictionary[Any, Any] = WeakKeyDictionary()
+#: Exceeds Playwright MCP's 60s default navigation timeout so slow pages return
+#: Playwright's own structured result instead of a premature 30s transport cut.
+PLAYWRIGHT_MCP_TIMEOUT_S = 65.0
 
 
 def _wk_get(store: WeakKeyDictionary[Any, Any], key: Any) -> Any:
@@ -145,6 +148,8 @@ def prepare_browser_claim(
         return configs, host
 
     original_cfg = configs[target_name]
+    if original_cfg.timeout_s is None:
+        original_cfg = replace(original_cfg, timeout_s=PLAYWRIGHT_MCP_TIMEOUT_S)
     port = pick_free_port()
     claimed_cfg = replace(
         original_cfg,

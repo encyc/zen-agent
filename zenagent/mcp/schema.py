@@ -16,6 +16,10 @@ class McpServerConfig:
     env: dict[str, str] = field(default_factory=dict)
     url: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
+    #: Working directory for stdio child processes (defaults to session cwd).
+    cwd: str | None = None
+    #: Optional per-server tool-call timeout override in seconds.
+    timeout_s: float | None = None
 
     @property
     def transport_kind(self) -> str:

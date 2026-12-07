@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 
 from zenagent import settings
-from zenagent.app.browser_wiring import prepare_browser_claim
+from zenagent.app.browser_wiring import PLAYWRIGHT_MCP_TIMEOUT_S, prepare_browser_claim
+from zenagent.app.plugin_wiring import _bind_stdio_cwd
 from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.host import SESSION_ADDRESSED_KINDS, RpcHost
 from zenagent.cli.rpc.ops_browser import BROWSER_OPS
@@ -61,6 +62,7 @@ def test_claim_respects_flag_pref_and_missing_chrome(
     assert host.claimed_server == "playwright"
     endpoint = out_cfg["playwright"].env.get("PLAYWRIGHT_MCP_CDP_ENDPOINT", "")
     assert endpoint == f"http://127.0.0.1:{host.port}"
+    assert out_cfg["playwright"].timeout_s == PLAYWRIGHT_MCP_TIMEOUT_S
 
 
 @pytest.mark.asyncio
@@ -214,3 +216,50 @@ async def test_rpc_browser_ops_session_addressing_pref_broadcast_and_privacy(
     assert set(reconfig_calls) == {"rt1", "rt2"}
 
     await host.close()
+
+
+@pytest.mark.asyncio
+async def test_stdio_mcp_inherits_runtime_cwd_and_per_server_timeout(tmp_path: Path) -> None:
+    proj_dir = tmp_path / "project-workspace"
+    proj_dir.mkdir()
+    server_script = tmp_path / "cwd_and_slow_mcp.py"
+    server_script.write_text(
+        """
+import json, os, sys, time
+for line in sys.stdin:
+    req = json.loads(line)
+    mid = req.get("id")
+    method = req.get("method")
+    if method == "initialize":
+        res = {"protocolVersion": "2024-11-05", "capabilities": {}, "serverInfo": {"name": "s", "version": "1"}}
+    elif method == "tools/list":
+        res = {"tools": [{"name": "check", "description": "check", "inputSchema": {"type": "object"}}]}
+    elif method == "tools/call":
+        time.sleep(0.25)
+        res = {"content": [{"type": "text", "text": os.getcwd()}]}
+    else:
+        continue
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": mid, "result": res}) + "\\n")
+    sys.stdout.flush()
+""",
+        encoding="utf-8",
+    )
+    raw = {
+        "pw": McpServerConfig(
+            name="pw",
+            command=[sys.executable, str(server_script)],
+            timeout_s=2.0,
+        )
+    }
+    bound = _bind_stdio_cwd(raw, SimpleNamespace(cwd=proj_dir))  # type: ignore[arg-type]
+    assert bound["pw"].cwd == str(proj_dir)
+
+    # Manager default timeout (0.1s) is shorter than tool sleep (0.25s),
+    # but server config timeout_s (2.0s) must win.
+    mgr = McpManager(bound, timeout_s=0.1)
+    try:
+        assert await mgr.start() == []
+        res = await mgr.call("pw", "check", {})
+        assert Path(res.content[0]["text"]).resolve() == proj_dir.resolve()
+    finally:
+        await mgr.close()

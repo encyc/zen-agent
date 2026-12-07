@@ -255,7 +255,7 @@ def make_transport(config: McpServerConfig) -> Transport:
     if config.url:
         return HttpTransport(config.url, headers=config.headers)
     assert config.command is not None
-    return StdioTransport(config.command, env=config.env)
+    return StdioTransport(config.command, env=config.env, cwd=config.cwd)
 
 
 def parse_server(name: str, raw: object) -> McpServerConfig:

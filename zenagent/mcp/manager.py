@@ -302,9 +302,14 @@ class McpManager:
                 f"MCP server {server!r} is not connected"
                 + (f" ({state.error})" if state.error else "")
             )
+        call_timeout = (
+            state.config.timeout_s
+            if state.config.timeout_s is not None
+            else self._timeout_s
+        )
         try:
             return await state.client.call_tool(
-                tool, arguments, timeout_s=self._timeout_s
+                tool, arguments, timeout_s=call_timeout
             )
         except McpTransportError as first:
             # The wire died mid-call (server crashed, pipe closed, bad HTTP).
@@ -323,7 +328,7 @@ class McpManager:
                     f"reconnect: {first}"
                 ) from first
             return await state.client.call_tool(
-                tool, arguments, timeout_s=self._timeout_s
+                tool, arguments, timeout_s=call_timeout
             )
 
 

@@ -9,7 +9,7 @@ servers, and swaps a live manager when plugins are reconfigured.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -164,6 +164,29 @@ def attach_plugins(runtime: Runtime, options: RuntimeOptions) -> PluginAssembly:
     return assembly
 
 
+def _bind_stdio_cwd(
+    configs: dict[str, McpServerConfig],
+    runtime: Runtime | None,
+) -> dict[str, McpServerConfig]:
+    """Give each stdio MCP server this runtime's cwd instead of the rpc host's."""
+    if runtime is None:
+        return configs
+    runtime_cwd = getattr(runtime, "cwd", None)
+    if runtime_cwd is None:
+        return configs
+    cwd_str = str(runtime_cwd)
+    return {
+        name: (
+            replace(cfg, cwd=cwd_str)
+            if isinstance(cfg, McpServerConfig)
+            and cfg.transport_kind == "stdio"
+            and cfg.cwd is None
+            else cfg
+        )
+        for name, cfg in configs.items()
+    }
+
+
 async def start_mcp(
     configs: dict[str, McpServerConfig],
     *,
@@ -186,8 +209,9 @@ async def start_mcp(
     if not configs:
         browser_wiring.set_browser(runtime, None)
         return None
+    scoped_configs = _bind_stdio_cwd(configs, runtime)
     effective_configs, browser_host = browser_wiring.prepare_browser_claim(
-        runtime, configs
+        runtime, scoped_configs
     )
     browser_wiring.set_browser(runtime, browser_host)
     if browser_host is not None:
