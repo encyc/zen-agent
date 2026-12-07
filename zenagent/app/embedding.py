@@ -98,7 +98,7 @@ def attach_session(
     return session
 
 
-def prompt_with_mode(runtime: Runtime, mode: str, base_prompt: str, base_report: Any) -> RenderedPrompt | str:
+def prompt_with_mode(runtime: Runtime, mode: str, base_prompt: str, base_report: Any) -> str:
     """Return prompt text with mode note (omitted when host/builder owns it)."""
     from zenagent.app.modes import mode_prompt_note
     from zenagent.prompts import RenderedBlock

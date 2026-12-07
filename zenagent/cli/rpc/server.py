@@ -25,8 +25,8 @@ from zenagent.cli.rpc import protocol, reqlog
 from zenagent.cli.rpc.codec import serialize_event
 from zenagent.cli.rpc.errors import failure_frame
 from zenagent.cli.rpc.ops_browser import attach_browser_emitter, dispatch_server_ext_op
-from zenagent.cli.rpc.ops_ext import hello_app_extra
 from zenagent.cli.rpc.ops_config import ConfigOps
+from zenagent.cli.rpc.ops_ext import hello_app_extra
 from zenagent.cli.rpc.ops_files import FilesOps
 from zenagent.cli.rpc.ops_git import GitOps, dispatch_git_op
 from zenagent.cli.rpc.ops_plugins import PluginsOps

@@ -1,6 +1,6 @@
 import pytest
 
-from zenagent.app.agent_profile import AgentProfile, PromptBuildContext
+from zenagent.app.agent_profile import AgentProfile
 from zenagent.app.app_spec import ZenAppSpec, load_app_spec, resolve_app_spec
 
 

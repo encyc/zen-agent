@@ -295,13 +295,13 @@ def _parse_custom_providers(raw: object, target: Path) -> dict[str, ProviderConf
             )
         raw_api_key_env = table.get("api_key_env", "")
         if not isinstance(raw_api_key_env, str):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
                 f"config {target}: providers.custom.{provider_id}.api_key_env "
                 "must be a string"
             )
         raw_adapter = table.get("adapter", "")
         if not isinstance(raw_adapter, str):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
                 f"config {target}: providers.custom.{provider_id}.adapter "
                 "must be a string"
             )

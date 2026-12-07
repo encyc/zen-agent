@@ -26,13 +26,13 @@ from zenagent.app import (
     skills_recompose,
     subagent_runs,
 )
+from zenagent.app.agent_profile import AgentProfile
 from zenagent.app.compact import compact_in_run
 from zenagent.app.embedding import attach_session
 from zenagent.app.goal import GoalLimits
 from zenagent.app.goal_verifier import CheckVerifier, ModelVerifier
 from zenagent.app.journal import attach_journal, journal_for, load_backup_policy
 from zenagent.app.metrics import MetricsSession
-from zenagent.app.agent_profile import AgentProfile
 from zenagent.app.modes import resolve_mode
 from zenagent.app.permissions import (
     PermissionBroker,

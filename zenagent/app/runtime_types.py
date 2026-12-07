@@ -127,6 +127,7 @@ class RuntimeLike(Protocol):
     _mode: str
     _options: Any
     _base_prompt: Any
+    prompt_report: Any
     _base_tools: list[Any]
     _custom_tools: list[Any] | None
     _extension_tools: list[Any]

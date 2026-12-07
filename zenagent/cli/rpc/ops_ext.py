@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary
 
-from zenagent.app.app_spec import ExtRpcError, ZenAppSpec
+from zenagent.app.app_spec import ExtRpcError, ExtSlotContext, ZenAppSpec
 from zenagent.cli.rpc.errors import error_frame
 from zenagent.providers.catalog import ProviderConfig
 
@@ -165,7 +165,7 @@ class _HostContext:
         self,
         project: str | Path | None = None,
         session: str | Path | None = None,
-    ) -> _SlotContext | None:
+    ) -> ExtSlotContext | None:
         probe: dict[str, Any] = {}
         if project is not None:
             probe["project"] = str(project)
@@ -214,9 +214,12 @@ async def _invoke_handler(
         raw = handler(ctx, params)
         result = await raw if inspect.isawaitable(raw) else raw
     except ExtRpcError as exc:
-        send_fn(error_frame(request_id, exc.message, exc.code, exc.params))
+        err_params: dict[str, object] | None = (
+            dict(exc.params) if exc.params is not None else None
+        )
+        send_fn(error_frame(request_id, exc.message, exc.code, err_params))
         return
-    except Exception:  # noqa: BLE001 - raw exception never crosses the wire
+    except Exception:
         logger.exception("ext handler failed: ns=%s op=%s", ns, op)
         send_fn(error_frame(request_id, "extension request failed", "ext_failed"))
         return
@@ -349,7 +352,7 @@ async def run_host_close(host: Any) -> None:
         res = app.on_host_close(_HostContext(app, host))
         if inspect.isawaitable(res):
             await res
-    except Exception:  # noqa: BLE001 - teardown must not raise
+    except Exception:
         logger.exception("on_host_close failed")
 
 
@@ -370,7 +373,7 @@ async def run_slot_close(slot: Any) -> None:
         res = app.on_slot_close(_SlotContext(app, slot.server))
         if inspect.isawaitable(res):
             await res
-    except Exception:  # noqa: BLE001 - teardown must not raise
+    except Exception:
         logger.exception("on_slot_close failed")
 
 

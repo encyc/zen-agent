@@ -44,7 +44,6 @@ from zenagent.app.goal import GoalController
 from zenagent.app.metrics import MetricsSession
 from zenagent.app.modes import (
     DEFAULT_MODE,
-    mode_prompt_note,
     normalize_mode,
 )
 from zenagent.app.permissions import PermissionBroker, PermissionGate
@@ -74,11 +73,9 @@ from zenagent.limits import Limits
 from zenagent.llm_hints import HintCache
 from zenagent.mcp.manager import McpManager
 from zenagent.prompts import (
-    RenderedBlock,
     RenderedPrompt,
 )
 from zenagent.providers.catalog import Model, ProviderConfig
-from zenagent.providers.limits import estimate_text_tokens
 from zenagent.providers.registry import StreamFn
 from zenagent.templates import (
     PromptTemplate,

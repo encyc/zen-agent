@@ -75,8 +75,11 @@ class ExtSlotContext(Protocol):
     """Slot-scoped context passed to ``rpc_slot_handlers`` and slot hooks."""
 
     app: ZenAppSpec
-    runtime: Any
-    chat: Any
+
+    @property
+    def runtime(self) -> Any: ...
+    @property
+    def chat(self) -> Any: ...
 
     @property
     def root(self) -> Path: ...
@@ -178,7 +181,7 @@ class ZenAppSpec:
         slot_pairs = _validate_handler_map(self.rpc_slot_handlers, scope="slot")
         overlap = host_pairs & slot_pairs
         if overlap:
-            ns, op = sorted(overlap)[0]
+            ns, op = min(overlap)
             raise ValueError(
                 f"ext rpc ({ns!r}, {op!r}) cannot be registered in both host and slot handlers"
             )
@@ -209,7 +212,9 @@ def _validate_handler_map(
             if not isinstance(op, str) or not _EXT_OP_RE.fullmatch(op):
                 raise ValueError(f"invalid {scope} ext op {ns}.{op!r}")
             if not callable(fn):
-                raise ValueError(f"{scope} ext handler {ns}.{op} must be callable")
+                raise ValueError(  # noqa: TRY004 - validation errors are ValueError by contract
+                    f"{scope} ext handler {ns}.{op} must be callable"
+                )
             pairs.add((ns, op))
     return pairs
 
