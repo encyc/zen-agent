@@ -162,6 +162,23 @@ fn stop_proc(proc: &Arc<Proc>) {
     kill_quiet(&mut child);
 }
 
+/// Spawn a console-subsystem child with no window on Windows. The release
+/// shell is a GUI program with no console of its own, so a bare spawn of the
+/// console-built runtime makes Windows open one for it — a Windows Terminal /
+/// conhost window titled with the exe path, and closing that window kills the
+/// runtime (`STATUS_CONTROL_C_EXIT`). A hidden console rather than
+/// `DETACHED_PROCESS`: the CLIs the runtime spawns inherit it instead of each
+/// opening a window of their own.
+#[cfg(windows)]
+fn hide_console_window(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console_window(_command: &mut Command) {}
+
 /// The venv CLI a debug build runs against: the core crate sits four
 /// directories below the repo checkout, whose `.venv` holds `zen` with the
 /// RPC methods an installed release may not have yet.
@@ -455,6 +472,7 @@ fn start_rpc_blocking(
         );
     }
     let mut command = Command::new(&bin);
+    hide_console_window(&mut command);
     command.arg("rpc").args(&options.args);
     if let Some(cwd) = &cwd {
         command.arg("--cwd").arg(cwd).current_dir(cwd);
@@ -724,7 +742,9 @@ pub async fn relaunch_app(app: AppHandle, state: State<'_, RpcState>) -> Result<
 fn version_of(bin: String) -> Option<String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     thread::spawn(move || {
-        let output = Command::new(&bin).arg("--version").output().ok();
+        let mut command = Command::new(&bin);
+        hide_console_window(&mut command);
+        let output = command.arg("--version").output().ok();
         let _ = sender.send(output);
     });
     receiver
