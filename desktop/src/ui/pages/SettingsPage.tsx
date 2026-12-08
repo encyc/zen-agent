@@ -29,6 +29,11 @@ import {
   type ThemeMode,
 } from '../../state/stores'
 import { useAppStore } from '../../state/appStore'
+import {
+  loadDesktopChartsPref,
+  setDesktopChartsPref,
+  useDesktopChartsStore,
+} from '../../state/desktopChartsStore'
 import { useT } from '../../i18n/locale'
 import { compareVersions } from '../../state/update'
 import { ensureRunNotificationPermission } from '../../state/runNotifier'
@@ -452,6 +457,8 @@ export function SettingsPage() {
   const setEnterToSend = useSettingsStore((state) => state.setEnterToSend)
   const setView = useSettingsStore((state) => state.setView)
   const settingsTab = useSettingsStore((state) => state.settingsTab)
+  const desktopCharts = useDesktopChartsStore((state) => state.enabled)
+  const desktopChartsPending = useDesktopChartsStore((state) => state.applyPending)
 
   const [tab, setTab] = useState<string>(settingsTab || 'appearance')
   useEffect(() => {
@@ -486,6 +493,32 @@ export function SettingsPage() {
     if (data.sandbox_effective !== undefined) setSandboxEffective(data.sandbox_effective)
     if (data.sandbox_backend !== undefined) setSandboxBackend(data.sandbox_backend)
     if (data.sandbox_env_override !== undefined) setSandboxEnvOverride(data.sandbox_env_override)
+  }
+
+  useEffect(() => {
+    // The persisted desktop_charts pref lives in the child's settings store;
+    // every page open re-syncs it so a hand-edited settings.json shows up.
+    void loadDesktopChartsPref(useAppStore.getState().client()).catch(() => {})
+  }, [])
+
+  function changeDesktopCharts(next: boolean) {
+    void setDesktopChartsPref(useAppStore.getState().client(), next)
+      .then((result) => {
+        if (result.applyPending) {
+          useNoticeStore.getState().show({
+            kind: 'info',
+            text: t('settings.desktopChartsPending'),
+          })
+        }
+      })
+      .catch(() => {
+        // The store kept the previous value, so the switch has already
+        // snapped back; the notice explains why nothing changed.
+        useNoticeStore.getState().show({
+          kind: 'error',
+          text: t('settings.desktopChartsFailed'),
+        })
+      })
   }
 
   useEffect(() => {
@@ -869,6 +902,19 @@ export function SettingsPage() {
                       onChange={setAutoCollapseThinking}
                     />
                   </Row>
+                )}
+                <Row
+                  title={t('settings.desktopCharts')}
+                  detail={t('settings.desktopChartsHint')}
+                >
+                  <Switch
+                    checked={desktopCharts}
+                    label={t('settings.desktopCharts')}
+                    onChange={changeDesktopCharts}
+                  />
+                </Row>
+                {desktopChartsPending && (
+                  <p className={css.cardCaption}>{t('settings.desktopChartsPending')}</p>
                 )}
                 <Row
                   title={t('settings.contextUsageDisplay')}

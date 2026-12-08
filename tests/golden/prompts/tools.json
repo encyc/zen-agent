@@ -59,6 +59,10 @@
     "chars": 140,
     "text": "Load a skill's instructions by name before following it. 2 skills are installed; the system prompt lists each one's name and when to use it."
   },
+  "render_chart": {
+    "chars": 357,
+    "text": "Render an inline chart (bar, line, area, pie, scatter) for the user's desktop UI. Call it only when a trend, comparison, distribution or share is clearly easier to see as a chart; never as a substitute for a plain table. Always write a 1-2 sentence `summary` with the key takeaway — non-desktop clients show it instead of the chart. Numbers must be finite.\n"
+  },
   "search_sessions": {
     "chars": 516,
     "text": "Search saved sessions by regular expression (case-sensitive; (?i) to ignore case). Grouped and paged by session (skip counts sessions): each shows its id, matched count, and excerpts with the message number read_session wants. This project unless all=true. include=conversation (default) is user and assistant text; tools adds tool names and arguments; all adds result bodies. Escalate on an empty level: what a session did usually lives in its tool arguments, and a no-match reply names the level that would match.\n"

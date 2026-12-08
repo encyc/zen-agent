@@ -2,6 +2,7 @@
  * node --test loads this file directly to pin zh/en parity. */
 import { automationsEn, automationsZh } from './messages-automations.ts'
 import { browserEn, browserZh } from './messages-browser.ts'
+import { chartsEn, chartsZh } from './messages-charts.ts'
 import { extEn, extZh } from './messages-ext.ts'
 import { pluginsEn, pluginsZh } from './messages-plugins.ts'
 import { settingsEn, settingsZh } from './messages-settings.ts'
@@ -22,6 +23,7 @@ export const zh = {
   ...automationsZh,
   ...browserZh,
   ...extZh,
+  ...chartsZh,
   'brand.subtitle': '桌面端',
   'sidebar.search': '搜索会话',
   'sidebar.new': '新会话',
@@ -455,6 +457,7 @@ export const en: Record<MessageKey, string> = {
   ...automationsEn,
   ...browserEn,
   ...extEn,
+  ...chartsEn,
   'brand.subtitle': 'Desktop',
   'sidebar.search': 'Search sessions',
   'sidebar.new': 'New session',

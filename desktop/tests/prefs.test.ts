@@ -75,7 +75,15 @@ test('savePref null clears the stored value', () => {
 })
 
 test('spawnArgs pins the released-binary-safe defaults', () => {
-  assert.deepEqual(spawnArgs(), ['--mode', 'ask', '--retries', '3', '--automations', '--builtin-browser'])
+  assert.deepEqual(spawnArgs(), [
+    '--mode',
+    'ask',
+    '--retries',
+    '3',
+    '--automations',
+    '--builtin-browser',
+    '--desktop-charts',
+  ])
 })
 
 test('spawnArgs leaves MCP on: the settings page acts through this child', () => {
@@ -96,8 +104,17 @@ test('spawnArgs resumes a session on the child that replaces another project', (
     '/sessions/c.jsonl',
     '--automations',
     '--builtin-browser',
+    '--desktop-charts',
   ])
-  assert.deepEqual(spawnArgs(null), ['--mode', 'ask', '--retries', '3', '--automations', '--builtin-browser'])
+  assert.deepEqual(spawnArgs(null), [
+    '--mode',
+    'ask',
+    '--retries',
+    '3',
+    '--automations',
+    '--builtin-browser',
+    '--desktop-charts',
+  ])
 })
 
 test('replayFrames order: mode, then model, thinking last', () => {
@@ -133,4 +150,8 @@ test('prefModelLabel shows the bare id of a qualified ref', async () => {
   assert.equal(prefModelLabel('opencode-go/glm-5.3'), 'glm-5.3')
   assert.equal(prefModelLabel('bare'), 'bare')
   assert.equal(prefModelLabel(null), '')
+})
+
+test('spawnArgs passes the desktop charts flag to the child', () => {
+  assert.ok(spawnArgs().includes('--desktop-charts'))
 })

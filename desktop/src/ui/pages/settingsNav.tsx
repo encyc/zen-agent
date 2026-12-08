@@ -70,6 +70,7 @@ export const NAV_ITEMS: NavItem[] = [
       'settings.sessionTime',
       'settings.chatWidth',
       'settings.showThinking',
+      'settings.desktopCharts',
       'settings.autoCollapseThinking',
       'settings.contextUsageDisplay',
       'settings.enterToSend',

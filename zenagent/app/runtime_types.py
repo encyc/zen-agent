@@ -80,6 +80,11 @@ class RuntimeOptions:
     #: Desktop-only opt-in: claim a default Playwright MCP server and mirror
     #: its headless Chrome inside the right panel.
     builtin_browser: bool = False
+    #: Desktop-only opt-in: register the ``render_chart`` tool so the model can
+    #: hand the desktop UI a chart spec. The persisted pref
+    #: (``prefs.desktop_charts``) is the second gate; every non-desktop entry
+    #: stays ``False`` here and never sees the tool.
+    desktop_charts: bool = False
     #: Downstream application assembly specification (None = default coding agent).
     app: ZenAppSpec | None = None
 

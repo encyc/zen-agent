@@ -221,6 +221,11 @@ export const settingsZh = {
   'settings.showThinking': '显示思考',
   'settings.showThinkingHint':
     '显示模型的推理内容。关闭后仍显示实时思考指示器，并隐藏已完成的推理行和摘要。',
+  'settings.desktopCharts': '对话内图表',
+  'settings.desktopChartsHint':
+    '允许模型在对话中直接渲染柱状、折线、饼图等图表（仅桌面端可用）。',
+  'settings.desktopChartsPending': '已保存；将在当前轮次结束后生效。',
+  'settings.desktopChartsFailed': '保存失败，已恢复原设置。',
   'settings.autoCollapseThinking': '已完成思考自动收起',
   'settings.autoCollapseThinkingHint':
     '只有正在生成的思考保持展开；关闭后所有思考内容保持展开。',
@@ -487,6 +492,11 @@ export const settingsEn = {
   'settings.showThinking': 'Show thinking',
   'settings.showThinkingHint':
     "Show the model's reasoning. Turning this off keeps the live thinking indicator visible and hides completed reasoning rows and summaries.",
+  'settings.desktopCharts': 'Inline charts',
+  'settings.desktopChartsHint':
+    'Let the model render bar, line and pie charts inline in the conversation (desktop only).',
+  'settings.desktopChartsPending': 'Saved; takes effect after the current turn finishes.',
+  'settings.desktopChartsFailed': 'Could not save; the previous setting was restored.',
   'settings.autoCollapseThinking': 'Fold finished thinking',
   'settings.autoCollapseThinkingHint':
     'Only reasoning that is still being generated stays open. Turn this off to keep every reasoning row open.',

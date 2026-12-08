@@ -1,0 +1,184 @@
+/* The inline render_chart card: header with the chart title and three light
+ * actions (table toggle, PNG export, copy JSON), then either the lazy canvas
+ * or the data table. Every paint and beat rides the shared tokens. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-6);
+  margin: var(--ds-space-4) var(--ds-space-8) var(--ds-space-4) var(--ds-space-9);
+  padding: var(--ds-space-8);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-surface-1);
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-8);
+}
+
+.headText {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ds-space-6);
+  min-width: 0;
+}
+
+.title {
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-13);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subtitle {
+  color: var(--dsw-alias-label-caption);
+  font-size: var(--ds-font-11);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-4);
+  flex: none;
+}
+
+.action {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--ds-radius-small);
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.action:hover {
+  background: var(--ds-surface-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.action[aria-pressed='true'] {
+  background: var(--ds-surface-2);
+  color: var(--dsw-alias-label-primary);
+}
+
+.canvas {
+  width: 100%;
+  height: 260px;
+}
+
+/* The lazy-loading placeholder: a quiet shimmering surface, never a layout
+ * jump — it owns the same box the canvas will. */
+.skeleton {
+  height: 260px;
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-surface-2);
+  animation: chart-skeleton var(--ds-motion-loop) var(--ds-ease-out) infinite alternate;
+}
+
+@keyframes chart-skeleton {
+  from {
+    opacity: 0.55;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.tableWrap {
+  max-height: 280px;
+  overflow: auto;
+  border-radius: var(--ds-radius-small);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ds-font-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  padding: var(--ds-space-4) var(--ds-space-6);
+  background: var(--ds-surface-2);
+  color: var(--dsw-alias-label-caption);
+  font-size: var(--ds-font-11);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: var(--ds-space-4) var(--ds-space-6);
+  border-top: var(--ds-space-1) solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table td:first-child,
+.table th:first-child {
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Both failure layers land here: the summary the model owed the user, a note
+ * that the canvas is out, and the raw args one disclosure away. */
+.degraded {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-6);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-surface-2);
+}
+
+.degradedSummary {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-13);
+}
+
+.degradedNote {
+  margin: 0;
+  color: var(--dsw-alias-label-caption);
+  font-size: var(--ds-font-11);
+}
+
+.degradedJson {
+  min-width: 0;
+}
+
+.degradedJsonLabel {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+  cursor: pointer;
+}
+
+.degradedJson pre {
+  margin: var(--ds-space-4) 0 0;
+  padding: var(--ds-space-6);
+  border-radius: var(--ds-radius-micro);
+  background: var(--ds-surface-1);
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-11);
+  overflow: auto;
+  max-height: 180px;
+}

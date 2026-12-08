@@ -129,6 +129,17 @@
      settings never changes the apparent zoom level. */
   --dsh-content-font-size: var(--ds-font-14);
   --dsh-code-font-size: var(--ds-font-12);
+
+  /* Inline chart series colors (render_chart / ECharts). Concrete values on
+     purpose: canvas fillStyle in WKWebView cannot resolve a var() chain, so
+     the canvas reads these through getComputedStyle. The light set reuses the
+     operation hues (themes.css) so a chart and its tool row read as one
+     system; the dark set lifts each hue for contrast on ink glass. */
+  --chart-series-1: #4a6d9d;
+  --chart-series-2: #4c7d54;
+  --chart-series-3: #a3612e;
+  --chart-series-4: #6a5a9e;
+  --chart-series-5: #3d7d85;
 }
 
 body {
@@ -499,6 +510,15 @@ body[data-ds-dark-theme] {
   --dsw-specific-sidebar-nav-item-active: var(--dsw-static-ink-850);
   --dsw-specific-sidebar-nav-item-hover: var(--dsw-static-ink-900);
   --dsw-specific-tip: var(--dsw-static-ink-900);
+
+  /* Inline chart series colors — the dark counterparts of the light set at
+     the top: same hue roles, lifted for contrast on ink glass. Concrete
+     values; see the comment there. */
+  --chart-series-1: #7aa5d8;
+  --chart-series-2: #79b383;
+  --chart-series-3: #d19a5e;
+  --chart-series-4: #9c8cc9;
+  --chart-series-5: #6cb1ba;
 }
 
 html[data-platform='darwin'] body {

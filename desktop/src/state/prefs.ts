@@ -112,7 +112,7 @@ export function spawnArgs(resume?: string | null): string[] {
   if (resume) args.push('--resume', resume)
   // Scheduling lives in the desktop backend by design: every child this app
   // spawns owns the machine-level scheduler lock (spec §7.4).
-  args.push('--automations', '--builtin-browser')
+  args.push('--automations', '--builtin-browser', '--desktop-charts')
   return args
 }
 
