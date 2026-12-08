@@ -76,7 +76,7 @@ def _labels(args: dict) -> list[str]:
     return labels
 
 
-def _cartesian_series(args: dict) -> list[dict[str, Any]]:
+def _cartesian_series(args: dict, labels: list[str]) -> list[dict[str, Any]]:
     """bar/line/area: each series is a name plus a flat list of numbers."""
     series = args.get("series")
     if not isinstance(series, list) or not series:
@@ -96,6 +96,14 @@ def _cartesian_series(args: dict) -> list[dict[str, Any]]:
                 f"series[{index}] has {len(data)} points; the limit is "
                 f"{MAX_POINTS_PER_SERIES}"
             )
+        # Labels name the axis categories; a mismatch would clip the chart and
+        # silently drop data-table rows. Omitted labels stay legal (the
+        # frontend indexes the categories), a wrong count never does.
+        if labels and len(labels) != len(data):
+            raise ValueError(
+                f"series[{index}]: {len(data)} values do not match "
+                f"{len(labels)} labels"
+            )
         points = [_number(value, f"series[{index}].data[{i}]") for i, value in enumerate(data)]
         normalized.append({"name": name, "data": points})
     return normalized
@@ -106,8 +114,10 @@ def _pie_series(args: dict, labels: list[str]) -> list[dict[str, Any]]:
     series = args.get("series")
     if not isinstance(series, list) or not series:
         raise ValueError("series must be a non-empty list")
-    if len(series) > MAX_SERIES:
-        raise ValueError(f"at most {MAX_SERIES} series are supported")
+    # The card renders exactly one ring; a second series would be confirmed to
+    # the model yet never drawn.
+    if len(series) != 1:
+        raise ValueError(f"pie takes exactly one series (got {len(series)})")
     normalized: list[dict[str, Any]] = []
     for index, entry in enumerate(series):
         if not isinstance(entry, dict):
@@ -203,7 +213,7 @@ def validate_chart_args(args: dict[str, Any]) -> dict[str, Any]:
     elif chart_type == "scatter":
         series = _scatter_series(args)
     else:
-        series = _cartesian_series(args)
+        series = _cartesian_series(args, labels)
     return {
         "type": chart_type,
         "title": title,

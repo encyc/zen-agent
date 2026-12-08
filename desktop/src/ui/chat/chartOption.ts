@@ -275,7 +275,13 @@ export function extractChartTable(spec: NormalizedChartSpec): ChartTable {
     return { columns, rows }
   }
   const columns = [spec.xLabel || 'Category', ...spec.series.map((entry) => entry.name)]
-  const rows = spec.labels.map((label, index) => [
+  // A chart the backend accepted always has labels matching its data; a
+  // label-less one still gets a full table, indexed by category position.
+  const rowLabels =
+    spec.labels.length > 0
+      ? spec.labels
+      : spec.series[0].data.map((_, index) => String(index + 1))
+  const rows = rowLabels.map((label, index) => [
     label,
     ...spec.series.map((entry) => {
       const value = entry.data[index]

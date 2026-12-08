@@ -54,6 +54,15 @@ def test_scatter_accepts_xy_pairs():
     {"type": "line", "title": "T", "summary": "S", "labels": ["a"], "series": [{"name": "s", "data": [math.inf]}]},
     {"type": "bar", "title": "T", "summary": "S", "labels": ["a"], "series": [{"name": f"s{i}", "data": [1]} for i in range(21)]},
     {"type": "line", "title": "T", "summary": "S", "labels": [str(i) for i in range(2001)], "series": [{"name": "s", "data": list(range(2001))}]},
+    # Review fix 1: cartesian labels must match the data they name, or the
+    # axis clips and the data table silently drops rows.
+    {"type": "bar", "title": "T", "summary": "S", "labels": ["Q1"], "series": [{"name": "s", "data": [1, 2, 3, 4]}]},
+    # Review fix 2: a pie renders only its first series; accepting more tells
+    # the model both rendered while the user sees one.
+    {"type": "pie", "title": "T", "summary": "S", "series": [
+        {"name": "a", "data": [{"name": "x", "value": 1}]},
+        {"name": "b", "data": [{"name": "y", "value": 2}]},
+    ]},
 ])
 @pytest.mark.asyncio
 async def test_invalid_chart_args_return_error_result(bad_args):

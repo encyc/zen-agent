@@ -234,3 +234,18 @@ test('extractChartTable builds the data table for scatter charts', () => {
     [20, 2.5, 'p95'],
   ])
 })
+
+test('extractChartTable synthesizes index rows when a cartesian chart has no labels', () => {
+  const spec = parseChartArgs({
+    type: 'bar',
+    title: 'T',
+    summary: 'S',
+    series: [{ name: 'Revenue', data: [100, 120] }],
+  })
+  assert.ok(spec)
+  const table = extractChartTable(spec)
+  assert.deepEqual(table.rows, [
+    ['1', 100],
+    ['2', 120],
+  ])
+})
