@@ -36,6 +36,7 @@ from zenagent.providers.catalog import Model
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.providers.transport import default_client
 from zenagent.types import AssistantMessage, Message, ToolDef, Usage
+from zenagent.usage_hook import emit_usage
 
 __all__ = [
     "StreamFn",
@@ -150,17 +151,22 @@ async def safe_stream(
             last_partial = event.partial
             if event.type in ("done", "error"):
                 saw_terminal = True
+                await emit_usage(event.partial, session_id=options.session_id)
             yield event
     except Aborted as exc:
         if saw_terminal:
             return
-        yield _terminal_error(
+        terminal = _terminal_error(
             model, last_partial, reason="aborted", error_message=str(exc) or "aborted"
         )
+        await emit_usage(terminal.partial, session_id=options.session_id)
+        yield terminal
     except Exception as exc:  # noqa: BLE001 - converting ANY fn exception is the contract
         if saw_terminal:
             return
         error_message = _describe_exception(exc)
-        yield _terminal_error(
+        terminal = _terminal_error(
             model, last_partial, reason="error", error_message=error_message
         )
+        await emit_usage(terminal.partial, session_id=options.session_id)
+        yield terminal

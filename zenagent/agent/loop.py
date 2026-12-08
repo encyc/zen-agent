@@ -51,6 +51,7 @@ from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.retry import stream_with_retry
+from zenagent.usage_hook import current_usage_context, usage_scope
 from zenagent.types import (
     AssistantMessage,
     ImageContent,
@@ -283,37 +284,44 @@ async def agent_loop(
             yield AgentEvent(type="turn_start", started_at=turn_started_at)
             final: AssistantMessage | None = None
             saw_message_start = False
-            async for event in stream_with_retry(
-                stream_fn,
-                config.model,
-                request_messages,
-                tool_defs,
-                options,
-                retries=config.retries,
-                on_retry=config.on_retry,
+            # Usage attribution: label the main loop's calls "agent" only when
+            # no enclosing scope (subagent runtime, compact, …) claimed them.
+            with usage_scope(
+                source=None
+                if current_usage_context().source not in (None, "unknown")
+                else "agent"
             ):
-                if isinstance(event, RetryAttempt):
-                    # The attempt failed before anything was shown; the loop
-                    # announces the retry so live frontends can render progress
-                    # instead of a silent gap. The failed message never enters
-                    # the transcript.
-                    yield AgentEvent(type="retry_attempt", retry=event)
-                    continue
-                if not saw_message_start:
-                    saw_message_start = True
-                    first_token_at = now_ms()
-                    yield AgentEvent(type="message_start", message=event.partial)
-                    # The first delta is what TTFT measures from the turn start.
-                    event.partial.first_token_at = first_token_at
-                yield AgentEvent(
-                    type="message_update",
-                    assistant_event=event,
-                    message=event.partial,
-                    first_token_at=event.partial.first_token_at,
-                )
-                if event.type in ("done", "error"):
-                    final = event.partial
-                    break
+                async for event in stream_with_retry(
+                    stream_fn,
+                    config.model,
+                    request_messages,
+                    tool_defs,
+                    options,
+                    retries=config.retries,
+                    on_retry=config.on_retry,
+                ):
+                    if isinstance(event, RetryAttempt):
+                        # The attempt failed before anything was shown; the loop
+                        # announces the retry so live frontends can render progress
+                        # instead of a silent gap. The failed message never enters
+                        # the transcript.
+                        yield AgentEvent(type="retry_attempt", retry=event)
+                        continue
+                    if not saw_message_start:
+                        saw_message_start = True
+                        first_token_at = now_ms()
+                        yield AgentEvent(type="message_start", message=event.partial)
+                        # The first delta is what TTFT measures from the turn start.
+                        event.partial.first_token_at = first_token_at
+                    yield AgentEvent(
+                        type="message_update",
+                        assistant_event=event,
+                        message=event.partial,
+                        first_token_at=event.partial.first_token_at,
+                    )
+                    if event.type in ("done", "error"):
+                        final = event.partial
+                        break
 
             if final is None:  # stream produced no terminal event: stop safely
                 termination = "no_stream"

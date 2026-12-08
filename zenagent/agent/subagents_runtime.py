@@ -40,6 +40,7 @@ from zenagent.config import ContextGuard
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn
 from zenagent.types import AssistantMessage, TextContent, ToolCall
+from zenagent.usage_hook import usage_scope
 
 __all__ = [
     "KILL_GRACE_S",
@@ -425,7 +426,10 @@ async def run_child(
     depth_token = _delegation_depth.set(depth)
     failure = ""
     try:
-        await child.prompt(prompt_body)
+        # Usage attribution: the child's LLM calls bill as "subagent" even
+        # though agent_loop would otherwise claim them as "agent".
+        with usage_scope(source="subagent"):
+            await child.prompt(prompt_body)
     except Exception as exc:  # noqa: BLE001 - a child crash must not kill the parent
         failure = f"{type(exc).__name__}: {exc}"
     finally:

@@ -37,6 +37,7 @@ from zenagent.providers.registry import safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.skills import Skill, routing_hint
 from zenagent.types import Message, SystemMessage, TextContent, UserMessage
+from zenagent.usage_hook import usage_scope
 
 
 class _AgentHost(Protocol):
@@ -282,15 +283,16 @@ class HintCache:
         stream = agent.stream_fn or stream_fn_for(agent.model)
 
         async def collect() -> str:
-            async for event in safe_stream(stream, agent.model, request, [], options):
-                if event.type != "done":
-                    continue
-                text = "".join(
-                    block.text
-                    for block in event.partial.content
-                    if isinstance(block, TextContent)
-                )
-                return clean_hint(text, limit)
+            with usage_scope(source="llm_hints"):
+                async for event in safe_stream(stream, agent.model, request, [], options):
+                    if event.type != "done":
+                        continue
+                    text = "".join(
+                        block.text
+                        for block in event.partial.content
+                        if isinstance(block, TextContent)
+                    )
+                    return clean_hint(text, limit)
             return ""
 
         try:
