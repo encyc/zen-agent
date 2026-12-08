@@ -3,7 +3,7 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased
+## v0.20.2 — 2026-12-08
 
 **The Windows desktop build no longer opens a terminal window for its own
 runtime, and the desktop's first launch no longer errors — nor silently picks
