@@ -1,6 +1,6 @@
 [package]
 name = "zenagent-desktop-core"
-version = "0.20.0"
+version = "0.21.0"
 description = "Reusable Tauri shell core: drives `zen rpc` over JSONL and owns tray/window lifecycle"
 edition = "2021"
 

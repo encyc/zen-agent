@@ -3,6 +3,19 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.21.0 — 2026-12-08
+
+**Reusable Desktop Shell for Downstream Products: extracted `zenagent-desktop-core` crate, configurable sidecar/spawn, and build-time brand identity.**
+
+### Added
+
+- **Reusable Rust shell crate `zenagent-desktop-core` (`desktop/src-tauri/crates/`).**
+  - Extracted the Tauri shell core into a path-dependency crate (`ShellOptions { sidecar_name }` for the spawned CLI and the `runtime_probe` target, `ZEN_DESKTOP_BIN` override still wins); the app crate is now a thin `generate_context!` wrapper and tray labels derive from the app crate's own `tauri.conf.json` `productName`.
+- **`ZenShellConfig.spawn` (`desktop/src/shell/spawn.ts`).**
+  - `app` activates a registered `ZenAppSpec` (`--app <id>`) and `args` fully replaces the default flag list (`--mode ask --retries 3 --automations --builtin-browser`); detached session windows spawn the fallback runtime with the same config.
+- **Build-time brand injection `__APP_NAME__` (`desktop/src/brand.ts`).**
+  - i18n strings gained a `{app}` placeholder (substituted before `params`, no caller argument needed), and native dialog titles, window titles, and the error boundary now read the injected product name; the tray keeps following `productName`.
+
 ## v0.20.0 — 2026-12-07
 
 **Downstream App SDK (`ZenAppSpec`), Named Subagent Profiles, Host/Slot `ext` RPC Namespace, and Build-Time Desktop React Shell with 7 UI Slots.**
