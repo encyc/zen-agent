@@ -3,6 +3,16 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+**The Windows desktop build no longer opens a terminal window for its own runtime.**
+
+### Fixed
+
+- **Sidecar console window on Windows (`desktop/src-tauri/crates/zenagent-desktop-core/src/rpc.rs`).**
+  - The release shell is a GUI program with no console of its own and `zen.exe` is built as a console application, so every launch made Windows open a console for it — a Windows Terminal / conhost window titled with the exe path. The `zen rpc` child and the `--version` probe now spawn with `CREATE_NO_WINDOW`: a hidden console rather than `DETACHED_PROCESS`, so the CLIs the runtime spawns inherit it instead of each opening a window of their own.
+  - That window hosted the session process itself: closing it terminated the runtime with `STATUS_CONTROL_C_EXIT`, shown as the「会话进程已退出 (-1073741510)」banner. Not a 0.20.1 regression — the spawn had never carried the flag.
+
 ## v0.20.1 — 2026-12-08
 
 **Desktop conversation charts (`render_chart`), core LLM usage monitoring with a
