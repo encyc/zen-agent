@@ -4,6 +4,17 @@ Every content change bumps `PROMPT_VERSION` (`zenagent/prompts/spec.py`) and get
 one entry here: what changed, why, and the experiment/report that justified it.
 P0 extracted the v0.4.1 text verbatim — no behavior change.
 
+## 2026-12-08.1 — `render_chart` joins the roster
+
+- One block is new: `tool.render_chart` (357 chars, budget 900). It documents
+  the desktop-only chart tool: call only when a trend/comparison/distribution/
+  share is clearly easier to see as a chart, always provide a `summary`, and
+  keep numbers finite. The tool itself is gated to the desktop entry point
+  (`RuntimeOptions.desktop_charts` × `prefs.desktop_charts`), so TUI / REPL /
+  headless / ACP never pay these tokens.
+- Golden `tools.json` regenerated; `render_chart` added to `TOOL_GOLDEN_NAMES`
+  and the capture script.
+
 ## 2026-11-30.1 — skill hints, and one roster stops being duplicated
 
 - `tool.read_skill` stops inlining every skill name. At 115 skills the roster

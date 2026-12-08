@@ -1,0 +1,1 @@
+Render an inline chart (bar, line, area, pie, scatter) for the user's desktop UI. Call it only when a trend, comparison, distribution or share is clearly easier to see as a chart; never as a substitute for a plain table. Always write a 1-2 sentence `summary` with the key takeaway — non-desktop clients show it instead of the chart. Numbers must be finite.

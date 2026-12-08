@@ -24,7 +24,7 @@ __all__ = [
 
 #: Bumped whenever block content changes; recorded in eval reports and the
 #: prompt CHANGELOG.
-PROMPT_VERSION = "2026-11-30.1"
+PROMPT_VERSION = "2026-12-08.1"
 
 CacheClass = Literal["stable", "session", "volatile"]
 
@@ -230,6 +230,7 @@ SYSTEM_BLOCK_ORDER: tuple[str, ...] = (
 TOOL_BLOCK_NAMES: tuple[str, ...] = (
     "read_file",
     "read_image",
+    "render_chart",
     "write_file",
     "edit_file",
     "list_dir",
