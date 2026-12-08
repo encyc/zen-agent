@@ -24,6 +24,7 @@ from zenagent.events import AgentEvent
 from zenagent.prompts import compose_title
 from zenagent.providers.registry import safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
+from zenagent.usage_hook import usage_scope
 from zenagent.types import Message, SystemMessage, TextContent, UserMessage
 
 if TYPE_CHECKING:
@@ -228,12 +229,13 @@ class AutoTitler:
             session_id=agent.session_id,
         )
         stream = agent.stream_fn or stream_fn_for(agent.model)
-        async for event in safe_stream(stream, agent.model, request, [], options):
-            if event.type != "done":
-                continue
-            return "".join(
-                block.text
-                for block in event.partial.content
-                if isinstance(block, TextContent)
-            )
+        with usage_scope(source="title"):
+            async for event in safe_stream(stream, agent.model, request, [], options):
+                if event.type != "done":
+                    continue
+                return "".join(
+                    block.text
+                    for block in event.partial.content
+                    if isinstance(block, TextContent)
+                )
         return ""

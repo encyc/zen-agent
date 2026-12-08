@@ -1990,6 +1990,45 @@ export interface AgentEventWire {
 
 /** Host ops the registry fully declares; the stubbed families (see protocol.HOST_PARTIAL) never appear here. */
 
+/** Top-of-page usage counters over the whole ledger. */
+export interface UsageStatsOverview {
+  total_tokens: number
+  peak_day_tokens: number
+  peak_day_date: string | null
+  current_streak_days: number
+  longest_streak_days: number
+}
+
+/** One local calendar day of the 53-week activity heatmap. */
+export interface UsageDailyActivity {
+  date: string
+  tokens: number
+  calls: number
+}
+
+/** One (day, model) cell of the recent per-day per-model detail. */
+export interface UsageDailyModelRow {
+  date: string
+  model: string
+  input: number
+  output: number
+  cache_read: number
+  cache_write: number
+  total: number
+  calls: number
+}
+
+/** Whole-history totals for one model. */
+export interface UsageModelSummary {
+  model: string
+  calls: number
+  input: number
+  output: number
+  cache_read: number
+  cache_write: number
+  total: number
+}
+
 /** One ledger run (RunRecord.to_json minus the storage envelope). */
 export interface RunView {
   id: string
@@ -2084,6 +2123,20 @@ export interface HostShutdownResult {
   id: string
   ok: true
 
+}
+
+export interface HostUsageStatsRequest {
+  days?: number
+}
+
+export interface HostUsageStatsResult {
+  type: 'result'
+  id: string
+  ok: true
+  overview: UsageStatsOverview
+  daily_activity: Array<UsageDailyActivity>
+  daily_by_model: Array<UsageDailyModelRow>
+  models: Array<UsageModelSummary>
 }
 
 export interface HostMemoryStateRequest {

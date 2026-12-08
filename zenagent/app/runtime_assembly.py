@@ -426,6 +426,13 @@ async def _attach_agent_and_subscribers(
     runtime._metrics = MetricsSession(metrics_target)
     runtime._metrics.start(agent)
 
+    # Best-effort local usage ledger: every safe_stream terminal event lands
+    # in ~/.zenagent/usage (test isolation comes from conftest's
+    # zenagent_home monkeypatch). SDK embeddings never mount it.
+    from zenagent.usage_ledger import ensure_default_ledger_registered
+
+    ensure_default_ledger_registered()
+
     agent.subscribe(runtime._record_unpersisted)
 
     async def persist(event) -> None:

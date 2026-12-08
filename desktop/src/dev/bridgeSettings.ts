@@ -303,6 +303,101 @@ const handleSetPref: BridgeHandler = (ctx, payload) => {
   return { type: 'result', id: payload.id, ok: true, prefs: next }
 }
 
+const MOCK_MODELS = ['glm-5.3-flash', 'deepseek-v3.2', 'gpt-5.2']
+
+const isoDay = (offset: number): string => {
+  const d = new Date()
+  d.setHours(12, 0, 0, 0)
+  d.setDate(d.getDate() - offset)
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${month}-${day}`
+}
+
+/** Deterministic usage_stats mock: a full 53-week activity grid plus the
+ * requested day window across three models, so dev-browser and e2e can
+ * render the Usage page without a live ledger. */
+export function buildUsageStatsMock(days = 30): Record<string, unknown> {
+  const dailyActivity: { date: string; tokens: number; calls: number }[] = []
+  for (let i = 370; i >= 0; i--) {
+    const seed = (i * 31 + 7) % 100
+    const tokens = seed < 22 ? 0 : 400 + seed * 260
+    dailyActivity.push({ date: isoDay(i), tokens, calls: tokens === 0 ? 0 : 2 + (seed % 14) })
+  }
+  const dailyByModel: {
+    date: string
+    model: string
+    input: number
+    output: number
+    cache_read: number
+    cache_write: number
+    total: number
+    calls: number
+  }[] = []
+  for (let i = days - 1; i >= 0; i--) {
+    for (let m = 0; m < MOCK_MODELS.length; m++) {
+      const base = 300 + ((i * 17 + m * 53) % 2200)
+      const input = base
+      const output = Math.round(base / 5)
+      const cacheRead = Math.round(base * 1.6)
+      const cacheWrite = Math.round(base / 10)
+      dailyByModel.push({
+        date: isoDay(i),
+        model: MOCK_MODELS[m],
+        input,
+        output,
+        cache_read: cacheRead,
+        cache_write: cacheWrite,
+        total: input + output + cacheRead + cacheWrite,
+        calls: 1 + ((i + m) % 6),
+      })
+    }
+  }
+  const models = MOCK_MODELS.map((model) => {
+    const summary = { model, calls: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, total: 0 }
+    for (const row of dailyByModel) {
+      if (row.model !== model) continue
+      summary.calls += row.calls
+      summary.input += row.input
+      summary.output += row.output
+      summary.cache_read += row.cache_read
+      summary.cache_write += row.cache_write
+      summary.total += row.total
+    }
+    return summary
+  }).sort((a, b) => b.total - a.total)
+  const totalTokens = dailyActivity.reduce((sum, day) => sum + day.tokens, 0)
+  let peak = dailyActivity[0]
+  for (const day of dailyActivity) if (day.tokens > peak.tokens) peak = day
+  let currentStreak = 0
+  for (let i = dailyActivity.length - 1; i >= 0 && dailyActivity[i].tokens > 0; i--) currentStreak++
+  let longestStreak = 0
+  let run = 0
+  for (const day of dailyActivity) {
+    run = day.tokens > 0 ? run + 1 : 0
+    longestStreak = Math.max(longestStreak, run)
+  }
+  return {
+    type: 'result',
+    ok: true,
+    overview: {
+      total_tokens: totalTokens,
+      peak_day_tokens: peak.tokens,
+      peak_day_date: peak.tokens > 0 ? peak.date : null,
+      current_streak_days: currentStreak,
+      longest_streak_days: longestStreak,
+    },
+    daily_activity: dailyActivity,
+    daily_by_model: dailyByModel,
+    models,
+  }
+}
+
+export const handleUsageStats: BridgeHandler = (_ctx, payload) => {
+  const days = typeof payload.days === 'number' && payload.days > 0 ? payload.days : 30
+  return { id: payload.id, ...buildUsageStatsMock(days) }
+}
+
 export const settingsHandlers: Record<string, BridgeHandler> = {
   secrets: handleSecrets,
   skills: handleSkills,

@@ -92,6 +92,15 @@ def _session_file_readable(path: Path) -> bool:
     return False
 
 
+def _collect_usage_stats(days: int) -> dict:
+    """Aggregate the local usage ledger (blocking; run via ``to_thread``)."""
+    from zenagent.usage_ledger import JsonlUsageLedger
+
+    ledger = JsonlUsageLedger()
+    ledger.backfill_if_needed()
+    return ledger.summarize(days=days)
+
+
 def note_missing_key(prepared, fallback_model: str | None = None) -> None:
     """Surface a gentle banner on keyless RPC boot instead of aborting startup."""
     missing = getattr(prepared.runtime, "missing_api_key", None)
@@ -202,6 +211,13 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         if kind == "shutdown":
             self._send({"type": "result", "id": request_id, "ok": True})
             return False
+        if kind == "usage_stats":
+            # Host-level: global ledger statistics, no resident session needed.
+            days_raw = request.get("days")
+            days = days_raw if isinstance(days_raw, int) and days_raw > 0 else 30
+            stats = await asyncio.to_thread(_collect_usage_stats, days)
+            self._send({"type": "result", "id": request_id, "ok": True, **stats})
+            return True
         if kind == "project":
             await self._project(request, request_id)
             return True

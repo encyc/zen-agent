@@ -42,6 +42,7 @@ from zenagent.types import (
     ToolResultMessage,
     UserMessage,
 )
+from zenagent.usage_hook import usage_scope
 
 __all__ = ["CheckVerifier", "GoalVerifierError", "ModelVerifier"]
 
@@ -177,15 +178,16 @@ class ModelVerifier:
         # assembly: verify() re-reads the model, so a /model switch must move
         # the verifier to the matching adapter or the body/URL pair mismatches.
         fn = self._stream_fn or stream_fn_for(model)
-        async for event in safe_stream(
-            fn, model, messages, [], options
-        ):
-            last = event.partial
-            if event.type == "error":
-                detail = event.partial.error_message or "provider error"
-                raise GoalVerifierError(detail)
-            if event.type == "done":
-                break
+        with usage_scope(source="goal_verifier"):
+            async for event in safe_stream(
+                fn, model, messages, [], options
+            ):
+                last = event.partial
+                if event.type == "error":
+                    detail = event.partial.error_message or "provider error"
+                    raise GoalVerifierError(detail)
+                if event.type == "done":
+                    break
         if last is None:
             raise GoalVerifierError("model verifier returned no message")
         text = "".join(

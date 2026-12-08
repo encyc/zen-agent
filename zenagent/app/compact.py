@@ -22,6 +22,7 @@ from zenagent.prompts.registry import read_block
 from zenagent.providers.limits import estimate_text_tokens
 from zenagent.providers.registry import StreamFn, safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
+from zenagent.usage_hook import usage_scope
 from zenagent.types import (
     AssistantMessage,
     Message,
@@ -279,14 +280,15 @@ async def compact_in_run(
     fn = stream_fn or agent.stream_fn or stream_fn_for(agent.model)
     summary = ""
     error: str | None = None
-    async for event in safe_stream(fn, agent.model, request, [], options):
-        if event.type in ("done", "error"):
-            summary = "".join(
-                block.text
-                for block in event.partial.content
-                if isinstance(block, TextContent)
-            )
-            error = event.partial.error_message
+    with usage_scope(source="compact"):
+        async for event in safe_stream(fn, agent.model, request, [], options):
+            if event.type in ("done", "error"):
+                summary = "".join(
+                    block.text
+                    for block in event.partial.content
+                    if isinstance(block, TextContent)
+                )
+                error = event.partial.error_message
     if (abort is not None and abort.aborted) or error or not summary.strip():
         return None
     if session.path.exists():
@@ -373,14 +375,15 @@ async def compact(
 
     summary = ""
     error: str | None = None
-    async for event in safe_stream(fn, agent.model, request, [], options):
-        if event.type in ("done", "error"):
-            summary = "".join(
-                block.text
-                for block in event.partial.content
-                if isinstance(block, TextContent)
-            )
-            error = event.partial.error_message
+    with usage_scope(source="compact"):
+        async for event in safe_stream(fn, agent.model, request, [], options):
+            if event.type in ("done", "error"):
+                summary = "".join(
+                    block.text
+                    for block in event.partial.content
+                    if isinstance(block, TextContent)
+                )
+                error = event.partial.error_message
     # ``safe_stream`` folds an aborted transport into a terminal error event;
     # re-raise the cancellation so callers can tell it apart from a failure
     # (nothing is written either way).

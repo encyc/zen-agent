@@ -106,6 +106,7 @@ export const REQUEST_KINDS = [
   'tools',
   'transcript',
   'usage',
+  'usage_stats',
 ] as const
 // ---- wire registry mirrors (generated) ------------------------------------
 // Shapes below come from zenagent/cli/rpc/protocol.py via

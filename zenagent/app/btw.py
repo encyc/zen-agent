@@ -13,6 +13,7 @@ from zenagent.clock import now_ms
 from zenagent.providers.registry import safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.types import SystemMessage, UserMessage
+from zenagent.usage_hook import usage_scope
 
 __all__ = ["ask_side_question"]
 
@@ -41,11 +42,12 @@ async def ask_side_question(agent: Agent, question: str) -> str:
     fn = agent.stream_fn or stream_fn_for(agent.model)
     text = ""
     error: str | None = None
-    async for event in safe_stream(fn, agent.model, messages, [], options):
-        if event.type == "text_delta" and event.delta:
-            text += event.delta
-        elif event.type in ("done", "error"):
-            error = error or event.partial.error_message
+    with usage_scope(source="btw"):
+        async for event in safe_stream(fn, agent.model, messages, [], options):
+            if event.type == "text_delta" and event.delta:
+                text += event.delta
+            elif event.type in ("done", "error"):
+                error = error or event.partial.error_message
     if error:
         raise RuntimeError(f"side question failed: {error}")
     if not text.strip():

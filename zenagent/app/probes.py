@@ -23,6 +23,7 @@ from zenagent.providers.stream_options import StreamOptions
 from zenagent.tools.web import providers as web_providers
 from zenagent.tools.web.types import ProviderError, SearchRequest
 from zenagent.types import UserMessage
+from zenagent.usage_hook import usage_scope
 
 PROVIDERS = web_providers.PROVIDERS
 KEY_ENVS = web_providers.KEY_ENVS
@@ -91,13 +92,14 @@ async def probe_model_provider(
     fn = stream_fn or stream_fn_for(model)
 
     async def run() -> ProbeResult:
-        async for event in safe_stream(fn, model, messages, [], options):
-            if event.type == "error":
-                return ProbeResult(
-                    False, _short(event.partial.error_message) or "provider error"
-                )
-            if event.type == "done":
-                return ProbeResult(True)
+        with usage_scope(source="probe"):
+            async for event in safe_stream(fn, model, messages, [], options):
+                if event.type == "error":
+                    return ProbeResult(
+                        False, _short(event.partial.error_message) or "provider error"
+                    )
+                if event.type == "done":
+                    return ProbeResult(True)
         return ProbeResult(False, "no response from provider")
 
     try:

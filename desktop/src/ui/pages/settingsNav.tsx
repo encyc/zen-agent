@@ -13,10 +13,12 @@ import {
   PaletteIcon,
   SparkIcon,
   TerminalIcon,
+  TraceIcon,
 } from '../icons'
 
 export type Tab =
   | 'appearance'
+  | 'usage'
   | 'models'
   | 'conversation'
   | 'skills'
@@ -46,6 +48,19 @@ export const NAV_ITEMS: NavItem[] = [
     icon: <PaletteIcon size={14} />,
     group: 'preferences',
     keywords: ['settings.theme', 'settings.themePalette', 'settings.language', 'settings.fontScale'],
+  },
+  {
+    id: 'usage',
+    labelKey: 'settings.usage',
+    hintKey: 'settings.usageHint',
+    icon: <TraceIcon size={14} />,
+    group: 'preferences',
+    keywords: [
+      'settings.usageTokens',
+      'settings.usageHeatmap',
+      'settings.usageTrend',
+      'settings.usageModels',
+    ],
   },
   {
     id: 'models',

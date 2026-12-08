@@ -12,6 +12,7 @@ from __future__ import annotations
 from zenagent.agent import Agent, AgentConfig, AgentState, AgentTool, agent_loop
 from zenagent.providers.registry import register_stream_fn
 from zenagent.providers.stream_options import StreamOptions
+from zenagent.usage_hook import UsageRecord, UsageSink, register_usage_sink, usage_scope
 
 __version__ = "0.20.0"
 
@@ -21,7 +22,11 @@ __all__ = [
     "AgentState",
     "AgentTool",
     "StreamOptions",
+    "UsageRecord",
+    "UsageSink",
     "__version__",
     "agent_loop",
     "register_stream_fn",
+    "register_usage_sink",
+    "usage_scope",
 ]
