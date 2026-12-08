@@ -56,6 +56,29 @@ def test_an_unknown_provider_error_keeps_the_generic_provider_headline():
     assert run_error_notice("boom").startswith(t("notice.error.provider"))
 
 
+def test_setup_categories_are_headline_only():
+    """No model / no key are zenagent's own words: the instruction is the whole
+    notice, and no exception tail asks the user to file an issue."""
+    for detail in (
+        "NoModelSelectedError: no model selected (pick one with /model)",
+        (
+            "MissingApiKeyError: no API key for deepseek/deepseek-flash "
+            "(set it in the app's model settings)"
+        ),
+        "LocalProtocolError: Illegal header value b'Bearer '",
+    ):
+        notice = run_error_notice(detail)
+        assert "｜" not in notice, detail
+        assert "issue" not in notice, detail
+    assert run_error_notice(
+        "NoModelSelectedError: no model selected (pick one with /model)"
+    ) == t("notice.error.no_model")
+    assert run_error_notice(
+        "MissingApiKeyError: no API key for deepseek/deepseek-flash "
+        "(set it in the app's model settings)"
+    ) == t("notice.error.no_key")
+
+
 def test_bug_notice_names_the_tracker_and_keeps_the_exception():
     notice = bug_notice("RuntimeError: name 'self' is not defined")
     assert notice.startswith(t("notice.error.bug"))

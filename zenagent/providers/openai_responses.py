@@ -21,7 +21,7 @@ from zenagent.providers.history import (
     replayable,
 )
 from zenagent.providers.limits import fit_stream_options
-from zenagent.providers.stream_options import StreamOptions
+from zenagent.providers.stream_options import StreamOptions, bearer_auth
 from zenagent.providers.transport import (
     get_shared_async_client,
     iter_sse_data,
@@ -166,7 +166,7 @@ def build_params(
     if options.thinking in _REASONING_EFFORTS:
         body["reasoning"] = {"effort": options.thinking}
     headers = {
-        "Authorization": f"Bearer {options.api_key}",
+        "Authorization": bearer_auth(model, options),
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
     }

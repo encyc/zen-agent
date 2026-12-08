@@ -8,10 +8,57 @@ not be homed in a concrete dialect module.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from zenagent.events import AbortToken
 
-__all__ = ["StreamOptions"]
+if TYPE_CHECKING:
+    from zenagent.providers.catalog import Model
+
+__all__ = [
+    "MissingApiKeyError",
+    "NoModelSelectedError",
+    "StreamOptions",
+    "bearer_auth",
+]
+
+
+class NoModelSelectedError(RuntimeError):
+    """A run started with no model selected (the desktop's keyless first boot).
+
+    Raised by the registry's no-model stream before any network I/O; the
+    ``error_notice`` classifier turns the message into an actionable headline
+    instead of a provider-failure report.
+    """
+
+
+class MissingApiKeyError(RuntimeError):
+    """A run's provider needs an API key and none is configured.
+
+    Raised by :func:`bearer_auth` before the request is built: an empty key
+    would otherwise be sent as ``Authorization: Bearer `` and die inside httpx
+    as an ``Illegal header value`` the user cannot act on.
+    """
+
+
+def bearer_auth(model: Model | None, options: StreamOptions) -> str:
+    """The ``Authorization`` header value, refusing to authenticate with an
+    empty key.
+
+    A caller that supplies its own ``Authorization`` through ``extra_headers``
+    (SDK embedders routing through a gateway) bypasses the check — this helper
+    only guards the header this module itself composes.
+    """
+    if not options.api_key:
+        supplied = {key.lower() for key in (options.extra_headers or {})}
+        if "authorization" not in supplied:
+            provider = getattr(model, "provider", "") or ""
+            model_id = getattr(model, "id", "") or ""
+            raise MissingApiKeyError(
+                f"no API key for {provider}/{model_id} "
+                "(set it in the app's model settings)"
+            )
+    return f"Bearer {options.api_key}"
 
 
 @dataclass

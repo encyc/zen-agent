@@ -33,7 +33,10 @@ from zenagent.providers import (
     openai_responses,
 )
 from zenagent.providers.catalog import Model
-from zenagent.providers.stream_options import StreamOptions
+from zenagent.providers.stream_options import (
+    NoModelSelectedError,
+    StreamOptions,
+)
 from zenagent.providers.transport import default_client
 from zenagent.types import AssistantMessage, Message, ToolDef, Usage
 from zenagent.usage_hook import emit_usage
@@ -84,23 +87,40 @@ def register_stream_fn(api: str, fn: StreamFn) -> None:
     _REGISTRY[api] = fn
 
 
-def stream_fn_for(model: Model) -> StreamFn:
+def stream_fn_for(model: Model | None) -> StreamFn:
     """Return the registered stream fn for ``model.api``.
 
-    Raises KeyError naming the api when no adapter is registered.
+    ``None`` (no model selected — the desktop shell's keyless first boot)
+    returns a stream that raises :class:`NoModelSelectedError` immediately, so
+    a prompt fails through the ordinary terminal-error path instead of dying
+    on an attribute of ``None``. Raises KeyError naming the api when no
+    adapter is registered.
     """
+    if model is None:
+        return _no_model_stream
     try:
         return _REGISTRY[model.api]
     except KeyError:
         raise KeyError(f"no stream fn registered for api {model.api!r}") from None
 
 
-def _error_partial(model: Model, error_message: str) -> AssistantMessage:
+async def _no_model_stream(
+    model: Model | None,
+    messages: list[Message],
+    tools: list[ToolDef],
+    options: StreamOptions,
+) -> AsyncIterator[AssistantEvent]:
+    """Stand-in for an unselected model: fails before any request is built."""
+    raise NoModelSelectedError("no model selected (pick one with /model)")
+    yield  # unreachable: keeps this an async generator
+
+
+def _error_partial(model: Model | None, error_message: str) -> AssistantMessage:
     """Minimal shell message for a fn that died before yielding anything."""
     return AssistantMessage(
         content=[],
-        provider=model.provider,
-        model=model.id,
+        provider=getattr(model, "provider", "") or "",
+        model=getattr(model, "id", "") or "",
         usage=Usage(),
         stop_reason="error",
         timestamp=now_ms(),
@@ -109,7 +129,7 @@ def _error_partial(model: Model, error_message: str) -> AssistantMessage:
 
 
 def _terminal_error(
-    model: Model,
+    model: Model | None,
     last_partial: AssistantMessage | None,
     *,
     reason: str,
@@ -128,7 +148,7 @@ def _terminal_error(
 
 async def safe_stream(
     fn: StreamFn,
-    model: Model,
+    model: Model | None,
     messages: list[Message],
     tools: list[ToolDef],
     options: StreamOptions,
@@ -147,7 +167,9 @@ async def safe_stream(
     last_partial: AssistantMessage | None = None
     saw_terminal = False
     try:
-        async for event in fn(model, messages, tools, options):
+        # A None model only ever reaches the registry's no-model stream (which
+        # accepts it); concrete adapters are driven with a real model.
+        async for event in fn(model, messages, tools, options):  # type: ignore[arg-type]
             last_partial = event.partial
             if event.type in ("done", "error"):
                 saw_terminal = True

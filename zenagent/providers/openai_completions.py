@@ -39,7 +39,7 @@ from zenagent.providers.history import (
     tool_image_caption,
 )
 from zenagent.providers.limits import fit_stream_options
-from zenagent.providers.stream_options import StreamOptions
+from zenagent.providers.stream_options import StreamOptions, bearer_auth
 from zenagent.providers.transport import (
     get_shared_async_client,
     iter_sse_data,
@@ -670,7 +670,7 @@ async def stream(
     )
 
     headers = {
-        "Authorization": f"Bearer {options.api_key}",
+        "Authorization": bearer_auth(model, options),
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
     }

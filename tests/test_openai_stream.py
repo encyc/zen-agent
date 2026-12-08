@@ -681,3 +681,47 @@ async def test_live_deepseek_text_capture_is_a_clean_text_turn():
     final = events[-1].partial
     assert any(isinstance(block, TextContent) and block.text for block in final.content)
     assert not any(isinstance(block, ThinkingContent) for block in final.content)
+
+
+# --------------------------------- empty-key pre-flight: bearer_auth
+
+
+async def test_an_empty_key_fails_before_any_request(monkeypatch):
+    """The old ``Bearer `` header died inside httpx as an ``Illegal header
+    value`` the user cannot act on; the pre-flight raises the typed error and
+    the transport is never touched."""
+    requested: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(request)
+        return httpx.Response(200, content=b"data: [DONE]\n\n")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(oc, "get_shared_async_client", lambda: client)
+
+    from zenagent.providers.stream_options import MissingApiKeyError
+
+    with pytest.raises(MissingApiKeyError, match="no API key"):
+        await oc.post_stream(
+            client,
+            "https://api.test/v1/chat/completions",
+            {"Authorization": oc.bearer_auth(_model(), StreamOptions(api_key=""))},
+            {},
+        )
+    assert requested == []
+
+
+def test_bearer_auth_passes_a_real_key_through():
+    assert oc.bearer_auth(_model(), StreamOptions(api_key="sk-test")) == "Bearer sk-test"
+
+
+def test_a_caller_supplied_authorization_header_bypasses_the_empty_key_check():
+    """SDK embedders routing through their own gateway may set Authorization in
+    extra_headers; the pre-flight only guards the header this module composes."""
+    from zenagent.providers.stream_options import bearer_auth
+
+    options = StreamOptions(api_key="", extra_headers={"Authorization": "Bearer gw"})
+    assert bearer_auth(_model(), options) == "Bearer "
+    assert bearer_auth(
+        _model(), StreamOptions(api_key="", extra_headers={"authorization": "x"})
+    ) == "Bearer "

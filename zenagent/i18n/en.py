@@ -630,6 +630,8 @@ CATALOG: dict[str, str] = {
     "notice.compaction_cancelled": "compaction cancelled",
     "notice.compacted": "compacted · {tokens:,} prompt tokens → summary",
     "notice.run_failed": "the run failed",
+    "notice.error.no_model": "No model selected yet: add an API key in Settings → Models, pick a model from the model menu, then send again.",
+    "notice.error.no_key": "No API key for the selected model: add one in Settings → Models, then send again.",
     "notice.error.balance": "The model provider is out of balance: top up, then send again to continue — session progress is saved.",
     "notice.error.auth": "The API key is invalid or unauthorized: check the key configuration, then retry.",
     "notice.error.context": "The context exceeds the model's window: run /compact (or start a new session), then retry.",

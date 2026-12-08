@@ -26,6 +26,17 @@ _CATEGORIES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (name, re.compile(pattern, re.IGNORECASE))
     for name, pattern in (
         (
+            "no_model",
+            r"no model selected|nomodelselectederror",
+        ),
+        (
+            "no_key",
+            (
+                r"no api key for|missing api key|missingapikeyerror"
+                r"|illegal header value b'bearer '"
+            ),
+        ),
+        (
             "balance",
             r"insufficient (?:balance|quota|funds)|\b402\b|payment required|billing|arrears",
         ),
@@ -57,6 +68,11 @@ _CATEGORIES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
 )
 
 
+#: Setup categories whose headline is the whole notice: there is no provider
+#: evidence worth keeping, and nothing for the user to file as an issue.
+_SETUP_CATEGORIES = frozenset({"no_model", "no_key"})
+
+
 def _category(detail: str) -> str:
     for name, pattern in _CATEGORIES:
         if pattern.search(detail):
@@ -70,11 +86,16 @@ def run_error_notice(detail: str | None) -> str:
     The headline is the instruction ("top up and continue", "check the key"),
     the raw provider text follows after ``｜`` as evidence. ``None``/blank
     details (a provider that failed without saying why) fall back to the
-    generic run-failed notice.
+    generic run-failed notice. Setup categories (no model picked, no API key
+    configured) are headline-only: the text is zenagent's own and the reader
+    needs the instruction, not the exception.
     """
     if not detail or detail == "error":
         return t("notice.run_failed")
-    headline = t(f"notice.error.{_category(detail)}")
+    category = _category(detail)
+    headline = t(f"notice.error.{category}")
+    if category in _SETUP_CATEGORIES:
+        return headline
     return f"{headline} ｜ {detail.strip()}"
 
 
