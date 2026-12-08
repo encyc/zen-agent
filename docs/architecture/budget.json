@@ -13,7 +13,7 @@
     "zenagent.cli.rpc.host.RpcHost": {
       "public": 4,
       "attrs": 11,
-      "wmc": 265
+      "wmc": 268
     },
     "zenagent.cli.rpc.server.RpcServer": {
       "public": 10,
@@ -28,8 +28,8 @@
   },
   "functions": {
     "zenagent/agent/loop.py::agent_loop": {
-      "cx": 41,
-      "lines": 265
+      "cx": 43,
+      "lines": 272
     },
     "zenagent/cli/main.py::main": {
       "cx": 33,
@@ -44,8 +44,8 @@
       "lines": 571
     },
     "zenagent/cli/rpc/host.py::RpcHost._handle_line": {
-      "cx": 31,
-      "lines": 92
+      "cx": 34,
+      "lines": 99
     },
     "zenagent/cli/rpc/ops_session.py::SessionOps._session_op": {
       "cx": 73,
@@ -95,16 +95,16 @@
     "classes": {
       "zenagent.app.chat.ChatController": "god facade：41→43 公开方法，拆分是独立任务（spec 待决 2）",
       "zenagent.app.runtime.Runtime": "状态上帝：68 个 self 属性（attrs 口径含方法内注解赋值后回表）",
-      "zenagent.cli.rpc.host.RpcHost": "全仓唯一「复杂但不宽」：4 公开方法扛 266 WMC，登记防增长",
+      "zenagent.cli.rpc.host.RpcHost": "全仓唯一「复杂但不宽」：4 公开方法扛 WMC，登记防增长；0.20.1 usage_stats 分发 265→268",
       "zenagent.cli.rpc.server.RpcServer": "派发巨兽：_handle_line cx 55，换尺时新超阈",
       "zenagent.cli.tui.app.ZenAgentApp": "闭包 80 公开方法/248 WMC：10 个 app_parts mixin 治好了文件长度，没治好对象宽度（spec 待决 1：判红还是放行，登记=棘轮约束）"
     },
     "functions": {
-      "zenagent/agent/loop.py::agent_loop": "核心循环，cx 42",
+      "zenagent/agent/loop.py::agent_loop": "核心循环；0.20.1 用量归因 usage_scope +2 cx/+7 行，手工放宽 41→43 / 265→272",
       "zenagent/cli/main.py::main": "CLI 分发 cx 57",
       "zenagent/cli/render.py::render_command_result": "渲染分发 cx 32",
       "zenagent/cli/repl.py::repl": "全仓最大函数：cx 132 / 599 行",
-      "zenagent/cli/rpc/host.py::RpcHost._handle_line": "RPC 分发 cx 32",
+      "zenagent/cli/rpc/host.py::RpcHost._handle_line": "RPC 分发；0.20.1 host 级 usage_stats 分发 +3 cx/+7 行，手工放宽 31→34 / 92→99",
       "zenagent/cli/rpc/ops_session.py::SessionOps._session_op": "会话 op 分发 cx 73",
       "zenagent/cli/rpc/server.py::RpcServer._handle_line": "RPC 分发 cx 55",
       "zenagent/cli/tui/widgets/tool_card.py::ToolCard._family_detail": "TUI 渲染 cx 63",
