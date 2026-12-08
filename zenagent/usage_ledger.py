@@ -114,11 +114,16 @@ class JsonlUsageLedger:
         return self.directory / _MARKER_NAME
 
     def _live_cutoff_ms(self) -> int:
-        """Earliest live record already written after upgrade; `now` if none."""
+        """Earliest live record already written after upgrade; `now` if none.
+
+        A corrupt record with ``timestamp_ms=0`` must not pin the cutoff to
+        zero — that would make every historical message fail the import test
+        while the marker still gets written, silently disabling backfill
+        forever."""
         live = [
             r.timestamp_ms
             for r in self._read_records()
-            if r.source != BACKFILL_SOURCE
+            if r.source != BACKFILL_SOURCE and r.timestamp_ms > 0
         ]
         return min(live) if live else now_ms()
 
@@ -127,8 +132,17 @@ class JsonlUsageLedger:
 
         Only messages strictly older than the live cutoff are imported, so a
         ledger that has been recording real conversations never double-counts
-        the days since the upgrade.
+        the days since the upgrade. The whole check-import-mark sequence is
+        serialized process-wide: two concurrent first-time queries (e.g. two
+        ``usage_stats`` RPC calls racing) would otherwise both scan and both
+        import, and the marker then bakes the doubling in forever.
         """
+        if self._marker_path().exists():
+            return 0
+        with _backfill_lock:
+            return self._backfill_locked(session_files)
+
+    def _backfill_locked(self, session_files: list[Path] | None) -> int:
         if self._marker_path().exists():
             return 0
         cutoff_ms = self._live_cutoff_ms()
@@ -325,6 +339,10 @@ class JsonlUsageLedger:
 
 _default_ledger: JsonlUsageLedger | None = None
 _default_lock = threading.Lock()
+
+#: Shared across instances: the RPC handler builds a fresh ledger per
+#: request, so a per-instance lock would not serialize concurrent backfills.
+_backfill_lock = threading.Lock()
 
 
 def ensure_default_ledger_registered(

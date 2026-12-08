@@ -68,3 +68,14 @@ async def test_zero_token_error_is_skipped_but_partial_error_is_emitted():
     assert await emit_usage(_msg(input_t=0, output_t=0, stop_reason="error", cost=0.0)) is False
     assert await emit_usage(_msg(input_t=12, output_t=0, stop_reason="aborted", cost=0.0)) is True
     assert len(seen) == 1
+
+@pytest.mark.asyncio
+async def test_emit_usage_isolates_record_construction():
+    """A malformed message (downstream SDKs build AssistantMessage by hand)
+    must degrade to 'not emitted', never escape into safe_stream."""
+    seen: list[UsageRecord] = []
+    register_usage_sink(seen.append)
+    msg = _msg()
+    msg.usage = None  # type: ignore[assignment]
+    assert await emit_usage(msg) is False
+    assert seen == []

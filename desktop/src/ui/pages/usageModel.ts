@@ -93,7 +93,9 @@ export function buildHeatmapGrid(activity: UsageDailyActivity[], mode: HeatmapMo
       date: a.date,
       tokens: a.tokens,
       calls: a.calls,
-      displayValue: mode === 'daily' ? a.tokens : mode === 'cumulative' ? running : 0,
+      // Daily keeps the day value; cumulative takes the running sum; weekly
+      // starts from the day value so the aggregation below yields the total.
+      displayValue: mode === 'cumulative' ? running : a.tokens,
     }
   })
   if (mode === 'weekly') {

@@ -84,7 +84,12 @@ class UsageRecord:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> UsageRecord:
-        """Parse tolerantly: missing keys fall back to defaults, unknown keys are ignored."""
+        """Parse tolerantly: missing keys fall back to defaults, unknown keys
+        are ignored. Non-object JSON (a torn row that is still valid JSON)
+        raises ``ValueError`` so readers can skip it with their other
+        tolerant catches."""
+        if not isinstance(data, dict):
+            raise ValueError("usage record must be a JSON object")
         return cls(
             timestamp_ms=int(data.get("timestamp_ms") or 0),
             provider=str(data.get("provider") or ""),
@@ -211,7 +216,14 @@ async def emit_usage(
     (``error``/``aborted`` with no tokens and no cost), so network retries do
     not write noise rows. Never raises.
     """
-    record = _record_from_message(message, session_id=session_id)
+    try:
+        record = _record_from_message(message, session_id=session_id)
+    except Exception:  # noqa: BLE001 - isolation IS the contract
+        # Downstream SDKs hand-build AssistantMessage objects; a malformed
+        # one (e.g. usage=None) must degrade to "not emitted", never escape
+        # into safe_stream.
+        logger.warning("usage record construction failed", exc_info=True)
+        return False
     if (
         record.stop_reason in ("error", "aborted")
         and record.total_tokens == 0

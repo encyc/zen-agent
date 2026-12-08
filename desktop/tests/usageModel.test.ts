@@ -42,6 +42,19 @@ test('buildHeatmapGrid computes weekly and cumulative levels without crashing on
   assert.equal(cells[cells.length - 1].displayValue, 500)
 })
 
+test('buildHeatmapGrid weekly mode shares the week total across its cells', () => {
+  const activity = [
+    { date: '2026-12-01', tokens: 0, calls: 0 },
+    { date: '2026-12-02', tokens: 100, calls: 1 },
+    { date: '2026-12-03', tokens: 400, calls: 2 },
+  ]
+  const weekly = buildHeatmapGrid(activity, 'weekly')
+  const weekCells = weekly.weeks.flat().filter((c) => c.date !== '')
+  assert.equal(weekCells.length, 3)
+  assert.ok(weekCells.every((c) => c.displayValue === 500))
+  assert.ok(weekCells.every((c) => c.level >= 1))
+})
+
 test('aggregateModelBreakdown filters by window and sorts descending', () => {
   const rows = [
     { date: '2026-11-20', model: 'old', input: 999, output: 0, cache_read: 0, cache_write: 0, total: 999, calls: 1 },

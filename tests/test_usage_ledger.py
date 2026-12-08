@@ -1,6 +1,7 @@
 import json
 from datetime import date, datetime
 from pathlib import Path
+import pytest
 from zenagent.types import AssistantMessage, Usage
 from zenagent.usage_hook import UsageRecord
 from zenagent.usage_ledger import JsonlUsageLedger
@@ -65,3 +66,59 @@ def test_empty_ledger_returns_zero_overview(tmp_path: Path):
     }
     assert stats["daily_by_model"] == []
     assert stats["models"] == []
+
+def test_concurrent_first_backfill_imports_once(tmp_path: Path):
+    """Two concurrent first-time backfills (e.g. two usage_stats RPC calls
+    racing) must import the history exactly once — a double import is
+    permanent and silent once the marker lands."""
+    import threading
+
+    ledger_dir = tmp_path / "usage"
+    sessions_dir = tmp_path / "sessions"
+    sessions_dir.mkdir()
+    sess = sessions_dir / "20261201-100000.jsonl"
+    old_msg = AssistantMessage(content=[], provider="zai", model="m1", usage=Usage(input=100, output=20), stop_reason="stop", timestamp=_ts(2026, 12, 1))
+    sess.write_text(json.dumps(old_msg.to_json()) + "\n", encoding="utf-8")
+
+    ledger = JsonlUsageLedger(ledger_dir)
+    barrier = threading.Barrier(2)
+    results: list[int] = []
+
+    def run() -> None:
+        barrier.wait()
+        results.append(ledger.backfill_if_needed([sess]))
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sum(results) == 1
+    stats = ledger.summarize(days=30, today=date(2026, 12, 8))
+    assert stats["overview"]["total_tokens"] == 120
+
+def test_non_object_json_lines_are_tolerated(tmp_path: Path):
+    """A valid-JSON line that is not an object (torn concurrent append,
+    external corruption) must degrade to a skipped row, never crash the
+    reader — and never take the host RPC loop down."""
+    ledger = JsonlUsageLedger(tmp_path / "usage")
+    ledger.record(_rec(_ts(2026, 12, 3), inp=500, out=0, cr=0, cw=0))
+    with (tmp_path / "usage" / "2026-12.jsonl").open("a", encoding="utf-8") as f:
+        f.write("42\n[1,2,3]\n\"a string\"\n")
+
+    stats = ledger.summarize(days=30, today=date(2026, 12, 8))
+    assert stats["overview"]["peak_day_tokens"] == 500
+    with pytest.raises(ValueError):
+        UsageRecord.from_json(42)  # type: ignore[arg-type]
+
+def test_zero_timestamp_record_does_not_disable_backfill(tmp_path: Path):
+    ledger_dir = tmp_path / "usage"
+    sessions_dir = tmp_path / "sessions"
+    sessions_dir.mkdir()
+    sess = sessions_dir / "20261201-100000.jsonl"
+    old_msg = AssistantMessage(content=[], provider="zai", model="m1", usage=Usage(input=100, output=20), stop_reason="stop", timestamp=_ts(2026, 12, 1))
+    sess.write_text(json.dumps(old_msg.to_json()) + "\n", encoding="utf-8")
+
+    ledger = JsonlUsageLedger(ledger_dir)
+    ledger.record(_rec(0, inp=10, out=0, cr=0, cw=0))  # corrupt torn row
+    assert ledger.backfill_if_needed([sess]) == 1
