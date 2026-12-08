@@ -16,7 +16,23 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
-pub fn run(context: tauri::Context<tauri::Wry>) {
+/// What a downstream app crate configures; everything else is derived from
+/// the app crate's own `tauri.conf.json`.
+#[derive(Clone, Debug)]
+pub struct ShellOptions {
+    /// The CLI this shell resolves and spawns (`zen` upstream).
+    pub sidecar_name: String,
+}
+
+impl Default for ShellOptions {
+    fn default() -> Self {
+        Self {
+            sidecar_name: "zen".to_string(),
+        }
+    }
+}
+
+pub fn run(context: tauri::Context<tauri::Wry>, options: ShellOptions) {
     // An empty `plugins.updater.pubkey` means this build has no release key:
     // the updater plugin cannot verify anything, so it is never registered and
     // the frontend hides the update UI (see `__UPDATE_ENABLED__` in vite.config).
@@ -36,6 +52,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
         // run settles and the app is in the background.
         .plugin(tauri_plugin_notification::init())
         .manage(rpc::RpcState::default())
+        .manage(options)
         // Closing the main window goes to the background: the zen runtime (and
         // any background task it is running) stays alive, and the tray (or the
         // macOS dock) brings the window back. Quitting is the tray menu's job —

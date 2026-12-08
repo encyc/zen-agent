@@ -22,6 +22,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::ShellOptions;
+
 /// Shared pending-request registry: request id → one-shot result sender.
 type Pending = Arc<Mutex<HashMap<String, Sender<Value>>>>;
 
@@ -174,12 +176,14 @@ fn dev_checkout_bin() -> Option<String> {
 
 /// The sidecar Tauri bundles sits next to the shell's own executable: macOS
 /// keeps it in `Contents/MacOS/`, deb/AppImage put both in `usr/bin/`, and the
-/// Windows installers drop it beside `ZenAgent.exe`.
-fn exe_sibling_name() -> &'static str {
+/// Windows installers drop it beside the app executable. The name is whatever
+/// the app crate configured (`ShellOptions::sidecar_name`), with `.exe`
+/// appended where Windows demands it.
+fn sidecar_exe_name(sidecar: &str) -> String {
     if cfg!(windows) {
-        "zen.exe"
+        format!("{sidecar}.exe")
     } else {
-        "zen"
+        sidecar.to_string()
     }
 }
 
@@ -218,18 +222,45 @@ fn effective_cwd(requested: Option<&str>) -> Option<String> {
     }
 }
 
-fn resolve_bin(bin: &str) -> String {
-    if let Ok(override_bin) = std::env::var("ZEN_DESKTOP_BIN") {
+/// Resolve the CLI binary for this shell: the `ZEN_DESKTOP_BIN` override wins,
+/// then an explicit path, then the configured sidecar beside this executable,
+/// then (in dev) the checkout's venv, then the user-local prefixes.
+fn resolve_bin(requested: Option<&str>, sidecar: &str) -> String {
+    let env_override = std::env::var("ZEN_DESKTOP_BIN").ok();
+    resolve_bin_with(
+        env_override.as_deref(),
+        requested,
+        sidecar,
+        exe_dir().as_deref(),
+        std::env::var("HOME").ok().as_deref(),
+        dev_checkout_bin(),
+    )
+}
+
+/// The pure half of `resolve_bin`, so the resolution order is unit-testable:
+/// ① a non-empty env override, ② an explicit path, ③ the first existing
+/// candidate for the configured sidecar (the sibling beside this executable
+/// first, then the dev checkout, then the user-local prefixes), ④ the
+/// requested bare name or the sidecar name itself.
+fn resolve_bin_with(
+    env_override: Option<&str>,
+    requested: Option<&str>,
+    sidecar: &str,
+    exe_dir: Option<&Path>,
+    home: Option<&str>,
+    dev_bin: Option<String>,
+) -> String {
+    if let Some(override_bin) = env_override {
         if !override_bin.trim().is_empty() {
-            return override_bin;
+            return override_bin.to_string();
         }
     }
-    if bin.contains('/') {
-        return bin.to_string();
+    if let Some(bin) = requested {
+        if bin.contains('/') {
+            return bin.to_string();
+        }
     }
-    let exe_dir = exe_dir();
-    let home = std::env::var("HOME").ok();
-    let candidates = candidate_paths(exe_sibling_name(), exe_dir.as_deref(), home.as_deref());
+    let candidates = candidate_paths(&sidecar_exe_name(sidecar), exe_dir, home);
     let sibling = exe_dir.is_some();
     if sibling {
         if let Some(first) = candidates.first() {
@@ -238,7 +269,7 @@ fn resolve_bin(bin: &str) -> String {
             }
         }
     }
-    if let Some(dev_bin) = dev_checkout_bin() {
+    if let Some(dev_bin) = dev_bin {
         return dev_bin;
     }
     for candidate in candidates.iter().skip(if sibling { 1 } else { 0 }) {
@@ -246,7 +277,7 @@ fn resolve_bin(bin: &str) -> String {
             return candidate.clone();
         }
     }
-    bin.to_string()
+    requested.unwrap_or(sidecar).to_string()
 }
 
 /// Collect the user's login-shell environment (dsh desktop does the same):
@@ -366,10 +397,12 @@ fn os_error_message(kind: std::io::ErrorKind, raw_os_error: Option<i32>) -> Stri
 pub async fn rpc_start(
     app: AppHandle,
     state: State<'_, RpcState>,
+    shell: State<'_, ShellOptions>,
     options: StartOptions,
 ) -> Result<StartReport, StartError> {
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || start_rpc_blocking(app, state, options))
+    let sidecar = shell.sidecar_name.clone();
+    tauri::async_runtime::spawn_blocking(move || start_rpc_blocking(app, state, options, sidecar))
         .await
         .map_err(|error| {
             eprintln!("[zen] rpc_start blocking task join failed: {error}");
@@ -388,13 +421,14 @@ fn start_rpc_blocking(
     app: AppHandle,
     state: RpcState,
     options: StartOptions,
+    sidecar: String,
 ) -> Result<StartReport, StartError> {
     let mut slot = state.proc.lock().unwrap();
     if let Some(existing) = slot.take() {
         stop_proc(&existing);
     }
 
-    let bin = resolve_bin(options.bin.as_deref().unwrap_or("zen"));
+    let bin = resolve_bin(options.bin.as_deref(), &sidecar);
     // A missing cwd fails the spawn itself with ErrorKind::NotFound — the
     // panel would blame the binary while the real problem is a remembered
     // project directory that no longer exists. Drop it and boot projectless.
@@ -428,8 +462,9 @@ fn start_rpc_blocking(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    let sibling_exists =
-        exe_dir().map(|dir| dir.join(exe_sibling_name()).is_file()).unwrap_or(false);
+    let sibling_exists = exe_dir()
+        .map(|dir| dir.join(sidecar_exe_name(&sidecar)).is_file())
+        .unwrap_or(false);
     let mut child = command.spawn().map_err(|error| {
         eprintln!("[zen] rpc_start could not spawn {bin}: {error}");
         StartError {
@@ -699,9 +734,12 @@ fn version_of(bin: String) -> Option<String> {
 /// The resolve/stat/version probe can block (the version call waits up to 2s),
 /// so the whole thing runs on the blocking pool.
 #[tauri::command]
-pub async fn runtime_probe() -> Result<RuntimeProbe, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let resolved = resolve_bin("zen");
+pub async fn runtime_probe(shell: State<'_, ShellOptions>) -> Result<RuntimeProbe, String> {
+    // The frontend never passes a binary here: the probe must follow the same
+    // configured sidecar the shell would spawn.
+    let sidecar = shell.sidecar_name.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let resolved = resolve_bin(None, &sidecar);
         let exists = Path::new(&resolved).is_file();
         let version = if exists {
             version_of(resolved.clone())
@@ -1104,5 +1142,87 @@ mod open_external_tests {
         assert!(!is_openable_http_url("javascript:alert(1)"));
         assert!(!is_openable_http_url("https://x\nrm -rf /"));
         assert!(!is_openable_http_url(&"https://x".repeat(2000)));
+    }
+}
+
+#[cfg(test)]
+mod sidecar_tests {
+    use super::*;
+
+    #[test]
+    fn a_configured_sidecar_name_is_used_for_the_executable_sibling() {
+        // Every candidate location derives from the configured name, whatever
+        // it is — nothing may still point at the upstream `zen` default.
+        let paths = candidate_paths(
+            &sidecar_exe_name("lingqi-zen"),
+            Some(Path::new("/Applications/Lingqi.app/Contents/MacOS")),
+            Some("/Users/u"),
+        );
+        assert!(paths.iter().all(|path| path.contains("lingqi-zen")));
+        assert!(paths[0].starts_with("/Applications/Lingqi.app/Contents/MacOS/"));
+        assert_eq!(paths[1], "/Users/u/.local/bin/lingqi-zen");
+        assert_eq!(paths[2], "/opt/homebrew/bin/lingqi-zen");
+        assert_eq!(paths[3], "/usr/local/bin/lingqi-zen");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_windows_sidecar_keeps_the_exe_extension() {
+        assert_eq!(sidecar_exe_name("lingqi-zen"), "lingqi-zen.exe");
+    }
+
+    #[test]
+    fn an_env_override_beats_the_sidecar_name() {
+        assert_eq!(
+            resolve_bin_with(
+                Some("/opt/zen"),
+                None,
+                "lingqi-zen",
+                Some(Path::new("/Applications/Lingqi.app/Contents/MacOS")),
+                Some("/Users/u"),
+                Some("/repo/.venv/bin/zen".to_string()),
+            ),
+            "/opt/zen"
+        );
+    }
+
+    #[test]
+    fn an_empty_env_override_is_ignored() {
+        // A whitespace-only override counts as unset: the configured sidecar
+        // name is the next candidate, and nothing else is consulted first.
+        assert_eq!(
+            resolve_bin_with(Some("  "), None, "lingqi-zen", None, None, None),
+            "lingqi-zen"
+        );
+    }
+
+    #[test]
+    fn an_explicit_path_wins_over_the_sidecar_name() {
+        assert_eq!(
+            resolve_bin_with(
+                None,
+                Some("/x/y/zen"),
+                "lingqi-zen",
+                Some(Path::new("/Applications/Lingqi.app/Contents/MacOS")),
+                Some("/Users/u"),
+                None,
+            ),
+            "/x/y/zen"
+        );
+    }
+
+    #[test]
+    fn without_any_candidate_the_requested_or_sidecar_name_is_the_fallback() {
+        // No exe_dir, no home, no dev checkout, and the distinctive sidecar
+        // name never exists in the system prefixes: the name itself is what
+        // the child is launched with.
+        assert_eq!(
+            resolve_bin_with(None, None, "lingqi-zen", None, None, None),
+            "lingqi-zen"
+        );
+        assert_eq!(
+            resolve_bin_with(None, Some("zen"), "lingqi-zen", None, None, None),
+            "zen"
+        );
     }
 }
