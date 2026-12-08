@@ -9,6 +9,7 @@ import type { EChartsCoreOption } from 'echarts/core'
 import { useAppStore } from '../../state/appStore'
 import { useLocale, useT } from '../../i18n/locale'
 import type { ErrorFrame } from '../../rpc/types'
+import type { MessageKey } from '../../i18n/messages'
 import type { HostUsageStatsResult } from '../../rpc/wire.gen'
 import { readDocumentChartTheme } from '../charts/chartTheme'
 import { EChart } from '../charts/EChart'
@@ -43,13 +44,18 @@ export function UsageSettings() {
   const themeId = useSettingsStore((s) => s.themeId)
   const [stats, setStats] = useState<HostUsageStatsResult | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [errorKey, setErrorKey] = useState<MessageKey | ''>('')
   const [refreshing, setRefreshing] = useState(false)
   const [mode, setMode] = useState<HeatmapMode>('daily')
   const [range, setRange] = useState<RangeDays>(30)
 
+  // `load` must stay independent of render-scope values: `useT` hands out a
+  // fresh function per render (see locale.ts), so depending on `t` would
+  // re-run this fetch on every commit — a fetch loop whose notMerge
+  // setOption also tears the trend tooltip down. The failure copy is stored
+  // as a key and translated at render.
   const load = useCallback(async () => {
-    setError('')
+    setErrorKey('')
     setRefreshing(true)
     try {
       const frame = await useAppStore
@@ -59,15 +65,15 @@ export function UsageSettings() {
       if (isUsageStats(frame)) {
         setStats(frame)
       } else {
-        setError(t('settings.usageLoadFailed'))
+        setErrorKey('settings.usageLoadFailed')
       }
     } catch {
-      setError(t('settings.usageLoadFailed'))
+      setErrorKey('settings.usageLoadFailed')
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [t])
+  }, [])
 
   useEffect(() => {
     void load()
@@ -120,10 +126,10 @@ export function UsageSettings() {
   if (loading && stats === null) {
     return <div className={css.state}>{t('settings.usageLoading')}</div>
   }
-  if (error !== '' && stats === null) {
+  if (errorKey !== '' && stats === null) {
     return (
       <div className={css.state}>
-        <p className={css.stateText}>{error}</p>
+        <p className={css.stateText}>{t(errorKey)}</p>
         <button type="button" className={css.action} onClick={() => void load()}>
           {t('settings.usageRetry')}
         </button>
