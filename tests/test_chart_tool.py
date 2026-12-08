@@ -1,6 +1,9 @@
 import math
+
 import pytest
+
 from zenagent.tools.chart import RENDER_CHART, validate_chart_args
+
 
 def test_render_chart_metadata():
     assert RENDER_CHART.name == "render_chart"
