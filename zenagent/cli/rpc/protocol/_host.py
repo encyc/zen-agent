@@ -113,8 +113,45 @@ class HostExtRequest(WireRequest):
     }
 
 
+class HostUsageStatsRequest(WireRequest):
+    """``usage_stats``: global token statistics, no resident session needed."""
+
+    FIELDS: ClassVar[dict[str, Field]] = {"days": Field(INT, required=False)}
+
+
 def _host_shapes() -> list[tuple[str, dict]]:
     return [
+        shape("UsageStatsOverview", {
+            "total_tokens": Field(INT),
+            "peak_day_tokens": Field(INT),
+            "peak_day_date": Field(STRING, nullable=True),
+            "current_streak_days": Field(INT),
+            "longest_streak_days": Field(INT),
+        }, doc="Top-of-page usage counters over the whole ledger."),
+        shape("UsageDailyActivity", {
+            "date": Field(STRING),
+            "tokens": Field(INT),
+            "calls": Field(INT),
+        }, doc="One local calendar day of the 53-week activity heatmap."),
+        shape("UsageDailyModelRow", {
+            "date": Field(STRING),
+            "model": Field(STRING),
+            "input": Field(INT),
+            "output": Field(INT),
+            "cache_read": Field(INT),
+            "cache_write": Field(INT),
+            "total": Field(INT),
+            "calls": Field(INT),
+        }, doc="One (day, model) cell of the recent per-day per-model detail."),
+        shape("UsageModelSummary", {
+            "model": Field(STRING),
+            "calls": Field(INT),
+            "input": Field(INT),
+            "output": Field(INT),
+            "cache_read": Field(INT),
+            "cache_write": Field(INT),
+            "total": Field(INT),
+        }, doc="Whole-history totals for one model."),
         shape("RunView", {
             "id": Field(STRING),
             "kind": Field(STRING),
@@ -197,6 +234,12 @@ HOST_OPS: dict[str, OpSpec] = {
         "app": Field(STRING, optional=True),
     }),
     "shutdown": OpSpec("shutdown", NoFields, {}),
+    "usage_stats": OpSpec("usage_stats", HostUsageStatsRequest, {
+        "overview": Field(ref("UsageStatsOverview")),
+        "daily_activity": Field(list_of(ref("UsageDailyActivity"))),
+        "daily_by_model": Field(list_of(ref("UsageDailyModelRow"))),
+        "models": Field(list_of(ref("UsageModelSummary"))),
+    }),
     "memory_state": OpSpec("memory_state", HostMemoryStateRequest, {
         "root": Field(STRING),
         "enabled": Field(BOOL),

@@ -16,7 +16,7 @@ import { gitHandlers } from './bridgeGit.ts'
 import { handlePlugins } from './pluginsMock.ts'
 import { projectHandlers } from './bridgeProject.ts'
 import { sessionHandlers } from './bridgeSession.ts'
-import { settingsHandlers } from './bridgeSettings.ts'
+import { handleUsageStats, settingsHandlers } from './bridgeSettings.ts'
 import { workspaceHandlers } from './bridgeWorkspace.ts'
 import type { BridgeContext, BridgeHandler, BridgeState } from './bridgeTypes.ts'
 
@@ -32,6 +32,8 @@ const handlers: Record<string, BridgeHandler> = {
   ...browserHandlers,
   plugins: (ctx, payload) => handlePlugins(ctx.state, payload),
   automations: (ctx, payload) => handleAutomations(ctx.state, payload),
+  // Host-level (no resident session): the Usage settings page reads it.
+  usage_stats: (ctx, payload) => handleUsageStats(ctx, payload),
 }
 
 /** The Rust notification plugin injects a `window.Notification` that records
