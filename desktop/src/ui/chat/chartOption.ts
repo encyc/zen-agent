@@ -160,7 +160,7 @@ function categoryAxis(spec: NormalizedChartSpec, theme: ChartThemeTokens): Recor
   }
 }
 
-function valueAxis(spec: NormalizedChartSpec, theme: ChartThemeTokens, axisLabel: string): Record<string, unknown> {
+function valueAxis(theme: ChartThemeTokens, axisLabel: string): Record<string, unknown> {
   return {
     type: 'value',
     name: axisLabel || undefined,
@@ -216,12 +216,12 @@ export function buildEChartsOption(
     series = pieSeries(spec, theme)
   } else if (spec.type === 'scatter') {
     series = scatterSeries(spec)
-    xAxis = valueAxis(spec, theme, spec.xLabel)
-    yAxis = valueAxis(spec, theme, spec.yLabel)
+    xAxis = valueAxis(theme, spec.xLabel)
+    yAxis = valueAxis(theme, spec.yLabel)
   } else {
     series = cartesianSeries(spec)
     const category = categoryAxis(spec, theme)
-    const value = valueAxis(spec, theme, spec.yLabel)
+    const value = valueAxis(theme, spec.yLabel)
     xAxis = spec.horizontal ? value : category
     yAxis = spec.horizontal ? category : value
   }

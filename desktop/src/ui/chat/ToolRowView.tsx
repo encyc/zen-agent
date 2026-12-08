@@ -12,6 +12,7 @@ import { useT } from '../../i18n/locale'
 import type { FsReadResult, WorkspaceFile } from '../../rpc/types'
 import { toWorkspacePath } from '../../shared/workspacePath.ts'
 import { readImageTarget } from './readImagePreview'
+import { ChartCard } from './ChartCard'
 import { ImageLightbox } from './ImageLightbox'
 import {
   ActivityIcon,
@@ -37,6 +38,7 @@ const OUTPUT_MAX_CHARS = 8000
 const FAMILY_ICONS: Record<string, (props: { size?: number }) => React.ReactNode> = {
   read_file: FileIcon,
   read_image: FileIcon,
+  render_chart: ActivityIcon,
   list_dir: FileIcon,
   glob: SearchIcon,
   grep: SearchIcon,
@@ -58,6 +60,7 @@ export type ToolFamily = 'read' | 'search' | 'exec' | 'write' | 'edit' | 'think'
 const TOOL_FAMILIES: Record<string, ToolFamily> = {
   read_file: 'read',
   read_image: 'read',
+  render_chart: 'read',
   list_dir: 'read',
   glob: 'search',
   grep: 'search',
@@ -91,6 +94,8 @@ function summaryFor(node: ToolNode): string {
     case 'edit_file':
     case 'list_dir':
       return get('path') || node.argsPreview
+    case 'render_chart':
+      return get('title') || node.argsPreview
     case 'glob':
       return get('pattern') || node.argsPreview
     case 'grep':
@@ -284,6 +289,13 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
           </span>
         )}
       </button>
+      {/* A finished render_chart draws its card right under the row, folded or
+          not — the row's own IN/OUT stays behind the chevron. Historic charts
+          keep rendering with the pref off: the switch gates the tool's
+          registration, never the transcript. */}
+      {node.name === 'render_chart' && !node.isError && node.state !== 'running' && (
+        <ChartCard args={node.args} />
+      )}
       {open && (
         <div className={css.bodyWrap}>
           {target !== null && (
