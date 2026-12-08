@@ -127,6 +127,8 @@ def build_app_spec() -> ZenAppSpec:
 
 > 显式传入空选择器（如 `zen --app=""`）会以退出码 `2` 报错，绝不会静默回退到默认 `zen`。
 
+3. **桌面壳自动激活（上游 `0.21.0` 起）**：桌面壳按 `ZenShellConfig.spawn.app` 在每次 spawn 运行时子进程时自动追加 `--app <id>`（分离会话窗口的兜底子进程同样生效），下游无需改任何启动命令——配置见「四、前端桌面壳」，Rust 侧 sidecar 名见「五、Rust 壳 crate 与构建期身份」。
+
 ---
 
 ## 二、核心装配机制与安全不变量
@@ -224,6 +226,13 @@ const config: ZenShellConfig = {
     builtinRightbarTabs: ['files', 'memory'],             // 隐藏 git / terminal / browser
     builtinSettingsTabs: ['appearance', 'models', 'conversation', 'about'],
   },
+  spawn: {
+    // 激活已注册的 ZenAppSpec：每次 spawn 运行时子进程自动追加 --app lingqi
+    app: 'lingqi',
+    // 可选：完整替换默认启动标志（--mode ask --retries 3 --automations
+    // --builtin-browser）；--app 与 --resume 仍会追加在其后。
+    // args: ['--mode', 'ask'],
+  },
   slots: {
     startupGate: LoginGate,
     topbarRight: AccountBadge,
@@ -265,10 +274,13 @@ createRoot(document.getElementById('root')!).render(<ZenShellApp config={config}
 | `slots.rightbarTabs` | 注入右栏 Tab、Overview 入口与 `+` 启动器（支持覆盖同名内置 Tab） |
 | `slots.settingsSections` | 向设置页注入新分区与新分组（可覆盖同名内置设置项） |
 | `slots.chatInlineRenderer` | 在工具行或助手回复中渲染结构化表单/领域卡片 |
+| `spawn`（`ZenShellConfig.spawn`） | 配置运行时子进程的启动方式：`app` 追加 `--app <id>` 激活 `ZenAppSpec`，`args` 完整替换默认标志；分离会话窗口（`session-*`）的兜底子进程同样生效 |
 | `useShellRpc()` | 获取 `{ ext, onExtEvent, projectRoot, sessionPath, connection }` |
 | `useExtEvent(ns, op, handler)` | 自动订阅并清理 `ext_event`（内部使用 ref 保持最新回调，无重复退订） |
 
 > 跨项目调用 `ext(ns, op, params, { project: '/other/book' })` 时，客户端不会自动附带当前窗口的 `session`，可直接命中目标项目的活跃 Slot。
+>
+> 前端代码里的品牌字符串（i18n 文案、`document.title`、native dialog 标题）读构建期注入的 `__APP_NAME__`，由下游自己的 `vite.config.ts` `define` 提供；i18n 文案统一用 `{app}` 占位符，无需调用方传参——细节见「五、Rust 壳 crate 与构建期身份」第 5 小节。
 
 ---
 
