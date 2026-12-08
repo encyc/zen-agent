@@ -2,7 +2,7 @@
  * color levels, trend series and model breakdown. No React, no RPC — the
  * node test suite runs these directly. */
 
-import type { UsageDailyActivity, UsageDailyModelRow } from '../rpc/wire.gen.ts'
+import type { UsageDailyActivity, UsageDailyModelRow } from '../../rpc/wire.gen.ts'
 
 export type HeatmapMode = 'daily' | 'weekly' | 'cumulative'
 
@@ -65,6 +65,11 @@ export function windowDates(todayIso: string, days: number): string[] {
     out.push(toIso(d))
   }
   return out
+}
+
+/** Today in the local timezone as `YYYY-MM-DD` (the ledger's day boundary). */
+export function localTodayIso(): string {
+  return toIso(new Date())
 }
 
 /** Quantize positive values to 1..4 by their own quartiles; 0 stays 0. */

@@ -1,0 +1,269 @@
+/* The Usage settings page: four blocks painted strictly with Lumen tokens.
+ * Heatmap cells use color-mix ladders on the accent, so every theme × mode
+ * combination inherits the palette instead of hard-coding one. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-14);
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-8);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-12);
+  cursor: pointer;
+}
+
+.action:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
+.action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-10);
+  padding: var(--ds-space-40) var(--ds-space-16);
+}
+
+.stateText {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-13);
+}
+
+.overviewGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--ds-space-12);
+}
+
+.statCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-14) var(--ds-space-16);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--ds-radius-card);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
+}
+
+.statLabel {
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-12);
+}
+
+.statValue {
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-28);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.statUnit {
+  font-size: var(--ds-font-13);
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.statHint {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-10);
+  padding: var(--ds-space-14) var(--ds-space-16);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--ds-radius-card);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-12);
+}
+
+.cardTitle {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-14);
+  font-weight: 600;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-1);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--ds-radius-control);
+}
+
+.seg,
+.segActive {
+  padding: var(--ds-space-1) var(--ds-space-8);
+  border: none;
+  border-radius: var(--ds-radius-micro);
+  background: transparent;
+  font-size: var(--ds-font-12);
+  cursor: pointer;
+}
+
+.seg {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.segActive {
+  background: color-mix(in oklab, var(--ds-accent) 14%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
+.rangeRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+}
+
+.rangeLabel {
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-12);
+}
+
+/* Heatmap: 53 week columns × 7 day rows of rounded cells; the levels are an
+ * accent color-mix ladder so every theme inherits the palette. */
+.heatmap {
+  display: flex;
+  gap: var(--ds-space-2);
+}
+
+.heatmapCol {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.cell {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--ds-radius-micro);
+}
+
+.cellPad {
+  visibility: hidden;
+}
+
+.level0 {
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
+}
+
+.level1 {
+  background: color-mix(in oklab, var(--ds-accent) 18%, transparent);
+}
+
+.level2 {
+  background: color-mix(in oklab, var(--ds-accent) 38%, transparent);
+}
+
+.level3 {
+  background: color-mix(in oklab, var(--ds-accent) 62%, transparent);
+}
+
+.level4 {
+  background: color-mix(in oklab, var(--ds-accent) 88%, transparent);
+}
+
+.monthRow {
+  position: relative;
+  height: var(--ds-space-16);
+}
+
+.monthLabel {
+  position: absolute;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+}
+
+.breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.breakdownRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2.6fr) repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-2) var(--ds-space-4);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-12);
+}
+
+.breakdownHead {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+}
+
+.modelCell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ds-space-6);
+}
+
+.dot {
+  flex-shrink: 0;
+  width: var(--ds-space-8);
+  height: var(--ds-space-8);
+  border-radius: var(--ds-radius-full);
+}
+
+.modelName {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shareBarTrack {
+  overflow: hidden;
+  flex: 1;
+  height: var(--ds-space-4);
+  border-radius: var(--ds-radius-full);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
+}
+
+.shareBar {
+  display: block;
+  height: 100%;
+  border-radius: var(--ds-radius-full);
+  background: color-mix(in oklab, var(--ds-accent) 62%, transparent);
+}
+
+.totalCell {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}

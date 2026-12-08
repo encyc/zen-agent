@@ -58,6 +58,9 @@ import css from './SettingsPage.module.css'
 const ModelSettings = lazy(() =>
   import('./ModelSettings').then((module) => ({ default: module.ModelSettings })),
 )
+const UsageSettings = lazy(() =>
+  import('./UsageSettings').then((module) => ({ default: module.UsageSettings })),
+)
 const SkillSettings = lazy(() =>
   import('./SkillSettings').then((module) => ({ default: module.SkillSettings })),
 )
@@ -794,6 +797,12 @@ export function SettingsPage() {
           {effectiveTab === 'models' && (
             <Suspense fallback={null}>
               <ModelSettings />
+            </Suspense>
+          )}
+
+          {effectiveTab === 'usage' && (
+            <Suspense fallback={null}>
+              <UsageSettings />
             </Suspense>
           )}
 
