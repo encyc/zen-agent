@@ -3,7 +3,7 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased
+## v0.20.1 — 2026-12-08
 
 **Desktop conversation charts (`render_chart`), core LLM usage monitoring with a
 monthly local ledger and idempotent backfill, and a Settings「使用统计 / Usage」
