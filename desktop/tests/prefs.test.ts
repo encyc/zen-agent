@@ -84,6 +84,7 @@ test('spawnArgs pins the released-binary-safe defaults', () => {
     '--automations',
     '--builtin-browser',
     '--desktop-charts',
+    '--no-default-model',
   ])
 })
 
@@ -106,6 +107,7 @@ test('spawnArgs resumes a session on the child that replaces another project', (
     '--automations',
     '--builtin-browser',
     '--desktop-charts',
+    '--no-default-model',
   ])
   assert.deepEqual(spawnArgs(null), [
     '--mode',
@@ -115,6 +117,7 @@ test('spawnArgs resumes a session on the child that replaces another project', (
     '--automations',
     '--builtin-browser',
     '--desktop-charts',
+    '--no-default-model',
   ])
 })
 
@@ -168,6 +171,7 @@ test('spawnArgs stays byte-identical without a spawn config', () => {
       '--automations',
       '--builtin-browser',
       '--desktop-charts',
+      '--no-default-model',
     ])
     assert.deepEqual(spawnArgs('/sessions/c.jsonl'), [
       '--mode',
@@ -179,6 +183,7 @@ test('spawnArgs stays byte-identical without a spawn config', () => {
       '--automations',
       '--builtin-browser',
       '--desktop-charts',
+      '--no-default-model',
     ])
   } finally {
     setSpawnConfig(undefined)
@@ -196,6 +201,7 @@ test('a spawn config app appends after the default flags', () => {
       '--automations',
       '--builtin-browser',
       '--desktop-charts',
+      '--no-default-model',
       '--app',
       'lingqi-novel',
     ])
@@ -209,6 +215,7 @@ test('a spawn config app appends after the default flags', () => {
       '--automations',
       '--builtin-browser',
       '--desktop-charts',
+      '--no-default-model',
       '--app',
       'lingqi-novel',
     ])
@@ -245,6 +252,7 @@ test('setSpawnConfig(undefined) resets to the defaults', () => {
       '--automations',
       '--builtin-browser',
       '--desktop-charts',
+      '--no-default-model',
     ])
   } finally {
     setSpawnConfig(undefined)

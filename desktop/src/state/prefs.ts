@@ -120,7 +120,15 @@ export function spawnArgs(resume?: string | null): string[] {
   if (resume) flags.push('--resume', resume)
   // Scheduling lives in the desktop backend by design: every child this app
   // spawns owns the machine-level scheduler lock (spec §7.4).
-  flags.push('--automations', '--builtin-browser', '--desktop-charts')
+  // `--no-default-model` opens with no model selected instead of silently
+  // claiming the catalog default: the chip then says "选择模型" until the
+  // person picks one, and a send fails with the no-model notice.
+  flags.push(
+    '--automations',
+    '--builtin-browser',
+    '--desktop-charts',
+    '--no-default-model',
+  )
   if (app !== undefined && app !== '') flags.push('--app', app)
   return flags
 }
