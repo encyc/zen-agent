@@ -140,3 +140,7 @@ def clear_model_selection(runtime) -> None:
     agent.session_id = None
     runtime.model = None
     runtime.missing_api_key = None
+    if getattr(runtime, "guard", None) is not None:
+        # Match the boot guard (model_window_of(None) == 0): consumers read the
+        # window through the tolerant helpers, and the next /model pick sets it.
+        runtime.guard.context_window = 0

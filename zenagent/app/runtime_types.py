@@ -33,6 +33,10 @@ class RuntimeOptions:
     #: selected** instead of falling back to the catalog default. A send then
     #: fails with the no-model notice until ``/model`` (or the picker) picks
     #: one; frontends without this flag keep the historical default fallback.
+    #: Constraint: the agent loop resolves the stream from the selected model
+    #: (``stream_fn_for``), which raises the typed no-model error. An embedder
+    #: that also pins ``Agent.stream_fn`` bypasses that resolution and would
+    #: receive ``None`` — embed a real model instead.
     no_default_model: bool = False
     thinking: str | None = None
     resume: Path | str | None = None

@@ -32,7 +32,11 @@ _CATEGORIES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         (
             "no_key",
             (
-                r"no api key for|missing api key|missingapikeyerror"
+                # Anchored to zenagent's own message shapes (`Type: detail` from
+                # the typed pre-flight errors): a loose "missing api key" would
+                # also swallow a genuine provider 401 that says those words,
+                # and this category is headline-only (evidence dropped).
+                r"no api key for|missingapikeyerror"
                 r"|illegal header value b'bearer '"
             ),
         ),

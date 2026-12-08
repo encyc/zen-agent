@@ -18,6 +18,7 @@ from zenagent.app.goal import (
     render_goal_prompt,
 )
 from zenagent.app.runtime_types import RuntimeLike
+from zenagent.app.support import model_api_of
 from zenagent.app.views import GoalView, usage_total
 from zenagent.events import AgentEvent
 
@@ -130,8 +131,8 @@ class GoalRunner:
             end_usage = usage_total(agent.messages)
             tokens_delta = max(
                 0,
-                goal_tokens(end_usage, agent.model.api)
-                - goal_tokens(start_usage, agent.model.api),
+                goal_tokens(end_usage, model_api_of(agent.model))
+                - goal_tokens(start_usage, model_api_of(agent.model)),
             )
             ctx = GoalTurnContext(
                 messages=list(agent.messages),

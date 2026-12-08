@@ -12,7 +12,7 @@ a default model.**
 ### Added
 
 - **`zenagent rpc --no-default-model`（`zenagent/app/runtime_types.py`、`zenagent/cli/rpc/cli.py`）.**
-  - The desktop shell spawns its sidecar with this flag: with no `--model`, no saved `default_model` and no profile override, the runtime boots with **no model selected** instead of falling back to the catalog default (`zai-coding-cn/glm-5.3`). Every frontend without the flag keeps the historical default fallback, so CLI / TUI / REPL behavior is unchanged.
+  - The desktop shell spawns its sidecar with this flag: with no `--model`, no saved `default_model` and no profile override, the runtime boots with **no model selected** instead of falling back to the catalog default (`zai-coding-cn/glm-5.3`). Frontends without the flag keep the historical fallback, so CLI / TUI / REPL model-selection behavior is unchanged.
   - "No model selected" is a legal runtime state: boot-time model reads (context guard, thinking default, per-model session id, metrics label, status/`models`/`model` payloads, ACP options) tolerate `None`, and an automation round on a model-less slot restores "nothing selected" afterwards instead of leaving the job's model behind.
 
 ### Fixed

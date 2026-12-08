@@ -104,6 +104,7 @@ def model_ref_of(model: Model | None) -> str:
     is selected."""
     return model_ref(model) if model is not None else ""
 
+
 def resolve_configured_model(
     catalog: dict[str, ProviderConfig], raw: str, warnings: list[str]
 ) -> Model:

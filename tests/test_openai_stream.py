@@ -717,11 +717,18 @@ def test_bearer_auth_passes_a_real_key_through():
 
 def test_a_caller_supplied_authorization_header_bypasses_the_empty_key_check():
     """SDK embedders routing through their own gateway may set Authorization in
-    extra_headers; the pre-flight only guards the header this module composes."""
+    extra_headers; the pre-flight only guards the header this module composes.
+
+    The bypass composes an EMPTY header value (legal in h11) rather than
+    "Bearer " (illegal): the adapters' merge is case-sensitive, so a gateway
+    header spelled `authorization` would otherwise survive the merge and
+    reproduce the original `Illegal header value` crash."""
     from zenagent.providers.stream_options import bearer_auth
 
-    options = StreamOptions(api_key="", extra_headers={"Authorization": "Bearer gw"})
-    assert bearer_auth(_model(), options) == "Bearer "
-    assert bearer_auth(
-        _model(), StreamOptions(api_key="", extra_headers={"authorization": "x"})
-    ) == "Bearer "
+    exact = StreamOptions(api_key="", extra_headers={"Authorization": "Bearer gw"})
+    headers = {"Authorization": bearer_auth(_model(), exact)}
+    headers.update(exact.extra_headers)
+    assert headers["Authorization"] == "Bearer gw"
+
+    variant = StreamOptions(api_key="", extra_headers={"authorization": "Bearer gw"})
+    assert bearer_auth(_model(), variant) == ""
