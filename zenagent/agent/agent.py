@@ -76,7 +76,7 @@ class Agent:
 
     def __init__(
         self,
-        model: Model,
+        model: Model | None,
         system_prompt: str,
         tools: list[AgentTool] | None = None,
         api_key: str = "",

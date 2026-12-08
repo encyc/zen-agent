@@ -70,6 +70,7 @@ async def _run(args, *, app=None, stream_fn=None) -> int:
     options = RuntimeOptions(
         root=Path.cwd(),
         model_id=args.model,
+        no_default_model=bool(getattr(args, "no_default_model", False)),
         thinking=args.thinking,
         resume=args.resume,
         mcp_file=Path(args.mcp_file) if args.mcp_file else None,
@@ -193,6 +194,12 @@ def main(argv: list[str] | None = None, *, app=None, stream_fn=None) -> int:
         action="store_true",
         help="register the desktop-only render_chart tool (gated again by "
         "the desktop_charts pref)",
+    )
+    parser.add_argument(
+        "--no-default-model",
+        action="store_true",
+        help="boot with no model selected instead of the catalog default; "
+        "a prompt then fails until /model picks one (desktop shell opt-in)",
     )
     args = parser.parse_args(argv)
     if args.cwd:

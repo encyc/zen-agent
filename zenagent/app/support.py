@@ -24,6 +24,10 @@ __all__ = [
     "cache_hit_ratio",
     "context_occupancy",
     "describe_tools",
+    "model_api_of",
+    "model_id_of",
+    "model_ref_of",
+    "model_window_of",
     "resolve_model",
     "session_id_for",
     "system_prompt",
@@ -79,6 +83,27 @@ def api_key_for(catalog: dict[str, ProviderConfig], model: Model) -> str | None:
     # Settings (set inside the app) win over the environment; see zenagent.settings.
     return settings.get_api_key(provider.api_key_env)
 
+
+def model_id_of(model: Model | None) -> str:
+    """Tolerant read: the model id, or ``""`` while no model is selected."""
+    return model.id if model is not None else ""
+
+
+def model_api_of(model: Model | None) -> str:
+    """Tolerant read: the wire dialect, or ``""`` (no occupancy sizing yet)."""
+    return model.api if model is not None else ""
+
+
+def model_window_of(model: Model | None) -> int:
+    """Tolerant read: the context window, or ``0`` (the meter hides on 0)."""
+    return model.context_window if model is not None else 0
+
+
+def model_ref_of(model: Model | None) -> str:
+    """Tolerant read: the ``provider/id`` reference, or ``""`` while no model
+    is selected."""
+    return model_ref(model) if model is not None else ""
+
 def resolve_configured_model(
     catalog: dict[str, ProviderConfig], raw: str, warnings: list[str]
 ) -> Model:
@@ -130,10 +155,14 @@ def resolve_task_model(
     return model, key
 
 
-def session_id_for(model: Model, provided: str | None = None) -> str | None:
+def session_id_for(
+    model: Model | None, provided: str | None = None
+) -> str | None:
     """OpenCode's gateway routes on a session id; other providers do not care."""
     if provided:
         return provided
+    if model is None:
+        return None
     return uuid.uuid4().hex if model.provider == "opencode-go" else None
 
 

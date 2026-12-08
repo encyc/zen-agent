@@ -17,6 +17,7 @@ from zenagent.app.goal import (
     goal_tokens,
     render_goal_prompt,
 )
+from zenagent.app.support import model_api_of
 from zenagent.app.views import usage_total
 from zenagent.i18n import t
 
@@ -166,7 +167,7 @@ def _context(chat: ChatController, termination: str | None) -> GoalTurnContext:
 
 
 def _goal_tokens_delta(chat: ChatController) -> int:
-    api = chat.runtime.agent.model.api
+    api = model_api_of(chat.runtime.agent.model)
     current = usage_total(chat.runtime.agent.messages)
     return max(
         0,

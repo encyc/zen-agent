@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 
 from zenagent.app.skill_commands import SKILL_COMMAND_PREFIX, build_skill_submission
+from zenagent.app.support import model_id_of, model_ref_of
 from zenagent.cli.rpc import protocol
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 from zenagent.project import (
@@ -101,10 +102,16 @@ def _handle_prefs(request: dict, request_id) -> dict:
 
 
 def _switch_model(models, runtime, chat, model_id: str):
-    """Switch models and clear any missing-key banner when recovery succeeds."""
+    """Switch models and clear any setup banner when recovery succeeds.
+
+    Two boot states put a setup banner up: a model without its API key, and
+    (desktop ``--no-default-model``) no model at all. A successful switch
+    resolves either, so the stale banner must not outlive the fix.
+    """
     had_missing_key = bool(getattr(runtime, "missing_api_key", None))
+    was_modelless = getattr(runtime, "model", None) is None
     result = models.switch(model_id)
-    if result.ok and had_missing_key and chat is not None:
+    if result.ok and (had_missing_key or was_modelless) and chat is not None:
         chat.clear_last_error()
     return result
 
@@ -158,13 +165,14 @@ class ConfigOps:
             )
             return True
         result = _switch_model(self.models, self.runtime, self.chat, model_id)
+        switched = self.agent.model
         self._send(
             {
                 "type": "result",
                 "id": request_id,
                 "ok": result.ok,
-                "model": self.agent.model.id,
-                "model_ref": model_ref(self.agent.model),
+                "model": model_id_of(switched),
+                "model_ref": model_ref_of(switched),
                 "reason": result.reason,
             }
         )

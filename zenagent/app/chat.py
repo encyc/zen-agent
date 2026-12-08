@@ -19,7 +19,13 @@ from zenagent.app.pending import PendingQueue
 from zenagent.app.retry import prepare_retry
 from zenagent.app.runtime import Runtime
 from zenagent.app.subagent_tracker import SubagentTracker
-from zenagent.app.support import cache_hit_ratio, context_occupancy
+from zenagent.app.support import (
+    cache_hit_ratio,
+    context_occupancy,
+    model_api_of,
+    model_id_of,
+    model_window_of,
+)
 from zenagent.app.views import (
     JobLogView,
     JobView,
@@ -182,27 +188,29 @@ class ChatController:
         # assistant turn is already inside the prompt the next request sends.
         last = last_request_usage(agent.messages)
         context_used = (
-            context_occupancy(last, agent.model.api) if last is not None else 0
+            context_occupancy(last, model_api_of(agent.model))
+            if last is not None
+            else 0
         )
         subagents = self._subagent_views()
         git = git_status(self.runtime.cwd)
         goal_ctl = getattr(self.runtime, "goal", None)
         goal_view = goal_ctl.snapshot() if goal_ctl is not None else None
         return RunStatus(
-            model_id=agent.model.id,
+            model_id=model_id_of(agent.model),
             thinking=agent.thinking,
             running=self._running or self._compacting,
             input_tokens=usage.input,
             output_tokens=usage.output,
             cache_read=usage.cache_read,
             cache_write=usage.cache_write,
-            cache_hit_ratio=cache_hit_ratio(usage, agent.model.api),
+            cache_hit_ratio=cache_hit_ratio(usage, model_api_of(agent.model)),
             turn_ms=self._turn_ms,
             turn_output_tokens=self._turn_output,
             last_error=self._last_error,
             cost=usage.cost.total,
             context_used=context_used,
-            context_window=agent.model.context_window,
+            context_window=model_window_of(agent.model),
             follow_ups=self._pending_queue.count("queue"),
             steering=agent.pending_steering,
             continuing=agent.pending_follow_up,
@@ -228,7 +236,7 @@ class ChatController:
                 agent.messages,
                 self.runtime.guard.last_usage,
                 context_used,
-                agent.model.context_window,
+                model_window_of(agent.model),
             ),
             goal=goal_view,
         )
@@ -578,7 +586,7 @@ class ChatController:
     def _before_tokens(self) -> int:
         last = last_request_usage(self.runtime.agent.messages)
         if last is not None:
-            return context_occupancy(last, self.runtime.agent.model.api)
+            return context_occupancy(last, model_api_of(self.runtime.agent.model))
         usage = usage_total(self.runtime.agent.messages)
         return usage.input + usage.output
 
@@ -827,7 +835,7 @@ class ChatController:
             return
         if not should_auto_compact(
             self.runtime.guard.last_usage,
-            self.runtime.agent.model.context_window,
+            model_window_of(self.runtime.agent.model),
             threshold=self.runtime.limits.compact_threshold,
         ):
             return

@@ -52,7 +52,9 @@ class MetricsSession:
         self._last: dict | None = None
 
     def start(self, agent) -> None:
-        recorder = MetricsRecorder(agent.model.id)
+        # No model selected yet: label runs "" until the first /model pick
+        # (MetricsRecorder's model label already defaults to "").
+        recorder = MetricsRecorder(getattr(agent.model, "id", "") or "")
         self._recorder = recorder
         agent.subscribe(recorder)
 

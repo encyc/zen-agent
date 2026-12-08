@@ -121,9 +121,9 @@ class RuntimeSlot:
         automation round cannot leave the user's next conversation on the
         job's pinned model or thinking level.
         """
-        from zenagent.app.models import apply_model_switch
+        from zenagent.app.models import apply_model_switch, clear_model_selection
         from zenagent.app.modes import resolve_mode
-        from zenagent.providers.catalog import model_ref
+        from zenagent.app.support import model_ref_of
 
         mode = (
             resolve_mode(
@@ -139,13 +139,19 @@ class RuntimeSlot:
             None if options.thinking in (None, "off") else options.thinking
         )
         target = options.model_id or self.boot_model
-        if target and model_ref(self.runtime.agent.model) != target:
+        current = self.runtime.agent.model
+        if target and model_ref_of(current) != target:
             apply_model_switch(
                 self.runtime.agent,
                 self.runtime.catalog,
                 self.runtime.guard,
                 target,
             )
+        elif not target and current is not None:
+            # The slot booted with no model (desktop keyless boot) and an
+            # automation round pinned one: go back to "nothing selected" so the
+            # user's next conversation is not left on the job's model.
+            clear_model_selection(self.runtime)
 
     @property
     def runtime(self) -> Runtime:

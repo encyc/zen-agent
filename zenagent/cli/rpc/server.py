@@ -20,6 +20,7 @@ from zenagent.app.approval_router import (
     approval_event_for,
     register_approval,
 )
+from zenagent.app.support import model_id_of, model_ref_of
 from zenagent.app.views import usage_total
 from zenagent.cli.rpc import protocol, reqlog
 from zenagent.cli.rpc.codec import serialize_event
@@ -37,7 +38,6 @@ from zenagent.cli.rpc.ops_slow import SlowCommandOps
 from zenagent.events import AgentEvent
 from zenagent.limits import LimitsWriteError
 from zenagent.project import project_key
-from zenagent.providers.catalog import model_ref
 from zenagent.types import AssistantMessage, TextContent
 
 ReadLine = Callable[[], Awaitable[str | None]]
@@ -622,16 +622,19 @@ class RpcServer(
         return True
 
     def _status_result(self, request_id) -> dict:
+        # No model selected (desktop keyless boot): both model keys read ""
+        # so the chip renders its placeholder instead of a model name.
+        selected = self.agent.model
         payload = {
             "type": "result",
             "id": request_id,
             "ok": True,
             "running": self.busy,
             "messages": len(self.agent.messages),
-            "model": self.agent.model.id,
+            "model": model_id_of(selected),
             # The provider-qualified reference is what a client stores and
             # replays; a bare id is ambiguous across mirroring providers.
-            "model_ref": model_ref(self.agent.model),
+            "model_ref": model_ref_of(selected),
             "usage": _usage(self.agent),
             "termination": self.agent.termination,
         }

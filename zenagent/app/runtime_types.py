@@ -28,6 +28,12 @@ class RuntimeOptions:
     #: historical behaviour: discover from the process cwd.
     root: Path | str | None = None
     model_id: str | None = None
+    #: Desktop opt-in: when no model was chosen explicitly (``--model``, the
+    #: saved ``default_model``, a profile override), boot with **no model
+    #: selected** instead of falling back to the catalog default. A send then
+    #: fails with the no-model notice until ``/model`` (or the picker) picks
+    #: one; frontends without this flag keep the historical default fallback.
+    no_default_model: bool = False
     thinking: str | None = None
     resume: Path | str | None = None
     #: Role-side assembly: identity and capability policy. Generic run knobs

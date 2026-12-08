@@ -15,6 +15,7 @@ from pathlib import Path
 from zenagent.agent import Agent
 from zenagent.agent.session import Session, session_title, set_session_title
 from zenagent.app import records
+from zenagent.app.support import model_window_of
 from zenagent.clock import now_ms
 from zenagent.events import Aborted, AbortToken
 from zenagent.prompts import compact_result, compose_compact
@@ -222,7 +223,7 @@ async def maybe_auto_compact(
     """
     if agent.is_streaming or not agent.messages:
         return None
-    if not should_auto_compact(_last_usage(agent), agent.model.context_window, threshold):
+    if not should_auto_compact(_last_usage(agent), model_window_of(agent.model), threshold):
         return None
     try:
         path = await compact(agent, session, stream_fn, reason="auto")
@@ -252,7 +253,7 @@ async def compact_in_run(
     if abort is not None and abort.aborted:
         return None
     if not messages or not should_auto_compact(
-        usage, agent.model.context_window, threshold
+        usage, model_window_of(agent.model), threshold
     ):
         return None
     tokens_before = (usage.input + usage.cache_read) if usage is not None else 0
