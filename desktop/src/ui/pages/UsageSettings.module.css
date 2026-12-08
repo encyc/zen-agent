@@ -90,6 +90,7 @@
 }
 
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-10);
@@ -152,7 +153,25 @@
 }
 
 /* Heatmap: 53 week columns × 7 day rows of rounded cells; the levels are an
- * accent color-mix ladder so every theme inherits the palette. */
+ * accent color-mix ladder so every theme inherits the palette. A left gutter
+ * labels the 7 day rows (Sunday first — the ledger window starts there). */
+.heatmapWrap {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: stretch;
+  gap: var(--ds-space-6);
+}
+
+.weekRows {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  align-items: center;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-10);
+  line-height: 1;
+}
+
 .heatmap {
   display: flex;
   gap: var(--ds-space-2);
@@ -206,64 +225,21 @@
   font-size: var(--ds-font-11);
 }
 
-.breakdown {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-2);
-}
-
-.breakdownRow {
-  display: grid;
-  grid-template-columns: minmax(0, 2.6fr) repeat(5, minmax(0, 1fr));
-  align-items: center;
-  gap: var(--ds-space-8);
-  padding: var(--ds-space-2) var(--ds-space-4);
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-12);
-}
-
-.breakdownHead {
-  color: var(--dsw-alias-label-tertiary);
+/* Hover popup for one heatmap cell: the day, its exact token count and its
+ * call count. Anchored above the cell; pointer-events stay off so it can
+ * never steal the hover. */
+.tip {
+  position: absolute;
+  z-index: var(--ds-z-shell);
+  transform: translate(-50%, calc(-100% - var(--ds-space-2)));
+  padding: var(--ds-space-2) var(--ds-space-8);
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
+  color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-11);
-}
-
-.modelCell {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--ds-space-6);
-}
-
-.dot {
-  flex-shrink: 0;
-  width: var(--ds-space-8);
-  height: var(--ds-space-8);
-  border-radius: var(--ds-radius-full);
-}
-
-.modelName {
-  overflow: hidden;
-  color: var(--dsw-alias-label-primary);
-  text-overflow: ellipsis;
+  line-height: 1.4;
   white-space: nowrap;
-}
-
-.shareBarTrack {
-  overflow: hidden;
-  flex: 1;
-  height: var(--ds-space-4);
-  border-radius: var(--ds-radius-full);
-  background: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
-}
-
-.shareBar {
-  display: block;
-  height: 100%;
-  border-radius: var(--ds-radius-full);
-  background: color-mix(in oklab, var(--ds-accent) 62%, transparent);
-}
-
-.totalCell {
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
+  pointer-events: none;
+  box-shadow: 0 var(--ds-space-1) var(--ds-space-4) rgb(0 0 0 / 12%);
 }

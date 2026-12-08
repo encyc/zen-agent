@@ -3,7 +3,7 @@
  * agent chart tool needs them — never import the full `echarts` bundle. */
 
 import { useEffect, useRef } from 'react'
-import { LineChart } from 'echarts/charts'
+import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import * as echarts from 'echarts/core'
 import type { EChartsCoreOption } from 'echarts/core'
@@ -11,7 +11,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { useSettingsStore } from '../../state/stores.ts'
 import { readDocumentChartTheme } from './chartTheme.ts'
 
-echarts.use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
+echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
 interface EChartProps {
   option: EChartsCoreOption

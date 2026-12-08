@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { EChartsCoreOption } from 'echarts/core'
 import { useAppStore } from '../../state/appStore'
-import { useLocale, useT } from '../../i18n/locale'
+import { translate, useLocale, useT } from '../../i18n/locale'
 import type { ErrorFrame } from '../../rpc/types'
 import type { MessageKey } from '../../i18n/messages'
 import type { HostUsageStatsResult } from '../../rpc/wire.gen'
@@ -21,6 +21,7 @@ import {
   buildTrendSeries,
   formatCompactTokens,
   localTodayIso,
+  weekdayOf,
 } from './usageModel'
 import type { HeatmapMode } from './usageModel'
 import css from './UsageSettings.module.css'
@@ -31,6 +32,17 @@ const HEATMAP_MODES: { value: HeatmapMode; labelKey: 'settings.usageModeDaily' |
   { value: 'daily', labelKey: 'settings.usageModeDaily' },
   { value: 'weekly', labelKey: 'settings.usageModeWeekly' },
   { value: 'cumulative', labelKey: 'settings.usageModeCumulative' },
+]
+
+/** Heatmap row labels, Sunday-first; rows follow the ledger window's start. */
+const WEEKDAY_KEYS: MessageKey[] = [
+  'settings.usageWdSun',
+  'settings.usageWdMon',
+  'settings.usageWdTue',
+  'settings.usageWdWed',
+  'settings.usageWdThu',
+  'settings.usageWdFri',
+  'settings.usageWdSat',
 ]
 
 function isUsageStats(frame: HostUsageStatsResult | ErrorFrame): frame is HostUsageStatsResult {
@@ -48,6 +60,7 @@ export function UsageSettings() {
   const [refreshing, setRefreshing] = useState(false)
   const [mode, setMode] = useState<HeatmapMode>('daily')
   const [range, setRange] = useState<RangeDays>(30)
+  const [tip, setTip] = useState<{ x: number; y: number; date: string; tokens: number; calls: number } | null>(null)
 
   // `load` must stay independent of render-scope values: `useT` hands out a
   // fresh function per render (see locale.ts), so depending on `t` would
@@ -92,8 +105,6 @@ export function UsageSettings() {
   // The tokens live in CSS variables, not in React state: theme/themeId are
   // re-read keys, so a palette switch re-resolves them on the next render.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- theme/themeId are invalidation keys for the CSS variable read
-  const palette = useMemo(() => readDocumentChartTheme().palette, [theme, themeId])
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- theme/themeId are invalidation keys for the CSS variable read
   const chartTokens = useMemo(() => readDocumentChartTheme(), [theme, themeId])
 
   const trendOption = useMemo<EChartsCoreOption>(() => {
@@ -123,6 +134,66 @@ export function UsageSettings() {
     }
   }, [trend, locale, chartTokens])
 
+  // Stacked per-model bars: Input / Cache / Output segments sum to the
+  // model's total; calls and share ride in the tooltip. Series names go
+  // through translate(locale, ...) — same reason as above, no `t` in deps.
+  const breakdownOption = useMemo<EChartsCoreOption>(() => {
+    const nameInput = translate(locale, 'settings.usageInput')
+    const nameCache = translate(locale, 'settings.usageCache')
+    const nameOutput = translate(locale, 'settings.usageOutput')
+    return {
+      tooltip: {
+        trigger: 'axis',
+        formatter: (params: unknown) => {
+          const cells = params as { dataIndex: number; seriesName: string; value: number; marker: string }[]
+          const row = breakdown[cells[0]?.dataIndex ?? 0]
+          if (row === undefined) return ''
+          const lines = [`<b>${row.model}</b>`, `${translate(locale, 'settings.usageCalls')}: ${row.calls}`]
+          for (const cell of cells) {
+            lines.push(`${cell.marker}${cell.seriesName}: ${formatCompactTokens(cell.value, locale)}`)
+          }
+          lines.push(
+            `${translate(locale, 'settings.usageTotal')}: ${formatCompactTokens(row.total, locale)} · ${Math.round(row.share * 100)}%`,
+          )
+          return lines.join('<br/>')
+        },
+      },
+      legend: { top: 0, icon: 'circle' },
+      grid: { left: 56, right: 16, top: 32, bottom: 28 },
+      xAxis: {
+        type: 'category',
+        data: breakdown.map((row) => row.model),
+        axisLabel: { interval: 0, width: 88, overflow: 'truncate' },
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { formatter: (value: number) => formatCompactTokens(value, locale) },
+        splitLine: { lineStyle: { color: chartTokens.gridLine } },
+      },
+      series: [
+        {
+          name: nameInput,
+          type: 'bar',
+          stack: 'tokens',
+          barMaxWidth: 36,
+          data: breakdown.map((row) => row.input),
+        },
+        {
+          name: nameCache,
+          type: 'bar',
+          stack: 'tokens',
+          data: breakdown.map((row) => row.cache_read + row.cache_write),
+        },
+        {
+          name: nameOutput,
+          type: 'bar',
+          stack: 'tokens',
+          data: breakdown.map((row) => row.output),
+        },
+      ],
+    }
+  }, [breakdown, locale, chartTokens])
+
   if (loading && stats === null) {
     return <div className={css.state}>{t('settings.usageLoading')}</div>
   }
@@ -140,10 +211,8 @@ export function UsageSettings() {
 
   const overview = stats.overview
   const empty = overview.total_tokens === 0 && stats.daily_activity.every((day) => day.tokens === 0)
-  const colorOf = (model: string, index: number): string => {
-    const at = trend.series.findIndex((s) => s.model === model)
-    return palette[(at >= 0 ? at : index) % palette.length]
-  }
+  // The ledger window starts on a Sunday; label the 7 rows from there.
+  const startWeekday = stats.daily_activity.length > 0 ? weekdayOf(stats.daily_activity[0].date) : 0
 
   return (
     <div className={css.stack}>
@@ -219,22 +288,46 @@ export function UsageSettings() {
                 ))}
               </div>
             </header>
-            <div className={css.heatmap} role="img" aria-label={t('settings.usageHeatmap')}>
-              {grid.weeks.map((week, col) => (
-                <div key={col} className={css.heatmapCol}>
-                  {week.map((cell, row) =>
-                    cell.date === '' ? (
-                      <span key={row} className={`${css.cell} ${css.cellPad}`} />
-                    ) : (
-                      <span
-                        key={row}
-                        className={`${css.cell} ${css[`level${cell.level}`]}`}
-                        title={`${cell.date} · ${formatCompactTokens(cell.displayValue, locale)} · ${cell.calls} ${t('settings.usageCalls')}`}
-                      />
-                    ),
-                  )}
+            <div className={css.heatmapWrap}>
+              <div className={css.weekRows} data-role="heatmap-rows" aria-hidden="true">
+                {WEEKDAY_KEYS.map((_, row) => (
+                  <span key={row}>{t(WEEKDAY_KEYS[(startWeekday + row) % 7])}</span>
+                ))}
+              </div>
+              <div className={css.heatmap} role="img" aria-label={t('settings.usageHeatmap')}>
+                {grid.weeks.map((week, col) => (
+                  <div key={col} className={css.heatmapCol}>
+                    {week.map((cell, row) =>
+                      cell.date === '' ? (
+                        <span key={row} className={`${css.cell} ${css.cellPad}`} />
+                      ) : (
+                        <span
+                          key={row}
+                          className={`${css.cell} ${css[`level${cell.level}`]}`}
+                          data-date={cell.date}
+                          onMouseEnter={(event) => {
+                            const el = event.currentTarget
+                            setTip({
+                              x: el.offsetLeft + el.offsetWidth / 2,
+                              y: el.offsetTop,
+                              date: cell.date,
+                              tokens: cell.tokens,
+                              calls: cell.calls,
+                            })
+                          }}
+                          onMouseLeave={() => setTip(null)}
+                        />
+                      ),
+                    )}
+                  </div>
+                ))}
+              </div>
+              {tip !== null && (
+                <div className={css.tip} data-role="heatmap-tip" style={{ left: tip.x, top: tip.y }}>
+                  {tip.date} · {tip.tokens.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} tokens ·{' '}
+                  {tip.calls} {t('settings.usageCalls')}
                 </div>
-              ))}
+              )}
             </div>
             <div className={css.monthRow}>
               {grid.monthLabels.map((label) => (
@@ -283,42 +376,11 @@ export function UsageSettings() {
               <header className={css.cardHead}>
                 <h3 className={css.cardTitle}>{t('settings.usageModels')}</h3>
               </header>
-              <div className={css.breakdown}>
-                <div className={`${css.breakdownRow} ${css.breakdownHead}`}>
-                  <span />
-                  <span>{t('settings.usageCalls')}</span>
-                  <span>{t('settings.usageInput')}</span>
-                  <span>{t('settings.usageCache')}</span>
-                  <span>{t('settings.usageOutput')}</span>
-                  <span>{t('settings.usageTotal')}</span>
-                </div>
-                {breakdown.map((row, index) => (
-                  <div key={row.model} className={css.breakdownRow}>
-                    <span className={css.modelCell}>
-                      <span
-                        className={css.dot}
-                        style={{ background: colorOf(row.model, index) }}
-                      />
-                      <span className={css.modelName}>{row.model}</span>
-                      <span className={css.shareBarTrack}>
-                        <span
-                          className={css.shareBar}
-                          style={{ width: `${Math.round(row.share * 100)}%` }}
-                        />
-                      </span>
-                    </span>
-                    <span>{row.calls}</span>
-                    <span>{formatCompactTokens(row.input, locale)}</span>
-                    <span>
-                      {formatCompactTokens(row.cache_read + row.cache_write, locale)}
-                    </span>
-                    <span>{formatCompactTokens(row.output, locale)}</span>
-                    <span className={css.totalCell}>
-                      {formatCompactTokens(row.total, locale)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <EChart
+                option={breakdownOption}
+                height={240}
+                ariaLabel={t('settings.usageModels')}
+              />
             </section>
           )}
         </>

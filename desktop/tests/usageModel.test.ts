@@ -5,7 +5,15 @@ import {
   buildHeatmapGrid,
   buildTrendSeries,
   formatCompactTokens,
+  weekdayOf,
 } from '../src/ui/pages/usageModel.ts'
+
+test('weekdayOf maps an ISO date to 0=Sunday..6=Saturday', () => {
+  assert.equal(weekdayOf('2026-12-06'), 0) // Sunday
+  assert.equal(weekdayOf('2026-12-07'), 1) // Monday
+  assert.equal(weekdayOf('2026-12-09'), 3) // Wednesday
+  assert.equal(weekdayOf('2026-12-12'), 6) // Saturday
+})
 
 test('formatCompactTokens formats zh and en scales cleanly', () => {
   assert.equal(formatCompactTokens(0, 'zh'), '0')

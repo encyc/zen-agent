@@ -72,6 +72,11 @@ export function localTodayIso(): string {
   return toIso(new Date())
 }
 
+/** Day of week for an ISO date: 0=Sunday..6=Saturday (the heatmap row order). */
+export function weekdayOf(iso: string): number {
+  return parseIso(iso).getDay()
+}
+
 /** Quantize positive values to 1..4 by their own quartiles; 0 stays 0. */
 function levelFn(values: number[]): (v: number) => 0 | 1 | 2 | 3 | 4 {
   const nonzero = values.filter((v) => v > 0).sort((a, b) => a - b)

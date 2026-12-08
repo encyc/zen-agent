@@ -5,6 +5,7 @@
  * commit, and each refetch's notMerge setOption tore the tooltip down
  * (flicker on move, gone at rest). */
 
+import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
 import { boot, initialState } from './harness.ts'
 
@@ -53,4 +54,32 @@ test('the trend tooltip stays visible when the pointer rests on the plot', async
     return { present: shown.length > 0, text: shown[0]?.textContent?.slice(0, 40) ?? '' }
   }, TREND)
   expect(tooltip.present, `tooltip should stay mounted at rest: ${JSON.stringify(tooltip)}`).toBe(true)
+})
+
+test('heatmap rows carry weekday labels and a hovered cell shows a token popup', async ({ page }) => {
+  await openUsage(page)
+  const card = page.locator('[aria-label*="Token 活动"]')
+  await expect(card).toBeVisible()
+
+  // The y axis labels the 7 day rows (Sunday first — the ledger's window
+  // starts on a Sunday).
+  const rows = page.locator('[data-role="heatmap-rows"] span')
+  await expect(rows).toHaveCount(7)
+
+  // Hovering a real cell pops a tooltip with that day's exact token count.
+  await card.locator('span[data-date]').first().hover()
+  const popup = page.locator('[data-role="heatmap-tip"]')
+  await expect(popup).toBeVisible()
+  const text = (await popup.textContent()) ?? ''
+  assert.match(text, /\d{4}-\d{2}-\d{2}/)
+  assert.match(text, /\d/)
+})
+
+test('model usage renders as a stacked bar chart', async ({ page }) => {
+  await openUsage(page)
+  const card = page.locator('[aria-label*="模型用量"]')
+  await expect(card).toBeVisible()
+  await expect(card.locator('canvas').first()).toBeVisible()
+  // The old table's rows are gone; the chart carries the data now.
+  await expect(card.locator('[class*="breakdownRow"]')).toHaveCount(0)
 })
