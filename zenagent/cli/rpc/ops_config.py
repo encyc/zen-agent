@@ -34,6 +34,32 @@ _BOOL_PREFS: dict[str, bool] = {
 }
 _SANDBOX_VALUES = ("auto", "workspace-write", "read-only", "off")
 
+#: Prefs whose flip must reach the live runtimes. The dispatch stays a module
+#: function so the branch weight never lands on ``RpcServer`` (the shape
+#: budget pins that class; see docs/architecture/budget.json).
+_PREF_BROADCASTS = {
+    "builtin_browser": "broadcast_browser_pref_reconfigure",
+    "desktop_charts": "broadcast_pref_recompose",
+}
+
+
+async def _broadcast_pref_change(server, request: dict, frame: dict) -> None:
+    """Fan one tool-gating pref flip out to the resident slots.
+
+    Writes ``apply_pending`` into the result frame when at least one slot is
+    mid-turn and deferred the rebuild to idle. Non-set_pref frames and
+    headless servers (no runtime) pass straight through.
+    """
+    if frame.get("type") != "result" or request.get("type") != "set_pref":
+        return
+    broadcast_name = _PREF_BROADCASTS.get(request.get("name"))
+    if broadcast_name is None or getattr(server, "runtime", None) is None:
+        return
+    from zenagent.cli.rpc import ops_browser
+
+    broadcast = getattr(ops_browser, broadcast_name)
+    frame["apply_pending"] = await broadcast(server)
+
 
 def _handle_prefs(request: dict, request_id) -> dict:
     """Module-level prefs/set_pref handler (keeps RpcServer WMC lean)."""
@@ -241,24 +267,7 @@ class ConfigOps:
     async def _prefs(self, request: dict, request_id) -> None:
         """Read or update the small allowlist of runtime preferences."""
         frame = _handle_prefs(request, request_id)
-        if (
-            frame.get("type") == "result"
-            and request.get("type") == "set_pref"
-            and request.get("name") == "builtin_browser"
-            and getattr(self, "runtime", None) is not None
-        ):
-            from zenagent.cli.rpc.ops_browser import broadcast_browser_pref_reconfigure
-
-            frame["apply_pending"] = await broadcast_browser_pref_reconfigure(self)
-        if (
-            frame.get("type") == "result"
-            and request.get("type") == "set_pref"
-            and request.get("name") == "desktop_charts"
-            and getattr(self, "runtime", None) is not None
-        ):
-            from zenagent.cli.rpc.ops_browser import broadcast_pref_recompose
-
-            frame["apply_pending"] = await broadcast_pref_recompose(self)
+        await _broadcast_pref_change(self, request, frame)
         self._send(frame)
 
     # -- sessions and commands ---------------------------------------------

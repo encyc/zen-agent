@@ -122,6 +122,8 @@ async def _recompose_when_idle(server: Any) -> None:
         return
     try:
         runtime = getattr(server, "runtime", None)
+        if runtime is None:
+            return
         agent = getattr(runtime, "agent", None)
         while agent is not None and agent.is_streaming:
             await asyncio.sleep(0.5)

@@ -2,6 +2,7 @@
  * node --test loads this file directly to pin zh/en parity. */
 import { automationsEn, automationsZh } from './messages-automations.ts'
 import { browserEn, browserZh } from './messages-browser.ts'
+import { chartsEn, chartsZh } from './messages-charts.ts'
 import { extEn, extZh } from './messages-ext.ts'
 import { pluginsEn, pluginsZh } from './messages-plugins.ts'
 import { settingsEn, settingsZh } from './messages-settings.ts'
@@ -22,6 +23,7 @@ export const zh = {
   ...automationsZh,
   ...browserZh,
   ...extZh,
+  ...chartsZh,
   'brand.subtitle': '桌面端',
   'sidebar.search': '搜索会话',
   'sidebar.new': '新会话',
@@ -395,10 +397,6 @@ export const zh = {
   'tool.running': '运行中',
   'tool.stopped': '已中断',
   'tool.timed_out': '已超时',
-  'tool.chart.showTable': '查看数据表',
-  'tool.chart.showChart': '查看图表',
-  'tool.chart.exportPng': '导出 PNG',
-  'tool.chart.renderFailed': '图表无法渲染，可展开查看原始数据。',
   'thinking.label': '思考',
   'home.titleInProjectBefore': '今天想和 ZenAgent 在',
   'home.titleInProjectAfter': '里做点什么？',
@@ -459,6 +457,7 @@ export const en: Record<MessageKey, string> = {
   ...automationsEn,
   ...browserEn,
   ...extEn,
+  ...chartsEn,
   'brand.subtitle': 'Desktop',
   'sidebar.search': 'Search sessions',
   'sidebar.new': 'New session',
@@ -837,10 +836,6 @@ export const en: Record<MessageKey, string> = {
   'tool.running': 'Running',
   'tool.stopped': 'Interrupted',
   'tool.timed_out': 'Timed out',
-  'tool.chart.showTable': 'View data table',
-  'tool.chart.showChart': 'View chart',
-  'tool.chart.exportPng': 'Export PNG',
-  'tool.chart.renderFailed': 'The chart could not be rendered; expand for the raw data.',
   'thinking.label': 'Thinking',
   'home.titleInProjectBefore': 'What can we build with ZenAgent in',
   'home.titleInProjectAfter': '?',
