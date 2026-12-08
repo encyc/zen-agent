@@ -123,6 +123,15 @@ def _resolve_image_blocks(model, raw: object, request_id) -> tuple[list | None, 
             "id": request_id,
             "message": "images must be a list of file paths",
         }
+    if model is None:
+        return None, {
+            "type": "error",
+            "id": request_id,
+            "message": (
+                "no model selected: pick one in Settings → Models before "
+                "sending images"
+            ),
+        }
     if not model.supports_vision:
         return None, {
             "type": "error",

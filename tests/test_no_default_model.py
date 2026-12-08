@@ -9,6 +9,7 @@ heals everything; and an automation round on a model-less slot restores
 "nothing selected" instead of leaving the job's model behind.
 """
 
+import base64
 import json
 import queue
 
@@ -267,3 +268,66 @@ def test_rpc_sidecar_boots_keyless_and_heals_after_pick(
     pump.join(timeout=15)
     assert not pump.is_alive()
     assert settings.get_api_key("DEEPSEEK_API_KEY") == "sk-from-desktop"
+
+
+def test_rpc_prompt_with_images_on_a_modelless_boot_is_a_clean_error(
+    tmp_path, monkeypatch, empty_config
+):
+    """The composer lets a first-launch user attach an image before any model
+    exists. The image pre-flight must answer with an error frame — an
+    AttributeError here would kill the RPC host (run() has no try/except)."""
+    import threading
+
+    from zenagent import settings
+    from zenagent.cli.rpc import cli as rpc_cli
+
+    for env_name in ("DEEPSEEK_API_KEY", "ZAI_CODING_CN_API_KEY", "OPENCODE_API_KEY"):
+        monkeypatch.delenv(env_name, raising=False)
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    settings.clear_cache()
+
+    project_dir = tmp_path / "proj"
+    project_dir.mkdir()
+    image = tmp_path / "pic.png"
+    image.write_bytes(
+        base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8"
+            "BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        )
+    )
+
+    feeder = _LineFeeder()
+    capture = _LineCapture()
+    monkeypatch.setattr("sys.stdin", feeder)
+    monkeypatch.setattr("sys.stdout", capture)
+
+    def run_sidecar() -> None:
+        rpc_cli.main(
+            [
+                "--no-mcp",
+                "--no-skills",
+                "--no-templates",
+                "--no-default-model",
+                "--cwd",
+                str(project_dir),
+            ]
+        )
+
+    pump = threading.Thread(target=run_sidecar, daemon=True)
+    pump.start()
+
+    def send(request: dict) -> None:
+        feeder.put(json.dumps(request))
+
+    send({"type": "hello", "id": "h1"})
+    assert capture.wait_frame("h1")["ok"] is True
+    send({"type": "prompt", "id": "p1", "text": "看这张图", "images": [str(image)]})
+    frame = capture.wait_frame("p1")
+    assert frame["type"] == "error"
+    assert "no model selected" in frame["message"]
+    # The pump survived: a follow-up request still answers.
+    send({"type": "status", "id": "s1"})
+    assert capture.wait_frame("s1")["ok"] is True
+    send({"type": "shutdown", "id": "q1"})
+    pump.join(timeout=15)
+    assert not pump.is_alive()
