@@ -51,7 +51,6 @@ from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.retry import stream_with_retry
-from zenagent.usage_hook import current_usage_context, usage_scope
 from zenagent.types import (
     AssistantMessage,
     ImageContent,
@@ -64,6 +63,7 @@ from zenagent.types import (
     Usage,
     UserMessage,
 )
+from zenagent.usage_hook import current_usage_context, usage_scope
 
 __all__ = [
     "AgentConfig",

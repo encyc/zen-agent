@@ -1,5 +1,7 @@
 import asyncio
+
 import pytest
+
 from zenagent.types import AssistantMessage, Cost, Usage
 from zenagent.usage_hook import (
     UsageRecord,
@@ -8,6 +10,7 @@ from zenagent.usage_hook import (
     register_usage_sink,
     usage_scope,
 )
+
 
 @pytest.fixture(autouse=True)
 def _clean_sinks():

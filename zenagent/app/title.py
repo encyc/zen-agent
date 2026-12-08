@@ -24,8 +24,8 @@ from zenagent.events import AgentEvent
 from zenagent.prompts import compose_title
 from zenagent.providers.registry import safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
-from zenagent.usage_hook import usage_scope
 from zenagent.types import Message, SystemMessage, TextContent, UserMessage
+from zenagent.usage_hook import usage_scope
 
 if TYPE_CHECKING:
     from zenagent.app.runtime_types import RuntimeLike as Runtime

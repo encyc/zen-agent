@@ -16,8 +16,8 @@ from __future__ import annotations
 import contextvars
 import inspect
 import logging
-from collections.abc import Awaitable, Callable
-from contextlib import AbstractContextManager, contextmanager
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -89,7 +89,9 @@ class UsageRecord:
         raises ``ValueError`` so readers can skip it with their other
         tolerant catches."""
         if not isinstance(data, dict):
-            raise ValueError("usage record must be a JSON object")
+            # ValueError (not TypeError) is the documented contract: ledger
+            # readers skip torn rows with their other tolerant catches.
+            raise ValueError("usage record must be a JSON object")  # noqa: TRY004
         return cls(
             timestamp_ms=int(data.get("timestamp_ms") or 0),
             provider=str(data.get("provider") or ""),
@@ -141,7 +143,7 @@ def current_usage_context() -> _UsageContext:
 @contextmanager
 def usage_scope(
     *, source: str | None = None, session_id: str | None = None, **tags: str
-) -> AbstractContextManager[None]:
+) -> Iterator[None]:
     """Attribute every LLM call inside the block.
 
     Nesting merges ``tags`` (inner wins per key); ``source`` / ``session_id``
@@ -218,7 +220,7 @@ async def emit_usage(
     """
     try:
         record = _record_from_message(message, session_id=session_id)
-    except Exception:  # noqa: BLE001 - isolation IS the contract
+    except Exception:
         # Downstream SDKs hand-build AssistantMessage objects; a malformed
         # one (e.g. usage=None) must degrade to "not emitted", never escape
         # into safe_stream.
@@ -230,11 +232,13 @@ async def emit_usage(
         and record.cost_total == 0
     ):
         return False
-    for sink in list(_sinks):
+    # Snapshot the set: sinks may register or unregister from other threads
+    # while this loop is dispatching, and iterating a live set would crash.
+    for sink in list(_sinks):  # noqa: PERF101
         try:
             result = sink(record)
             if inspect.isawaitable(result):
                 await result
-        except Exception:  # noqa: BLE001 - isolation IS the contract
+        except Exception:
             logger.warning("usage sink failed", exc_info=True)
     return True

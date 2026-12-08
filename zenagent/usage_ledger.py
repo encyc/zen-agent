@@ -285,10 +285,14 @@ class JsonlUsageLedger:
         run = 0
         prev: date | None = None
         for day_str in active_days:
-            day = date.fromisoformat(day_str)
-            run = run + 1 if prev is not None and day == prev + timedelta(days=1) else 1
+            day_date = date.fromisoformat(day_str)
+            run = (
+                run + 1
+                if prev is not None and day_date == prev + timedelta(days=1)
+                else 1
+            )
             longest = max(longest, run)
-            prev = day
+            prev = day_date
         current = 0
         if today.isoformat() in active_days:
             probe = today
@@ -303,12 +307,12 @@ class JsonlUsageLedger:
         daily_activity = []
         for i in range(_ACTIVITY_DAYS):
             day = (start + timedelta(days=i)).isoformat()
-            bucket = per_day.get(day)
+            entry = per_day.get(day)
             daily_activity.append(
                 {
                     "date": day,
-                    "tokens": bucket["tokens"] if bucket else 0,
-                    "calls": bucket["calls"] if bucket else 0,
+                    "tokens": entry["tokens"] if entry else 0,
+                    "calls": entry["calls"] if entry else 0,
                 }
             )
 

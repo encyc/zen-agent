@@ -1,12 +1,14 @@
-import asyncio
 import json
 from datetime import datetime
 from pathlib import Path
+
 import pytest
-from zenagent.cli.rpc.host import RpcHost
+
 from zenagent.app.runtime import RuntimeOptions
+from zenagent.cli.rpc.host import RpcHost
 from zenagent.usage_hook import UsageRecord
 from zenagent.usage_ledger import JsonlUsageLedger
+
 
 @pytest.mark.asyncio
 async def test_host_usage_stats_works_without_active_session(tmp_path: Path, monkeypatch):

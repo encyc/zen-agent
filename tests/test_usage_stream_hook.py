@@ -1,10 +1,12 @@
 import pytest
+
 from zenagent.events import Aborted, AssistantEvent
 from zenagent.providers.catalog import CompatFlags, Model
 from zenagent.providers.registry import safe_stream
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.types import AssistantMessage, Cost, Usage
 from zenagent.usage_hook import clear_usage_sinks, register_usage_sink, usage_scope
+
 
 @pytest.fixture(autouse=True)
 def _clean():

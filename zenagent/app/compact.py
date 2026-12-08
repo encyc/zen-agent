@@ -22,7 +22,6 @@ from zenagent.prompts.registry import read_block
 from zenagent.providers.limits import estimate_text_tokens
 from zenagent.providers.registry import StreamFn, safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
-from zenagent.usage_hook import usage_scope
 from zenagent.types import (
     AssistantMessage,
     Message,
@@ -33,6 +32,7 @@ from zenagent.types import (
     Usage,
     UserMessage,
 )
+from zenagent.usage_hook import usage_scope
 
 __all__ = [
     "AUTO_COMPACT_THRESHOLD",
