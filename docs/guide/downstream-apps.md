@@ -272,6 +272,76 @@ createRoot(document.getElementById('root')!).render(<ZenShellApp config={config}
 
 ---
 
+## 五、Rust 壳 crate 与构建期身份
+
+上游把 Tauri 壳的可复用部分抽成了 crate `zenagent-desktop-core`（lib 名 `zenagent_desktop_core`）：`desktop/src-tauri` 自己只剩一个薄 app crate——`main.rs` + 三行 `lib.rs`（`tauri::generate_context!()` + `ShellOptions::default()`）。下游照本节装配即可获得自己的 sidecar 名、托盘身份与前端品牌字符串，不 fork 上游 `desktop/` 源码树。
+
+### 1. 依赖方式（本地路径依赖，不发 npm / crates.io）
+
+```toml
+# <下游>/src-tauri/Cargo.toml
+[dependencies]
+zenagent-desktop-core = { path = "<上游 checkout>/desktop/src-tauri/crates/zenagent-desktop-core" }
+```
+
+上游不发布 crate，也不发布 npm 包（这是上游 Spec 的既定非目标）；下游用 Vite alias 对前端组件与 CSS 做深 import（见「四、前端桌面壳」），并且只集中在一层目录里。
+
+### 2. 下游 app crate 必须自备的东西
+
+| 文件 | 内容 |
+|---|---|
+| `tauri.conf.json` | 下游自己的 `productName`（托盘文案由此派生）、`identifier`、窗口列表（主窗口必须 `label: "main"`；分离会话窗口 `session-*` 的关闭行为由 core 统一处理）、CSP |
+| `build.rs` | `fn main() { tauri_build::build() }` |
+| `capabilities/default.json` | 沿用上游的 `windows: ["main", "session-*"]` 与权限列表（`dialog:allow-open`、`notification:default`、`updater:allow-*` 等） |
+| `icons/` | 下游自己的图标（`default_window_icon` 由它提供） |
+| `tauri.release.conf.json` | `bundle.externalBin` 指向下游自己的 sidecar 名 |
+| 直接依赖 | `serde`、`serde_json` 与 `tauri-plugin-dialog` / `tauri-plugin-notification` / `tauri-plugin-updater` 三个插件 |
+
+**为什么插件与 serde 必须留在下游的 `[dependencies]`**：`tauri_build::build()` 只从**直接**依赖的 build script 收集 ACL 权限清单，`tauri::generate_context!()` 宏展开的代码直接引用 `::serde` / `::serde_json`——缺一个都会在下游构建期报错（`permission not found` / `E0433`）。
+
+### 3. 入口与 sidecar 名
+
+```rust
+// <下游>/src-tauri/src/main.rs
+fn main() {
+    zenagent_desktop_core::run(
+        tauri::generate_context!(),
+        zenagent_desktop_core::ShellOptions { sidecar_name: "lingqi-zen".into() },
+    )
+}
+```
+
+`sidecar_name` 同时决定 `rpc_start` 的解析目标与 `runtime_probe` 的探测目标；`ZEN_DESKTOP_BIN` 环境变量仍具有最高优先级（空串视为未设置），开发期可把它指向下游自己的 venv CLI。解析顺序：① 非空 `ZEN_DESKTOP_BIN` → ② 显式 `bin` 路径 → ③ 可执行文件同级 sidecar（Windows 自动加 `.exe`）→ ④ dev checkout venv → ⑤ 用户本地前缀 → ⑥ `sidecar_name` 本身。
+
+### 4. 前端 spawn 配置（`ZenShellConfig.spawn`）
+
+```ts
+<ShellProvider config={{ spawn: { app: 'lingqi-novel' } }}>
+```
+
+- `app?: string`：追加 `--app <id>`，激活下游注册的 `ZenAppSpec`（见「一」节）。
+- `args?: readonly string[]`：**完整替换**默认标志列表（默认为 `--mode ask --retries 3 --automations --builtin-browser`）；`--app` 与 `--resume` 仍会追加在其后。
+- 分离会话窗口（`session-*`）spawn 兜底子进程时自动带上同一份配置，无需下游另接。
+
+### 5. 品牌字符串
+
+- 托盘文案（Open/Quit/tooltip）由 core 从下游 `tauri.conf.json` 的 `productName` 派生，缺省或空白回退 `ZenAgent`，下游无需写代码。
+- i18n 文案里的品牌占位符是 `{app}`，取自构建期注入的 `__APP_NAME__`——由下游自己的 `vite.config.ts` `define` 提供：
+
+```ts
+define: { __APP_NAME__: JSON.stringify('灵器') }
+```
+
+`{app}` 在 `params` 之前替换，与 `{version}` 等占位符互不干扰；native dialog 标题、窗口标题、错误边界标题同样读 `__APP_NAME__`。`desktop/index.html` 的 `<title>` 不由上游注入——下游自带自己的 `index.html`。updater 端点与公钥也从下游自己的 `tauri.conf.json` 读取（`plugins.updater.pubkey` 为空则不注册 updater），无需上游改动。
+
+### 6. 明确不做
+
+- 不 fork `desktop/` 源码树（spec 反目标：禁止复制后长期分叉）。
+- 不新增 `package.json` `exports` 条目；深 import 只集中在下游的一层目录里。
+- 不把下游领域概念（产品名、appId 语义、领域模块）写进上游 crate——上游仓库里不出现下游品牌字样。
+
+---
+
 ## 源码对照
 
 - Python App SDK 契约：`zenagent/app/app_spec.py`（`ZenAppSpec`、`ExtHostContext`、`ExtSlotContext`、`ExtRpcError`、`resolve_app_spec`）
@@ -280,3 +350,4 @@ createRoot(document.getElementById('root')!).render(<ZenShellApp config={config}
 - 具名子代理：`zenagent/tools/task.py`（`build_task_tool`）
 - RPC `ext` 路由与上下文：`zenagent/cli/rpc/ops_ext.py`（`dispatch_host_ext`、`dispatch_server_ext`、`_HostContext`、`_SlotContext`、`_StandaloneHostContext`）
 - 前端 Shell 包与客户端：`desktop/src/shell/index.ts`、`desktop/src/shell/types.ts`、`desktop/src/shell/context.tsx`、`desktop/src/shell/filter.ts`、`desktop/src/rpc/client.ts`（`RpcClient.ext`、`RpcClient.onExtEvent`）
+- Rust 壳 crate：`desktop/src-tauri/crates/zenagent-desktop-core/src/lib.rs`（`run`、`ShellOptions`、`tray_labels`）、`desktop/src-tauri/crates/zenagent-desktop-core/src/rpc.rs`（`resolve_bin_with`、`sidecar_exe_name`）、`desktop/src/shell/spawn.ts`（`ShellSpawnConfig`）、`desktop/src/brand.ts`（`APP_NAME`）
