@@ -104,6 +104,9 @@ export function initialState(overrides: Partial<BridgeState> = {}): BridgeState 
     starts: [],
     dialogSelection: null,
     title: '修复登录超时',
+    // Mirror the backend's `_BOOL_PREFS` defaults so a dev-mode Settings page
+    // reads the same switch values a real child answers with.
+    prefs: { builtin_browser: true, desktop_charts: true },
     ...overrides,
   }
 }
