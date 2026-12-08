@@ -73,6 +73,9 @@ test('heatmap rows carry weekday labels and a hovered cell shows a token popup',
   const text = (await popup.textContent()) ?? ''
   assert.match(text, /\d{4}-\d{2}-\d{2}/)
   assert.match(text, /\d/)
+  // Structured popup: a date title line plus one row per metric.
+  await expect(popup.locator('[class*="tipTitle"]')).toHaveCount(1)
+  await expect(popup.locator('[class*="tipRow"]')).toHaveCount(2)
 })
 
 test('model usage renders as a stacked bar chart', async ({ page }) => {

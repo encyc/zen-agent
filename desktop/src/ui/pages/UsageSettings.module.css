@@ -225,21 +225,47 @@
   font-size: var(--ds-font-11);
 }
 
-/* Hover popup for one heatmap cell: the day, its exact token count and its
- * call count. Anchored above the cell; pointer-events stay off so it can
- * never steal the hover. */
+/* Hover popup for one heatmap cell: a date title line, then one row per
+ * metric. Anchored above the cell; pointer-events stay off so it can never
+ * steal the hover. */
 .tip {
   position: absolute;
   z-index: var(--ds-z-shell);
   transform: translate(-50%, calc(-100% - var(--ds-space-2)));
-  padding: var(--ds-space-2) var(--ds-space-8);
+  min-width: 148px;
+  padding: var(--ds-space-6) var(--ds-space-8);
   border: 1px solid var(--dsw-alias-border-l3);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
+  box-shadow: 0 var(--ds-space-2) var(--ds-space-8) rgb(0 0 0 / 14%);
+  pointer-events: none;
+}
+
+.tipTitle {
+  margin-bottom: var(--ds-space-2);
+  padding-bottom: var(--ds-space-2);
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-11);
-  line-height: 1.4;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 var(--ds-space-1) var(--ds-space-4) rgb(0 0 0 / 12%);
+  font-weight: 600;
+}
+
+.tipRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-12);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-11);
+  line-height: 1.7;
+}
+
+.tipLabel {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.tipValue {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }

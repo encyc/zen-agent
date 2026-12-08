@@ -324,8 +324,17 @@ export function UsageSettings() {
               </div>
               {tip !== null && (
                 <div className={css.tip} data-role="heatmap-tip" style={{ left: tip.x, top: tip.y }}>
-                  {tip.date} · {tip.tokens.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} tokens ·{' '}
-                  {tip.calls} {t('settings.usageCalls')}
+                  <div className={css.tipTitle}>{tip.date}</div>
+                  <div className={css.tipRow}>
+                    <span className={css.tipLabel}>Token</span>
+                    <span className={css.tipValue}>
+                      {tip.tokens.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')}
+                    </span>
+                  </div>
+                  <div className={css.tipRow}>
+                    <span className={css.tipLabel}>{t('settings.usageCalls')}</span>
+                    <span className={css.tipValue}>{tip.calls}</span>
+                  </div>
                 </div>
               )}
             </div>
