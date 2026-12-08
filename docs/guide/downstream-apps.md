@@ -127,7 +127,7 @@ def build_app_spec() -> ZenAppSpec:
 
 > 显式传入空选择器（如 `zen --app=""`）会以退出码 `2` 报错，绝不会静默回退到默认 `zen`。
 
-3. **桌面壳自动激活（上游 `0.21.0` 起）**：桌面壳按 `ZenShellConfig.spawn.app` 在每次 spawn 运行时子进程时自动追加 `--app <id>`（分离会话窗口的兜底子进程同样生效），下游无需改任何启动命令——配置见「四、前端桌面壳」，Rust 侧 sidecar 名见「五、Rust 壳 crate 与构建期身份」。
+3. **桌面壳自动激活**：桌面壳按 `ZenShellConfig.spawn.app` 在每次 spawn 运行时子进程时自动追加 `--app <id>`（分离会话窗口的兜底子进程同样生效），下游无需改任何启动命令——配置见「四、前端桌面壳」，Rust 侧 sidecar 名见「五、Rust 壳 crate 与构建期身份」。
 
 ---
 

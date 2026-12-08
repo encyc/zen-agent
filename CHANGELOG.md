@@ -7,7 +7,8 @@ matches the release tag; older history is in the repository tags and commits.
 
 **Desktop conversation charts (`render_chart`), core LLM usage monitoring with a
 monthly local ledger and idempotent backfill, and a Settings「使用统计 / Usage」
-page powered by an on-demand ECharts wrapper.**
+page powered by an on-demand ECharts wrapper — plus the reusable desktop shell
+for downstream products (Rust crate extraction, spawn and brand configuration).**
 
 ### Added
 
@@ -29,12 +30,6 @@ page powered by an on-demand ECharts wrapper.**
   - Four blocks: overview cards (compact 万/亿 + K/M/B token formatting), the 53-week Token activity heatmap (每日 / 每周 / 累计 modes, a sparse Sun/Mon/Wed/Fri weekday rail, and a per-cell hover popup with the day's exact token count and calls), a 近7日 / 近30日 smooth multi-model trend chart, and a stacked per-model bar chart (Input / Cache / Output with calls and share in the tooltip).
   - Reusable theme-aware `<EChart />` wrapper on `echarts/core` on-demand imports (Line / Bar / Grid / Tooltip / Legend / Canvas) — Lumen token theming, ResizeObserver resize, safe dispose; the page ships loading, empty, error-retry and manual-refresh states with mirrored zh/en copy.
 - **Downstream integration guide (`docs/guide/downstream-apps.md`).** Walks embedding the App SDK (`ZenAppSpec`) and the build-time desktop shell with UI slots.
-## v0.21.0 — 2026-12-08
-
-**Reusable Desktop Shell for Downstream Products: extracted `zenagent-desktop-core` crate, configurable sidecar/spawn, and build-time brand identity.**
-
-### Added
-
 - **Reusable Rust shell crate `zenagent-desktop-core` (`desktop/src-tauri/crates/`).**
   - Extracted the Tauri shell core into a path-dependency crate (`ShellOptions { sidecar_name }` for the spawned CLI and the `runtime_probe` target, `ZEN_DESKTOP_BIN` override still wins); the app crate is now a thin `generate_context!` wrapper and tray labels derive from the app crate's own `tauri.conf.json` `productName`.
 - **`ZenShellConfig.spawn` (`desktop/src/shell/spawn.ts`).**
