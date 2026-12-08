@@ -5349,6 +5349,19 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
  "tauri-plugin-updater",
+ "zenagent-desktop-core",
+]
+
+[[package]]
+name = "zenagent-desktop-core"
+version = "0.20.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-updater",
 ]
 
 [[package]]

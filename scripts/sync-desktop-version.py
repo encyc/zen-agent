@@ -2,14 +2,15 @@
 """Sync the desktop manifests to the project version in pyproject.toml.
 
 pyproject.toml is the single source of truth. The Tauri shell keeps the same
-version in four more places (npm package, Tauri config, Cargo manifest and
-lock), so a release bump touches them all:
+version in five more places (npm package, Tauri config, the app Cargo manifest,
+the core crate manifest and the lock), so a release bump touches them all:
 
     python3 scripts/sync-desktop-version.py          # write
     python3 scripts/sync-desktop-version.py --check  # exit 1 on drift (CI)
 
-Only the ``[package]`` version in Cargo.toml and the ``zenagent-desktop``
-entry in Cargo.lock are touched; dependency versions are left alone.
+Only the ``[package]`` version in each Cargo.toml and the ``zenagent-desktop`` /
+``zenagent-desktop-core`` entries in Cargo.lock are touched; dependency
+versions are left alone.
 """
 
 from __future__ import annotations
@@ -24,9 +25,12 @@ ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = ROOT / "pyproject.toml"
 PACKAGE_JSON = ROOT / "desktop" / "package.json"
 TAURI_CONF = ROOT / "desktop" / "src-tauri" / "tauri.conf.json"
-CARGO_TOML = ROOT / "desktop" / "src-tauri" / "Cargo.toml"
+CARGO_TOMLS = (
+    ROOT / "desktop" / "src-tauri" / "Cargo.toml",
+    ROOT / "desktop" / "src-tauri" / "crates" / "zenagent-desktop-core" / "Cargo.toml",
+)
 CARGO_LOCK = ROOT / "desktop" / "src-tauri" / "Cargo.lock"
-CRATE = "zenagent-desktop"
+CRATES = ("zenagent-desktop", "zenagent-desktop-core")
 
 VERSION_RE = re.compile(r'^version = "([^"]+)"$', re.MULTILINE)
 
@@ -52,13 +56,13 @@ def cargo_toml_version(text: str) -> str:
     return match.group(1)
 
 
-def cargo_lock_version(text: str) -> str:
+def cargo_lock_version(text: str, crate: str) -> str:
     for block in text.split("\n[[package]]\n"):
-        if re.search(rf'^name = "{re.escape(CRATE)}"$', block, re.MULTILINE):
+        if re.search(rf'^name = "{re.escape(crate)}"$', block, re.MULTILINE):
             match = re.search(r'^version = "([^"]+)"$', block, re.MULTILINE)
             if match is not None:
                 return match.group(1)
-    raise SystemExit(f"sync-desktop-version: {CRATE} is missing from Cargo.lock")
+    raise SystemExit(f"sync-desktop-version: {crate} is missing from Cargo.lock")
 
 
 def sync_json(path: Path, version: str) -> bool:
@@ -70,16 +74,16 @@ def sync_json(path: Path, version: str) -> bool:
     return True
 
 
-def sync_cargo_toml(version: str) -> bool:
-    text = CARGO_TOML.read_text(encoding="utf-8")
+def sync_cargo_toml(path: Path, version: str) -> bool:
+    text = path.read_text(encoding="utf-8")
     head, rest = text.split("[package]", 1)
     match = VERSION_RE.search(rest)
     if match is None:
-        raise SystemExit("sync-desktop-version: no [package] version in Cargo.toml")
+        raise SystemExit(f"sync-desktop-version: no [package] version in {path}")
     if match.group(1) == version:
         return False
     rest = rest[: match.start()] + f'version = "{version}"' + rest[match.end() :]
-    CARGO_TOML.write_text(head + "[package]" + rest, encoding="utf-8")
+    path.write_text(head + "[package]" + rest, encoding="utf-8")
     return True
 
 
@@ -89,7 +93,10 @@ def sync_cargo_lock(version: str) -> bool:
     blocks = (sep + tail).split("\n[[package]]\n")
     changed = False
     for index, block in enumerate(blocks):
-        if not re.search(rf'^name = "{re.escape(CRATE)}"$', block, re.MULTILINE):
+        if not any(
+            re.search(rf'^name = "{re.escape(crate)}"$', block, re.MULTILINE)
+            for crate in CRATES
+        ):
             continue
         match = re.search(r'^version = "([^"]+)"$', block, re.MULTILINE)
         if match is None or match.group(1) == version:
@@ -103,6 +110,24 @@ def sync_cargo_lock(version: str) -> bool:
     return changed
 
 
+def current_state() -> list[tuple[str, str]]:
+    """(label, found version) for every synced location."""
+    current = [
+        (str(PACKAGE_JSON.relative_to(ROOT)), json_version(PACKAGE_JSON)),
+        (str(TAURI_CONF.relative_to(ROOT)), json_version(TAURI_CONF)),
+    ]
+    for path in CARGO_TOMLS:
+        current.append(
+            (str(path.relative_to(ROOT)), cargo_toml_version(path.read_text(encoding="utf-8")))
+        )
+    lock_text = CARGO_LOCK.read_text(encoding="utf-8")
+    for crate in CRATES:
+        current.append(
+            (f"{CARGO_LOCK.relative_to(ROOT)}[{crate}]", cargo_lock_version(lock_text, crate))
+        )
+    return current
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -111,19 +136,14 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     version = project_version()
-    current = (
-        (PACKAGE_JSON, json_version(PACKAGE_JSON)),
-        (TAURI_CONF, json_version(TAURI_CONF)),
-        (CARGO_TOML, cargo_toml_version(CARGO_TOML.read_text(encoding="utf-8"))),
-        (CARGO_LOCK, cargo_lock_version(CARGO_LOCK.read_text(encoding="utf-8"))),
-    )
-    drift = [(path.relative_to(ROOT), found) for path, found in current if found != version]
+    current = current_state()
+    drift = [(label, found) for label, found in current if found != version]
 
     if args.check:
         if drift:
-            for path, found in drift:
+            for label, found in drift:
                 print(
-                    f"  drift {path}: {found} (pyproject.toml says {version})",
+                    f"  drift {label}: {found} (pyproject.toml says {version})",
                     file=sys.stderr,
                 )
             print(
@@ -134,18 +154,21 @@ def main(argv: list[str]) -> int:
         return 0
 
     changed = [
-        path.relative_to(ROOT)
-        for path, updated in (
-            (PACKAGE_JSON, sync_json(PACKAGE_JSON, version)),
-            (TAURI_CONF, sync_json(TAURI_CONF, version)),
-            (CARGO_TOML, sync_cargo_toml(version)),
-            (CARGO_LOCK, sync_cargo_lock(version)),
+        label
+        for label, updated in (
+            (str(PACKAGE_JSON.relative_to(ROOT)), sync_json(PACKAGE_JSON, version)),
+            (str(TAURI_CONF.relative_to(ROOT)), sync_json(TAURI_CONF, version)),
+            *(
+                (str(path.relative_to(ROOT)), sync_cargo_toml(path, version))
+                for path in CARGO_TOMLS
+            ),
+            (str(CARGO_LOCK.relative_to(ROOT)), sync_cargo_lock(version)),
         )
         if updated
     ]
     if changed:
-        for path in changed:
-            print(f"  set {path} to {version}")
+        for label in changed:
+            print(f"  set {label} to {version}")
     else:
         print(f"  desktop manifests already at {version}")
     return 0
