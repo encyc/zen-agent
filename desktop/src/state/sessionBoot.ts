@@ -16,6 +16,7 @@
 
 import { useAppStore } from './appStore.ts'
 import type { RpcClient } from '../rpc/client.ts'
+import { spawnArgs } from './prefs.ts'
 import { useChatStore } from './chatStore.ts'
 import {
   ensureFrameWiring,
@@ -70,7 +71,11 @@ export async function bootSessionWindow(override: BootOverride): Promise<void> {
 
   try {
     if (!(await rpc.alive())) {
-      const { pid } = await rpc.start({ cwd: override.project ?? undefined })
+      // The same flags a main-window connect spawns with (including any
+      // ZenShellConfig.spawn overrides): a detached window that boots the
+      // fallback child must not silently start a bare, differently-configured
+      // runtime.
+      const { pid } = await rpc.start({ cwd: override.project ?? undefined, args: spawnArgs() })
       useAppStore.setState({ pid })
     }
     await rpc.handshake()

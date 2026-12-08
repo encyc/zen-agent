@@ -7,6 +7,8 @@ export {
   useShellRpc,
   useShellSlots,
 } from './context.tsx'
+export { getSpawnConfig } from './spawn.ts'
+export type { ShellSpawnConfig } from './spawn.ts'
 export { filterBuiltinIds, mergeExtensionItems, resolveText } from './filter.ts'
 export type {
   BrandConfig,

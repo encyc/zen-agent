@@ -11,6 +11,7 @@ import type { ExtEventNotification, ExtTarget } from '../rpc/client.ts'
 import { useAppStore } from '../state/appStore'
 import { useSessionStore } from '../state/stores'
 import { DEFAULT_SHELL_CONFIG } from './defaults.ts'
+import { setSpawnConfig } from './spawn.ts'
 import type { ShellRpcContextValue, ZenShellConfig, ZenShellSlots } from './types.ts'
 
 const ShellConfigContext = createContext<ZenShellConfig>(DEFAULT_SHELL_CONFIG)
@@ -22,7 +23,14 @@ export function ShellProvider({
   config?: ZenShellConfig
   children: ReactNode
 }) {
-  const value = useMemo<ZenShellConfig>(() => config ?? DEFAULT_SHELL_CONFIG, [config])
+  const value = useMemo<ZenShellConfig>(() => {
+    const resolved = config ?? DEFAULT_SHELL_CONFIG
+    // Written during render, not in an effect: child effects run before the
+    // parent's, so `App`'s automatic `connect` (a child) would read the spawn
+    // config before a ShellProvider effect ever installed it.
+    setSpawnConfig(resolved.spawn)
+    return resolved
+  }, [config])
   return <ShellConfigContext.Provider value={value}>{children}</ShellConfigContext.Provider>
 }
 
