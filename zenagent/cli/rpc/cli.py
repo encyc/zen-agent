@@ -94,6 +94,7 @@ async def _run(args, *, app=None, stream_fn=None) -> int:
             else True
         ),
         builtin_browser=bool(getattr(args, "builtin_browser", False)),
+        desktop_charts=bool(getattr(args, "desktop_charts", False)),
         app=resolved_app,
     )
     effective_stream_fn = (
@@ -186,6 +187,12 @@ def main(argv: list[str] | None = None, *, app=None, stream_fn=None) -> int:
         action="store_true",
         help="claim a default Playwright MCP server and mirror its headless "
         "Chrome in the desktop right panel",
+    )
+    parser.add_argument(
+        "--desktop-charts",
+        action="store_true",
+        help="register the desktop-only render_chart tool (gated again by "
+        "the desktop_charts pref)",
     )
     args = parser.parse_args(argv)
     if args.cwd:

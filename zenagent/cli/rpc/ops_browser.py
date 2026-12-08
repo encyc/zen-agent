@@ -9,6 +9,8 @@ awaiting CDP I/O, so a hung page or open JS dialog can never block
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -16,10 +18,14 @@ from zenagent.app import browser_wiring
 from zenagent.cli.rpc.ops_ext import dispatch_server_ext
 from zenagent.cli.rpc.ops_history import dispatch_history_op
 
+#: Server-side diagnostics; raw exception detail never crosses the wire.
+logger = logging.getLogger(__name__)
+
 __all__ = [
     "BROWSER_OPS",
     "attach_browser_emitter",
     "broadcast_browser_pref_reconfigure",
+    "broadcast_pref_recompose",
     "close_host_browsers",
     "dispatch_browser_op",
     "dispatch_server_ext_op",
@@ -71,6 +77,63 @@ async def broadcast_browser_pref_reconfigure(server: Any) -> bool:
         if apply_now is not None and not await apply_now():
             any_pending = True
     return any_pending
+
+
+async def broadcast_pref_recompose(server: Any) -> bool:
+    """Rebuild the tool list on every sibling slot after a tool-gating pref.
+
+    Same host-wide walk as :func:`broadcast_browser_pref_reconfigure`, but the
+    apply is ``runtime._recompose()``: an idle slot rebuilds immediately, a
+    slot mid-turn schedules the rebuild for when the run ends (the model has
+    already been told its tool set; swapping mid-run would contradict it).
+    Returns ``True`` when at least one slot deferred apply until idle.
+    """
+    host = _SERVER_HOSTS.get(server)
+    targets = (
+        [slot.server for slot in list(host.slots.values())]
+        if host is not None
+        else [server]
+    )
+    any_pending = False
+    for target in targets:
+        if await _recompose_or_defer(target) is False:
+            any_pending = True
+    return any_pending
+
+
+async def _recompose_or_defer(server: Any) -> bool:
+    """``runtime._recompose()`` now, or schedule it for idle; False = deferred."""
+    runtime = getattr(server, "runtime", None)
+    if runtime is None:
+        return True
+    agent = getattr(runtime, "agent", None)
+    if agent is not None and getattr(agent, "is_streaming", False):
+        tasks = server.__dict__.setdefault("_pref_recompose_tasks", set())
+        task = asyncio.create_task(_recompose_when_idle(server))
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+        return False
+    runtime._recompose()
+    return True
+
+
+async def _recompose_when_idle(server: Any) -> None:
+    if getattr(server, "_closed", False):
+        return
+    try:
+        runtime = getattr(server, "runtime", None)
+        agent = getattr(runtime, "agent", None)
+        while agent is not None and agent.is_streaming:
+            await asyncio.sleep(0.5)
+        if getattr(server, "_closed", False):
+            return
+        runtime._recompose()
+    except Exception as exc:
+        logger.warning(
+            "pref deferred recompose failed: %s",
+            exc,
+            exc_info=True,
+        )
 
 
 def attach_browser_emitter(server: Any) -> None:

@@ -28,6 +28,7 @@ from zenagent.skills import (
 )
 from zenagent.templates import default_template_roots, discover_templates
 from zenagent.tools import base_tools
+from zenagent.tools.chart import RENDER_CHART
 from zenagent.tools.desktop import build_desktop_tool
 from zenagent.tools.github import build_github_tool
 from zenagent.tools.lsp import build_lsp_tool
@@ -41,6 +42,7 @@ __all__ = [
     "all_session_skills",
     "apply_skill_filter",
     "change_note",
+    "desktop_charts_enabled",
     "effective_skill_roots",
     "recompose",
     "reconcile",
@@ -51,6 +53,19 @@ __all__ = [
 ]
 
 _ALL_SESSION_SKILLS: WeakKeyDictionary[Any, list[Any]] = WeakKeyDictionary()
+
+
+def desktop_charts_enabled(runtime: Runtime) -> bool:
+    """The ``render_chart`` double gate: desktop entry × user pref, both on.
+
+    The option is the entry-point gate — only ``zen rpc --desktop-charts``
+    sets it, so TUI/REPL/headless/ACP are hard-off regardless of what
+    ``settings.json`` says. The pref is the user's switch (default on).
+    """
+    options = getattr(runtime, "_options", None)
+    if not bool(getattr(options, "desktop_charts", False)):
+        return False
+    return bool(settings.get_pref("desktop_charts", True))
 
 
 def all_session_skills(runtime: Runtime) -> list[Any]:
@@ -238,6 +253,10 @@ def recompose(runtime: Runtime) -> None:
             )
         )
     tools.extend(runtime._extension_tools)
+    # Desktop-only inline charts: the gate decides, the profile allow-list can
+    # still veto (appended before the filter, like every other opt-in tool).
+    if desktop_charts_enabled(runtime):
+        tools.append(RENDER_CHART)
     if runtime.profile.tools_allow is not None:
         tools = [tool for tool in tools if tool.name in runtime.profile.tools_allow]
     tools = [*tools, *runtime.profile.extra_tools]

@@ -30,6 +30,7 @@ _BOOL_PREFS: dict[str, bool] = {
     "goal_pause_on_session_switch": False,
     "keep_awake": True,
     "builtin_browser": True,
+    "desktop_charts": True,
 }
 _SANDBOX_VALUES = ("auto", "workspace-write", "read-only", "off")
 
@@ -249,6 +250,15 @@ class ConfigOps:
             from zenagent.cli.rpc.ops_browser import broadcast_browser_pref_reconfigure
 
             frame["apply_pending"] = await broadcast_browser_pref_reconfigure(self)
+        if (
+            frame.get("type") == "result"
+            and request.get("type") == "set_pref"
+            and request.get("name") == "desktop_charts"
+            and getattr(self, "runtime", None) is not None
+        ):
+            from zenagent.cli.rpc.ops_browser import broadcast_pref_recompose
+
+            frame["apply_pending"] = await broadcast_pref_recompose(self)
         self._send(frame)
 
     # -- sessions and commands ---------------------------------------------
