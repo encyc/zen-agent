@@ -162,13 +162,20 @@ fn stop_proc(proc: &Arc<Proc>) {
     kill_quiet(&mut child);
 }
 
+/// The venv CLI a debug build runs against: the core crate sits four
+/// directories below the repo checkout, whose `.venv` holds `zen` with the
+/// RPC methods an installed release may not have yet.
+fn dev_checkout_candidate(manifest_dir: &Path) -> PathBuf {
+    manifest_dir.join("../../../../.venv/bin/zen")
+}
+
 /// A debug build runs from the repo checkout, so prefer its venv CLI: the
 /// frontend needs RPC methods that may not exist in the installed release yet.
 fn dev_checkout_bin() -> Option<String> {
     if !cfg!(debug_assertions) {
         return None;
     }
-    let candidate = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/zen");
+    let candidate = dev_checkout_candidate(Path::new(env!("CARGO_MANIFEST_DIR")));
     candidate
         .is_file()
         .then(|| candidate.to_string_lossy().into_owned())
@@ -1224,5 +1231,23 @@ mod sidecar_tests {
             resolve_bin_with(None, Some("zen"), "lingqi-zen", None, None, None),
             "zen"
         );
+    }
+}
+
+#[cfg(test)]
+mod dev_checkout_tests {
+    use super::*;
+
+    #[test]
+    fn the_dev_checkout_candidate_reaches_the_repo_root_venv() {
+        // CARGO_MANIFEST_DIR is the core crate (desktop/src-tauri/crates/
+        // zenagent-desktop-core); the checkout's venv CLI sits four parent
+        // jumps up, at the repo root. Pin the depth against the real repo:
+        // a crate move that skips a level silently dead-ends the dev
+        // resolution order (candidate ④ of resolve_bin_with).
+        let candidate = dev_checkout_candidate(Path::new(env!("CARGO_MANIFEST_DIR")));
+        assert!(candidate.ends_with(Path::new(".venv/bin/zen")));
+        let repo_root = candidate.ancestors().nth(3).expect("venv/bin/zen above the repo root");
+        assert!(repo_root.join("pyproject.toml").is_file());
     }
 }
