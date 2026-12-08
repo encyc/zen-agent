@@ -19,7 +19,7 @@
 - **不发 npm 包**；不新增 `desktop/package.json` 的 `exports` 条目（下游用 Vite alias 深 import 上游组件与 CSS，这是 Spec 2 的既定非目标）。
 - **不向上游引入任何下游领域概念**：crate 名、配置项、类型名一律通用（`zenagent-desktop-core`、`ShellOptions`、`sidecar_name`、`ShellSpawnConfig`、`__APP_NAME__`）；上游仓库里不出现 `lingqi` / `novel` 字样（测试断言里的示例值除外，且仅出现在单元测试中）。
 - **不碰 Python 内核**：本计划不改 `zenagent/` 下任何文件；尤其不动子代理权限不变量（`_CHILD_TOOL_DENYLIST`、`child_allowed`）。
-- **上游行为零变化**：默认 `spawnArgs()` 输出逐字节不变；默认品牌仍是 `ZenAgent`；`ZEN_DESKTOP_BIN` 仍具有最高优先级；`desktop/e2e/*` 不改也能过。
+- **上游行为零变化**：默认 `spawnArgs()` 输出逐字节不变（含带 `resume` 的调用）；默认品牌仍是 `ZenAgent`；`ZEN_DESKTOP_BIN` 仍具有最高优先级；`desktop/e2e/*` 不改也能过。唯一例外见 Task 4 的 sessionBoot fallback 行为对齐。
 - **版本单一来源**：`pyproject.toml` 的 `[project] version` 是唯一版本源，`scripts/sync-desktop-version.py` 负责同步到 `desktop/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`。本计划新增第五处（core crate），同步脚本与 `desktop/tests/version.test.ts` 必须覆盖它。
 - **门禁**：Python 侧 `bash scripts/check.sh`；桌面侧 `bash scripts/check-desktop.sh --with-rust`。两者必须全绿。
   - **已知基线**：`python3 scripts/check_worktrees.py` 在本计划开始前就返回 1（`/private/tmp/clean-89b` 是 detached HEAD 且已合并，判定 RETIRE）。这是既存状态，**不要**用 `--apply` 静默清理；跑 `check.sh` 时若只在这一步红，如实报告即可。
@@ -340,16 +340,26 @@ Expected: FAIL（`../src/shell/spawn.ts` 不存在 / `spawnArgs` 忽略配置 / 
 ```ts
 export function spawnArgs(resume?: string | null): string[] {
   const { app, args } = getSpawnConfig()
-  const flags = args ? [...args] : ['--mode', 'ask', '--retries', String(SPAWN_RETRIES), '--automations', '--builtin-browser']
-  if (app !== undefined && app !== '') flags.push('--app', app)
+  if (args) {
+    const flags = [...args]
+    if (app !== undefined && app !== '') flags.push('--app', app)
+    if (resume) flags.push('--resume', resume)
+    return flags
+  }
+  // 默认分支保持今天的字节级顺序（--resume 在 --automations 之前），
+  // 既有断言按原样通过；只有 args 替换分支才把 --app/--resume 追加在
+  // 自定义标志之后。
+  const flags = ['--mode', 'ask', '--retries', String(SPAWN_RETRIES)]
   if (resume) flags.push('--resume', resume)
+  flags.push('--automations', '--builtin-browser')
+  if (app !== undefined && app !== '') flags.push('--app', app)
   return flags
 }
 ```
-（`SPAWN_RETRIES` 保持导出；默认分支的顺序与今天完全一致。）
+（`SPAWN_RETRIES` 保持导出；默认分支——含带 `resume` 的调用——的输出与今天逐字节一致，既有 `deepEqual` 断言按原样通过。）
 - `src/shell/context.tsx` 的 `ShellProvider`：在计算 `value` 的 `useMemo` 体内调用 `setSpawnConfig(value.spawn)`，并加一行注释说明为什么必须在 render 期写入（React 子组件的 effect 先于父组件 effect 执行，`App` 的自动 `connect` 会抢在 `ShellProvider` 的 effect 之前读配置）。
 - `src/shell/types.ts`：`import type { ShellSpawnConfig } from './spawn.ts'` 并在 `ZenShellConfig` 加 `spawn?: ShellSpawnConfig`；`src/shell/index.ts` 导出该类型与 `getSpawnConfig`。
-- `src/state/sessionBoot.ts`：`import { spawnArgs } from './prefs.ts'`，把 `rpc.start({ cwd: override.project ?? undefined })` 改为 `rpc.start({ cwd: override.project ?? undefined, args: spawnArgs() })`。
+- `src/state/sessionBoot.ts`：`import { spawnArgs } from './prefs.ts'`，把 `rpc.start({ cwd: override.project ?? undefined })` 改为 `rpc.start({ cwd: override.project ?? undefined, args: spawnArgs() })`。（有意的行为对齐：今天 runtime 挂掉后 fallback 起的子进程不带任何 flag，改后与 `connectionSlice` 常规 connect 路径一致地携带默认标志——这是本任务唯一一处上游行为变化，e2e 是否仍绿以门禁为准。）
 
 - [ ] **Step 4: 运行测试与类型检查**
 
@@ -429,7 +439,7 @@ export const APP_NAME: string =
 
 - [ ] **Step 4: i18n 与四处硬编码**
 
-- `src/i18n/messages.ts`：把 16 处字面量 `ZenAgent`（zh 8 处：`rpc.error.sessionLeaseBusy`、`composer.placeholder`、`update.manual`、`update.available`、`update.blocked`、`home.titleInProjectBefore`、`home.titleIdleBefore`；en 对应 8 处）改成 `{app}`；文件顶部 `import { APP_NAME } from '../brand.ts'`；`translate()` 改为先 `const text = (dicts[locale][key] ?? key).replaceAll('{app}', APP_NAME)`，再走原有的 `params` 替换（`{app}` 不再需要调用方传参）。
+- `src/i18n/messages.ts`：把 14 处字面量 `ZenAgent`（zh 7 处：`rpc.error.sessionLeaseBusy`、`composer.placeholder`、`update.manual`、`update.available`、`update.blocked`、`home.titleInProjectBefore`、`home.titleIdleBefore`；en 对应 7 处）改成 `{app}`；文件顶部 `import { APP_NAME } from '../brand.ts'`；`translate()` 改为先 `const text = (dicts[locale][key] ?? key).replaceAll('{app}', APP_NAME)`，再走原有的 `params` 替换（`{app}` 不再需要调用方传参）。
 - `src/ErrorBoundary.tsx` 的 `document.title = 'ZenAgent'` → `document.title = APP_NAME`。
 - `src/state/detachWindow.ts` 的 `` `${info.title} · ZenAgent` `` → `` `${info.title} · ${APP_NAME}` ``。
 - `src/ui/sessions/fileDialog.ts`（2 处 `title: 'ZenAgent'`）与 `src/ui/composer/pickImages.ts`（1 处）→ `title: APP_NAME`。
