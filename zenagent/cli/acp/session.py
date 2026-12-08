@@ -207,7 +207,9 @@ class AcpSession:
         ]
         # Thinking is only meaningful for a reasoning model; offering the
         # selector for a model that cannot think would be a dead control.
-        if self.runtime.agent.model.reasoning:
+        # No model selected (a model-less boot): no thinking selector either.
+        selected = self.runtime.agent.model
+        if selected is not None and selected.reasoning:
             options.append(
                 select_option(
                     "thinking",
@@ -262,11 +264,10 @@ class AcpSession:
         elif config_id == "thinking":
             if value not in THINKING_CHOICES:
                 raise RpcError(INVALID_PARAMS, f"unknown thinking level {value!r}")
-            if not self.runtime.agent.model.reasoning:
-                raise RpcError(
-                    INVALID_PARAMS,
-                    f"{model_ref(self.runtime.agent.model)} cannot think",
-                )
+            selected = self.runtime.agent.model
+            if selected is None or not selected.reasoning:
+                label = model_ref(selected) if selected is not None else "no model"
+                raise RpcError(INVALID_PARAMS, f"{label} cannot think")
             self.runtime.agent.thinking = None if value == "off" else value
         elif config_id == "mode":
             try:

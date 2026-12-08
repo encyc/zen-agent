@@ -5,13 +5,26 @@ matches the release tag; older history is in the repository tags and commits.
 
 ## Unreleased
 
-**The Windows desktop build no longer opens a terminal window for its own runtime.**
+**The Windows desktop build no longer opens a terminal window for its own
+runtime, and the desktop's first launch no longer errors — nor silently picks
+a default model.**
+
+### Added
+
+- **`zenagent rpc --no-default-model`（`zenagent/app/runtime_types.py`、`zenagent/cli/rpc/cli.py`）.**
+  - The desktop shell spawns its sidecar with this flag: with no `--model`, no saved `default_model` and no profile override, the runtime boots with **no model selected** instead of falling back to the catalog default (`zai-coding-cn/glm-5.3`). Frontends without the flag keep the historical fallback, so CLI / TUI / REPL model-selection behavior is unchanged.
+  - "No model selected" is a legal runtime state: boot-time model reads (context guard, thinking default, per-model session id, metrics label, status/`models`/`model` payloads, ACP options) tolerate `None`, and an automation round on a model-less slot restores "nothing selected" afterwards instead of leaving the job's model behind.
 
 ### Fixed
 
 - **Sidecar console window on Windows (`desktop/src-tauri/crates/zenagent-desktop-core/src/rpc.rs`).**
   - The release shell is a GUI program with no console of its own and `zen.exe` is built as a console application, so every launch made Windows open a console for it — a Windows Terminal / conhost window titled with the exe path. The `zen rpc` child and the `--version` probe now spawn with `CREATE_NO_WINDOW`: a hidden console rather than `DETACHED_PROCESS`, so the CLIs the runtime spawns inherit it instead of each opening a window of their own.
   - That window hosted the session process itself: closing it terminated the runtime with `STATUS_CONTROL_C_EXIT`, shown as the「会话进程已退出 (-1073741510)」banner. Not a 0.20.1 regression — the spawn had never carried the flag.
+- **First launch showed a red `missing API key for glm-5.3` banner（`zenagent/app/runtime_assembly.py`、`desktop/src/state/prefs.ts`、`desktop/src/ui/composer/InputBar.tsx`）.**
+  - Root cause: the boot silently claimed the catalog default model, found no key for it, and wrote the miss into `status.last_error`, which the desktop renders as a run failure. With `--no-default-model` the boot reports nothing: `model` is empty, `last_error` stays empty, and the composer chip reads「选择模型 / Choose a model」until a model is picked.
+- **Sending with no model (or a cleared key) leaked Python exceptions（`zenagent/providers/registry.py`、`zenagent/providers/stream_options.py`、`zenagent/app/error_notice.py`）.**
+  - With no model selected, the registry now returns a stream that raises `NoModelSelectedError` before any request is built, so the run ends through the ordinary terminal-error path and the user's message stays in the transcript.
+  - An empty API key used to be sent as `Authorization: Bearer ` and die inside httpx as `Illegal header value b'Bearer '`, classified as a provider outage asking the user to "file an issue". `bearer_auth` now refuses the empty key up front (`MissingApiKeyError`); a caller-supplied `Authorization` in `extra_headers` bypasses the check. Both setup failures classify to headline-only, actionable notices (`notice.error.no_model` / `notice.error.no_key`) with no exception tail.
 
 ## v0.20.1 — 2026-12-08
 

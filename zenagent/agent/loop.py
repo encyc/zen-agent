@@ -100,7 +100,7 @@ class AgentConfig:
       never touched.
     """
 
-    model: Model
+    model: Model | None
     system_prompt: str
     tools: list[AgentTool] = field(default_factory=list)
     thinking: str | None = None

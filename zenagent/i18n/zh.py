@@ -628,6 +628,8 @@ CATALOG: dict[str, str] = {
     "notice.compaction_cancelled": "压缩已取消",
     "notice.compacted": "已压缩 · {tokens:,} prompt token → 摘要",
     "notice.run_failed": "运行失败",
+    "notice.error.no_model": "尚未选择模型：请先在「设置 → 模型」配置 API Key，再在模型菜单里选一个模型，然后重新发送。",
+    "notice.error.no_key": "尚未配置模型 API Key：请到「设置 → 模型」配置后重新发送。",
     "notice.error.balance": "模型服务余额不足：充值后重新发送即可继续，会话进度已保存。",
     "notice.error.auth": "API Key 无效或无权限：检查 key 配置后重试。",
     "notice.error.context": "上下文超出模型窗口：/compact 压缩后重试，或新开会话。",

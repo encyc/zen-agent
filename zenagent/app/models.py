@@ -8,7 +8,7 @@ from zenagent.app.runtime import Runtime
 from zenagent.app.support import api_key_for, session_id_for
 from zenagent.providers.catalog import ModelRefError, model_ref, resolve_model_ref
 
-__all__ = ["ModelEntry", "ModelManager", "SwitchResult"]
+__all__ = ["ModelEntry", "ModelManager", "SwitchResult", "clear_model_selection"]
 
 
 @dataclass
@@ -58,9 +58,11 @@ class ModelManager:
                         available=available,
                         reason=reason,
                         # Both rows of a duplicated id must not look current:
-                        # the provider is part of the identity now.
+                        # the provider is part of the identity now. No model
+                        # selected means no row is current.
                         current=(
-                            model.provider == current.provider
+                            current is not None
+                            and model.provider == current.provider
                             and model.id == current.id
                         ),
                     )
@@ -68,11 +70,12 @@ class ModelManager:
         return entries
 
     def current(self) -> str:
-        return self.runtime.agent.model.id
+        return getattr(self.runtime.agent.model, "id", "") or ""
 
     def current_ref(self) -> str:
         """The live model as ``provider/model-id`` (what a selection stores)."""
-        return model_ref(self.runtime.agent.model)
+        model = self.runtime.agent.model
+        return model_ref(model) if model is not None else ""
 
     def switch(self, model_id: str) -> SwitchResult:
         result = apply_model_switch(
@@ -122,3 +125,22 @@ def apply_model_switch(
     if guard is not None:
         guard.context_window = model.context_window
     return SwitchResult(True)
+
+
+def clear_model_selection(runtime) -> None:
+    """Go back to "no model selected" (the desktop's keyless boot state).
+
+    An automation round may pin a model on a slot that booted model-less;
+    restoring the slot must not leave the user's next conversation on the
+    job's model. The boot slot remembers its own (empty) selection.
+    """
+    agent = runtime.agent
+    agent.model = None
+    agent.api_key = ""
+    agent.session_id = None
+    runtime.model = None
+    runtime.missing_api_key = None
+    if getattr(runtime, "guard", None) is not None:
+        # Match the boot guard (model_window_of(None) == 0): consumers read the
+        # window through the tolerant helpers, and the next /model pick sets it.
+        runtime.guard.context_window = 0

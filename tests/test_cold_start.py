@@ -109,6 +109,64 @@ def test_cold_start_desktop_first_paint_on_brand_new_machine(tmp_path: Path):
     assert "说明.txt" in names
 
 
+def test_cold_start_desktop_shell_boots_with_no_model(tmp_path: Path):
+    """The desktop spawns ``--no-default-model``: a brand-new machine boots
+    with NO model selected, paints cleanly (no missing-key banner, no model
+    named), and a first prompt fails with the classified headline instead of
+    leaking an exception or silently claiming the catalog default."""
+    fresh_home = tmp_path / "fresh-home"
+    fresh_home.mkdir()
+    workspace = tmp_path / "proj"
+    workspace.mkdir()
+
+    requests = [
+        {"type": "hello", "id": "d1"},
+        {"type": "status", "id": "d2"},
+        {"type": "models", "id": "d3"},
+        {"type": "prompt", "id": "d4", "text": "你好"},
+        {"type": "transcript", "id": "d5"},
+        {"type": "shutdown", "id": "d6"},
+    ]
+    payload = "\n".join(json.dumps(req, ensure_ascii=False) for req in requests) + "\n"
+
+    completed = subprocess.run(
+        [
+            sys.executable, "-m", "zenagent", "rpc",
+            "--no-mcp", "--no-skills", "--no-templates",
+            "--no-default-model", "--cwd", str(workspace),
+        ],
+        input=payload,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=_clean_machine_env(fresh_home),
+        timeout=60,
+        check=False,
+    )
+
+    assert completed.returncode == 0, (
+        f"desktop cold-start zen rpc exited {completed.returncode}\n"
+        f"stderr:\n{completed.stderr}\nstdout:\n{completed.stdout}"
+    )
+
+    by_id = _parse_frames(completed.stdout)
+    assert by_id["d1"].get("ok") is True
+    # First paint is clean: no model, no banner, nothing claims current.
+    assert by_id["d2"]["model"] == ""
+    assert by_id["d2"]["model_ref"] == ""
+    assert by_id["d2"]["last_error"] == ""
+    assert not [row for row in by_id["d3"]["models"] if row.get("current")]
+    # The prompt fails through the provider-failure contract; the wire's
+    # evidence channel stays raw, but nothing leaks a header/transport crash.
+    assert by_id["d4"]["ok"] is False
+    assert by_id["d4"]["termination"] == "error"
+    assert "Bearer" not in by_id["d4"]["error"]
+    # The user's message is kept in the transcript.
+    assert by_id["d5"]["ok"] is True
+    kinds = [node.get("kind") for node in by_id["d5"]["transcript"]]
+    assert "user" in kinds
+
+
 def test_cold_start_settings_key_entry_heals_live_sidecar(tmp_path: Path):
     """After keyless cold start, saving a key via secrets.set heals the live session."""
     fresh_home = tmp_path / "fresh-home"

@@ -49,6 +49,7 @@ from zenagent.app.session_meta import (
 )
 from zenagent.app.support import (
     api_key_for,
+    model_window_of,
     resolve_configured_model,
     resolve_model,
     resolve_task_model,
@@ -199,7 +200,7 @@ def _resolve_model_and_gate(
     gate: PermissionGate | PermissionBroker | None,
     allow_missing_key: bool,
     provider_overrides: dict[str, ProviderConfig] | None = None,
-) -> tuple[Model, str, PermissionGate | PermissionBroker]:
+) -> tuple[Model | None, str, PermissionGate | PermissionBroker]:
     if options.app is not None:
         project.configure_app_dirs(
             options.app.home_dir_name, options.app.project_dir_name
@@ -240,24 +241,35 @@ def _resolve_model_and_gate(
         )
     elif runtime.profile.model_override:
         model = resolve_model(runtime.catalog, runtime.profile.model_override)
+    elif options.no_default_model:
+        # The desktop shell boots with no model selected rather than silently
+        # claiming a catalog default: the picker is the only way a model is
+        # chosen, so the model chip can never name one the user never picked.
+        model = None
     else:
         model = resolve_model(runtime.catalog, None)
     runtime.model = model
 
-    api_key = (
-        options.api_key
-        if options.api_key is not None
-        else api_key_for(runtime.catalog, model)
-    )
-    if api_key is None:
-        provider = runtime.catalog.get(model.provider)
-        env_name = provider.api_key_env if provider else "the provider's API key"
-        if not allow_missing_key:
-            raise RuntimeError(
-                t("runtime.missing_key", model=model.id, env=env_name)
-            )
-        runtime.missing_api_key = env_name
-        api_key = ""
+    api_key: str
+    if model is None:
+        api_key = options.api_key if options.api_key is not None else ""
+    else:
+        resolved = (
+            options.api_key
+            if options.api_key is not None
+            else api_key_for(runtime.catalog, model)
+        )
+        if resolved is None:
+            provider = runtime.catalog.get(model.provider)
+            env_name = provider.api_key_env if provider else "the provider's API key"
+            if not allow_missing_key:
+                raise RuntimeError(
+                    t("runtime.missing_key", model=model.id, env=env_name)
+                )
+            runtime.missing_api_key = env_name
+            api_key = ""
+        else:
+            api_key = resolved
 
     mode = resolve_mode(
         explicit=options.mode,
@@ -298,7 +310,7 @@ async def _load_contributions(
     runtime: RuntimeLike,
     options: RuntimeOptions,
     *,
-    model: Model,
+    model: Model | None,
     stream_fn: StreamFn | None,
     gate: PermissionGate | PermissionBroker,
     scaffold: bool,
@@ -353,7 +365,7 @@ async def _load_contributions(
     runtime._custom_tools = (
         list(options.tools) if options.tools is not None else None
     )
-    runtime.guard = ContextGuard(model.context_window)
+    runtime.guard = ContextGuard(model_window_of(model))
     if scaffold or bool(options.app and options.app.subagent_profiles):
         runtime.task_tool = _build_task_tool(runtime, stream_fn, gate)
     runtime._recompose()
@@ -363,7 +375,7 @@ async def _attach_agent_and_subscribers(
     runtime: RuntimeLike,
     options: RuntimeOptions,
     *,
-    model: Model,
+    model: Model | None,
     api_key: str,
     stream_fn: StreamFn | None,
     gate: PermissionGate | PermissionBroker,
@@ -372,7 +384,9 @@ async def _attach_agent_and_subscribers(
     thinking = options.thinking
     if thinking is None:
         thinking = runtime.profile.thinking_override
-    if thinking is None:
+    # No model selected: leave thinking unset so the first ``/model`` pick
+    # derives it from the chosen model instead of a stale default.
+    if thinking is None and model is not None:
         thinking = "high" if model.reasoning else "off"
     prompt = runtime._prompt_with_mode()
     agent = Agent(

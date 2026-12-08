@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useAppStore } from '../../state/appStore'
 import { loadPrefs, prefModelLabel } from '../../state/prefs'
+import { chipModel } from '../../state/modelChip'
 import { useAutomationsStore } from '../../state/automationsStore'
 import { useComposerStore, useSettingsStore, useStatusStore, useCatalogStore, useSkillsStore, useSessionStore } from '../../state/stores'
 import { enterAction, slashEntries } from '../../state/slashMenu'
@@ -60,7 +61,7 @@ export function InputBar() {
   // values a bind replays — instead of the previous session's leftovers.
   const saved = status === null ? loadPrefs() : null
   const mode = status?.mode ?? saved?.mode ?? 'auto'
-  const model = status?.model ?? prefModelLabel(saved?.model ?? null)
+  const model = chipModel(status, status === null ? prefModelLabel(saved?.model ?? null) : null)
   const thinking = status?.thinking ?? saved?.thinking ?? null
   const goal = status?.goal ?? null
 
@@ -472,6 +473,9 @@ function ModelChip({
 }) {
   const t = useT()
   const level = thinking !== null && thinking !== 'off' ? thinking : null
+  // No model selected (the desktop's keyless first boot): the chip is the
+  // picker's affordance, so it names the action instead of showing a blank pill.
+  const label = model !== '' ? model : t('menu.model')
   return (
     <button
       type="button"
@@ -479,12 +483,12 @@ function ModelChip({
       data-menu-trigger="model"
       aria-label={
         level === null
-          ? `${t('menu.model')}: ${model}`
-          : `${t('menu.model')}: ${model}. ${t('menu.thinking')}: ${level}`
+          ? `${t('menu.model')}: ${label}`
+          : `${t('menu.model')}: ${label}. ${t('menu.thinking')}: ${level}`
       }
       onClick={onOpen}
     >
-      <span className={css.chipLabel}>{model}</span>
+      <span className={css.chipLabel}>{label}</span>
       {level !== null ? <span className={css.thinkingBadge}>{level}</span> : null}
       <ChevronDownIcon size={11} />
     </button>

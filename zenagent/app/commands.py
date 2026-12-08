@@ -290,9 +290,11 @@ async def _image(services: AppServices, argument: str) -> CommandResult:
     if not path:
         return CommandResult(message=t("cmdmsg.image_usage"))
     model = services.runtime.agent.model
-    if not model.supports_vision:
+    if model is None or not model.supports_vision:
         return CommandResult(
-            message=t("cmdmsg.image_not_supported", model=model.id)
+            message=t(
+                "cmdmsg.image_not_supported", model=getattr(model, "id", "") or ""
+            )
         )
     try:
         block = read_image_argument(Path(path).expanduser())
