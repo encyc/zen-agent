@@ -32,6 +32,30 @@ impl Default for ShellOptions {
     }
 }
 
+/// The tray labels the shell installs, derived from the app crate's product
+/// name so a downstream build reads its own identity everywhere.
+#[derive(Debug, PartialEq)]
+struct TrayLabels {
+    open: String,
+    quit: String,
+    tooltip: String,
+}
+
+fn tray_labels(name: &str) -> TrayLabels {
+    // A missing or blank `productName` falls back to the upstream identity:
+    // half-empty tray strings read worse than a wrong-but-complete name.
+    let name = if name.trim().is_empty() {
+        "ZenAgent"
+    } else {
+        name.trim()
+    };
+    TrayLabels {
+        open: format!("Open {name}"),
+        quit: format!("Quit {name}"),
+        tooltip: name.to_string(),
+    }
+}
+
 pub fn run(context: tauri::Context<tauri::Wry>, options: ShellOptions) {
     // An empty `plugins.updater.pubkey` means this build has no release key:
     // the updater plugin cannot verify anything, so it is never registered and
@@ -44,6 +68,13 @@ pub fn run(context: tauri::Context<tauri::Wry>, options: ShellOptions) {
         .and_then(|updater| updater.get("pubkey"))
         .and_then(|pubkey| pubkey.as_str())
         .is_some_and(|pubkey| !pubkey.trim().is_empty());
+
+    // The tray speaks the app crate's identity: `productName` comes from the
+    // invoking crate's own `tauri.conf.json` (upstream ships "ZenAgent", so
+    // the labels are byte-identical to the previous hardcoded ones). Computed
+    // before the builder because `setup`'s closure must be 'static.
+    let name = context.config().product_name.clone().unwrap_or_default();
+    let labels = tray_labels(&name);
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -83,12 +114,12 @@ pub fn run(context: tauri::Context<tauri::Wry>, options: ShellOptions) {
             // starts hidden (see tauri.conf.json) and the webview calls show()
             // once its first paint is ready.
             std::thread::spawn(rpc::prewarm_shell_env);
-            let open = MenuItem::with_id(app, "open", "Open ZenAgent", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit ZenAgent", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", labels.open, true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", labels.quit, true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().expect("bundle icon").clone())
-                .tooltip("ZenAgent")
+                .tooltip(labels.tooltip)
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, event| {
@@ -129,4 +160,27 @@ pub fn run(context: tauri::Context<tauri::Wry>, options: ShellOptions) {
             RunEvent::Reopen { .. } => show_main(app_handle),
             _ => {}
         })
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+
+    #[test]
+    fn tray_labels_follow_the_product_name() {
+        let labels = tray_labels("灵器 AI");
+        assert_eq!(labels.open, "Open 灵器 AI");
+        assert_eq!(labels.quit, "Quit 灵器 AI");
+        assert_eq!(labels.tooltip, "灵器 AI");
+    }
+
+    #[test]
+    fn a_blank_product_name_falls_back_to_zenagent() {
+        // A downstream `tauri.conf.json` without (or with a blank)
+        // `productName` must not render half-empty tray strings.
+        let labels = tray_labels("   ");
+        assert_eq!(labels.open, "Open ZenAgent");
+        assert_eq!(labels.quit, "Quit ZenAgent");
+        assert_eq!(labels.tooltip, "ZenAgent");
+    }
 }
