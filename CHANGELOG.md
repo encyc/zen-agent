@@ -3,6 +3,33 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+**Desktop conversation charts (`render_chart`), core LLM usage monitoring with a
+monthly local ledger and idempotent backfill, and a Settings「使用统计 / Usage」
+page powered by an on-demand ECharts wrapper.**
+
+### Added
+
+- **Desktop-only conversation charts (`zenagent/tools/chart.py`, `desktop/src/ui/chat/ChartCard.tsx`, `chartOption.ts`).**
+  - Added the `render_chart` tool: the model passes a flat, semantic JSON spec (bar / line / area / pie / scatter) that is validated with the standard library only — NaN, oversized series, unknown types, cartesian label/data mismatches and multi-series pies are rejected with a fixable error instead of silently repaired — and whose `title`/`summary` double as the TUI/REPL degradation text while the normalized spec reaches the UI model-invisibly through `details`.
+  - Gated to the desktop shell by the `zen rpc --desktop-charts` entry-point flag plus `prefs.desktop_charts` (the「对话内图表」toggle in Settings → 对话) with hot skill re-composition; TUI / REPL / headless / ACP never see the tool.
+  - Rendered inline in the conversation as a lazily-loaded ECharts card: the `chartOption` mapper maps the spec onto on-demand `echarts/core` modules, paints with the Lumen `--chart-series-1..5` tokens, indexes unlabeled tables, and applies non-finite filtering as a second line of defense.
+- **Core LLM usage monitoring hook (`zenagent/usage_hook.py`, `providers/registry.py`).**
+  - Every terminal `safe_stream` event (normal `done`/`error` and the `Aborted`/`Exception` fallbacks) now builds one immutable `UsageRecord`; downstream credit accounting plugs in through the exported `UsageSink` / `register_usage_sink` / `usage_scope` / `emit_usage` API (sync or async sinks, idempotent unregistration).
+  - Coroutine-level attribution: `usage_scope` merges tags on `contextvars` (inner scopes override `source`/`session_id`, spawned tasks inherit labels), and every built-in call site is tagged — `agent`, `subagent`, `compact`, `title`, `btw`, `goal_verifier`, `llm_hints`, `probe`.
+  - Zero-intrusion by contract: sink exceptions, malformed messages and ledger IO failures are isolated to warnings, and all-zero `error`/`aborted` calls are filtered out as retry noise.
+- **Monthly JSONL usage ledger with idempotent backfill (`zenagent/usage_ledger.py`, `app/runtime_assembly.py`).**
+  - Append-only `~/.zenagent/usage/YYYY-MM.jsonl` shards (`ZENAGENT_USAGE_DIR` override), mounted process-wide for app runtimes only — pure SDK embeddings wire their own sinks.
+  - One-shot historical session backfill cut off at the earliest live record (upgrading after days of real conversation never double-counts), serialized process-wide so concurrent first queries cannot double-import, and tolerant of torn or non-object rows.
+  - `summarize()` aggregation: overview counters (total, peak day, strict current/longest streaks on local natural days), the 53-week daily activity grid, per-day-per-model detail, and whole-history model summaries.
+- **Host-level `usage_stats` RPC (`zenagent/cli/rpc/protocol/_host.py`, `host.py`, `desktop/src/rpc/`).**
+  - Answers global ledger statistics with no resident project or session (aggregation runs off-thread), regenerated `wire.gen.ts` wire types, and scripted dev-bridge mock data for the dev browser and e2e.
+- **Settings「使用统计 / Usage」page (`desktop/src/ui/pages/UsageSettings.tsx`, `desktop/src/ui/charts/`).**
+  - Four blocks: overview cards (compact 万/亿 + K/M/B token formatting), the 53-week Token activity heatmap (每日 / 每周 / 累计 modes, a sparse Sun/Mon/Wed/Fri weekday rail, and a per-cell hover popup with the day's exact token count and calls), a 近7日 / 近30日 smooth multi-model trend chart, and a stacked per-model bar chart (Input / Cache / Output with calls and share in the tooltip).
+  - Reusable theme-aware `<EChart />` wrapper on `echarts/core` on-demand imports (Line / Bar / Grid / Tooltip / Legend / Canvas) — Lumen token theming, ResizeObserver resize, safe dispose; the page ships loading, empty, error-retry and manual-refresh states with mirrored zh/en copy.
+- **Downstream integration guide (`docs/guide/downstream-apps.md`).** Walks embedding the App SDK (`ZenAppSpec`) and the build-time desktop shell with UI slots.
+
 ## v0.20.0 — 2026-12-07
 
 **Downstream App SDK (`ZenAppSpec`), Named Subagent Profiles, Host/Slot `ext` RPC Namespace, and Build-Time Desktop React Shell with 7 UI Slots.**
