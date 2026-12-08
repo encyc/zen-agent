@@ -5,6 +5,7 @@
  * here, so a plugin rename or an ACL change is a one-line edit. */
 
 import { invoke } from '@tauri-apps/api/core'
+import { APP_NAME } from '../../brand.ts'
 
 export const DIALOG_OPEN = 'plugin:dialog|open'
 
@@ -35,14 +36,14 @@ export function openDialog(
 export const SESSION_FILE_OPTIONS: DialogOptions = {
   multiple: false,
   directory: false,
-  title: 'ZenAgent',
+  title: APP_NAME,
   filters: [{ name: 'Sessions', extensions: ['jsonl'] }],
 }
 
 export const PROJECT_FOLDER_OPTIONS: DialogOptions = {
   directory: true,
   multiple: false,
-  title: 'ZenAgent',
+  title: APP_NAME,
 }
 
 export async function pickSessionFileToOpen(

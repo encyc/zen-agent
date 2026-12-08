@@ -3,6 +3,7 @@
  * visible from outside (window lists, diagnostics). */
 
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { APP_NAME } from './brand.ts'
 
 interface BoundaryState {
   error: Error | null
@@ -63,7 +64,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, BoundarySt
             type="button"
             onClick={() => {
               this.setState({ error: null, info: '' })
-              document.title = 'ZenAgent'
+              document.title = APP_NAME
             }}
             style={{
               height: 30,

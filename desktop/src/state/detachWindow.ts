@@ -9,6 +9,7 @@
 
 import type { Locale } from '../i18n/messages.ts'
 import { translate } from '../i18n/messages.ts'
+import { APP_NAME } from '../brand.ts'
 import { useNoticeStore } from './stores.ts'
 
 export interface DetachInfo {
@@ -124,7 +125,7 @@ export async function detachSession(info: DetachInfo): Promise<boolean> {
     await active.createWindow({
       label: `session-${Date.now()}`,
       url: detachedWindowUrl(info.session, info.project),
-      title: `${info.title} · ZenAgent`,
+      title: `${info.title} · ${APP_NAME}`,
       width: 760,
       height: 560,
     })

@@ -1,5 +1,6 @@
 /** The desktop chrome's bilingual strings, pure data: no store, no bridge —
  * node --test loads this file directly to pin zh/en parity. */
+import { APP_NAME } from '../brand.ts'
 import { automationsEn, automationsZh } from './messages-automations.ts'
 import { browserEn, browserZh } from './messages-browser.ts'
 import { extEn, extZh } from './messages-ext.ts'
@@ -114,7 +115,7 @@ export const zh = {
   'rpc.error.sessionFailed': '会话操作失败，详情见服务端日志',
   'rpc.error.sessionImportMissing': '找不到要导入的会话文件',
   'rpc.error.sessionBusy': '会话正忙：请先取消当前运行再重试',
-  'rpc.error.sessionLeaseBusy': '这个会话正被另一个 ZenAgent 实例打开：关掉那个窗口后再试',
+  'rpc.error.sessionLeaseBusy': '这个会话正被另一个 {app} 实例打开：关掉那个窗口后再试',
   'rpc.error.sessionInvalid': '会话请求不完整或不受支持',
   'rpc.error.limitsFailed': '设置未能保存，请检查配置文件',
   'rpc.error.configFailed': '配置读取失败，请检查配置文件',
@@ -252,7 +253,7 @@ export const zh = {
   'chat.resizeWidth': '调整对话宽度',
   'minimap.label': '会话导航',
   'minimap.jump': '跳转到此消息',
-  'composer.placeholder': '给 ZenAgent 一个任务…（/ 唤出命令）',
+  'composer.placeholder': '给 {app} 一个任务…（/ 唤出命令）',
   'composer.placeholder.plan': '计划模式：模型只读，不会改文件',
   'composer.placeholder.busy': '运行中 — Enter 插话 · Ctrl+Enter 接续 · Esc 中断',
   'composer.send': '发送',
@@ -360,10 +361,10 @@ export const zh = {
   'connection.runtimeMissing': '找不到 zen 运行时',
   'connection.copyDiagnostics': '复制诊断',
   'connection.copied': '已复制',
-  'update.manual': 'ZenAgent {version} 可用（请下载安装包）',
+  'update.manual': '{app} {version} 可用（请下载安装包）',
   'update.download': '下载',
-  'update.available': 'ZenAgent {version} 可用',
-  'update.blocked': 'ZenAgent {version} 可用（完成当前任务后可更新）',
+  'update.available': '{app} {version} 可用',
+  'update.blocked': '{app} {version} 可用（完成当前任务后可更新）',
   'update.installing': '正在安装 {version}…',
   'update.install': '更新并重启',
   'update.apply': '更新',
@@ -396,9 +397,9 @@ export const zh = {
   'tool.stopped': '已中断',
   'tool.timed_out': '已超时',
   'thinking.label': '思考',
-  'home.titleInProjectBefore': '今天想和 ZenAgent 在',
+  'home.titleInProjectBefore': '今天想和 {app} 在',
   'home.titleInProjectAfter': '里做点什么？',
-  'home.titleIdleBefore': '用 ZenAgent 打开',
+  'home.titleIdleBefore': '用 {app} 打开',
   'home.titleIdleAfter': '，开始新任务',
   'home.chooseProject': '选择项目',
   'home.switchProject': '切换项目',
@@ -549,7 +550,7 @@ export const en: Record<MessageKey, string> = {
   'rpc.error.sessionImportMissing': 'The session file could not be found',
   'rpc.error.sessionBusy': 'The session is busy: cancel the current run first',
   'rpc.error.sessionLeaseBusy':
-    'This session is open in another ZenAgent window: close it there and try again',
+    'This session is open in another {app} window: close it there and try again',
   'rpc.error.sessionInvalid': 'The session request is incomplete or unsupported',
   'rpc.error.limitsFailed': 'The setting could not be saved; check the config file',
   'rpc.error.configFailed': 'The config file could not be read; check it',
@@ -689,7 +690,7 @@ export const en: Record<MessageKey, string> = {
   'chat.resizeWidth': 'Resize conversation',
   'minimap.label': 'Conversation navigation',
   'minimap.jump': 'Jump to this message',
-  'composer.placeholder': 'Give ZenAgent a task… (/ for commands)',
+  'composer.placeholder': 'Give {app} a task… (/ for commands)',
   'composer.placeholder.plan': 'Plan mode: the model reads, never writes',
   'composer.placeholder.busy': 'Running — Enter steers · Ctrl+Enter continues · Esc interrupts',
   'composer.send': 'Send',
@@ -797,10 +798,10 @@ export const en: Record<MessageKey, string> = {
   'connection.runtimeMissing': 'No zen runtime found',
   'connection.copyDiagnostics': 'Copy diagnostics',
   'connection.copied': 'Copied',
-  'update.manual': 'ZenAgent {version} is available (download the installer)',
+  'update.manual': '{app} {version} is available (download the installer)',
   'update.download': 'Download',
-  'update.available': 'ZenAgent {version} is available',
-  'update.blocked': 'ZenAgent {version} is available (update after this task)',
+  'update.available': '{app} {version} is available',
+  'update.blocked': '{app} {version} is available (update after this task)',
   'update.installing': 'Installing {version}…',
   'update.install': 'Update and restart',
   'update.apply': 'Update',
@@ -834,9 +835,9 @@ export const en: Record<MessageKey, string> = {
   'tool.stopped': 'Interrupted',
   'tool.timed_out': 'Timed out',
   'thinking.label': 'Thinking',
-  'home.titleInProjectBefore': 'What can we build with ZenAgent in',
+  'home.titleInProjectBefore': 'What can we build with {app} in',
   'home.titleInProjectAfter': '?',
-  'home.titleIdleBefore': 'Open a folder with ZenAgent and',
+  'home.titleIdleBefore': 'Open a folder with {app} and',
   'home.titleIdleAfter': 'start a new task.',
   'home.chooseProject': 'choose a project',
   'home.switchProject': 'Switch project',
@@ -905,7 +906,9 @@ export function translate(
   // Both dictionaries are complete by type, so this lookup cannot miss. The
   // fallback stays for a key that arrives through a wrong-but-compiling cast:
   // showing the key is a bug report, throwing mid-render is an outage.
-  const text = dicts[locale][key] ?? key
+  // `{app}` is the build-time product name and never needs a caller param,
+  // so it is substituted before the `params` pass (the two cannot collide).
+  const text = (dicts[locale][key] ?? key).replaceAll('{app}', APP_NAME)
   if (params === undefined) return text
   return text.replace(/\{(\w+)\}/g, (_, name: string) =>
     name in params ? String(params[name]) : `{${name}}`,

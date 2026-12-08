@@ -27,6 +27,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(projectVersion()),
     __UPDATE_ENABLED__: JSON.stringify(updaterEnabled()),
+    __APP_NAME__: JSON.stringify('ZenAgent'),
   },
   clearScreen: false,
   server: {
