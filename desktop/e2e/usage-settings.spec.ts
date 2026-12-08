@@ -61,10 +61,10 @@ test('heatmap rows carry weekday labels and a hovered cell shows a token popup',
   const card = page.locator('[aria-label*="Token 活动"]')
   await expect(card).toBeVisible()
 
-  // The y axis labels the 7 day rows (Sunday first — the ledger's window
-  // starts on a Sunday).
+  // The y axis labels only Sun/Mon/Wed/Fri (sparse, GitHub-style); the
+  // other rows stay empty so the rail doesn't crowd.
   const rows = page.locator('[data-role="heatmap-rows"] span')
-  await expect(rows).toHaveCount(7)
+  await expect(rows).toHaveCount(4)
 
   // Hovering a real cell pops a tooltip with that day's exact token count.
   await card.locator('span[data-date]').first().hover()

@@ -34,7 +34,8 @@ const HEATMAP_MODES: { value: HeatmapMode; labelKey: 'settings.usageModeDaily' |
   { value: 'cumulative', labelKey: 'settings.usageModeCumulative' },
 ]
 
-/** Heatmap row labels, Sunday-first; rows follow the ledger window's start. */
+/** Heatmap row labels, Sunday-first; rows follow the ledger window's start.
+ * Only Sun/Mon/Wed/Fri get a label — all seven crowd the rail. */
 const WEEKDAY_KEYS: MessageKey[] = [
   'settings.usageWdSun',
   'settings.usageWdMon',
@@ -44,6 +45,8 @@ const WEEKDAY_KEYS: MessageKey[] = [
   'settings.usageWdFri',
   'settings.usageWdSat',
 ]
+
+const LABELED_WEEKDAYS = new Set([0, 1, 3, 5])
 
 function isUsageStats(frame: HostUsageStatsResult | ErrorFrame): frame is HostUsageStatsResult {
   return frame.type === 'result' && frame.ok === true
@@ -290,9 +293,15 @@ export function UsageSettings() {
             </header>
             <div className={css.heatmapWrap}>
               <div className={css.weekRows} data-role="heatmap-rows" aria-hidden="true">
-                {WEEKDAY_KEYS.map((_, row) => (
-                  <span key={row}>{t(WEEKDAY_KEYS[(startWeekday + row) % 7])}</span>
-                ))}
+                {WEEKDAY_KEYS.map((_, row) => {
+                  const weekday = (startWeekday + row) % 7
+                  if (!LABELED_WEEKDAYS.has(weekday)) return null
+                  return (
+                    <span key={row} style={{ gridRow: row + 1 }}>
+                      {t(WEEKDAY_KEYS[weekday])}
+                    </span>
+                  )
+                })}
               </div>
               <div className={css.heatmap} role="img" aria-label={t('settings.usageHeatmap')}>
                 {grid.weeks.map((week, col) => (
