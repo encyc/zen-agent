@@ -42,6 +42,6 @@ fi
 
 if [ "$with_rust" -eq 1 ]; then
   echo "==> desktop rust check & tests"
-  cargo check --tests --manifest-path "$DESKTOP_DIR/src-tauri/Cargo.toml"
-  cargo test --manifest-path "$DESKTOP_DIR/src-tauri/Cargo.toml"
+  cargo check --workspace --tests --manifest-path "$DESKTOP_DIR/src-tauri/Cargo.toml"
+  cargo test --workspace --manifest-path "$DESKTOP_DIR/src-tauri/Cargo.toml"
 fi

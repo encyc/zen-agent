@@ -19,6 +19,7 @@ interface Scripted {
   bridge: Bridge
   requests: Record<string, unknown>[]
   started: { value: boolean }
+  starts: Record<string, unknown>[]
   listens: string[]
 }
 
@@ -26,11 +27,13 @@ function scripted(options: { alive?: boolean } = {}): Scripted {
   const requests: Record<string, unknown>[] = []
   const listens: string[] = []
   const started = { value: false }
+  const starts: Record<string, unknown>[] = []
   const bridge: Bridge = {
     async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
       if (command === 'rpc_alive') return (options.alive !== false) as T
       if (command === 'rpc_start') {
         started.value = true
+        starts.push((args?.options ?? {}) as Record<string, unknown>)
         return { pid: 7 } as T
       }
       const payload = (args?.payload ?? {}) as Record<string, unknown>
@@ -84,7 +87,7 @@ function scripted(options: { alive?: boolean } = {}): Scripted {
     },
     async relaunch(): Promise<void> {},
   }
-  return { bridge, requests, started, listens }
+  return { bridge, requests, started, starts, listens }
 }
 
 function reset(): void {
@@ -143,6 +146,11 @@ test('a dead runtime falls back to rpc_start, then pins the session', async () =
   assert.equal(fake.started.value, true)
   assert.equal(useAppStore.getState().pid, 7)
   assert.equal(useSessionStore.getState().currentPath, SESSION)
+  // The fallback child must spawn with the same flags a main-window connect
+  // uses (mode/retries/automations/browser, plus any ZenShellConfig.spawn
+  // overrides) — a bare `zen rpc` would silently lose those choices here.
+  const { spawnArgs } = await import('../src/state/prefs.ts')
+  assert.deepEqual(fake.starts[0]?.args, spawnArgs())
 })
 
 test('the adopt path attaches the frame stream (a deaf detached window would freeze)', async () => {

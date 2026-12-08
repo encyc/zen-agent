@@ -2,6 +2,7 @@
  * filter. The bridge call itself lives in sessions/fileDialog. */
 
 import { openDialog, type DialogOptions, type DialogRunner } from '../sessions/fileDialog.ts'
+import { APP_NAME } from '../../brand.ts'
 
 export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp']
 
@@ -10,7 +11,7 @@ const IMAGE_RE = /\.(png|jpe?g|gif|webp)$/i
 export const IMAGE_FILE_OPTIONS: DialogOptions = {
   multiple: true,
   directory: false,
-  title: 'ZenAgent',
+  title: APP_NAME,
   filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }],
 }
 

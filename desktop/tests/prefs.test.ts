@@ -9,6 +9,7 @@ import {
   savePref,
   spawnArgs,
 } from '../src/state/prefs.ts'
+import { setSpawnConfig } from '../src/shell/spawn.ts'
 
 /** A minimal localStorage over a Map, installed for the duration. */
 function withStorage(body: (store: Map<string, string>) => void): void {
@@ -154,4 +155,98 @@ test('prefModelLabel shows the bare id of a qualified ref', async () => {
 
 test('spawnArgs passes the desktop charts flag to the child', () => {
   assert.ok(spawnArgs().includes('--desktop-charts'))
+})
+
+test('spawnArgs stays byte-identical without a spawn config', () => {
+  setSpawnConfig(undefined)
+  try {
+    assert.deepEqual(spawnArgs(), [
+      '--mode',
+      'ask',
+      '--retries',
+      '3',
+      '--automations',
+      '--builtin-browser',
+      '--desktop-charts',
+    ])
+    assert.deepEqual(spawnArgs('/sessions/c.jsonl'), [
+      '--mode',
+      'ask',
+      '--retries',
+      '3',
+      '--resume',
+      '/sessions/c.jsonl',
+      '--automations',
+      '--builtin-browser',
+      '--desktop-charts',
+    ])
+  } finally {
+    setSpawnConfig(undefined)
+  }
+})
+
+test('a spawn config app appends after the default flags', () => {
+  setSpawnConfig({ app: 'lingqi-novel' })
+  try {
+    assert.deepEqual(spawnArgs(), [
+      '--mode',
+      'ask',
+      '--retries',
+      '3',
+      '--automations',
+      '--builtin-browser',
+      '--desktop-charts',
+      '--app',
+      'lingqi-novel',
+    ])
+    assert.deepEqual(spawnArgs('/s.jsonl'), [
+      '--mode',
+      'ask',
+      '--retries',
+      '3',
+      '--resume',
+      '/s.jsonl',
+      '--automations',
+      '--builtin-browser',
+      '--desktop-charts',
+      '--app',
+      'lingqi-novel',
+    ])
+  } finally {
+    setSpawnConfig(undefined)
+  }
+})
+
+test('a spawn config args list fully replaces the default flags', () => {
+  setSpawnConfig({ args: ['--mode', 'ask'] })
+  try {
+    assert.deepEqual(spawnArgs(), ['--mode', 'ask'])
+    assert.deepEqual(spawnArgs('/s.jsonl'), ['--mode', 'ask', '--resume', '/s.jsonl'])
+  } finally {
+    setSpawnConfig(undefined)
+  }
+  setSpawnConfig({ args: ['--mode', 'ask'], app: 'x' })
+  try {
+    assert.deepEqual(spawnArgs(), ['--mode', 'ask', '--app', 'x'])
+  } finally {
+    setSpawnConfig(undefined)
+  }
+})
+
+test('setSpawnConfig(undefined) resets to the defaults', () => {
+  setSpawnConfig({ app: 'x' })
+  try {
+    setSpawnConfig(undefined)
+    assert.deepEqual(spawnArgs(), [
+      '--mode',
+      'ask',
+      '--retries',
+      '3',
+      '--automations',
+      '--builtin-browser',
+      '--desktop-charts',
+    ])
+  } finally {
+    setSpawnConfig(undefined)
+  }
 })

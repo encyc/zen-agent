@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { ExtEventNotification, ExtTarget } from '../rpc/client.ts'
+import type { ShellSpawnConfig } from './spawn.ts'
 import type { AssistantNode, ToolNode } from '../state/chatStore.ts'
 
 export interface BrandConfig {
@@ -89,6 +90,8 @@ export interface ZenShellConfig {
   appId?: string
   brand?: BrandConfig
   features?: ShellFeaturesConfig
+  /** How this shell spawns the runtime child (`--app`, replaced flag list). */
+  spawn?: ShellSpawnConfig
   slots?: ZenShellSlots
 }
 

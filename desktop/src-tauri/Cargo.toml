@@ -1,19 +1,30 @@
 [package]
 name = "zenagent-desktop"
-version = "0.20.0"
+version = "0.21.0"
 description = "ZenAgent desktop shell: drives `zen rpc` and mirrors the dsh interaction architecture"
 edition = "2021"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+# serde/serde_json and the three tauri-plugin-* crates stay as *direct*
+# dependencies even though their only users live in zenagent-desktop-core:
+# macro- and build-script-generated code resolves crates against the invoking
+# crate's direct dependencies. tauri_build::build() collects the capabilities
+# ACL from direct dependencies' build scripts (drop a plugin and the build
+# fails with "permission not found"), and tauri::generate_context!() in
+# src/lib.rs expands to code that references ::serde and ::serde_json.
 [dependencies]
+zenagent-desktop-core = { path = "crates/zenagent-desktop-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2.7"
 tauri-plugin-updater = "2.14.1"
+
+[workspace]
+members = ["crates/zenagent-desktop-core"]
 
 [lib]
 name = "zenagent_desktop_lib"

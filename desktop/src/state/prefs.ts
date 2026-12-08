@@ -8,6 +8,7 @@
  * without Tauri. */
 
 import type { Mode } from '../rpc/types.ts'
+import { getSpawnConfig } from '../shell/spawn.ts'
 
 export const MODE_KEY = 'zen.pref.mode'
 export const MODEL_KEY = 'zen.pref.model'
@@ -108,12 +109,20 @@ export const SPAWN_RETRIES = 3
  * arrives with its transcript already attached, instead of booting a blank
  * session and replacing it with an RPC resume one round trip later. */
 export function spawnArgs(resume?: string | null): string[] {
-  const args = ['--mode', 'ask', '--retries', String(SPAWN_RETRIES)]
-  if (resume) args.push('--resume', resume)
+  const { app, args } = getSpawnConfig()
+  if (args) {
+    const flags = [...args]
+    if (app !== undefined && app !== '') flags.push('--app', app)
+    if (resume) flags.push('--resume', resume)
+    return flags
+  }
+  const flags = ['--mode', 'ask', '--retries', String(SPAWN_RETRIES)]
+  if (resume) flags.push('--resume', resume)
   // Scheduling lives in the desktop backend by design: every child this app
   // spawns owns the machine-level scheduler lock (spec §7.4).
-  args.push('--automations', '--builtin-browser', '--desktop-charts')
-  return args
+  flags.push('--automations', '--builtin-browser', '--desktop-charts')
+  if (app !== undefined && app !== '') flags.push('--app', app)
+  return flags
 }
 
 /** The frames that bring a fresh child onto the user's last choices.
