@@ -126,6 +126,10 @@ class TaskRun:
     #: on the FIRST collection only; a re-wait re-reads the envelope text but
     #: must not double-count the run into the HUD.
     spend_reported: bool = False
+    #: True once the envelope reached the transcript (injected or waited for).
+    #: Distinct from ``spend_reported``: that guards accounting, this guards
+    #: delivery — a result must enter the context exactly once.
+    delivered: bool = False
     #: Set by :meth:`TaskManager.kill` so the terminal record can say why.
     stop_requested: bool = False
     _done: asyncio.Event = field(default_factory=asyncio.Event)
@@ -277,6 +281,23 @@ class TaskManager:
     def list(self) -> list[TaskRun]:
         """Every retained run, in start order (finished ones until pruned)."""
         return list(self._runs.values())
+
+    def undelivered(self) -> list[TaskRun]:
+        """Finished runs whose envelope has not reached the transcript yet."""
+        return sorted(
+            (
+                run
+                for run in self._runs.values()
+                if run.status != "running" and not run.delivered
+            ),
+            key=lambda run: (run.started_at, run.task_id),
+        )
+
+    def mark_delivered(self, task_id: str) -> None:
+        """Record that an envelope reached the transcript; unknown ids ignored."""
+        run = self._runs.get(str(task_id))
+        if run is not None:
+            run.delivered = True
 
     # -- internals ---------------------------------------------------------
 
