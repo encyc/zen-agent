@@ -98,6 +98,10 @@ class Job:
     timed_out: bool = False
     duration_ms: int | None = None
     error: str = ""
+    #: True once this result reached the transcript — injected by the
+    #: controller or collected by a wait. Guards against delivering the same
+    #: output twice when a run is woken after a result already arrived.
+    delivered: bool = False
     #: Spawn directory; scopes the sidebar's job view to one project.
     cwd: str = ""
     _buffer: OutputBuffer = field(default_factory=OutputBuffer, repr=False)
@@ -140,6 +144,27 @@ class JobManager:
     def ids(self) -> list[str]:
         """Known job ids, in start order."""
         return [job.id for job in self._jobs.values()]
+
+    def undelivered(self) -> list[Job]:
+        """Finished jobs whose output has not reached the transcript yet.
+
+        Start order, so a run woken after a burst delivers the results in the
+        order they were launched rather than the order they happened to exit.
+        """
+        return sorted(
+            (
+                job
+                for job in self._jobs.values()
+                if not job.running and not job.delivered
+            ),
+            key=lambda job: (job.started_at, job.id),
+        )
+
+    def mark_delivered(self, job_id: str) -> None:
+        """Record that a result reached the transcript; unknown ids are ignored."""
+        job = self._jobs.get(str(job_id))
+        if job is not None:
+            job.delivered = True
 
     # -- lifecycle --------------------------------------------------------
 
