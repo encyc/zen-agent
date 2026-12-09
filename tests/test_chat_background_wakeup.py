@@ -7,6 +7,28 @@ from conftest import text_stream
 
 from zenagent.app.chat import ChatController
 from zenagent.events import AssistantEvent
+
+
+def gated_stream_late():
+    async def stream(model, messages, tools, options):
+        partial = AssistantMessage(
+            content=[TextContent(text="")],
+            provider="p",
+            model="m",
+            usage=Usage(),
+            stop_reason="pending",
+            timestamp=0,
+        )
+        yield AssistantEvent(type="start", partial=partial)
+        await asyncio.sleep(0.3)
+        partial.content[0].text = "done"
+        partial.stop_reason = "stop"
+        yield AssistantEvent(
+            type="text_delta", partial=partial, content_index=0, delta="done"
+        )
+        yield AssistantEvent(type="done", partial=partial, reason="stop")
+
+    return stream
 from zenagent.tools.jobs import Job, get_job_manager
 from zenagent.types import AssistantMessage, TextContent, Usage
 
@@ -102,7 +124,7 @@ async def test_wakeup_budget_is_spent_one_wakeup_at_a_time(
     runtime = await runtime_factory(stream_fn=text_stream("done"))
     chat = ChatController(runtime)
 
-    ids = [f"bg_cap_{i}" for i in range(chat.MAX_AUTO_WAKES + 2)]
+    ids = [f"bg_cap_{i}" for i in range(runtime.agent.MAX_AUTO_WAKES + 2)]
     for job_id in ids:
         cleanup_jobs.append(job_id)
         _finished_job(job_id)
@@ -113,7 +135,7 @@ async def test_wakeup_budget_is_spent_one_wakeup_at_a_time(
     delivered = [i for i in ids if get_job_manager()._jobs[i].delivered]
     assert len(delivered) == len(ids)
     # One restart carried them all, so exactly one unit of budget was spent.
-    assert chat._auto_wakes == 1
+    assert runtime.agent._wake_spent == 1
 
 
 async def test_the_injected_message_is_visible_in_the_transcript(
@@ -134,3 +156,58 @@ async def test_the_injected_message_is_visible_in_the_transcript(
 
     rendered = [view.text for view in chat.transcript if view.kind == "user"]
     assert any("<background-result" in text for text in rendered)
+
+
+async def test_a_job_finishing_after_the_run_ended_wakes_the_session(
+    runtime_factory, cleanup_jobs
+):
+    """The whole point of the feature: the run is already over.
+
+    A run-end scan cannot see a job that is still running when the turn ends;
+    the completion has to reach the controller.
+    """
+    runtime = await runtime_factory(stream_fn=text_stream("done"))
+    chat = ChatController(runtime)
+    cleanup_jobs.append("bg_late")
+    job = _finished_job("bg_late")
+    job.status = "running"  # started during the run, finishes only later
+
+    await chat.submit("go")
+    await _settle(chat)
+    assert job.delivered is False  # nothing to collect yet
+
+    job._buffer.add(b"late output\n")
+    job.status = "ok"
+    get_job_manager()._announce_finished(job)
+
+    await _settle(chat)
+    assert job.delivered is True
+    injected = [
+        message
+        for message in runtime.agent.messages
+        if getattr(message, "background", False)
+    ]
+    assert len(injected) == 1
+    assert "late output" in injected[0].content
+
+
+async def test_a_late_completion_is_ignored_while_a_run_is_in_flight(
+    runtime_factory, cleanup_jobs
+):
+    runtime = await runtime_factory(stream_fn=gated_stream_late())
+    chat = ChatController(runtime)
+    cleanup_jobs.append("bg_busy")
+    job = _finished_job("bg_busy")
+    job.status = "running"
+
+    task = asyncio.create_task(chat.submit("go"))
+    await asyncio.sleep(0.05)
+    assert chat.status.running is True
+
+    job.status = "ok"
+    get_job_manager()._announce_finished(job)
+    await asyncio.sleep(0.05)
+
+    assert job.delivered is False  # the live run owns it
+
+    await task

@@ -36,3 +36,55 @@ def test_mark_delivered_clears_it_and_ignores_unknown_ids():
     assert job.delivered is True
     assert manager.undelivered() == []
     manager.mark_delivered("nope")  # no raise
+
+
+def test_finish_hooks_fire_and_can_be_removed():
+    manager = JobManager()
+    job = _job("bg_1")
+    manager._jobs["bg_1"] = job
+    seen: list[str] = []
+
+    unsubscribe = manager.add_finish_hook(lambda finished: seen.append(finished.id))
+    manager._announce_finished(job)
+    assert seen == ["bg_1"]
+
+    unsubscribe()
+    manager._announce_finished(job)
+    assert seen == ["bg_1"]
+
+
+def test_a_raising_finish_hook_does_not_break_the_manager():
+    manager = JobManager()
+    job = _job("bg_1")
+    manager._jobs["bg_1"] = job
+    seen: list[str] = []
+
+    def boom(_job):
+        raise RuntimeError("hook failed")
+
+    manager.add_finish_hook(boom)
+    manager.add_finish_hook(lambda finished: seen.append(finished.id))
+
+    manager._announce_finished(job)  # must not raise
+
+    assert seen == ["bg_1"]
+
+
+def test_undelivered_filters_by_owner():
+    """Two live sessions share one manager; neither may see the other's output."""
+    from zenagent.agent import active_run
+
+    manager = JobManager()
+    own = _job("bg_a")
+    other = _job("bg_b")
+    # ``JobManager.start`` stamps the owning run; the helper builds the same
+    # shape without spawning, so the stamp is set here.
+    with active_run.bind("session-a"):
+        own.run_id = active_run.current_id()
+    with active_run.bind("session-b"):
+        other.run_id = active_run.current_id()
+    manager._jobs.update({"bg_a": own, "bg_b": other})
+
+    assert [job.id for job in manager.undelivered("session-a")] == ["bg_a"]
+    assert [job.id for job in manager.undelivered("session-b")] == ["bg_b"]
+    assert len(manager.undelivered()) == 2

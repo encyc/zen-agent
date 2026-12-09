@@ -33,15 +33,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from zenagent.agent import active_run
+from zenagent.agent.background_result import (
+    background_user_message,
+    render_background_result,
+)
 from zenagent.agent.guard import LOOP_GUARD_THRESHOLD
 from zenagent.agent.loop import AgentConfig, AgentState, agent_loop
 from zenagent.agent.protocol import AgentTool
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
 from zenagent.agent.task_registry import get_task_manager
-from zenagent.agent.background_result import (
-    background_user_message,
-    render_background_result,
-)
 from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AgentEvent
 from zenagent.providers.catalog import Model
@@ -130,6 +130,8 @@ class Agent:
         self._steering: list[str] = []
         self._follow_up: list[str] = []
         self._run: _Run | None = None
+        #: Wakeups already spent by the current user turn.
+        self._wake_spent = 0
         self._error_message: str | None = None
         self._termination_detail: str | None = None
 
@@ -254,6 +256,32 @@ class Agent:
             raise ValueError("cannot continue: the transcript is empty")
         await self._drive(None)
 
+    #: How many times one user turn may be restarted by finished background
+    #: work. A job that starts further jobs must not keep the session alive
+    #: forever; results past the budget wait for the next turn.
+    MAX_AUTO_WAKES = 3
+
+    async def wake_for_background_results(self) -> bool:
+        """Deliver finished background results; report whether to keep going.
+
+        The one place a wake is decided, so the run-end path and the
+        completion path cannot drift apart.
+        """
+        if self._wake_spent >= self.MAX_AUTO_WAKES:
+            return False
+        if not await self.inject_background_results():
+            return False
+        self._wake_spent += 1
+        return True
+
+    def _wake_owner(self) -> str:
+        """This agent's run identity, so it never collects another's output."""
+        return self.session_id or f"agent-{id(self)}"
+
+    def reset_wake_budget(self) -> None:
+        """A new user turn gets a fresh budget."""
+        self._wake_spent = 0
+
     async def inject_background_results(self) -> int:
         """Append finished background results to the transcript; return the count.
 
@@ -279,7 +307,7 @@ class Agent:
 
         messages: list[UserMessage] = []
         jobs = get_job_manager()
-        for job in jobs.undelivered():
+        for job in jobs.undelivered(self._wake_owner()):
             messages.append(
                 background_user_message(
                     render_background_result(
@@ -294,7 +322,7 @@ class Agent:
             )
             jobs.mark_delivered(job.id)
         tasks = get_task_manager()
-        for run in tasks.undelivered():
+        for run in tasks.undelivered(self._wake_owner()):
             messages.append(
                 background_user_message(
                     render_background_result(

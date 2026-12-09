@@ -75,3 +75,31 @@ async def test_wait_does_not_mark_a_running_run_delivered():
 
     assert returned.status == "running"
     assert returned.delivered is False
+
+
+async def test_kill_marks_a_terminal_run_delivered():
+    """The envelope is the kill's tool result, so it must not be injected too."""
+    manager = TaskManager()
+    run = _run("task_1")
+    manager._runs["task_1"] = run
+
+    killed = await manager.kill("task_1", grace_s=0.0)
+
+    assert killed.status != "running"
+    assert killed.delivered is True
+    assert manager.undelivered() == []
+
+
+def test_finish_hooks_fire_on_a_task():
+    manager = TaskManager()
+    run = _run("task_1")
+    manager._runs["task_1"] = run
+    seen: list[str] = []
+
+    unsubscribe = manager.add_finish_hook(lambda finished: seen.append(finished.task_id))
+    manager._announce_finished(run)
+    assert seen == ["task_1"]
+
+    unsubscribe()
+    manager._announce_finished(run)
+    assert seen == ["task_1"]
