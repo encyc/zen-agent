@@ -3,7 +3,7 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased
+## v0.20.3 — 2026-12-09
 
 **The desktop stops mangling non-ASCII text in every place it clips a preview to
 a character budget, and the leftmost pane — the conversation with the sidebar
@@ -25,6 +25,8 @@ list reports each job's state and opens its own output.**
   - An injected result is a `UserMessage` on the wire, so it used to render as a user bubble with the raw `<background-result>` markup in it. The view now parses the block into `background_job` / `background_status` / `background_meta` / `background_body`, and the store maps it to a work-step node. It therefore folds into the turn's process group beside the other steps — header (`后台任务 bg_7 ✓ 已完成 · exit 0 · 42.00s`) plus a monospace log tail on expand — and the raw tags never reach the conversation. `background` rows written by an older build keep the whole block in `text`, so replay still renders.
   - **One job is one card.** The dispatch row (`bash async` / `task async`) already carries the job id, so it is drawn as the job's card from the moment it starts — `后台任务 bg_7 ◐ 运行中` — and the result folds into that same row when the job reports, instead of a second card appearing at the far end of the turn. A result whose dispatch is not on screen (an older session, another transcript) stays a card of its own. The live event and the replayed transcript both go through the same pairing, in `desktop/src/state/chatStore.ts`.
   - The overview's job list was a dead end: rows carried no state and clicking one opened the terminal. Rows now show a status glyph, elapsed time (running) or duration and exit code (finished), **running work first**, and clicking a row opens that job's own output in place. Output is deliberately not in the status frame — 32 retained jobs of up to 30 KB each would bloat every push — so a new `job_output` op fetches one job's text when the row opens, which is also when it has to be current. No new i18n keys: the strings reuse the existing subagent-state and tool-state entries.
+- **A result that arrived while the turn was live still drew as a user bubble（`zenagent/cli/rpc/codec.py`、`desktop/src/state/chatStore.ts`）.**
+  - The transcript and the live `message_start` event are two different payloads for the same message, and only the first one was taught about `background`: the codec's projection emitted `steering` and `goal` but dropped the four new fields, and the store pushed a `user` node for **any** user-role `message_start`. A replayed session therefore showed the card while a result landing mid-turn showed the raw `<background-result>` block. Both paths now build the node through one `backgroundNode()` helper, and the projection parses the block from the whole message rather than the bounded `text` tail it keeps — that tail would have dropped the opening tag and every attribute with it.
 - **The tool docs now say what waiting costs (`zenagent/prompts/blocks/tools/{wait,bash,task}.md`).**
   - `wait` states that it costs the whole turn — no tokens, no other tool — and that a finished result also arrives on its own, so it is only worth waiting when the next step depends on it. `bash` warns that a short, deterministic command is faster in the foreground. `task` says a dispatch does not need an immediate `wait`.
 
