@@ -41,6 +41,10 @@ export interface BridgeState extends PluginMockState, AutomationMockState, Trans
   /** The ledger skeleton the transcript answer carries (runs/retries/branches). */
   trace?: Record<string, unknown>
   subagents?: Record<string, unknown>[]
+  /** Background jobs the overview lists (identity + state, never output). */
+  jobs?: Record<string, unknown>[]
+  /** Per-job captured output, answered by the `job_output` op. */
+  jobOutputs?: Record<string, string>
   subagentTranscripts?: Record<string, unknown[]>
   todos?: Record<string, unknown>[]
   tools?: { name: string; description: string; approval: string }[]

@@ -31,6 +31,7 @@ const handleStatus: BridgeHandler = (ctx, payload) => {
     pending: state.pending,
     continuing: state.continuing ?? 0,
     subagents: state.subagents ?? [],
+    jobs: state.jobs ?? [],
     todos: state.todos ?? [],
     context_used: 32000,
     context_window: 128000,
@@ -53,6 +54,26 @@ const handleFollowUp: BridgeHandler = (ctx, payload) => {
   // `rpc_send` already records the request; only track the count here.
   ctx.state.continuing = (ctx.state.continuing ?? 0) + 1
   return { type: 'result', id: payload.id, ok: true }
+}
+
+const handleJobOutput: BridgeHandler = (ctx, payload) => {
+  const jobId = String(payload.job_id ?? '')
+  const jobs = (ctx.state.jobs ?? []) as Record<string, unknown>[]
+  const job = jobs.find((entry) => entry.id === jobId)
+  if (job === undefined) {
+    return { type: 'error', id: payload.id, message: `unknown job: ${jobId}` }
+  }
+  return {
+    type: 'result',
+    id: payload.id,
+    ok: true,
+    job_id: jobId,
+    status: job.status,
+    command: job.command,
+    output: ctx.state.jobOutputs?.[jobId] ?? '',
+    exit_code: job.exit_code ?? null,
+    duration_ms: job.duration_ms ?? null,
+  }
 }
 
 const handleTranscript: BridgeHandler = (ctx, payload) =>
@@ -126,6 +147,7 @@ export const chatHandlers: Record<string, BridgeHandler> = {
   follow_up: handleFollowUp,
   transcript: handleTranscript,
   subagent_transcript: handleSubagentTranscript,
+  job_output: handleJobOutput,
   models: handleModels,
   terminal: handleTerminal,
   ask: handleAsk,
