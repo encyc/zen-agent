@@ -254,7 +254,7 @@ class Agent:
             raise ValueError("cannot continue: the transcript is empty")
         await self._drive(None)
 
-    def inject_background_results(self) -> int:
+    async def inject_background_results(self) -> int:
         """Append finished background results to the transcript; return the count.
 
         A background job whose output nobody waited for still owes the model
@@ -262,6 +262,11 @@ class Agent:
         that ended *informed*. Each result enters as a bounded, provenance
         marked message — never as something the user said — and is marked
         delivered so a later ``wait`` cannot deliver it a second time.
+
+        The message is announced like any other: the transcript view and the
+        session file are driven by ``message_start``/``message_end``, so
+        appending silently would leave the wakeup invisible on screen and
+        absent from a resumed session.
 
         Idle only: results that land mid-run belong to that run's own tools,
         which read them through ``wait``.
@@ -272,10 +277,10 @@ class Agent:
         # imports this module at load time.
         from zenagent.tools.jobs import get_job_manager
 
-        injected = 0
+        messages: list[UserMessage] = []
         jobs = get_job_manager()
         for job in jobs.undelivered():
-            self._state.messages.append(
+            messages.append(
                 background_user_message(
                     render_background_result(
                         job_id=job.id,
@@ -288,10 +293,9 @@ class Agent:
                 )
             )
             jobs.mark_delivered(job.id)
-            injected += 1
         tasks = get_task_manager()
         for run in tasks.undelivered():
-            self._state.messages.append(
+            messages.append(
                 background_user_message(
                     render_background_result(
                         job_id=run.task_id,
@@ -302,8 +306,13 @@ class Agent:
                 )
             )
             tasks.mark_delivered(run.task_id)
-            injected += 1
-        return injected
+        for message in messages:
+            self._state.messages.append(message)
+            await self._dispatch(
+                AgentEvent(type="message_start", message=message)
+            )
+            await self._dispatch(AgentEvent(type="message_end", message=message))
+        return len(messages)
 
     def replace_messages(self, messages: list[Message]) -> None:
         """Replace the whole transcript (used by ``--resume`` and ``/compact``)."""

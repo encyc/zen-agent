@@ -243,6 +243,10 @@ class TaskManager:
                 await asyncio.wait_for(
                     run._done.wait(), timeout=max(float(timeout_s), 0.0)
                 )
+        if run.status != "running":
+            # The envelope just entered the transcript as this tool result, so
+            # a later run end must not inject it again as a background message.
+            run.delivered = True
         return run
 
     async def close(self) -> None:

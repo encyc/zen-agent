@@ -53,3 +53,25 @@ def test_delivered_is_independent_of_spend_reported():
 
     assert run.delivered is False
     assert [r.task_id for r in manager.undelivered()] == ["task_1"]
+
+
+async def test_wait_marks_a_finished_run_delivered():
+    manager = TaskManager()
+    run = _run("task_1")
+    manager._runs["task_1"] = run
+
+    returned = await manager.wait("task_1", timeout_s=0.01)
+
+    assert returned.delivered is True
+    assert manager.undelivered() == []
+
+
+async def test_wait_does_not_mark_a_running_run_delivered():
+    manager = TaskManager()
+    run = _run("task_1", status="running")
+    manager._runs["task_1"] = run
+
+    returned = await manager.wait("task_1", timeout_s=0.01)
+
+    assert returned.status == "running"
+    assert returned.delivered is False

@@ -796,7 +796,7 @@ class ChatController:
             if (
                 termination == "stop"
                 and self._auto_wakes < self.MAX_AUTO_WAKES
-                and self.runtime.agent.inject_background_results()
+                and await self.runtime.agent.inject_background_results()
             ):
                 self._auto_wakes += 1
                 continuation = True

@@ -114,3 +114,23 @@ async def test_wakeup_budget_is_spent_one_wakeup_at_a_time(
     assert len(delivered) == len(ids)
     # One restart carried them all, so exactly one unit of budget was spent.
     assert chat._auto_wakes == 1
+
+
+async def test_the_injected_message_is_visible_in_the_transcript(
+    runtime_factory, cleanup_jobs
+):
+    """The TUI and the session file are event-driven.
+
+    A wakeup the user cannot see restarts the run with no visible cause, and a
+    resumed session would replay an answer whose input is missing.
+    """
+    runtime = await runtime_factory(stream_fn=text_stream("done"))
+    chat = ChatController(runtime)
+    cleanup_jobs.append("bg_visible")
+    _finished_job("bg_visible")
+
+    await chat.submit("go")
+    await _settle(chat)
+
+    rendered = [view.text for view in chat.transcript if view.kind == "user"]
+    assert any("<background-result" in text for text in rendered)
