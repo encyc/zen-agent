@@ -755,6 +755,30 @@ def test_serialize_event_keeps_the_final_message_and_tool_details():
     assert payload["assistant_event"]["error"] == "provider exploded"
 
 
+def test_tool_details_stay_parseable_when_they_carry_a_whole_file():
+    """A cut JSON blob parses to nothing, and the card loses its diff."""
+    from types import SimpleNamespace
+
+    from zenagent.cli.rpc import serialize_event
+    from zenagent.types import TextContent
+
+    result = SimpleNamespace(
+        content=[TextContent(text="edited /tmp/agent.py: replaced 1 occurrence")],
+        details={
+            "path": "/tmp/agent.py",
+            "diff": "@@ -1,1 +1,1 @@\n-old\n+new",
+            "old_text": "x" * 60_000,
+            "new_text": "y" * 60_000,
+        },
+    )
+    payload = serialize_event(
+        AgentEvent(type="tool_execution_end", tool_name="edit_file", result=result)
+    )
+    details = json.loads(payload["details"])
+    assert details["diff"] == "@@ -1,1 +1,1 @@\n-old\n+new"
+    assert details["details_truncated"] is True
+
+
 async def test_prompt_failure_is_reported_with_its_error_text(runtime_factory):
     from zenagent.events import AssistantEvent
     from zenagent.types import AssistantMessage, TextContent, Usage

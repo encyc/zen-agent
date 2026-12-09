@@ -11,6 +11,10 @@ frame once the session sidebar is collapsed.**
 
 ### Fixed
 
+- **一次 `edit_file`/`write_file` 的卡片退回成 Input/Output 的原始 JSON，看不到改了什么（`zenagent/cli/rpc/codec.py`、`zenagent/app/records.py`、`desktop/src/ui/chat/ToolRowView.tsx`）.**
+  - 实时帧把 `details` 序列化后按 4000 字符硬切（`json.dumps(details)[:4000]`）。`edit_file`/`write_file` 的 details 里带着整份 `old_text`/`new_text`，几乎必然超过这个界，切出来的是**非法 JSON**，前端 `JSON.parse` 抛错后整个 `details` 变空，`diff` 也就没了——卡片于是落到 Input/Output 兜底。改为按字段裁剪（复用 `bound_details`），发出去的永远是合法 JSON。
+  - 历史回放同病：`bound_details` 超限时第一个丢的就是 `diff`，而真正占体积的 `old_text`/`new_text` 反而留着。现在先丢最大字段，`diff` 最后才丢，且丢之前先按整行缩短并置 `diff_truncated`。
+  - 卡片里的 diff 正文换成 `rightbar/DiffBlock`：带新旧行号 gutter、`@@` hunk 头和 +/- 着色的 git 风格，不再是只有标记的简化版。
 - **Tool cards rendered a truncated command preview as `=== ◆◆ ping.pe`（`desktop/src/shared/text.ts`、`desktop/src/state/chatStore.ts`、`desktop/src/ui/chat/ToolRowView.tsx`、`desktop/src/ui/trace/TraceRow.tsx`、`desktop/src/ui/chat/thinkingPreview.ts`、`desktop/src/ui/rightbar/MemoryPanel.tsx`、`desktop/src/ui/chat/ConversationMinimap.tsx`）.**
   - `chatStore` clipped a tool call's raw arguments with `slice(0, 137)`, and `String.prototype.slice` counts UTF-16 code units. Whenever the budget landed between the two halves of a surrogate pair — emoji, or a CJK Extension B character, both routine in Chinese prose — the kept half was a lone surrogate and every renderer drew it as a replacement character. The same `slice` idiom appeared in six other previews, so the copy-out of a command carried the damage too: this was not cosmetic. The collapsed card then falls back to `argsPreview` only when `args.command`/`args.path`/`args.query` is missing, which is why the damage showed on the JSON fallback and on any card whose summary text was cut.
   - New `shared/text.ts` clips by **code point** (`clip`, `clipTail`, `textLength`, with the ellipsis charged against the same budget), and all seven call sites route through it. Budgets are unchanged — 140 / 96 / 160 / 120 / 60, and the 8000-character output tail — only the unit they count.

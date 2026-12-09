@@ -107,6 +107,31 @@ def test_huge_details_are_capped():
     assert record["details"]["details_truncated"] is True
 
 
+def test_bounding_drops_the_file_text_before_the_diff():
+    """A card renders the diff; the whole-file pair is what has to go."""
+    details = {
+        "path": "/tmp/agent.py",
+        "diff": "@@ -1,1 +1,1 @@\n-old\n+new",
+        "old_text": "x" * records.TOOL_DETAILS_LIMIT,
+        "new_text": "y" * records.TOOL_DETAILS_LIMIT,
+    }
+    record = records.tool_end("c1", "edit_file", 1, False, details)
+    bounded = record["details"]
+    assert bounded["diff"] == details["diff"]
+    assert "old_text" not in bounded and "new_text" not in bounded
+    assert bounded["details_truncated"] is True
+
+
+def test_bounding_shortens_a_diff_that_alone_exceeds_the_cap():
+    diff = "\n".join(f"+{'x' * 200} {index}" for index in range(400))
+    record = records.tool_end("c1", "edit_file", 1, False, {"diff": diff})
+    bounded = record["details"]
+    assert len(bounded["diff"]) < len(diff)
+    assert bounded["diff"].startswith("+")
+    assert bounded["diff_truncated"] is True
+    assert len(str(bounded)) <= records.TOOL_DETAILS_LIMIT * 2
+
+
 def test_rewrite_keeps_unknown_record_kinds():
     """P2: a newer version's record kinds must survive undo/retry rewrites.
 

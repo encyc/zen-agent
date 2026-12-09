@@ -47,7 +47,8 @@ runtime / 进程，再恢复。两个终端不能同时 `--resume` 同一个会�
 - `mode`：bootstrap 时的初始权限模式，以及每次 `/mode` 切换——`mode`（auto/plan/ask）。旧记录里可能残留已删除的 `zen` 值，它只是历史数据，不再对应任何模式。
 - `tool_end`：每次工具调用结束写一条——`call_id`、`tool_name`、`duration_ms`、
   `is_error`、`details`（`details` 序列化上限 16 KiB；`diff` 先按 400 行截断，
-  仍超限则先丢 `diff`，再逐个丢最大字段，并置 `diff_truncated`/`details_truncated`）。
+  仍超限则先逐个丢最大字段（`old_text`/`new_text` 这类整份文件），`diff` 最后才丢，
+  并置 `diff_truncated`/`details_truncated`）。
   重写/分叉/撤销时只携带“保留消息里仍有该 `call_id`”的记录；`/shake tools`
   不携带（它本就是要丢掉这些负载）。
 - `compaction`：每次 `/compact`（含自动压缩）在新文件、摘要之前写一条——

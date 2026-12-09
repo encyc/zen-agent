@@ -15,6 +15,7 @@ import { clip, clipTail, textLength } from '../../shared/text.ts'
 import { readImageTarget } from './readImagePreview'
 import { ChartCard } from './ChartCard'
 import { ImageLightbox } from './ImageLightbox'
+import { DiffBlock } from '../rightbar/DiffBlock'
 import {
   ActivityIcon,
   BotIcon,
@@ -33,7 +34,6 @@ import { toolCue } from '../toolState'
 import { CopyAction } from './TurnActions'
 import css from './ToolRowView.module.css'
 
-const DIFF_MAX_LINES = 400
 const OUTPUT_MAX_CHARS = 8000
 const ARGS_BODY_LIMIT = 4000
 
@@ -115,32 +115,15 @@ function summaryFor(node: ToolNode): string {
   }
 }
 
-interface DiffLine {
-  kind: 'add' | 'del' | 'ctx' | 'meta'
-  text: string
-}
-
-function parseDiff(diff: string): { lines: DiffLine[]; added: number; removed: number; truncated: boolean } {
-  const rawLines = diff.split('\n')
-  const lines: DiffLine[] = []
+function diffStat(diff: string): { added: number; removed: number } {
   let added = 0
   let removed = 0
-  for (const raw of rawLines.slice(0, DIFF_MAX_LINES)) {
-    if (raw.startsWith('+++') || raw.startsWith('---')) {
-      lines.push({ kind: 'meta', text: raw })
-    } else if (raw.startsWith('+')) {
-      lines.push({ kind: 'add', text: raw.slice(1) })
-      added += 1
-    } else if (raw.startsWith('-')) {
-      lines.push({ kind: 'del', text: raw.slice(1) })
-      removed += 1
-    } else if (raw.startsWith('@@')) {
-      lines.push({ kind: 'meta', text: raw })
-    } else {
-      lines.push({ kind: 'ctx', text: raw.startsWith(' ') ? raw.slice(1) : raw })
-    }
+  for (const raw of diff.split('\n')) {
+    if (raw.startsWith('+++') || raw.startsWith('---')) continue
+    if (raw.startsWith('+')) added += 1
+    else if (raw.startsWith('-')) removed += 1
   }
-  return { lines, added, removed, truncated: rawLines.length > DIFF_MAX_LINES }
+  return { added, removed }
 }
 
 export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode }) {
@@ -158,7 +141,7 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
   // child's conversation is too wide for the folded process body.
   const expandable = !running && !isTask
   const hasDiff = node.diff !== null
-  const diff = useMemo(() => (hasDiff ? parseDiff(node.diff ?? '') : null), [hasDiff, node.diff])
+  const diff = useMemo(() => (hasDiff ? diffStat(node.diff ?? '') : null), [hasDiff, node.diff])
   // The tail matters (a failure's cause is the last line), so the cut is at
   // the front — still by code point, so a cut emoji never renders as ◆.
   const output = node.resultText
@@ -340,16 +323,8 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
                 <span className={css.ioLabel}>{t('tool.diff')}</span>
                 <CopyAction text={node.diff ?? ''} />
               </div>
-              <div className={css.diffBlock} data-selectable>
-                {diff.lines.map((line, index) => (
-                  <div key={index} className={css.diffLine} data-kind={line.kind}>
-                    <span className={css.diffMarker}>
-                      {line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ''}
-                    </span>
-                    <span className={css.diffText}>{line.text || ' '}</span>
-                  </div>
-                ))}
-                {diff.truncated && <div className={css.diffLine}>…</div>}
+              <div className={css.diffScroll} data-selectable>
+                <DiffBlock diff={node.diff ?? ''} />
               </div>
             </div>
           )}

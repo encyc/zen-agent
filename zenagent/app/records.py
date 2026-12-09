@@ -51,6 +51,7 @@ __all__ = [
     "automation_claim",
     "automation_origin",
     "automation_start",
+    "bound_details",
     "branch",
     "branch_window",
     "cached_origin",
@@ -313,8 +314,25 @@ def _json_size(value: object) -> int:
     return len(json.dumps(value, ensure_ascii=False, default=str))
 
 
-def _bound_details(details: dict | None) -> dict:
-    """Bound a tool's UI details: diff line cap, then a serialized size cap."""
+def _clip_diff(diff: str, budget: int) -> str:
+    """Whole leading lines of ``diff`` that still serialize inside ``budget``."""
+    kept: list[str] = []
+    size = 2
+    for line in diff.splitlines():
+        size += len(json.dumps(line, ensure_ascii=False)) + 1
+        if size > budget:
+            break
+        kept.append(line)
+    return "\n".join(kept)
+
+
+def bound_details(details: dict | None) -> dict:
+    """Bound a tool's UI details: diff line cap, then a serialized size cap.
+
+    The diff is what the cards draw, so it goes last and only shortened:
+    ``edit_file``/``write_file`` also carry the whole ``old_text``/``new_text``
+    pair, and those are dropped first so a large file keeps its diff.
+    """
     data = dict(details or {})
     diff = data.get("diff")
     if isinstance(diff, str):
@@ -322,24 +340,32 @@ def _bound_details(details: dict | None) -> dict:
         if len(lines) > TOOL_DIFF_MAX_LINES:
             data["diff"] = "\n".join(lines[:TOOL_DIFF_MAX_LINES])
             data["diff_truncated"] = True
-    while _json_size(data) > TOOL_DETAILS_LIMIT and data:
-        if "diff" in data:
-            data.pop("diff")
-            data["diff_truncated"] = True
-            continue
+    while _json_size(data) > TOOL_DETAILS_LIMIT:
         key = max(
             (
                 name
                 for name in data
-                if name not in ("diff_truncated", "details_truncated")
+                if name != "diff"
+                and name not in ("diff_truncated", "details_truncated")
             ),
             key=lambda name: _json_size(data[name]),
             default=None,
         )
-        if key is None:
-            break
-        data.pop(key)
-        data["details_truncated"] = True
+        if key is not None:
+            data.pop(key)
+            data["details_truncated"] = True
+            continue
+        current = data.get("diff")
+        if not isinstance(current, str):
+            data.pop("diff", None)
+            data["diff_truncated"] = True
+            continue
+        clipped = _clip_diff(current, TOOL_DETAILS_LIMIT // 2)
+        if clipped == current:
+            data.pop("diff")
+        else:
+            data["diff"] = clipped
+        data["diff_truncated"] = True
     return data
 
 
@@ -359,7 +385,7 @@ def tool_end(
     }
     if duration_ms is not None:
         record["duration_ms"] = int(duration_ms)
-    bounded = _bound_details(details)
+    bounded = bound_details(details)
     if bounded:
         record["details"] = bounded
     return record
