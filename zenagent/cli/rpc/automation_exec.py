@@ -78,9 +78,8 @@ async def begin(
 ) -> LiveRun:
     """Start one round: session, slot, unattended switch, prompt.
 
-    Raises ``Refusal(code="project_busy")`` when no slot is free (the
-    scheduler queues), and ``RunSetupError`` when the project or the session
-    cannot be prepared or the task's model cannot be resolved.
+    Raises ``RunSetupError`` when the project or the session cannot be
+    prepared or the task's model cannot be resolved.
     """
     session = await asyncio.to_thread(prepare_run_session, task, task.run_count + 1, now)
 

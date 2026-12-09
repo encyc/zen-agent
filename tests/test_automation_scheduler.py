@@ -46,13 +46,12 @@ def _task(project, title="日报", schedule="every 1m", **changes):
     return Task(**fields)
 
 
-async def _ready_host(tmp_path, monkeypatch, *, stream=None, max_slots=4):
+async def _ready_host(tmp_path, monkeypatch, *, stream=None):
     project = tmp_path / "proj"
     project.mkdir(parents=True, exist_ok=True)
     host, writes = await make_host(
         tmp_path,
         monkeypatch,
-        max_slots=max_slots,
         prepare=real_prepare(stream or sequenced_stream(["结论"])),
     )
     return host, writes, project
@@ -152,35 +151,6 @@ async def test_stop_run_records_stopped(tmp_path, monkeypatch, app_env):
         await wait_until(lambda: not scheduler.in_flight())
         assert RunLog().history(task.id)[0].status == "stopped"
         assert await scheduler.stop_run(task.id) is False  # nothing left to stop
-    finally:
-        gate.set()
-        await scheduler.stop()
-
-
-async def test_no_free_slot_queues_then_runs_when_one_frees(
-    tmp_path, monkeypatch, app_env
-):
-    stream, gate = gated_hanging_stream()
-    host, _writes, project = await _ready_host(
-        tmp_path, monkeypatch, stream=stream, max_slots=1
-    )
-    # Pin the only slot with an interactive run parked on the gate.
-    await host.active.chat.submit("占用")
-    TaskStore().add(_task(project))
-    scheduler = AutomationScheduler(host, settle_grace_s=2.0)
-    try:
-        started = await scheduler.tick()
-        assert started == 0
-        queue = scheduler.queued()
-        assert len(queue) == 1 and queue[0].reason == "no-slot"
-        # The user's run ends; the slot frees; the next tick launches the round.
-        gate.set()
-        await wait_until(lambda: not host.active.pinned, what="slot free")
-        started = await scheduler.tick()
-        assert started == 1
-        assert scheduler.queued() == []
-        await wait_until(lambda: not scheduler.in_flight())
-        assert RunLog().history(_first_task_id())[0].status == "done"
     finally:
         gate.set()
         await scheduler.stop()

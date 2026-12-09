@@ -113,13 +113,12 @@ async def host_env(tmp_path, monkeypatch):
     prepared = await fake_prepare(RuntimeOptions(root=alpha))
     slot = RuntimeSlot.adopt(prepared, write_line=_collect(writes))
 
-    def build(max_slots: int = 4) -> RpcHost:
+    def build() -> RpcHost:
         return RpcHost(
             initial=slot,
             options=RuntimeOptions(root=alpha),
             read_line=None,
             write_line=_collect(writes),
-            max_slots=max_slots,
         )
 
     return SimpleNamespace(
@@ -214,8 +213,9 @@ async def test_close_falls_back_to_the_most_recent_resident(host_env):
     assert host.active.key == project_key(host_env.alpha)
 
 
-async def test_lru_eviction_drops_the_oldest_idle_slot(host_env):
-    host = host_env.build(max_slots=2)
+async def test_opening_another_project_keeps_every_resident_slot(host_env):
+    """No capacity: a project's runtime stays until it is closed or the host exits."""
+    host = host_env.build()
     await call(
         host,
         host_env.writes,
@@ -228,14 +228,16 @@ async def test_lru_eviction_drops_the_oldest_idle_slot(host_env):
         {"type": "project", "op": "open", "root": str(host_env.gamma), "id": "g"},
     )
     assert list(host.slots) == [
+        project_key(host_env.alpha),
         project_key(host_env.beta),
         project_key(host_env.gamma),
     ]
-    assert alpha_runtime.closed is True
+    assert alpha_runtime.closed is False
 
 
-async def test_eviction_refuses_when_every_slot_is_pinned(host_env):
-    host = host_env.build(max_slots=2)
+async def test_a_fully_pinned_pool_never_blocks_opening_another_project(host_env):
+    """Every slot may be running; a project open still succeeds."""
+    host = host_env.build()
     await call(
         host,
         host_env.writes,
@@ -248,9 +250,10 @@ async def test_eviction_refuses_when_every_slot_is_pinned(host_env):
         host_env.writes,
         {"type": "project", "op": "open", "root": str(host_env.gamma), "id": "g"},
     )
-    assert frame["type"] == "error"
-    assert frame["code"] == "project_busy"
-    assert len(host.slots) == 2
+    assert frame["type"] == "result"
+    assert frame["ok"] is True
+    assert len(host.slots) == 3
+    assert project_key(host_env.gamma) in host.slots
 
 
 async def test_relocate_refuses_a_resident_project_and_delegates_otherwise(

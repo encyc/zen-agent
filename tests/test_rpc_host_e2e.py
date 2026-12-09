@@ -80,7 +80,6 @@ async def host(monkeypatch, tmp_path):
         read_line=None,
         write_line=_collect(writes),
         assume_yes=True,
-        max_slots=2,
     )
     try:
         yield instance, writes, alpha, beta, gamma, tmp_path
@@ -171,7 +170,8 @@ async def test_close_releases_the_project_and_relocate_then_succeeds(host):
     assert moved["moved"] is True
 
 
-async def test_lru_caps_residents(host):
+async def test_opening_projects_keeps_every_resident_slot(host):
+    """No capacity: an opened project stays until it is closed or the app exits."""
     instance, writes, alpha, beta, gamma, _ = host
     await call(
         instance, writes, {"type": "project", "op": "open", "root": str(beta), "id": "b"}
@@ -179,9 +179,8 @@ async def test_lru_caps_residents(host):
     await call(
         instance, writes, {"type": "project", "op": "open", "root": str(gamma), "id": "g"}
     )
-    assert project.project_key(alpha) not in instance.slots
-    assert project.project_key(beta) in instance.slots
-    assert project.project_key(gamma) in instance.slots
+    for root in (alpha, beta, gamma):
+        assert project.project_key(root) in instance.slots
 
 
 async def test_transcript_of_an_unserved_session_reads_its_file(host):

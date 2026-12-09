@@ -12,10 +12,10 @@ from zenagent.cli.rpc.errors import Refusal
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.cli.rpc.slot_pool import (
     WARM_S,
-    evict_cold_warm_slots,
     release_private_slot,
     slot_is_claimed,
     spawn_private_slot,
+    sweep_idle_slots,
     take_warm_slot,
 )
 
@@ -38,23 +38,19 @@ async def test_a_private_slot_never_becomes_active(tmp_path, monkeypatch):
     assert slot.runtime.session.path == session.resolve()
 
 
-async def test_a_private_slot_needs_a_free_slot(tmp_path, monkeypatch):
-    host, _writes = await make_host(tmp_path, monkeypatch, max_slots=2)
+async def test_a_private_slot_spawns_even_when_every_slot_is_pinned(
+    tmp_path, monkeypatch
+):
+    host, _writes = await make_host(tmp_path, monkeypatch)
     project = tmp_path / "alpha"
     session = _session_file(project / "sessions")
-    # Pin every slot (a run owns each), then fill the pool to capacity.
+    # Every resident slot is owned by a run; the host has no capacity limit,
+    # so an unattended round still gets one of its own.
     for slot in host.slots.values():
         slot.chat.busy = True
-    spawned = []
-    while len(host.slots) < 2:
-        slot = await spawn_private_slot(host, project, session)
-        slot.chat.busy = True
-        spawned.append(slot)
-    with pytest.raises(Refusal) as excinfo:
-        await spawn_private_slot(host, project, session)
-    assert excinfo.value.code == "project_busy"
-    for slot in spawned:
-        slot.chat.busy = False
+    private = await spawn_private_slot(host, project, session)
+    assert private.chat.busy is False
+    assert private in host.slots.values()
 
 
 async def test_spawn_refuses_a_missing_session(tmp_path, monkeypatch):
@@ -202,7 +198,9 @@ async def test_slot_is_claimed_only_after_activation(tmp_path, monkeypatch):
     assert slot_is_claimed(host, private) is False
 
 
-async def test_release_keeps_a_warm_slot_then_evicts_it(tmp_path, monkeypatch):
+async def test_release_keeps_a_warm_slot_then_the_sweep_closes_it(
+    tmp_path, monkeypatch
+):
     host, _writes = await make_host(tmp_path, monkeypatch)
     project = tmp_path / "alpha"
     session = _session_file(project / "sessions")
@@ -212,11 +210,44 @@ async def test_release_keeps_a_warm_slot_then_evicts_it(tmp_path, monkeypatch):
     assert slot.key in host.slots  # kept warm
     assert take_warm_slot(host, project) is slot
 
-    # The warm slot goes cold past its deadline and is then evicted.
-    evicted = await evict_cold_warm_slots(host, now=_monotonic_later(WARM_S + 1))
-    assert evicted == 1
+    # The sweeper starts the idle clock, then closes it once the window passes.
+    t0 = 1000.0
+    assert await sweep_idle_slots(host, now=t0) == 0
+    assert await sweep_idle_slots(host, now=t0 + WARM_S - 1) == 0
+    assert await sweep_idle_slots(host, now=t0 + WARM_S + 1) == 1
     assert slot.key not in host.slots
     assert take_warm_slot(host, project) is None
+
+
+async def test_the_sweep_never_closes_a_claimed_or_busy_slot(
+    tmp_path, monkeypatch
+):
+    host, _writes = await make_host(tmp_path, monkeypatch)
+    project = tmp_path / "alpha"
+    session = _session_file(project / "sessions")
+    claimed = next(iter(host.slots.values()))  # the active slot is the person's
+    busy = await spawn_private_slot(host, project, session)
+    busy.chat.busy = True
+
+    t0 = 2000.0
+    assert await sweep_idle_slots(host, now=t0) == 0
+    assert await sweep_idle_slots(host, now=t0 + WARM_S * 10) == 0
+    assert claimed.key in host.slots
+    assert busy.key in host.slots
+
+
+async def test_an_idle_private_slot_gives_memory_back_after_the_window(
+    tmp_path, monkeypatch
+):
+    host, _writes = await make_host(tmp_path, monkeypatch)
+    project = tmp_path / "alpha"
+    session = _session_file(project / "sessions")
+    slot = await spawn_private_slot(host, project, session)
+
+    t0 = 3000.0
+    assert await sweep_idle_slots(host, now=t0) == 0
+    assert await sweep_idle_slots(host, now=t0 + WARM_S + 1) == 1
+    assert slot.key not in host.slots
 
 
 async def test_a_claimed_slot_is_never_released(tmp_path, monkeypatch):
@@ -227,9 +258,3 @@ async def test_a_claimed_slot_is_never_released(tmp_path, monkeypatch):
     host.slots.activate(slot)  # the user opened this session
     await release_private_slot(host, slot, keep_warm_s=0)
     assert slot.key in host.slots
-
-
-def _monotonic_later(delta_s):
-    import time
-
-    return time.monotonic() + delta_s

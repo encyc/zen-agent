@@ -113,7 +113,7 @@ def fake_prepare_factory(opened: dict[str, _Runtime] | None = None):
 
 
 async def make_host(
-    tmp_path, monkeypatch=None, *, max_slots: int = 4, prepare=None
+    tmp_path, monkeypatch=None, *, prepare=None
 ) -> tuple[RpcHost, list[dict]]:
     """An ``RpcHost`` with one resident slot plus the frames it writes.
 
@@ -143,7 +143,6 @@ async def make_host(
         options=RuntimeOptions(root=project),
         read_line=None,
         write_line=write,
-        max_slots=max_slots,
     )
     _CREATED_HOSTS.append(host)
     return host, writes

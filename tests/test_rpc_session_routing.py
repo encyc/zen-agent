@@ -158,13 +158,12 @@ async def host_env(tmp_path, monkeypatch):
     prepared = await fake_prepare(RuntimeOptions(root=alpha))
     slot = RuntimeSlot.adopt(prepared, write_line=_collect(writes))
 
-    def build(max_slots: int = 4) -> RpcHost:
+    def build() -> RpcHost:
         return RpcHost(
             initial=slot,
             options=RuntimeOptions(root=alpha),
             read_line=None,
             write_line=_collect(writes),
-            max_slots=max_slots,
         )
 
     return SimpleNamespace(

@@ -1,12 +1,15 @@
-"""Resident-slot bookkeeping: capacity, LRU, active routing, teardown.
+"""Resident-slot bookkeeping: active routing, LRU order, teardown.
 
 One process can serve several projects (and several sessions of one project)
-at a time. That policy — how many runtimes stay resident, which slot a
-project's requests land on, which idle slot is evicted when the cap is hit,
-and what "the last one" means after a close — has nothing to do with the
-JSONL wire. It lives here so another host (a daemon, a bot, a test double)
-can reuse it instead of copying ``cli/rpc/host.py`` (the gap recorded under
-P1.5 in ``docs/frontend-matrix.md``).
+at a time. That policy — which slot a project's requests land on, which slot
+is most recent, and what "the last one" means after a close — has nothing to
+do with the JSONL wire. It lives here so another host (a daemon, a bot, a
+test double) can reuse it instead of copying ``cli/rpc/host.py`` (the gap
+recorded under P1.5 in ``docs/frontend-matrix.md``).
+
+There is no capacity: a slot exists because someone opened a session, and it
+stays resident until its project is closed or the host shuts down. The
+machine — not a constant — decides how many runtimes fit.
 
 The registry never builds a runtime and never imports the RPC layer: a slot
 is anything matching :class:`Resident` (a key, a project key, a session path,
@@ -15,9 +18,8 @@ takes the factory, so the RPC host keeps ``prepare`` /
 ``RuntimeSlot.adopt`` / approval wiring while a different host supplies a
 different factory.
 
-What stays in the host: parsing a request into a target, formatting frames,
-and translating :class:`SlotsBusy` into its wire refusal. Move policy here,
-not the protocol.
+What stays in the host: parsing a request into a target and formatting frames.
+Move policy here, not the protocol.
 """
 
 from __future__ import annotations
@@ -35,22 +37,9 @@ from pathlib import Path
 from typing import Generic, Protocol, TypeVar
 
 __all__ = [
-    "DEFAULT_MAX_SLOTS",
     "Resident",
     "SlotRegistry",
-    "SlotsBusy",
 ]
-
-#: Idle projects beyond this are evicted LRU (audit: cap, never unbounded).
-DEFAULT_MAX_SLOTS = 4
-
-
-class SlotsBusy(RuntimeError):
-    """Every resident slot is pinned; evicting one would kill a run."""
-
-    def __init__(self, max_slots: int) -> None:
-        self.max_slots = max_slots
-        super().__init__(f"all {max_slots} project slots are busy")
 
 
 class Resident(Protocol):
@@ -73,13 +62,7 @@ SlotT = TypeVar("SlotT", bound=Resident)
 class SlotRegistry(Generic[SlotT]):
     """The resident slots of one host, in least-recently-used order."""
 
-    def __init__(
-        self,
-        *,
-        max_slots: int = DEFAULT_MAX_SLOTS,
-        initial: SlotT | None = None,
-    ) -> None:
-        self._max_slots = max(1, int(max_slots))
+    def __init__(self, *, initial: SlotT | None = None) -> None:
         self._slots: OrderedDict[str, SlotT] = OrderedDict()
         #: The slot plain requests land on (the last activated one).
         self._active: SlotT | None = None
@@ -91,10 +74,6 @@ class SlotRegistry(Generic[SlotT]):
             self._active_by_project[initial.project_key] = initial
 
     # -- views --------------------------------------------------------------
-
-    @property
-    def max_slots(self) -> int:
-        return self._max_slots
 
     @property
     def active(self) -> SlotT | None:
@@ -166,28 +145,15 @@ class SlotRegistry(Generic[SlotT]):
         base: str,
         build: Callable[[str], Awaitable[SlotT]],
     ) -> SlotT:
-        """Make room, allocate the key, and register the slot ``build`` returns.
+        """Allocate the key and register the slot ``build`` returns.
 
         ``build(key)`` is the host's transport-specific half (prepare a
         runtime, adopt a slot, wire its frame server). It is awaited before
         registration, so a failed build leaves the registry untouched.
         """
-        if len(self._slots) >= self._max_slots:
-            await self.make_room()
         slot = await build(self.free_key(base))
         self._slots[slot.key] = slot
         return slot
-
-    async def make_room(self) -> None:
-        """Evict the oldest idle slot; raise :class:`SlotsBusy` if all pinned."""
-        if len(self._slots) < self._max_slots:
-            return
-        for key, slot in list(self._slots.items()):
-            if slot.pinned:
-                continue
-            await self.drop(key)
-            return
-        raise SlotsBusy(self._max_slots)
 
     async def drop(self, key: str) -> None:
         """Remove a slot, hand the foreground to the newest survivor, close it."""
