@@ -284,7 +284,6 @@ async def test_a_compaction_in_one_session_does_not_block_viewing_another(
         options=RuntimeOptions(root=alpha),
         read_line=queue.get,
         write_line=write_line,
-        max_slots=4,
     )
     running = asyncio.create_task(host.run())
     try:

@@ -46,7 +46,6 @@ from zenagent.cli.rpc.automation_exec import (
     warm_window,
 )
 from zenagent.cli.rpc.errors import Refusal
-from zenagent.cli.rpc.slot_pool import evict_cold_warm_slots
 
 __all__ = [
     "MAX_CONCURRENT_RUNS",
@@ -80,7 +79,8 @@ class Queued:
     missed: int
     anchor: int
     slot: float
-    reason: str = ""  # "" or "no-slot" (every slot was busy at try time)
+    #: Why the round is waiting; empty today (rounds queue behind the one run).
+    reason: str = ""
 
 
 _scheduler: AutomationScheduler | None = None
@@ -274,9 +274,6 @@ class AutomationScheduler:
 
     async def _next_wake_s(self) -> float:
         now = self._clock()
-        has_no_slot = any(item.reason == "no-slot" for item in self._queue)
-        if has_no_slot:
-            return WAKE_CAP_S  # retrying a busy host every zero seconds helps nobody
 
         def _compute() -> float:
             runs = self._runs.load()
@@ -390,10 +387,6 @@ class AutomationScheduler:
                 )
             except Refusal as exc:
                 self._starting.discard(picked.task.id)
-                if exc.code == "project_busy":
-                    picked.reason = "no-slot"
-                    self._queue.insert(0, picked)
-                    break  # the host is full; the wake or the cap retries later
                 await asyncio.to_thread(
                     self._record_failure,
                     picked.task,
@@ -435,7 +428,6 @@ class AutomationScheduler:
                 status="running",
             )
             started += 1
-        await evict_cold_warm_slots(self._host)
         return started
 
     # -- manual control ------------------------------------------------------------
@@ -495,10 +487,6 @@ class AutomationScheduler:
             )
         except Refusal as exc:
             self._starting.discard(task.id)
-            if exc.code == "project_busy":
-                item.reason = "no-slot"
-                self._queue.insert(0, item)
-                return task, None, True
             row = await asyncio.to_thread(
                 self._record_failure,
                 task,

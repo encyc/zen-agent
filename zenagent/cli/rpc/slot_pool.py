@@ -1,12 +1,12 @@
-"""Private background slots: where automation rounds run (spec §7.5).
+"""Slot lifecycle: private automation slots, warm parking, idle reaping.
 
 The host's resident slots serve the user's conversations; an automation round
-needs one of its own so it can never evict or take over what the person is
-looking at. This module drives the host's public slot registry (``host.slots``);
-every function takes the ``host`` explicitly because spawning still goes
-through the RPC build half (``host._spawn``).
+needs one of its own so it can never take over what the person is looking at.
+This module drives the host's public slot registry (``host.slots``); every
+function takes the ``host`` explicitly because spawning still goes through the
+RPC build half (``host._spawn``).
 
-Three facts shape it:
+Four facts shape it:
 
 * a private slot is spawned but never *activated* (the registry's
   ``activate`` is never called): the user's current slot is untouched, and
@@ -14,13 +14,16 @@ Three facts shape it:
   session through the normal path;
 * a slot the user claimed is theirs — releasing it does nothing;
 * a warm slot is a just-finished automation slot parked on a blank lazy
-  session for the project's next round, dropped when cold or when the host
-  needs the room (``SlotRegistry.make_room`` already prefers it: it is not
-  pinned).
+  session for the project's next round;
+* there is no capacity limit, so an idle slot is what gives memory back: one
+  sweep closes every unclaimed runtime that has sat idle for ``WARM_S``. The
+  slot the person is on — or last used for that project — always stays warm,
+  because that is the one the next message lands on.
 """
 
 from __future__ import annotations
 
+import asyncio
 import time
 from pathlib import Path
 
@@ -29,33 +32,35 @@ from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.project import project_key
 
 __all__ = [
+    "REAP_INTERVAL_S",
     "WARM_S",
-    "evict_cold_warm_slots",
+    "reap_idle_loop",
     "release_private_slot",
     "slot_is_claimed",
     "spawn_private_slot",
+    "sweep_idle_slots",
     "take_warm_slot",
-    "warm_until",
 ]
 
-#: How long a released automation slot is parked on a blank session for the
-#: project's next round (a cold boot costs MCP connections and skill scans).
+#: How long an idle slot stays warm before the sweeper closes it (a cold boot
+#: costs MCP connections and skill scans, so 15 minutes of thinking is free).
 WARM_S = 900.0
+
+#: How often the host runs :func:`sweep_idle_slots`.
+REAP_INTERVAL_S = 60.0
 
 #: ``slot.key`` → the monotonic deadline its warm parking expires at.
 _warm_until: dict[str, float] = {}
 
-
-def warm_until(key: str) -> float | None:
-    """When this slot's warm parking expires (``None`` when not parked)."""
-    return _warm_until.get(key)
+#: ``slot.key`` → when the sweeper first saw the slot idle.
+_idle_since: dict[str, float] = {}
 
 
 async def spawn_private_slot(host, root: Path, session: Path) -> RuntimeSlot:
     """A new slot on ``session`` (which must exist), never activated.
 
-    Raises ``Refusal(code="project_busy")`` when every slot is pinned by a
-    run — the scheduler queues the round instead of touching the user's.
+    The host has no capacity, so this always succeeds; it refuses only when
+    the session file is missing.
     """
     root = Path(root).resolve()
     session = Path(session)
@@ -64,8 +69,6 @@ async def spawn_private_slot(host, root: Path, session: Path) -> RuntimeSlot:
             f"the run session does not exist yet: {session.name}",
             code="session_invalid",
         )
-    # ``_spawn`` makes room (dropping idle slots) and refuses when everything
-    # is pinned; it registers the slot but never activates it.
     return await host._spawn(root, resume=str(session), base=project_key(root))
 
 
@@ -107,17 +110,36 @@ async def release_private_slot(
     await host.slots.drop(slot.key)
 
 
-async def evict_cold_warm_slots(host, now: float | None = None) -> int:
-    """Close warm slots past their deadline; returns how many were closed."""
+async def sweep_idle_slots(host, now: float | None = None) -> int:
+    """Close every unclaimed slot that has been idle past ``WARM_S``.
+
+    Busy slots and the person's own slots never close. The idle clock starts
+    at the first sweep that sees a slot free, so a slot closes between
+    ``WARM_S`` and ``WARM_S`` + one sweep interval after its run ends.
+    Returns how many slots were closed.
+    """
     moment = time.monotonic() if now is None else now
     closed = 0
-    for key, deadline in list(_warm_until.items()):
-        if deadline > moment:
+    for slot in list(host.slots.values()):
+        if slot.busy or slot_is_claimed(host, slot):
+            _idle_since.pop(slot.key, None)
             continue
-        slot = host.slots.get(key)
-        _warm_until.pop(key, None)
-        if slot is None or slot.busy or slot_is_claimed(host, slot):
+        since = _idle_since.setdefault(slot.key, moment)
+        if moment - since < WARM_S:
             continue
-        await host.slots.drop(key)
+        _idle_since.pop(slot.key, None)
+        _warm_until.pop(slot.key, None)
+        await host.slots.drop(slot.key)
         closed += 1
     return closed
+
+
+async def reap_idle_loop(host) -> None:
+    """Sweep on a timer until cancelled; nothing else gives memory back."""
+    while True:
+        await asyncio.sleep(REAP_INTERVAL_S)
+        try:
+            await sweep_idle_slots(host)
+        except Exception as exc:  # noqa: BLE001 - one bad close must not stop the sweep
+            if host._warn is not None:
+                host._warn(f"idle slot reap failed: {exc}")

@@ -14,6 +14,7 @@ server.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from collections.abc import Callable
@@ -24,7 +25,7 @@ from typing import TYPE_CHECKING
 from zenagent.app.approval_router import ApprovalRouter
 from zenagent.app.bootstrap import prepare
 from zenagent.app.session_lease import SessionLeaseBusy
-from zenagent.app.slot_registry import DEFAULT_MAX_SLOTS, SlotRegistry, SlotsBusy
+from zenagent.app.slot_registry import SlotRegistry
 from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.codec import PROTOCOL_VERSION
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
@@ -48,6 +49,7 @@ from zenagent.cli.rpc.ops_session import (
     disk_transcript,
 )
 from zenagent.cli.rpc.slot import RuntimeSlot
+from zenagent.cli.rpc.slot_pool import reap_idle_loop
 from zenagent.cli.rpc.terminal import TerminalError, TerminalSession, clamp_dim
 from zenagent.project import all_session_dirs, find_project_root, project_key
 
@@ -127,7 +129,6 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         write_line,
         assume_yes: bool = False,
         stream_fn=None,
-        max_slots: int = DEFAULT_MAX_SLOTS,
         approval_timeout_s: float = 120.0,
         warn: Callable[[str], None] | None = None,
     ) -> None:
@@ -138,9 +139,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         self._stream_fn = stream_fn
         self._approval_timeout_s = approval_timeout_s
         self._warn = warn
-        self.slots: SlotRegistry[RuntimeSlot] = SlotRegistry(
-            max_slots=max_slots, initial=initial
-        )
+        self.slots: SlotRegistry[RuntimeSlot] = SlotRegistry(initial=initial)
         self._closed = False
         #: Typed approval correlation for every resident slot.
         self._approvals = ApprovalRouter()
@@ -166,18 +165,24 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
     # -- loop ---------------------------------------------------------------
 
     async def run(self) -> int:
-        while True:
-            line = await self._read_line()
-            if line is None:
-                break
-            line = line.strip()
-            if not line:
-                continue
-            started = time.perf_counter()
-            ok = await self._handle_line(line)
-            reqlog.record("host", line, started)
-            if not ok:
-                break
+        reaper = asyncio.create_task(reap_idle_loop(self))
+        try:
+            while True:
+                line = await self._read_line()
+                if line is None:
+                    break
+                line = line.strip()
+                if not line:
+                    continue
+                started = time.perf_counter()
+                ok = await self._handle_line(line)
+                reqlog.record("host", line, started)
+                if not ok:
+                    break
+        finally:
+            reaper.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await reaper
         await self.close()
         return 0
 
@@ -652,7 +657,9 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             return
         try:
             root = Path(slot.runtime.root).resolve()
-            sibling = await self._spawn(root, resume=None, base=slot.project_key)
+            sibling = await self._spawn(
+                root, resume=None, base=slot.project_key
+            )
             self.slots.activate(sibling)
             if op == "new":
                 self._send(
@@ -685,20 +692,19 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
                 )
             )
 
-    async def _spawn(self, root: Path, *, resume, base: str) -> RuntimeSlot:
-        """Make room, then prepare and register one slot for ``root``.
+    async def _spawn(
+        self, root: Path, *, resume, base: str
+    ) -> RuntimeSlot:
+        """Prepare and register one slot for ``root``.
 
-        Capacity/eviction/key allocation are the registry's; only the build
-        half (runtime preparation, slot adoption, approval wiring) is ours.
+        Key allocation is the registry's; only the build half (runtime
+        preparation, slot adoption, approval wiring) is ours.
         """
 
         async def build(key: str) -> RuntimeSlot:
             return await self._build_slot(key, root=root, resume=resume)
 
-        try:
-            return await self.slots.spawn(base=base, build=build)
-        except SlotsBusy as exc:
-            raise Refusal(str(exc), code="project_busy") from exc
+        return await self.slots.spawn(base=base, build=build)
 
     async def _build_slot(self, key: str, *, root: Path, resume) -> RuntimeSlot:
         """The transport half of a spawn: prepare the runtime, adopt its slot."""

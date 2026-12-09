@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from zenagent.app.slot_registry import SlotRegistry, SlotsBusy
+from zenagent.app.slot_registry import SlotRegistry
 from zenagent.project import project_key
 
 
@@ -88,27 +88,17 @@ async def test_free_key_numbers_the_siblings_of_one_project(tmp_path: Path) -> N
     assert registry.free_key(base) == f"{base}#3"
 
 
-async def test_spawn_evicts_the_oldest_idle_slot_when_full(tmp_path: Path) -> None:
-    registry = SlotRegistry(max_slots=2)
-    alpha = await _spawn(registry, tmp_path / "alpha")
-    beta = await _spawn(registry, tmp_path / "beta")
-
-    gamma = await _spawn(registry, tmp_path / "gamma")
-
-    assert (alpha.closed, beta.closed, gamma.closed) == (1, 0, 0)
-    assert list(registry) == [beta.key, gamma.key]
-
-
-async def test_spawn_refuses_when_every_slot_is_pinned(tmp_path: Path) -> None:
-    registry = SlotRegistry(max_slots=1)
+async def test_spawn_never_evicts_and_never_refuses(tmp_path: Path) -> None:
+    """No capacity: every opened session keeps its runtime until it is closed."""
+    registry = SlotRegistry()
     busy = await _spawn(registry, tmp_path / "busy", busy=True)
+    idle = await _spawn(registry, tmp_path / "idle")
 
-    with pytest.raises(SlotsBusy) as caught:
-        await _spawn(registry, tmp_path / "next")
+    extra = await _spawn(registry, tmp_path / "extra")
 
-    assert caught.value.max_slots == 1
     assert busy.closed == 0
-    assert len(registry) == 1
+    assert idle.closed == 0
+    assert list(registry) == [busy.key, idle.key, extra.key]
 
 
 async def test_drop_hands_the_foreground_to_the_newest_survivor(
@@ -183,19 +173,17 @@ async def test_close_all_closes_every_slot_and_clears_the_maps(
     assert registry.active_for(alpha.project_key) is None
 
 
-async def test_touch_moves_a_slot_to_the_back_of_the_lru_queues(
+async def test_touch_moves_a_slot_to_the_back_of_the_lru_order(
     tmp_path: Path,
 ) -> None:
-    registry = SlotRegistry(max_slots=2)
+    registry = SlotRegistry()
     alpha = await _spawn(registry, tmp_path / "alpha")
     beta = await _spawn(registry, tmp_path / "beta")
 
     registry.touch(alpha.key)
-    gamma = await _spawn(registry, tmp_path / "gamma")
 
-    assert beta.closed == 1
-    assert alpha.closed == 0
-    assert list(registry) == [alpha.key, gamma.key]
+    assert list(registry) == [beta.key, alpha.key]
+    assert (alpha.closed, beta.closed) == (0, 0)
 
 
 async def test_a_failed_build_leaves_the_registry_untouched(tmp_path: Path) -> None:

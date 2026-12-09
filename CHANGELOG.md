@@ -11,6 +11,10 @@ frame once the session sidebar is collapsed.**
 
 ### Fixed
 
+- **同时开着几个在跑的会话后，切 session 报 `The project is in use: switch to another project first`（`zenagent/app/slot_registry.py`、`zenagent/cli/rpc/slot_pool.py`、`zenagent/cli/rpc/host.py`）.**
+  - 驻留槽位的上限（4）整个删掉了：开多少会话就有多少槽位，`make_room`/`SlotsBusy` 以及从它派生的 `project_busy` 拒绝路径一并移除。切 session、开项目、在忙槽位上开新会话都不再被拦，也不会再淘汰任何正在跑的槽位。
+  - 内存不再靠数字封顶，而是靠空闲回收：host 每 60 秒扫一次，**没在跑、也不是当前在用**的槽位空闲满 15 分钟后关闭（`sweep_idle_slots`）；正在跑的、以及每个项目最后使用/正在看的那个槽位保持热，下次开口仍然秒回。原来的自动化暖槽回收（`evict_cold_warm_slots`）并入这一个扫描。
+  - 自动化轮次不再因「槽位满」排队（那条分支随 `project_busy` 一起删除）；无人值守轮次的并发仍由 `MAX_CONCURRENT_RUNS = 1` 串行限制。
 - **一次 `edit_file`/`write_file` 的卡片退回成 Input/Output 的原始 JSON，看不到改了什么（`zenagent/cli/rpc/codec.py`、`zenagent/app/records.py`、`desktop/src/ui/chat/ToolRowView.tsx`）.**
   - 实时帧把 `details` 序列化后按 4000 字符硬切（`json.dumps(details)[:4000]`）。`edit_file`/`write_file` 的 details 里带着整份 `old_text`/`new_text`，几乎必然超过这个界，切出来的是**非法 JSON**，前端 `JSON.parse` 抛错后整个 `details` 变空，`diff` 也就没了——卡片于是落到 Input/Output 兜底。改为按字段裁剪（复用 `bound_details`），发出去的永远是合法 JSON。
   - 历史回放同病：`bound_details` 超限时第一个丢的就是 `diff`，而真正占体积的 `old_text`/`new_text` 反而留着。现在先丢最大字段，`diff` 最后才丢，且丢之前先按整行缩短并置 `diff_truncated`。
