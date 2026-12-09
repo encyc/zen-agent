@@ -3,6 +3,19 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+**The desktop conversation pane sits symmetrically inside the frame once the
+session sidebar is collapsed.**
+
+### Fixed
+
+- **Collapsed sidebar left the pane jammed against the window edge（`desktop/src/ui/AppFrame.module.css`）.**
+  - The center pane's margin was `8px 8px 8px 2px`, where the 2px left indent only ever meant "the gap above the sidebar". Collapsing the rail zeroes the sidebar column but left that 2px behind, so the conversation sat 2px from the window edge while its right edge floated a full 8px off — the frame read as lopsided, with the left inset too small. With the rail gone the pane is the leftmost surface, so it now takes the same 8px inset as the right column: `.frame[data-sidebar-collapsed] .centerCol { margin-left: var(--ds-space-8) }`.
+  - The change is animated on the same glide as the grid-template-columns collapse (`--ds-motion-glide` / `--ds-ease-spring-soft`) and dropped under `prefers-reduced-motion`. The expanded-sidebar 2px gap is unchanged.
+- **`desktop/e2e/layout.spec.ts` asserted the asymmetry as correct.**
+  - The collapse spec required `x <= 4` and `width == viewport - 10`, i.e. it locked in a flush left edge. It now polls once for the settled geometry `8 x (viewport - 16)`, which also stops the assertion from sampling a mid-transition spring value.
+
 ## v0.20.2 — 2026-12-08
 
 **The Windows desktop build no longer opens a terminal window for its own
