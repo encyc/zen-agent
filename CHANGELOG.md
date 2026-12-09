@@ -10,7 +10,9 @@ a character budget, and the leftmost pane — the conversation with the sidebar
 collapsed, the work rail in fullscreen — sits symmetrically inside the frame.**
 
 **A background job that finishes after its run ended now wakes the session
-instead of waiting for the next user turn.**
+instead of waiting for the next user turn — and the desktop shows that work as
+work: the result is a step in the turn's process group, and the overview's job
+list reports each job's state and opens its own output.**
 
 ### Added
 
@@ -19,6 +21,9 @@ instead of waiting for the next user turn.**
   - Each result enters as a `<background-result>` block carrying an explicit "untrusted data" line, on a `UserMessage` with a new `background` flag. The payload's own tags are escaped, so job output cannot forge the block's end. It does **not** ride the steering channel: shell output dressed as something the user said invites the model to follow instructions found inside it.
   - Guards: only a `stop` ending wakes a run — an error or an abort leaves the result for the user instead of re-firing a failed request once per landing job; one user turn spends at most `Agent.MAX_AUTO_WAKES = 3` restarts (results past the budget wait for the next turn); headless hosts have no controller and are never woken.
   - `Job.delivered` / `TaskRun.delivered` (with `undelivered()` / `mark_delivered()` on both managers) keep a result from entering the context twice; jobs and task runs carry the owning run id so a second live session cannot collect the first one's output. `wait` and `kill` both count as delivery.
+- **The desktop draws background work as work, not as something the user said (`zenagent/app/views.py`, `desktop/src/ui/chat/BackgroundRow.tsx`, `desktop/src/ui/rightbar/OverviewSurface.tsx`).**
+  - An injected result is a `UserMessage` on the wire, so it used to render as a user bubble with the raw `<background-result>` markup in it. The view now parses the block into `background_job` / `background_status` / `background_meta` / `background_body`, and the store maps it to a work-step node. It therefore folds into the turn's process group beside the other steps — header (`后台任务 bg_7 ✓ 已完成 · exit 0 · 42.00s`) plus a monospace log tail on expand — and the raw tags never reach the conversation. `background` rows written by an older build keep the whole block in `text`, so replay still renders.
+  - The overview's job list was a dead end: rows carried no state and clicking one opened the terminal. Rows now show a status glyph, elapsed time (running) or duration and exit code (finished), **running work first**, and clicking a row opens that job's own output in place. Output is deliberately not in the status frame — 32 retained jobs of up to 30 KB each would bloat every push — so a new `job_output` op fetches one job's text when the row opens, which is also when it has to be current. No new i18n keys: the strings reuse the existing subagent-state and tool-state entries.
 - **The tool docs now say what waiting costs (`zenagent/prompts/blocks/tools/{wait,bash,task}.md`).**
   - `wait` states that it costs the whole turn — no tokens, no other tool — and that a finished result also arrives on its own, so it is only worth waiting when the next step depends on it. `bash` warns that a short, deterministic command is faster in the foreground. `task` says a dispatch does not need an immediate `wait`.
 
