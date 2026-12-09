@@ -38,7 +38,7 @@ from zenagent.agent.loop import AgentConfig, AgentState, agent_loop
 from zenagent.agent.protocol import AgentTool
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
 from zenagent.agent.task_registry import get_task_manager
-from zenagent.app.background_result import (
+from zenagent.agent.background_result import (
     background_user_message,
     render_background_result,
 )

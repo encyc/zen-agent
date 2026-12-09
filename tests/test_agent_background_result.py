@@ -1,4 +1,4 @@
-from zenagent.app.background_result import (
+from zenagent.agent.background_result import (
     background_user_message,
     render_background_result,
 )
