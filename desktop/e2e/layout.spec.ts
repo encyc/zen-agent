@@ -132,15 +132,17 @@ test('collapsing the sidebar gives the conversation the full width', async ({ pa
   assert.ok(open.x > 0, `center starts at ${open.x}`)
 
   await page.getByRole('button', { name: 'toggle sidebar' }).click()
-  // The pane floats inside an 8px frame even with no sidebar, so "full width"
-  // now means "the frame is the only thing left", not a flush zero inset.
-  await expect
-    .poll(async () => (await center.boundingBox())?.x ?? -1)
-    .toBeLessThanOrEqual(4)
-  const collapsed = await center.boundingBox()
+  // The pane floats inside an 8px frame even with no sidebar — and with the
+  // rail gone both of its edges carry that inset, so "full width" means
+  // "the frame is the only thing left", not a flush edge on the left.
   const viewport = page.viewportSize()
-  assert.ok(collapsed !== null && viewport !== null)
-  assert.equal(Math.round(collapsed.width), viewport.width - 10)
+  assert.ok(viewport !== null)
+  await expect
+    .poll(async () => {
+      const box = await center.boundingBox()
+      return box === null ? '' : `${Math.round(box.x)}x${Math.round(box.width)}`
+    })
+    .toBe(`8x${viewport.width - 16}`)
 
   await page.keyboard.press(sidebarKey)
   await expect.poll(async () => (await center.boundingBox())?.x ?? -1).toBe(Math.round(open.x))

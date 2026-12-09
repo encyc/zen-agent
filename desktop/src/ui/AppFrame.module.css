@@ -70,11 +70,21 @@
   border-radius: var(--ds-radius-panel);
   background: var(--ds-surface-canvas);
   box-shadow: var(--ds-shadow-canvas);
-  transition: background-color var(--ds-motion-calm) var(--ds-ease-out);
+  transition:
+    background-color var(--ds-motion-calm) var(--ds-ease-out),
+    margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft);
 }
 
 .frame[data-has-topbar] .centerCol {
   margin-top: 0;
+}
+
+/* With the rail gone the pane is the leftmost surface, so its left edge takes
+   the same 8px frame inset as the right column's right edge. The 2px indent
+   only ever meant "the gap above a sidebar"; left behind alone it read as a
+   pane jammed into the window while its neighbour floated. */
+.frame[data-sidebar-collapsed] .centerCol {
+  margin-left: var(--ds-space-8);
 }
 
 .rightbarCol {
@@ -132,7 +142,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .frame {
+  .frame,
+  .centerCol {
     transition: none;
   }
 }
