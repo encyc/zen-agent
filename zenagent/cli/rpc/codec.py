@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 
 from zenagent.agent import Agent
+from zenagent.app.records import bound_details
 from zenagent.app.skill_commands import (
     parse_skill_display,
 )
@@ -188,8 +189,13 @@ def serialize_event(event: AgentEvent) -> dict:
         details = getattr(result, "details", None)
         if details:
             # Structured tool data (diff, exit_code, task_id, todo phases,
-            # subagent cost/tokens, ...) the TUI cards and HUD render.
-            payload["details"] = _bounded_json(details)
+            # subagent cost/tokens, ...) the TUI cards and HUD render. Bounded
+            # field by field, never by cutting the serialized text: a sliced
+            # blob is invalid JSON, the client's parse drops every field, and
+            # the card loses the diff it exists to show.
+            payload["details"] = json.dumps(
+                bound_details(details), ensure_ascii=False, default=str
+            )
     duration = getattr(event, "duration_ms", None)
     if duration is not None:
         payload["duration_ms"] = duration

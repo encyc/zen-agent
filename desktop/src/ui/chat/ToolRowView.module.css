@@ -240,46 +240,9 @@
   min-height: 18px;
 }
 
-.diffBlock {
-  border-radius: var(--ds-radius-card);
-  background: var(--dsw-alias-markdown-code-block);
-  border: 1px solid var(--ds-hairline);
-  padding: var(--ds-space-6) 0;
+.diffScroll {
   max-height: 420px;
   overflow: auto;
-  font: var(--dsw-font-markdown-code-block);
-  line-height: 16px;
-}
-
-.diffLine {
-  display: flex;
-  padding: 0 var(--ds-space-10);
-  white-space: pre;
-}
-
-.diffLine[data-kind='add'] {
-  background: var(--dsw-alias-code-diff-added);
-  color: var(--dsw-alias-file-diff-added-marker);
-}
-
-.diffLine[data-kind='del'] {
-  background: var(--dsw-alias-code-diff-deleted);
-  color: var(--dsw-alias-file-diff-deleted-marker);
-}
-
-.diffLine[data-kind='meta'] {
-  color: var(--dsw-alias-label-caption);
-}
-
-.diffMarker {
-  flex: none;
-  width: 14px;
-  user-select: none;
-}
-
-.diffText {
-  flex: 1;
-  min-width: 0;
 }
 
 .ioCard {

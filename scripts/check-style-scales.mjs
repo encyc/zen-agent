@@ -52,14 +52,7 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/chat/ToolRowView.module.css',
-    line: 251,
-    concern: 'leading',
-    value: '16px',
-    reason: 'line-height for a code block whose font-size comes from the code context, not this rule',
-  },
-  {
-    file: 'desktop/src/ui/chat/ToolRowView.module.css',
-    line: 313,
+    line: 276,
     concern: 'leading',
     value: '16px',
     reason: 'line-height for a code block whose font-size comes from the code context, not this rule',
