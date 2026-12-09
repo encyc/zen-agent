@@ -85,6 +85,11 @@ def _maybe_append_compaction_notice(
 class ChatController:
     """Drives the agent and exposes snapshots a frontend can render."""
 
+    #: How many times one user turn may be restarted by a finished background
+    #: job. A job that starts further jobs must not keep the session alive
+    #: forever; results past the budget wait for the next turn.
+    MAX_AUTO_WAKES = 3
+
     def __init__(
         self, runtime: Runtime, *, on_change: Callable[[], None] = lambda: None
     ) -> None:
@@ -113,6 +118,8 @@ class ChatController:
         #: Last finished turn: wall time and output tokens (status segments).
         self._turn_ms = 0
         self._turn_output = 0
+        #: Wakeups already spent by the current user turn.
+        self._auto_wakes = 0
         #: Provider failure from the last run, shown by the TUI's error banner.
         self._last_error = ""
         #: Out-of-band lines (compaction dividers, auto-compaction failures) the
@@ -310,6 +317,8 @@ class ChatController:
         # Mark busy before the task is scheduled: a takeover arriving in the
         # gap would otherwise see "idle" and start a second run on the agent.
         self._running = True
+        # A new user turn gets a fresh wakeup budget.
+        self._auto_wakes = 0
         self._task = asyncio.create_task(self._run(text, pending))
 
     # -- goal loop -----------------------------------------------------------
@@ -781,6 +790,17 @@ class ChatController:
             # at the next request; any other ending demotes it to a visible
             # follow-up (never silently stranded, never auto-retried).
             continuation = False
+            # A background job that finished while nobody waited owes the model
+            # its output. Deliver it now and keep the turn alive; the budget
+            # stops a job that keeps spawning jobs from holding this session.
+            if (
+                termination == "stop"
+                and self._auto_wakes < self.MAX_AUTO_WAKES
+                and self.runtime.agent.inject_background_results()
+            ):
+                self._auto_wakes += 1
+                continuation = True
+                self._notify()
             if self.runtime.agent.pending_steering:
                 if termination == "stop":
                     continuation = True
