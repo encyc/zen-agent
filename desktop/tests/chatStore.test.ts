@@ -543,3 +543,43 @@ test('a snapshot trace payload reaches the store', () => {
   } as never)
   assert.equal(useChatStore.getState().trace?.runs.length, 1)
 })
+
+
+test('a long tool-call preview is cut on a character boundary', () => {
+  // Regression: the collapsed bash card showed `=== ◆◆ ping.pe`, because the
+  // 137 UTF-16-unit cut split an emoji in `args.command` and the orphan half
+  // rendered as a replacement character. The JSON prefix is padded so the cut
+  // lands *inside* a surrogate pair: `{"command":"` is 13 units, so 137 - 13
+  // leaves an odd number of units for the emoji run.
+  const command = '🚀'.repeat(200)
+  useChatStore.getState().applyEvent({
+    type: 'tool_execution_start',
+    tool_call_id: 'c1',
+    tool_name: 'bash',
+    args: JSON.stringify({ command }),
+  } as never)
+
+  const node = useChatStore.getState().nodes[0]
+  assert.ok(node?.kind === 'tool')
+  const preview = node.argsPreview
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(preview), 'no lone high surrogate')
+  assert.ok(!/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(preview), 'no lone low surrogate')
+  assert.ok(preview.endsWith('...'))
+  assert.ok(Array.from(preview).length <= 140)
+  // The old code kept a dangling half here; assert it would have: 137-13 = 124
+  // units is even, so pad one ASCII char to make the cut odd.
+  const padded = JSON.stringify({ command: `x${command}` })
+  useChatStore.getState().reset()
+  useChatStore.getState().applyEvent({
+    type: 'tool_execution_start',
+    tool_call_id: 'c2',
+    tool_name: 'bash',
+    args: padded,
+  } as never)
+  const second = useChatStore.getState().nodes[0]
+  assert.ok(second?.kind === 'tool')
+  assert.ok(
+    !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(second.argsPreview),
+    'a padded prefix shifts the cut into a pair',
+  )
+})

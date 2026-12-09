@@ -4,6 +4,7 @@
 import { memo, type CSSProperties } from 'react'
 import type { UserNode } from '../../state/chatStore'
 import { useT } from '../../i18n/locale'
+import { clip } from '../../shared/text.ts'
 import css from './ConversationMinimap.module.css'
 
 export interface ConversationMinimapProps {
@@ -18,7 +19,7 @@ export const ConversationMinimap = memo(function ConversationMinimap({
   activeId,
 }: ConversationMinimapProps) {
   const t = useT()
-  const markers = users.map((node) => ({ id: node.id, label: node.text.trim().slice(0, 60) }))
+  const markers = users.map((node) => ({ id: node.id, label: clip(node.text.trim(), 60, '') }))
   if (markers.length === 0) return null
   const style = { '--dash-count': markers.length } as CSSProperties
   return (

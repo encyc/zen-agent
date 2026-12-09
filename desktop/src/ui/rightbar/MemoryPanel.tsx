@@ -20,6 +20,7 @@ import type {
   MemoryListResult,
 } from '../../rpc/types'
 import { frameError, type ReplyLike } from '../../rpc/frames'
+import { clip } from '../../shared/text.ts'
 import { useMarkdown } from '../chat/markdown'
 import chatCss from '../chat/AssistantNodeView.module.css'
 import {
@@ -64,7 +65,7 @@ function snippet(body: string): string {
     .map((value) => value.trim())
     .find((value) => value !== '')
   if (line === undefined) return ''
-  return line.length > 120 ? `${line.slice(0, 119)}…` : line
+  return clip(line, 120)
 }
 
 export function MemoryPanel() {

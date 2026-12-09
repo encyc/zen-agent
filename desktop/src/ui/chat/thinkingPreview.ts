@@ -5,6 +5,8 @@
  * line's inline markers are stripped and only its text is kept.
  */
 
+import { clip } from '../../shared/text.ts'
+
 const LEADING = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/
 const LINK = /\[([^\]]*)\]\([^)]*\)/g
 const PAIRED = /\*\*|__|~~|`/g
@@ -23,5 +25,5 @@ export function plainLine(line: string): string {
 
 export function thinkingPreview(text: string, limit = 96): string {
   const plain = plainLine(text.split('\n', 1)[0] ?? '')
-  return plain.length > limit ? `${plain.slice(0, limit - 3)}…` : plain
+  return clip(plain, limit)
 }

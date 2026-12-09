@@ -4,6 +4,7 @@
 
 import { create } from 'zustand'
 import { firstLoadedIndex, prependFirstIndex } from './transcriptWindow.ts'
+import { clip } from '../shared/text.ts'
 import type {
   AgentEventFrame,
   DividerView,
@@ -16,6 +17,11 @@ import type {
 } from '../rpc/types'
 import type { TracePayload } from '../rpc/wire.gen.ts'
 import { syncViews } from './liveViews.ts'
+
+/** Characters of a tool call's raw arguments kept for the collapsed card.
+ * The collapsed row shows `args.command`/`args.path` when it can, so this
+ * budget only covers the JSON fallback; both sides count code points. */
+const ARGS_PREVIEW_LIMIT = 140
 
 export interface UserNode {
   kind: 'user'
@@ -546,7 +552,9 @@ export function createChatStore() {
         } catch {
           args = {}
         }
-        const preview = event.args && event.args.length <= 140 ? event.args : (event.args ?? '').slice(0, 137) + '...'
+        // Code points, not UTF-16 units: a 137-unit cut splits an emoji or a
+        // CJK-B character in half and every renderer draws the orphan as ◆.
+        const preview = clip(event.args ?? '', ARGS_PREVIEW_LIMIT, '...')
         const node: ToolNode = {
           kind: 'tool',
           id: nid(),

@@ -11,6 +11,7 @@ import { useShellSlots } from '../../shell/index.ts'
 import { useT } from '../../i18n/locale'
 import type { FsReadResult, WorkspaceFile } from '../../rpc/types'
 import { toWorkspacePath } from '../../shared/workspacePath.ts'
+import { clip, clipTail, textLength } from '../../shared/text.ts'
 import { readImageTarget } from './readImagePreview'
 import { ChartCard } from './ChartCard'
 import { ImageLightbox } from './ImageLightbox'
@@ -34,6 +35,7 @@ import css from './ToolRowView.module.css'
 
 const DIFF_MAX_LINES = 400
 const OUTPUT_MAX_CHARS = 8000
+const ARGS_BODY_LIMIT = 4000
 
 const FAMILY_ICONS: Record<string, (props: { size?: number }) => React.ReactNode> = {
   read_file: FileIcon,
@@ -157,10 +159,10 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
   const expandable = !running && !isTask
   const hasDiff = node.diff !== null
   const diff = useMemo(() => (hasDiff ? parseDiff(node.diff ?? '') : null), [hasDiff, node.diff])
+  // The tail matters (a failure's cause is the last line), so the cut is at
+  // the front — still by code point, so a cut emoji never renders as ◆.
   const output = node.resultText
-    ? node.resultText.length > OUTPUT_MAX_CHARS
-      ? `${node.resultText.slice(-OUTPUT_MAX_CHARS)}\n…`
-      : node.resultText
+    ? `${textLength(node.resultText) > OUTPUT_MAX_CHARS ? '…\n' : ''}${clipTail(node.resultText, OUTPUT_MAX_CHARS)}`
     : ''
   const Icon = FAMILY_ICONS[node.name] ?? FileIcon
   const family = TOOL_FAMILIES[node.name]
@@ -388,6 +390,5 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
 })
 
 function formatArgs(args: Record<string, unknown>): string {
-  const text = JSON.stringify(args, null, 2)
-  return text.length > 4000 ? `${text.slice(0, 3997)}...` : text
+  return clip(JSON.stringify(args, null, 2), ARGS_BODY_LIMIT, '...')
 }

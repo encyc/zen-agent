@@ -7,6 +7,7 @@
 import { useT } from '../../i18n/locale'
 import type { TrajectoryCell } from '../../trace/project'
 import type { TrajectoryHeaderRow } from '../../trace/flatten'
+import { clip } from '../../shared/text.ts'
 import css from './TraceRow.module.css'
 
 const KIND_LABEL = {
@@ -21,8 +22,7 @@ const KIND_LABEL = {
 const PREVIEW_LIMIT = 160
 
 function preview(text: string): string {
-  const one = text.replace(/\s+/g, ' ').trim()
-  return one.length > PREVIEW_LIMIT ? `${one.slice(0, PREVIEW_LIMIT)}…` : one
+  return clip(text.replace(/\s+/g, ' ').trim(), PREVIEW_LIMIT)
 }
 
 function duration(ms: number | null): string | null {
