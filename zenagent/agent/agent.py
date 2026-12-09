@@ -37,6 +37,11 @@ from zenagent.agent.guard import LOOP_GUARD_THRESHOLD
 from zenagent.agent.loop import AgentConfig, AgentState, agent_loop
 from zenagent.agent.protocol import AgentTool
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
+from zenagent.agent.task_registry import get_task_manager
+from zenagent.app.background_result import (
+    background_user_message,
+    render_background_result,
+)
 from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AgentEvent
 from zenagent.providers.catalog import Model
@@ -248,6 +253,57 @@ class Agent:
         if not self._state.messages:
             raise ValueError("cannot continue: the transcript is empty")
         await self._drive(None)
+
+    def inject_background_results(self) -> int:
+        """Append finished background results to the transcript; return the count.
+
+        A background job whose output nobody waited for still owes the model
+        that output: it is the difference between a run that ended and a run
+        that ended *informed*. Each result enters as a bounded, provenance
+        marked message — never as something the user said — and is marked
+        delivered so a later ``wait`` cannot deliver it a second time.
+
+        Idle only: results that land mid-run belong to that run's own tools,
+        which read them through ``wait``.
+        """
+        if self._run is not None:
+            return 0
+        # Imported here: zenagent.tools pulls in the session stack, which
+        # imports this module at load time.
+        from zenagent.tools.jobs import get_job_manager
+
+        injected = 0
+        jobs = get_job_manager()
+        for job in jobs.undelivered():
+            self._state.messages.append(
+                background_user_message(
+                    render_background_result(
+                        job_id=job.id,
+                        status=job.status,
+                        body=job.output,
+                        exit_code=job.exit_code,
+                        duration_ms=job.duration_ms,
+                    ),
+                    timestamp=now_ms(),
+                )
+            )
+            jobs.mark_delivered(job.id)
+            injected += 1
+        tasks = get_task_manager()
+        for run in tasks.undelivered():
+            self._state.messages.append(
+                background_user_message(
+                    render_background_result(
+                        job_id=run.task_id,
+                        status=run.status,
+                        body=run.envelope,
+                    ),
+                    timestamp=now_ms(),
+                )
+            )
+            tasks.mark_delivered(run.task_id)
+            injected += 1
+        return injected
 
     def replace_messages(self, messages: list[Message]) -> None:
         """Replace the whole transcript (used by ``--resume`` and ``/compact``)."""
