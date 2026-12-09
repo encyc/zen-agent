@@ -9,6 +9,19 @@ matches the release tag; older history is in the repository tags and commits.
 a character budget, and the conversation pane sits symmetrically inside the
 frame once the session sidebar is collapsed.**
 
+**A background job that finishes after its run ended now wakes the session
+instead of waiting for the next user turn.**
+
+### Added
+
+- **Finished `bash async` / `task async` output re-enters the context on its own (`zenagent/app/chat.py`, `zenagent/agent/agent.py`).**
+  - A run ends as soon as the model stops calling tools, so a job started earlier and never waited for used to strand its output until the next user message. `JobManager`/`TaskManager` now fire a finish hook, and an idle `ChatController` takes the turn the result enables; a run-end check still runs first as the cheap fast path for results that landed during the turn. `zenagent/agent/loop.py` is unchanged — the loop still breaks, the controller wakes it.
+  - Each result enters as a `<background-result>` block carrying an explicit "untrusted data" line, on a `UserMessage` with a new `background` flag. The payload's own tags are escaped, so job output cannot forge the block's end. It does **not** ride the steering channel: shell output dressed as something the user said invites the model to follow instructions found inside it.
+  - Guards: only a `stop` ending wakes a run — an error or an abort leaves the result for the user instead of re-firing a failed request once per landing job; one user turn spends at most `Agent.MAX_AUTO_WAKES = 3` restarts (results past the budget wait for the next turn); headless hosts have no controller and are never woken.
+  - `Job.delivered` / `TaskRun.delivered` (with `undelivered()` / `mark_delivered()` on both managers) keep a result from entering the context twice; jobs and task runs carry the owning run id so a second live session cannot collect the first one's output. `wait` and `kill` both count as delivery.
+- **The tool docs now say what waiting costs (`zenagent/prompts/blocks/tools/{wait,bash,task}.md`).**
+  - `wait` states that it costs the whole turn — no tokens, no other tool — and that a finished result also arrives on its own, so it is only worth waiting when the next step depends on it. `bash` warns that a short, deterministic command is faster in the foreground. `task` says a dispatch does not need an immediate `wait`.
+
 ### Fixed
 
 - **同时开着几个在跑的会话后，切 session 报 `The project is in use: switch to another project first`（`zenagent/app/slot_registry.py`、`zenagent/cli/rpc/slot_pool.py`、`zenagent/cli/rpc/host.py`）.**

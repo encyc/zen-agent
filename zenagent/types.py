@@ -147,6 +147,10 @@ class UserMessage:
     steering: bool = False
     #: True when the controller started this turn to continue a goal.
     goal: bool = False
+    #: True when a finished background job's result was injected here by the
+    #: controller. Provenance only: adapters and providers never read it, and
+    #: the content is untrusted output, not something the user said.
+    background: bool = False
 
     def to_json(self) -> dict:
         if isinstance(self.content, str):
@@ -158,6 +162,8 @@ class UserMessage:
             payload["steering"] = True
         if self.goal:
             payload["goal"] = True
+        if self.background:
+            payload["background"] = True
         return payload
 
 
@@ -345,6 +351,7 @@ def message_from_json(d: dict) -> Message:
             timestamp=_require(d, "timestamp", "user message"),
             steering=d.get("steering") is True,
             goal=d.get("goal") is True,
+            background=d.get("background") is True,
         )
     if role == "assistant":
         blocks = _blocks_from_json(

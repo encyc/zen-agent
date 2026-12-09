@@ -13,6 +13,7 @@ abort followed by a bounded hard cancel, not a signal.
 from __future__ import annotations
 
 import asyncio
+import builtins
 import contextlib
 import time
 from collections import deque
@@ -126,8 +127,15 @@ class TaskRun:
     #: on the FIRST collection only; a re-wait re-reads the envelope text but
     #: must not double-count the run into the HUD.
     spend_reported: bool = False
+    #: True once the envelope reached the transcript (injected or waited for).
+    #: Distinct from ``spend_reported``: that guards accounting, this guards
+    #: delivery — a result must enter the context exactly once.
+    delivered: bool = False
     #: Set by :meth:`TaskManager.kill` so the terminal record can say why.
     stop_requested: bool = False
+    #: Owning run, so one session never collects another's envelope (the
+    #: manager is process-wide; sessions are not).
+    run_id: str = ""
     _done: asyncio.Event = field(default_factory=asyncio.Event)
     _task: asyncio.Task | None = None
     _started_monotonic: float = field(default_factory=time.monotonic)
@@ -165,6 +173,9 @@ class TaskManager:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._runs: dict[str, TaskRun] = {}
         self._retired: deque[str] = deque()
+        #: Called once per finished run, so a host can wake an idle session
+        #: whose background child nobody is waiting on.
+        self._finish_hooks: list[Callable[[TaskRun], None]] = []
         self._counter = count(1)
 
     # -- lifecycle ---------------------------------------------------------
@@ -176,6 +187,8 @@ class TaskManager:
         coroutine registers its cooperative stop hook and its progress
         snapshot without reaching back into the registry.
         """
+        from zenagent.agent.active_run import current_id
+
         self._loop = asyncio.get_running_loop()
         task_id = f"task_{next(self._counter)}"
         run = TaskRun(
@@ -184,6 +197,7 @@ class TaskManager:
             name=name,
             model_id=model_id,
             started_at=time.time(),
+            run_id=current_id(),
         )
         self._runs[task_id] = run
         run._task = asyncio.create_task(self._monitor(run, coro_factory(run)))
@@ -205,6 +219,8 @@ class TaskManager:
         if run is None:
             raise UnknownTaskError(task_id, self.ids())
         if run.status != "running":
+            # kill returns this envelope as the tool result, same as a wait.
+            run.delivered = True
             return run
         run.stop_requested = True
         # Let a just-dispatched monitor run once before touching it: a kill in
@@ -222,6 +238,10 @@ class TaskManager:
             run._task.cancel()
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(run._done.wait(), 2.0)
+        if run.status != "running":
+            # The envelope becomes this tool call's result, exactly like a
+            # wait's — injecting it again would deliver the report twice.
+            run.delivered = True
         return run
 
     async def wait(self, task_id: str, timeout_s: float = 120.0) -> TaskRun:
@@ -239,6 +259,10 @@ class TaskManager:
                 await asyncio.wait_for(
                     run._done.wait(), timeout=max(float(timeout_s), 0.0)
                 )
+        if run.status != "running":
+            # The envelope just entered the transcript as this tool result, so
+            # a later run end must not inject it again as a background message.
+            run.delivered = True
         return run
 
     async def close(self) -> None:
@@ -278,6 +302,48 @@ class TaskManager:
         """Every retained run, in start order (finished ones until pruned)."""
         return list(self._runs.values())
 
+    def add_finish_hook(
+        self, hook: Callable[[TaskRun], None]
+    ) -> Callable[[], None]:
+        """Register a callback fired once per finished run; returns a remover."""
+        self._finish_hooks.append(hook)
+
+        def unsubscribe() -> None:
+            if hook in self._finish_hooks:
+                self._finish_hooks.remove(hook)
+
+        return unsubscribe
+
+    def _announce_finished(self, run: TaskRun) -> None:
+        """Tell every hook a run reached a terminal state; isolate failures."""
+        for hook in list(self._finish_hooks):
+            # A bad hook must not kill the run that just finished.
+            with contextlib.suppress(Exception):
+                hook(run)
+
+    def undelivered(self, run_id: str | None = None) -> builtins.list[TaskRun]:
+        """Finished runs whose envelope has not reached the transcript yet.
+
+        With ``run_id``, only that run's children (plus untagged ones) are
+        returned: a second live session must not collect this one's envelope.
+        """
+        return sorted(
+            (
+                run
+                for run in self._runs.values()
+                if run.status != "running"
+                and not run.delivered
+                and (run_id is None or run.run_id in (run_id, ""))
+            ),
+            key=lambda run: (run.started_at, run.task_id),
+        )
+
+    def mark_delivered(self, task_id: str) -> None:
+        """Record that an envelope reached the transcript; unknown ids ignored."""
+        run = self._runs.get(str(task_id))
+        if run is not None:
+            run.delivered = True
+
     # -- internals ---------------------------------------------------------
 
     async def _monitor(self, run: TaskRun, coro) -> None:
@@ -298,6 +364,7 @@ class TaskManager:
             run.envelope = envelope
             run.details = details
         run._done.set()
+        self._announce_finished(run)
         self._retire(run.task_id)
 
     @staticmethod

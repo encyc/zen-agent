@@ -22,9 +22,11 @@ Design notes:
 from __future__ import annotations
 
 import asyncio
+import builtins
 import contextlib
 import itertools
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -98,8 +100,15 @@ class Job:
     timed_out: bool = False
     duration_ms: int | None = None
     error: str = ""
+    #: True once this result reached the transcript — injected by the
+    #: controller or collected by a wait. Guards against delivering the same
+    #: output twice when a run is woken after a result already arrived.
+    delivered: bool = False
     #: Spawn directory; scopes the sidebar's job view to one project.
     cwd: str = ""
+    #: Owning run (``active_run``), so one session never collects another's
+    #: result: the manager is process-wide, sessions are not.
+    run_id: str = ""
     _buffer: OutputBuffer = field(default_factory=OutputBuffer, repr=False)
     _proc: asyncio.subprocess.Process | None = field(default=None, repr=False)
     _task: asyncio.Task | None = field(default=None, repr=False)
@@ -126,6 +135,9 @@ class JobManager:
         self._jobs: dict[str, Job] = {}
         self._counter = itertools.count(1)
         self._loop: asyncio.AbstractEventLoop | None = None
+        #: Called once per finished job, so a host can wake an idle session
+        #: whose background work nobody is waiting on.
+        self._finish_hooks: list[Callable[[Job], None]] = []
 
     # -- introspection ----------------------------------------------------
 
@@ -140,6 +152,49 @@ class JobManager:
     def ids(self) -> list[str]:
         """Known job ids, in start order."""
         return [job.id for job in self._jobs.values()]
+
+    def add_finish_hook(self, hook: Callable[[Job], None]) -> Callable[[], None]:
+        """Register a callback fired once per finished job; returns a remover."""
+        self._finish_hooks.append(hook)
+
+        def unsubscribe() -> None:
+            if hook in self._finish_hooks:
+                self._finish_hooks.remove(hook)
+
+        return unsubscribe
+
+    def _announce_finished(self, job: Job) -> None:
+        """Tell every hook a job reached a terminal state; isolate failures."""
+        for hook in list(self._finish_hooks):
+            # A bad hook must not kill the job that just finished.
+            with contextlib.suppress(Exception):
+                hook(job)
+
+    def undelivered(self, run_id: str | None = None) -> builtins.list[Job]:
+        """Finished jobs whose output has not reached the transcript yet.
+
+        Start order, so a run woken after a burst delivers the results in the
+        order they were launched rather than the order they happened to exit.
+        With ``run_id``, only that run's jobs (plus untagged ones) are
+        returned: the manager is process-wide, so a second live session must
+        not collect the first one's output.
+        """
+        return sorted(
+            (
+                job
+                for job in self._jobs.values()
+                if not job.running
+                and not job.delivered
+                and (run_id is None or job.run_id in (run_id, ""))
+            ),
+            key=lambda job: (job.started_at, job.id),
+        )
+
+    def mark_delivered(self, job_id: str) -> None:
+        """Record that a result reached the transcript; unknown ids are ignored."""
+        job = self._jobs.get(str(job_id))
+        if job is not None:
+            job.delivered = True
 
     # -- lifecycle --------------------------------------------------------
 
@@ -161,11 +216,14 @@ class JobManager:
         target = resolve_cwd(cwd)
         if isinstance(target, str):
             raise JobStartError(target)
+        from zenagent.agent.active_run import current_id
+
         job = Job(
             id=f"bg_{next(self._counter)}",
             command=command,
             timeout_s=timeout_s,
             cwd=str(target),
+            run_id=current_id(),
         )
         try:
             proc = await spawn_shell_process(
@@ -227,6 +285,7 @@ class JobManager:
             job.error = job.error or "killed by /jobs"
             job.finished_at = job.finished_at or time.time()
             job._done.set()
+            self._announce_finished(job)
         return job
 
     async def close(self) -> None:
@@ -391,6 +450,7 @@ class JobManager:
                     (time.monotonic() - started) * 1000
                 )
                 job._done.set()
+                self._announce_finished(job)
 
 
 _manager: JobManager | None = None

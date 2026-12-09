@@ -33,10 +33,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from zenagent.agent import active_run
+from zenagent.agent.background_result import (
+    background_user_message,
+    render_background_result,
+)
 from zenagent.agent.guard import LOOP_GUARD_THRESHOLD
 from zenagent.agent.loop import AgentConfig, AgentState, agent_loop
 from zenagent.agent.protocol import AgentTool
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
+from zenagent.agent.task_registry import get_task_manager
 from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AgentEvent
 from zenagent.providers.catalog import Model
@@ -125,6 +130,8 @@ class Agent:
         self._steering: list[str] = []
         self._follow_up: list[str] = []
         self._run: _Run | None = None
+        #: Wakeups already spent by the current user turn.
+        self._wake_spent = 0
         self._error_message: str | None = None
         self._termination_detail: str | None = None
 
@@ -248,6 +255,93 @@ class Agent:
         if not self._state.messages:
             raise ValueError("cannot continue: the transcript is empty")
         await self._drive(None)
+
+    #: How many times one user turn may be restarted by finished background
+    #: work. A job that starts further jobs must not keep the session alive
+    #: forever; results past the budget wait for the next turn.
+    MAX_AUTO_WAKES = 3
+
+    async def wake_for_background_results(self) -> bool:
+        """Deliver finished background results; report whether to keep going.
+
+        The one place a wake is decided, so the run-end path and the
+        completion path cannot drift apart.
+        """
+        if self._wake_spent >= self.MAX_AUTO_WAKES:
+            return False
+        if not await self.inject_background_results():
+            return False
+        self._wake_spent += 1
+        return True
+
+    def _wake_owner(self) -> str:
+        """This agent's run identity, so it never collects another's output."""
+        return self.session_id or f"agent-{id(self)}"
+
+    def reset_wake_budget(self) -> None:
+        """A new user turn gets a fresh budget."""
+        self._wake_spent = 0
+
+    async def inject_background_results(self) -> int:
+        """Append finished background results to the transcript; return the count.
+
+        A background job whose output nobody waited for still owes the model
+        that output: it is the difference between a run that ended and a run
+        that ended *informed*. Each result enters as a bounded, provenance
+        marked message — never as something the user said — and is marked
+        delivered so it is never injected a second time (an explicit ``wait``
+        still answers — it re-reads the result, it does not re-inject it).
+
+        The message is announced like any other: the transcript view and the
+        session file are driven by ``message_start``/``message_end``, so
+        appending silently would leave the wakeup invisible on screen and
+        absent from a resumed session.
+
+        Idle only: results that land mid-run belong to that run's own tools,
+        which read them through ``wait``.
+        """
+        if self._run is not None:
+            return 0
+        # Imported here: zenagent.tools pulls in the session stack, which
+        # imports this module at load time.
+        from zenagent.tools.jobs import get_job_manager
+
+        messages: list[UserMessage] = []
+        jobs = get_job_manager()
+        for job in jobs.undelivered(self._wake_owner()):
+            messages.append(
+                background_user_message(
+                    render_background_result(
+                        job_id=job.id,
+                        status=job.status,
+                        body=job.output,
+                        exit_code=job.exit_code,
+                        duration_ms=job.duration_ms,
+                    ),
+                    timestamp=now_ms(),
+                )
+            )
+            jobs.mark_delivered(job.id)
+        tasks = get_task_manager()
+        for run in tasks.undelivered(self._wake_owner()):
+            messages.append(
+                background_user_message(
+                    render_background_result(
+                        job_id=run.task_id,
+                        status=run.status,
+                        body=run.envelope,
+                    ),
+                    timestamp=now_ms(),
+                )
+            )
+            tasks.mark_delivered(run.task_id)
+        for message in messages:
+            self._state.messages.append(message)
+            await self._dispatch(
+                AgentEvent(type="message_start", message=message)
+            )
+            await self._dispatch(AgentEvent(type="message_end", message=message))
+        return len(messages)
 
     def replace_messages(self, messages: list[Message]) -> None:
         """Replace the whole transcript (used by ``--resume`` and ``/compact``)."""

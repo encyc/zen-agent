@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+import weakref
 from collections.abc import Callable
 from pathlib import Path
 
@@ -113,6 +114,7 @@ class ChatController:
         #: Last finished turn: wall time and output tokens (status segments).
         self._turn_ms = 0
         self._turn_output = 0
+        _subscribe_wake_hooks(self)
         #: Provider failure from the last run, shown by the TUI's error banner.
         self._last_error = ""
         #: Out-of-band lines (compaction dividers, auto-compaction failures) the
@@ -310,6 +312,8 @@ class ChatController:
         # Mark busy before the task is scheduled: a takeover arriving in the
         # gap would otherwise see "idle" and start a second run on the agent.
         self._running = True
+        # A new user turn gets a fresh wakeup budget.
+        self.runtime.agent.reset_wake_budget()
         self._task = asyncio.create_task(self._run(text, pending))
 
     # -- goal loop -----------------------------------------------------------
@@ -780,12 +784,9 @@ class ChatController:
             # model. A normal finish continues the run so the model answers it
             # at the next request; any other ending demotes it to a visible
             # follow-up (never silently stranded, never auto-retried).
-            continuation = False
-            if self.runtime.agent.pending_steering:
-                if termination == "stop":
-                    continuation = True
-                else:
-                    self._demote_steering()
+            # A background result and undelivered steer both keep the turn
+            # alive; a non-stop ending demotes the steer instead of retrying.
+            continuation = await _settle_continuation(self, termination)
             # Stay busy (running=True, task set) through the summarizer call so
             # a submit during compaction queues instead of racing it. Queued
             # turns go first: compress only between bursts (Review Focus #1).
@@ -897,4 +898,82 @@ class ChatController:
         self.on_change()
 
 
+def _subscribe_wake_hooks(controller: ChatController) -> None:
+    """Wake an idle session when its background work finishes.
 
+    A run-end check only sees jobs that finished before the turn did. The
+    interesting case is the opposite one — a suite that takes three minutes
+    after the model stopped talking — so completion reaches the controller
+    itself. Held weakly: a dropped controller is never woken by a job it no
+    longer owns, and the hook outlives it harmlessly.
+    """
+    from zenagent.agent.task_registry import get_task_manager
+    from zenagent.tools.jobs import get_job_manager
+
+    reference = weakref.ref(controller)
+
+    def on_finished(_finished) -> None:
+        live = reference()
+        if live is not None:
+            _on_background_finished(live)
+
+    get_job_manager().add_finish_hook(on_finished)
+    get_task_manager().add_finish_hook(on_finished)
+
+
+def _on_background_finished(controller: ChatController) -> None:
+    """Start a run for a result nobody is collecting, unless one is live."""
+    if controller._running or controller._compacting or controller._task is not None:
+        return  # the live run (or its teardown check) owns this result
+    agent = controller.runtime.agent
+    if agent.is_streaming:
+        return
+    # Only a clean ending wakes. An error or an abort leaves the result for
+    # the user: silently re-firing a failed request per landing job would turn
+    # one 401 into a loop the user never asked for.
+    if agent.termination not in (None, "stop"):
+        return
+    controller._running = True
+    controller._notify()
+    controller._task = asyncio.create_task(_wake_run(controller))
+
+
+async def _wake_run(controller: ChatController) -> None:
+    """Deliver the finished result, then take the turn it enables."""
+    try:
+        woke = await controller.runtime.agent.wake_for_background_results()
+    except Exception as exc:  # noqa: BLE001 - never wedge the controller busy
+        controller._running = False
+        controller._task = None
+        controller._notify()
+        controller.set_last_error(bug_notice(repr(exc)))
+        return
+    if not woke:
+        controller._running = False
+        controller._task = None
+        controller._notify()
+        return
+    await controller._run(None)
+
+
+async def _settle_continuation(
+    controller: ChatController, termination: str | None
+) -> bool:
+    """Decide whether the turn continues after a clean run ended.
+
+    Two things extend it: a background result nobody collected, and user input
+    that arrived too late to be injected mid-run. A non-stop ending demotes the
+    steer instead of retrying it, and never wakes for a background result.
+    """
+    continuation = False
+    if termination == "stop" and (
+        await controller.runtime.agent.wake_for_background_results()
+    ):
+        continuation = True
+        controller._notify()
+    if controller.runtime.agent.pending_steering:
+        if termination == "stop":
+            continuation = True
+        else:
+            controller._demote_steering()
+    return continuation

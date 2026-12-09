@@ -152,6 +152,22 @@ class ToolResultAgent:
   `close()` 时 release，**最后一个 Runtime 关闭才真正清理**（多 Runtime/嵌入场景不会互相杀作业）。
   未 wait 的已完成作业最多保留 `MAX_RETAINED_JOBS = 32` 个，超出按完成时间回收。
   注意 `wait` 不传 `job_id` 时选择的是**进程内**最早的运行中作业（单 Runtime CLI 下等价于本会话）。
+- **唤醒（`app/chat.py` + `agent/agent.py`）**：`agent_loop` **不改**——模型不再发 tool_use
+  时它照旧 break。唤醒有两条路：`JobManager`/`TaskManager` 在 `_done.set()` 之后触发
+  `add_finish_hook` 注册的完成钩子，空闲的 `ChatController` 被它叫醒并接住这一回合
+  （作业在 run 结束**之后**才完成，靠的就是这条；早期版本只有收尾扫描，那种情况永远不醒）；
+  另一条是 `ChatController._run` 收尾段的快速路径，处理本回合内已完成的结果。两条路共用
+  `Agent.wake_for_background_results()`：`termination == "stop"` 且 `_wake_spent <
+  MAX_AUTO_WAKES`（=3）时才注入，它把
+  `JobManager.undelivered()` / `TaskManager.undelivered()` 的结果渲染成
+  `<background-result job=… status=…>` 块（块内含一行 untrusted 提示）追加进 transcript，
+  置 `delivered=True`，然后走既有的 `create_task(self._run(None))` 续跑。`_auto_wakes`
+  在 `submit()` 里归零（新用户回合重新给预算），统计的是**重启次数**而非条数：一次唤醒
+  带走当时所有已完成结果。abort/error/cost 等非 stop 终止一律不注入；headless 无
+  controller，永不唤醒。`Job.run_id` / `TaskRun.run_id` 记所属 run，`undelivered(run_id)`
+  按它过滤——管理器是进程级单例，第二个会话不能收走第一个会话的输出。`wait` 收走信封、
+  `kill` 返回终态信封，都算已投递。`delivered` 与 `spend_reported` 是两件事：后者防重复计账，
+  前者防重复注入——已注入的作业再 `wait` 仍给答案，只是不再投递一次。
 - **shell 抽象**（`tools/shell.py`）：前台 bash 与后台作业共用 `resolve_shell()`；
   `ZENAGENT_SHELL=posix|powershell|pwsh|cmd|<绝对路径>`，Windows 默认探测
   pwsh→powershell→cmd（**这是相对旧 `create_subprocess_shell` 的行为变化**；需要旧行为用
