@@ -251,6 +251,107 @@ function newAssistantNode(): AssistantNode {
   }
 }
 
+/** The work-step node a finished background job renders as.
+ *
+ * Two payloads describe one message — the transcript's ``MessageView`` and the
+ * live ``message_start`` event — and both must land on the same node, or a
+ * result renders as a card on replay and as a user bubble while it arrives.
+ */
+export function backgroundNode(fields: {
+  id?: string
+  job?: string
+  status?: string
+  meta?: string
+  body?: string
+}): ToolNode {
+  const status = fields.status ?? 'ok'
+  return {
+    kind: 'tool',
+    id: fields.id || nid(),
+    callId: fields.id || nid(),
+    name: 'background_result',
+    argsPreview: fields.job ?? '',
+    args: { job: fields.job ?? '', status, meta: fields.meta ?? '' },
+    state:
+      status === 'failed' || status === 'error' || status === 'timed_out'
+        ? 'error'
+        : status === 'aborted' || status === 'interrupted'
+          ? 'interrupted'
+          : 'ok',
+    progress: '',
+    resultText: fields.body ?? '',
+    resultImages: null,
+    isError: false,
+    durationMs: null,
+    diff: null,
+    details: {
+      background_job: fields.job ?? '',
+      background_status: status,
+      background_meta: fields.meta ?? '',
+    },
+  }
+}
+
+/** The background id a dispatch card carries: `bash async` reports its job,
+ *  `task async` its child. */
+export function backgroundIdOf(node: ToolNode): string {
+  const details = node.details ?? {}
+  if (details.background_job) return String(details.background_job)
+  if (typeof details.job_id === 'string') return details.job_id
+  if (node.name === 'task' && typeof details.task_id === 'string') return details.task_id
+  return ''
+}
+
+/** True when this card stands for background work: either the dispatch that
+ *  started it, or a result row that found no dispatch to merge into. */
+export function isBackgroundCard(node: ToolNode): boolean {
+  if (node.name === 'background_result') return true
+  if ((node.details ?? {}).background_result === true) return true
+  return backgroundIdOf(node) !== ''
+}
+
+/** True while the job a card stands for has not reported yet. */
+export function isBackgroundRunning(node: ToolNode): boolean {
+  if (node.name === 'background_result') return false
+  return (node.details ?? {}).background_result !== true
+}
+
+/** Fold a finished result into the card that dispatched it.
+ *
+ * One job is one card: the row that started it grows the outcome instead of a
+ * second card appearing at the far end of the turn. Returns the matched card,
+ * or null when the dispatch is not on screen (an older session, a different
+ * transcript), where a standalone result row is the honest fallback.
+ */
+function mergeBackgroundResult(nodes: ChatNode[], result: ToolNode): ChatNode | null {
+  const job = String(result.args.job ?? '')
+  if (job === '') return null
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const node = nodes[i]
+    if (node.kind !== 'tool') continue
+    // Only a dispatch that has not folded a result in yet is a target; a
+    // second result for the same job must not overwrite the first.
+    if (node.name === 'background_result') continue
+    if ((node.details ?? {}).background_result === true) continue
+    if (backgroundIdOf(node) !== job) continue
+    nodes[i] = {
+      ...node,
+      state: result.state,
+      resultText: result.resultText,
+      details: {
+        ...node.details,
+        background_result: true,
+        background_job: job,
+        background_status: String(result.args.status ?? ''),
+        background_meta: String(result.args.meta ?? ''),
+        job_id: node.details?.job_id ?? job,
+      },
+    }
+    return nodes[i]
+  }
+  return null
+}
+
 export function viewToNode(
   view: MessageView | ToolCallView | DividerView,
   cards: Record<string, string>,
@@ -296,36 +397,13 @@ export function viewToNode(
     // to a tool-shaped node and folds into the turn's process like any other
     // step instead of posing as something the person typed.
     if (view.background === true) {
-      const status = view.background_status ?? 'ok'
-      return {
-        kind: 'tool',
-        id: view.id || nid(),
-        callId: view.id || nid(),
-        name: 'background_result',
-        argsPreview: view.background_job ?? '',
-        args: {
-          job: view.background_job ?? '',
-          status,
-          meta: view.background_meta ?? '',
-        },
-        state:
-          status === 'failed' || status === 'error' || status === 'timed_out'
-            ? 'error'
-            : status === 'aborted' || status === 'interrupted'
-              ? 'interrupted'
-              : 'ok',
-        progress: '',
-        resultText: view.background_body ?? '',
-        resultImages: null,
-        isError: false,
-        durationMs: null,
-        diff: null,
-        details: {
-          background_job: view.background_job ?? '',
-          background_status: status,
-          background_meta: view.background_meta ?? '',
-        },
-      }
+      return backgroundNode({
+        id: view.id,
+        job: view.background_job,
+        status: view.background_status,
+        meta: view.background_meta,
+        body: view.background_body,
+      })
     }
     return {
       kind: 'user',
@@ -373,9 +451,19 @@ function buildNodes(
   views: (MessageView | ToolCallView | DividerView)[],
   cards: Record<string, string>,
 ): ChatNode[] {
-  return views
-    .map((view) => viewToNode(view, cards))
-    .filter((node): node is ChatNode => node !== null)
+  const nodes: ChatNode[] = []
+  for (const view of views) {
+    const node = viewToNode(view, cards)
+    if (node === null) continue
+    if (node.kind === 'tool' && node.name === 'background_result') {
+      // One job is one card: the row that started it takes the outcome, and
+      // the result row itself disappears. Only an orphan result (no dispatch
+      // on screen) stays a card of its own.
+      if (mergeBackgroundResult(nodes, node) !== null) continue
+    }
+    nodes.push(node)
+  }
+  return nodes
 }
 
 export type ChatStoreApi = ReturnType<typeof createChatStore>
@@ -489,6 +577,16 @@ export function createChatStore() {
               args: event.message.skill_args ?? null,
               body: event.message.skill_body ?? null,
             })
+          } else if (event.message?.background === true) {
+            const result = backgroundNode({
+              job: event.message.background_job,
+              status: event.message.background_status,
+              meta: event.message.background_meta,
+              body: event.message.background_body,
+            })
+            // The card that started the job is already on screen and grows the
+            // outcome; a second card at the far end is what we are avoiding.
+            if (mergeBackgroundResult(nodes, result) === null) nodes.push(result)
           } else {
             nodes.push({
               kind: 'user',

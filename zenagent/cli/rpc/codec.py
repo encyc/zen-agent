@@ -12,7 +12,7 @@ from zenagent.app.records import bound_details
 from zenagent.app.skill_commands import (
     parse_skill_display,
 )
-from zenagent.app.views import usage_total
+from zenagent.app.views import parse_background_block, usage_total
 from zenagent.attachments import images_to_wire
 from zenagent.events import AgentEvent
 from zenagent.types import (
@@ -83,6 +83,16 @@ def _message_projection(message) -> dict:
         payload["steering"] = True
     if getattr(message, "goal", False):
         payload["goal"] = True
+    if role == "user" and getattr(message, "background", False):
+        # Parsed from the whole message, never from the bounded ``text`` above:
+        # that keeps only a tail, which would drop the block's opening tag and
+        # every attribute with it.
+        parsed = parse_background_block(_message_text(message)) or {}
+        payload["background"] = True
+        payload["background_job"] = parsed.get("job", "")
+        payload["background_status"] = parsed.get("status", "")
+        payload["background_meta"] = parsed.get("meta", "")
+        payload["background_body"] = parsed.get("body", "")
     return payload
 
 

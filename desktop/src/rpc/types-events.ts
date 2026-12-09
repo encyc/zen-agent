@@ -35,6 +35,12 @@ export interface MessageProjection {
   steering?: boolean
   /** True when the user turn starts a goal continuation. */
   goal?: boolean
+  /** A finished background job's result was injected as this row. */
+  background?: boolean
+  background_job?: string
+  background_status?: string
+  background_meta?: string
+  background_body?: string
   /** Set when the user turn is an injected `/skill:<name>` invocation. */
   skill?: boolean
   skill_args?: string
