@@ -5,11 +5,16 @@ matches the release tag; older history is in the repository tags and commits.
 
 ## Unreleased
 
-**The desktop conversation pane sits symmetrically inside the frame once the
-session sidebar is collapsed.**
+**The desktop stops mangling non-ASCII text in every place it clips a preview to
+a character budget, and the conversation pane sits symmetrically inside the
+frame once the session sidebar is collapsed.**
 
 ### Fixed
 
+- **Tool cards rendered a truncated command preview as `=== ◆◆ ping.pe`（`desktop/src/shared/text.ts`、`desktop/src/state/chatStore.ts`、`desktop/src/ui/chat/ToolRowView.tsx`、`desktop/src/ui/trace/TraceRow.tsx`、`desktop/src/ui/chat/thinkingPreview.ts`、`desktop/src/ui/rightbar/MemoryPanel.tsx`、`desktop/src/ui/chat/ConversationMinimap.tsx`）.**
+  - `chatStore` clipped a tool call's raw arguments with `slice(0, 137)`, and `String.prototype.slice` counts UTF-16 code units. Whenever the budget landed between the two halves of a surrogate pair — emoji, or a CJK Extension B character, both routine in Chinese prose — the kept half was a lone surrogate and every renderer drew it as a replacement character. The same `slice` idiom appeared in six other previews, so the copy-out of a command carried the damage too: this was not cosmetic. The collapsed card then falls back to `argsPreview` only when `args.command`/`args.path`/`args.query` is missing, which is why the damage showed on the JSON fallback and on any card whose summary text was cut.
+  - New `shared/text.ts` clips by **code point** (`clip`, `clipTail`, `textLength`, with the ellipsis charged against the same budget), and all seven call sites route through it. Budgets are unchanged — 140 / 96 / 160 / 120 / 60, and the 8000-character output tail — only the unit they count.
+  - `tests/clipText.test.ts` covers the surrogate-pair boundary, CJK boundaries, an empty ellipsis, `limit == 0` and the tail direction; a `chatStore` regression asserts no lone surrogate survives a long preview. That test is pinned against the old code: restoring the `slice` form fails it.
 - **Collapsed sidebar left the pane jammed against the window edge（`desktop/src/ui/AppFrame.module.css`）.**
   - The center pane's margin was `8px 8px 8px 2px`, where the 2px left indent only ever meant "the gap above the sidebar". Collapsing the rail zeroes the sidebar column but left that 2px behind, so the conversation sat 2px from the window edge while its right edge floated a full 8px off — the frame read as lopsided, with the left inset too small. With the rail gone the pane is the leftmost surface, so it now takes the same 8px inset as the right column: `.frame[data-sidebar-collapsed] .centerCol { margin-left: var(--ds-space-8) }`.
   - The change is animated on the same glide as the grid-template-columns collapse (`--ds-motion-glide` / `--ds-ease-spring-soft`) and dropped under `prefers-reduced-motion`. The expanded-sidebar 2px gap is unchanged.
