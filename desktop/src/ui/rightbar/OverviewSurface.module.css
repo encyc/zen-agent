@@ -408,7 +408,7 @@
 /* The job's own text: monospace, wrapped, bounded — a log tail, not a card. */
 .jobOutput {
   max-height: 180px;
-  margin: 0 0 var(--ds-space-4) 22px;
+  margin: 0 0 var(--ds-space-4) var(--ds-space-22);
   padding: var(--ds-space-8);
   overflow: auto;
   border-radius: var(--ds-radius-control);
