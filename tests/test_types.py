@@ -270,3 +270,18 @@ def test_cost_defaults_to_zero_cache_components():
         "cache_write": 0.0,
         "total": 0.0,
     }
+
+
+def test_user_message_background_flag_round_trips():
+    message = UserMessage(
+        content='<background-result job="bg_1"/>', timestamp=1, background=True
+    )
+    payload = message.to_json()
+    assert payload["background"] is True
+    assert message_from_json(payload) == message
+
+
+def test_user_message_background_defaults_false_and_is_omitted():
+    message = UserMessage(content="plain", timestamp=1)
+    assert "background" not in message.to_json()
+    assert message_from_json(message.to_json()) == message
