@@ -11,7 +11,8 @@ import { useGitStore } from '../../state/gitStore'
 import { useSettingsStore, useStatusStore, useWorkPanelStore } from '../../state/stores'
 import { useT } from '../../i18n/locale'
 import type { SubagentView } from '../../rpc/types'
-import type { JobView } from '../../rpc/wire.gen'
+import type { JobOutputResult, JobView } from '../../rpc/wire.gen'
+import { formatDuration } from '../format'
 import { summarizeGitChanges } from './gitChanges'
 import { captureChatState } from '../pages/navigation'
 import { flattenTodos } from '../composer/todos'
@@ -186,7 +187,20 @@ export function OverviewSurface(props: { mode: 'compact' | 'expanded' }) {
     props.mode === 'compact'
       ? jobs
       : jobs.filter((entry) => matches(entry.command || entry.id))
-  const visibleJobs = showAllJobs ? filteredJobs : filteredJobs.slice(0, COLLAPSED_LIMIT)
+  // Running first: the list is an observation point, and what is still
+  // moving is what the reader came to see. Finished work keeps its order.
+  const orderedJobs = useMemo(
+    () =>
+      [...filteredJobs].sort(
+        (a, b) =>
+          Number(b.status === 'running') - Number(a.status === 'running') ||
+          a.started_at - b.started_at,
+      ),
+    [filteredJobs],
+  )
+  const visibleJobs = showAllJobs
+    ? orderedJobs
+    : orderedJobs.slice(0, COLLAPSED_LIMIT)
 
   if (props.mode === 'compact') {
     return (
@@ -347,20 +361,13 @@ export function OverviewSurface(props: { mode: 'compact' | 'expanded' }) {
         <section className={css.expandedSection}>
           <div className={css.sectionHeading}>
             <span>{t('panel.overview.jobs')}</span>
-            <span className={css.sectionCount}>{filteredJobs.length}</span>
+            <span className={css.sectionCount}>
+              {filteredJobs.length}
+            </span>
           </div>
           <div className={css.entityList}>
             {visibleJobs.map((job) => (
-              <button
-                key={job.id}
-                type="button"
-                className={css.entityRow}
-                title={job.command}
-                onClick={() => showTab('terminal')}
-              >
-                <TerminalIcon size={13} className={css.entityIcon} />
-                <span className={css.entityText}>{job.command}</span>
-              </button>
+              <JobRow key={job.id} job={job} />
             ))}
           </div>
           {filteredJobs.length > COLLAPSED_LIMIT && (
@@ -418,4 +425,80 @@ function StatusGlyph({ status }: { status: string }) {
     return <WarningIcon size={13} className={css.glyphError} />
   }
   return <CheckIcon size={13} className={css.glyphDone} />
+}
+
+/** One background job: what it is, whether it is still moving, and — on
+ *  demand — what it printed. The status frame deliberately omits output (32
+ *  retained jobs of 30 KB each would bloat every push), so opening a row is
+ *  the moment the text is fetched, which is also when it has to be current. */
+function JobRow({ job }: { job: JobView }) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const [output, setOutput] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const running = job.status === 'running'
+
+  const elapsed = running
+    ? Math.max(0, Date.now() / 1000 - job.started_at) * 1000
+    : job.duration_ms
+  const meta = [
+    elapsed === null || elapsed === undefined ? null : formatDuration(elapsed),
+    job.exit_code === null || job.exit_code === undefined || running
+      ? null
+      : `exit ${job.exit_code}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  const toggle = async () => {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    setOpen(true)
+    setLoading(true)
+    setFailed(false)
+    try {
+      const result = await useAppStore
+        .getState()
+        .client()
+        .send<JobOutputResult>({ type: 'job_output', job_id: job.id }, 15000)
+      if (result.ok === true) setOutput(result.output ?? '')
+      else setFailed(true)
+    } catch {
+      setFailed(true)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className={css.jobItem}>
+      <button
+        type="button"
+        className={css.entityRow}
+        data-job-status={job.status}
+        title={job.command}
+        aria-expanded={open}
+        onClick={() => void toggle()}
+      >
+        <StatusGlyph status={job.status} />
+        <span className={css.entityText}>{job.command}</span>
+        {meta !== "" && <span className={css.jobMeta}>{meta}</span>}
+        <ChevronRightIcon size={11} className={css.jobChevron} data-open={open || undefined} />
+      </button>
+      {open && (
+        <pre className={css.jobOutput} data-empty={!loading && !failed && !output}>
+          {loading
+            ? '…'
+            : failed
+              ? t('tool.failed')
+              : output === null || output === ''
+                ? t('goal.panel.none')
+                : output}
+        </pre>
+      )}
+    </div>
+  )
 }

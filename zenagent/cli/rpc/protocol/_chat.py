@@ -297,6 +297,12 @@ class AskResolutionRequest(WireRequest):
     }
 
 
+class _JobOutputRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "job_id": Field(STRING, required=True),
+    }
+
+
 class _SubagentTranscriptRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
         "call_id": Field(STRING, required=True),
@@ -486,6 +492,14 @@ OPS: dict[str, OpSpec] = {
 "hasMoreBefore": Field(BOOL, optional=True),
 "total": Field(INT, optional=True),
 "resident": Field(BOOL, optional=True),
+    }),
+    "job_output": OpSpec("job_output", _JobOutputRequest, {
+        "job_id": Field(STRING),
+        "status": Field(STRING),
+        "command": Field(STRING),
+        "output": Field(STRING),
+        "exit_code": Field(INT, nullable=True),
+        "duration_ms": Field(INT, nullable=True),
     }),
     "subagent_transcript": OpSpec("subagent_transcript", _SubagentTranscriptRequest, {
 "available": Field(BOOL),

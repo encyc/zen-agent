@@ -1,0 +1,96 @@
+/* A finished background job's result inside the turn's process group: one
+ * header row in the tool family, a monospace tail when opened. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  width: 100%;
+  min-height: 26px;
+  padding: var(--ds-space-2) var(--ds-space-8);
+  border: none;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-12);
+  text-align: left;
+  cursor: pointer;
+}
+
+.header:hover {
+  background: var(--ds-surface-hover);
+}
+
+.icon {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.label {
+  flex: none;
+  color: var(--dsw-alias-label-primary);
+}
+
+.job {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-11);
+}
+
+.state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-4);
+  color: var(--zen-op-exec, var(--dsw-alias-label-tertiary));
+  font-size: var(--ds-font-11);
+}
+
+.state[data-failed] {
+  color: var(--dsw-alias-label-danger, var(--dsw-alias-label-secondary));
+}
+
+.meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+  font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.output {
+  max-height: 220px;
+  margin: 0 0 var(--ds-space-4) var(--ds-space-20);
+  padding: var(--ds-space-8);
+  overflow: auto;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-inset);
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-11);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.output[data-empty] {
+  color: var(--dsw-alias-label-tertiary);
+  font-style: italic;
+}

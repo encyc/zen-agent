@@ -7,6 +7,7 @@ import { useT } from '../../i18n/locale'
 import { formatDuration } from '../format'
 import { ChevronRightIcon } from '../icons'
 import { RunningMark } from '../RunningMark'
+import { BackgroundRow } from './BackgroundRow'
 import { ToolRowView } from './ToolRowView'
 import css from './TurnProcess.module.css'
 
@@ -46,9 +47,13 @@ export function TurnProcess({ tools, durationMs, running }: TurnProcessProps) {
       </button>
       {open && (
         <div className={css.body}>
-          {tools.map((tool) => (
-            <ToolRowView key={tool.id} node={tool} />
-          ))}
+          {tools.map((tool) =>
+            tool.name === 'background_result' ? (
+              <BackgroundRow key={tool.id} node={tool} />
+            ) : (
+              <ToolRowView key={tool.id} node={tool} />
+            ),
+          )}
         </div>
       )}
     </div>

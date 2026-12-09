@@ -382,3 +382,46 @@
 .seeAll:hover {
   color: var(--dsw-alias-label-primary);
 }
+
+.jobItem {
+  display: flex;
+  flex-direction: column;
+}
+
+.jobMeta {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+  font-variant-numeric: tabular-nums;
+}
+
+.jobChevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.jobChevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* The job's own text: monospace, wrapped, bounded — a log tail, not a card. */
+.jobOutput {
+  max-height: 180px;
+  margin: 0 0 var(--ds-space-4) 22px;
+  padding: var(--ds-space-8);
+  overflow: auto;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-inset);
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-font-11);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.jobOutput[data-empty] {
+  color: var(--dsw-alias-label-tertiary);
+  font-style: italic;
+}

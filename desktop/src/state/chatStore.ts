@@ -251,7 +251,7 @@ function newAssistantNode(): AssistantNode {
   }
 }
 
-function viewToNode(
+export function viewToNode(
   view: MessageView | ToolCallView | DividerView,
   cards: Record<string, string>,
 ): ChatNode | null {
@@ -291,6 +291,42 @@ function viewToNode(
     return node
   }
   if (view.kind === 'user') {
+    // A finished background job's result enters the transcript as a user row
+    // (it is injected, not spoken). The UI shows it as a work step, so it maps
+    // to a tool-shaped node and folds into the turn's process like any other
+    // step instead of posing as something the person typed.
+    if (view.background === true) {
+      const status = view.background_status ?? 'ok'
+      return {
+        kind: 'tool',
+        id: view.id || nid(),
+        callId: view.id || nid(),
+        name: 'background_result',
+        argsPreview: view.background_job ?? '',
+        args: {
+          job: view.background_job ?? '',
+          status,
+          meta: view.background_meta ?? '',
+        },
+        state:
+          status === 'failed' || status === 'error' || status === 'timed_out'
+            ? 'error'
+            : status === 'aborted' || status === 'interrupted'
+              ? 'interrupted'
+              : 'ok',
+        progress: '',
+        resultText: view.background_body ?? '',
+        resultImages: null,
+        isError: false,
+        durationMs: null,
+        diff: null,
+        details: {
+          background_job: view.background_job ?? '',
+          background_status: status,
+          background_meta: view.background_meta ?? '',
+        },
+      }
+    }
     return {
       kind: 'user',
       id: view.id || nid(),

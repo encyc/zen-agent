@@ -278,7 +278,7 @@ export interface GoalView {
   max_wall_seconds?: number
 }
 
-/** A rendered user/assistant/skill turn. */
+/** A rendered user/assistant/skill turn, or an injected background result. */
 export interface MessageView {
   kind: 'user' | 'assistant' | 'skill'
   text: string
@@ -296,6 +296,11 @@ export interface MessageView {
   usage: MessageUsage | null
   duration_ms: number | null
   first_token_at: number | null
+  background?: boolean
+  background_job?: string
+  background_status?: string
+  background_meta?: string
+  background_body?: string
 }
 
 /** A tool call card; history lacks duration/diff, live events fill them. */
@@ -602,6 +607,10 @@ export interface TranscriptRequest {
   before?: number
 }
 
+export interface JobOutputRequest {
+  job_id: string
+}
+
 export interface SubagentTranscriptRequest {
   call_id: string
   after?: number
@@ -884,6 +893,18 @@ export interface TranscriptResult {
   hasMoreBefore?: boolean
   total?: number
   resident?: boolean
+}
+
+export interface JobOutputResult {
+  type: 'result'
+  id: string
+  ok: true
+  job_id: string
+  status: string
+  command: string
+  output: string
+  exit_code: number | null
+  duration_ms: number | null
 }
 
 export interface SubagentTranscriptResult {

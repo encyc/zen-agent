@@ -3,7 +3,7 @@
     "zenagent.app.chat.ChatController": {
       "public": 43,
       "attrs": 24,
-      "wmc": 112
+      "wmc": 110
     },
     "zenagent.app.runtime.Runtime": {
       "public": 23,
@@ -18,7 +18,7 @@
     "zenagent.cli.rpc.server.RpcServer": {
       "public": 10,
       "attrs": 22,
-      "wmc": 533
+      "wmc": 532
     },
     "zenagent.cli.tui.app.ZenAgentApp": {
       "public": 80,
@@ -52,8 +52,8 @@
       "lines": 175
     },
     "zenagent/cli/rpc/server.py::RpcServer._handle_line": {
-      "cx": 49,
-      "lines": 174
+      "cx": 47,
+      "lines": 163
     },
     "zenagent/cli/tui/widgets/tool_card.py::ToolCard._family_detail": {
       "cx": 58,

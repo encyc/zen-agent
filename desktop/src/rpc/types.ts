@@ -95,6 +95,7 @@ export const REQUEST_KINDS = [
   'rewind',
   'secrets',
   'session',
+  'job_output',
   'set_pref',
   'shutdown',
   'skills',
@@ -259,6 +260,14 @@ export interface MessageView {
   duration_ms?: number | null
   /** Epoch ms of the first streamed delta; the TTFT anchor. */
   first_token_at?: number | null
+  /** A finished background job's result was injected as this row. */
+  background?: boolean
+  background_job?: string
+  background_status?: string
+  /** Human bits of the block's attributes, e.g. `exit 0 · 42.00s`. */
+  background_meta?: string
+  /** The payload alone, tags and provenance line stripped. */
+  background_body?: string
 }
 
 export interface ToolCallView {

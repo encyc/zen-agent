@@ -88,3 +88,15 @@ def test_undelivered_filters_by_owner():
     assert [job.id for job in manager.undelivered("session-a")] == ["bg_a"]
     assert [job.id for job in manager.undelivered("session-b")] == ["bg_b"]
     assert len(manager.undelivered()) == 2
+
+
+def test_snapshot_returns_a_job_by_id_including_its_output():
+    manager = JobManager()
+    job = _job("bg_1")
+    job._buffer.add(b"hello from the job\n")
+    manager._jobs["bg_1"] = job
+
+    found = manager.snapshot("bg_1")
+    assert found is not None
+    assert found.output == "hello from the job\n"
+    assert manager.snapshot("nope") is None

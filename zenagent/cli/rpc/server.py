@@ -32,7 +32,7 @@ from zenagent.cli.rpc.ops_files import FilesOps
 from zenagent.cli.rpc.ops_git import GitOps, dispatch_git_op
 from zenagent.cli.rpc.ops_plugins import PluginsOps
 from zenagent.cli.rpc.ops_secrets import SecretsOps
-from zenagent.cli.rpc.ops_session import SessionOps
+from zenagent.cli.rpc.ops_session import SessionOps, dispatch_session_snapshot
 from zenagent.cli.rpc.ops_skills import SkillsOps
 from zenagent.cli.rpc.ops_slow import SlowCommandOps
 from zenagent.events import AgentEvent
@@ -539,19 +539,8 @@ class RpcServer(
         if kind == "transcript":
             self._send(self._transcript_result(request_id, request))
             return True
-        if kind == "subagent_transcript":
-            call_id = request.get("call_id")
-            if not isinstance(call_id, str) or not call_id.strip():
-                self._send(
-                    {
-                        "type": "error",
-                        "id": request_id,
-                        "message": "subagent_transcript needs call_id",
-                    }
-                )
-                return True
-            self._send(self._subagent_transcript_result(request_id, call_id, request))
-            return True
+        if kind in ("job_output", "subagent_transcript"):
+            return dispatch_session_snapshot(self, kind, request, request_id)
         if kind == "model":
             return self._model(request, request_id)
         if kind == "mode":

@@ -45,6 +45,31 @@ async def session_list_frame(
     return {"scope": scope, "sessions": [entry.as_wire() for entry in entries]}
 
 
+def dispatch_session_snapshot(ops, kind: str, request: dict, request_id) -> bool:
+    """The two per-id snapshot ops: one child's transcript, one job's output.
+
+    Both take a single id and answer with a snapshot, so they share one
+    dispatch arm; the id each needs is the only difference. Module level, not
+    a method: the shape budget counts the dispatch arms a class carries.
+    """
+    field = "call_id" if kind == "subagent_transcript" else "job_id"
+    value = request.get(field)
+    if not isinstance(value, str) or not value.strip():
+        ops._send(
+            {
+                "type": "error",
+                "id": request_id,
+                "message": f"{kind} needs {field}",
+            }
+        )
+        return True
+    if kind == "subagent_transcript":
+        ops._send(ops._subagent_transcript_result(request_id, value, request))
+    else:
+        ops._send(ops._job_output_result(request_id, value))
+    return True
+
+
 class MissingSessionFile(Refusal):
     """``session op=import`` named a file that is not there (path kept here so
     only its basename crosses the wire)."""
@@ -397,6 +422,38 @@ class SessionOps:
             "resident": True,
         }
 
+
+    def _job_output_result(self, request_id, job_id: str) -> dict:
+        """One background job's captured output, for the overview's job list.
+
+        The status frame carries the job's identity and state but not its
+        output: up to 32 retained jobs of 30 KB each would make every status
+        push enormous. The list asks for one job's text only when the reader
+        opens it, which is also when it has to be current.
+        """
+        from zenagent.tools.jobs import get_job_manager
+
+        try:
+            job = get_job_manager().snapshot(job_id)
+        except RuntimeError:  # no running loop (sync tests)
+            job = None
+        if job is None:
+            return {
+                "type": "error",
+                "id": request_id,
+                "message": f"unknown job: {job_id}",
+            }
+        return {
+            "type": "result",
+            "id": request_id,
+            "ok": True,
+            "job_id": job.id,
+            "status": job.status,
+            "command": job.command,
+            "output": job.output,
+            "exit_code": job.exit_code,
+            "duration_ms": job.duration_ms,
+        }
 
     def _subagent_transcript_result(
         self, request_id, call_id: str, request: dict | None = None

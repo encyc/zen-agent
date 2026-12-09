@@ -253,7 +253,12 @@ SHAPES: dict[str, dict] = dict(
             "usage": Field(ref("MessageUsage"), nullable=True),
             "duration_ms": Field(INT, nullable=True),
             "first_token_at": Field(INT, nullable=True),
-        }, doc="A rendered user/assistant/skill turn."),
+            "background": Field(BOOL, optional=True),
+            "background_job": Field(STRING, optional=True),
+            "background_status": Field(STRING, optional=True),
+            "background_meta": Field(STRING, optional=True),
+            "background_body": Field(STRING, optional=True),
+        }, doc="A rendered user/assistant/skill turn, or an injected background result."),
         shape("ToolCallView", {
             "kind": Field(one_of("tool")),
             "call_id": Field(STRING),

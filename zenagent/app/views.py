@@ -89,12 +89,85 @@ class MessageView:
     #: Epoch ms of the first streamed delta (the TTFT anchor); None when the
     #: provider never streamed or the record predates the field.
     first_token_at: int | None = None
+    #: True when a finished background job's result was injected as this row.
+    #: The UI draws it as a work card instead of a user bubble; ``text`` keeps
+    #: the whole block so a row written by an older build still renders.
+    background: bool = False
+    background_job: str = ""
+    background_status: str = ""
+    #: ``exit 0 · 42.0s`` — the attributes worth showing on the card, joined.
+    background_meta: str = ""
+    #: The payload alone, tags and provenance line stripped.
+    background_body: str = ""
+
+
+#: The provenance line :func:`zenagent.agent.background_result` puts first in
+#: the block; it is chrome, not payload.
+_BACKGROUND_PREAMBLE_PREFIX = "[background result"
+
+_OPEN = "<background-result "
+_CLOSE = "</background-result>"
+
+
+def parse_background_block(text: str) -> dict[str, str] | None:
+    """Split a ``<background-result>`` block into its parts, or ``None``.
+
+    Returns ``job``, ``status``, ``meta`` (the human bits of the attributes)
+    and ``body`` — the payload with the tags and the provenance line removed,
+    and the defanged terminator put back, so the reader sees what the command
+    actually printed instead of the escaping that keeps it inert.
+    """
+    if not text.startswith(_OPEN):
+        return None
+    head_end = text.find(">")
+    close_at = text.rfind(_CLOSE)
+    if head_end < 0 or close_at < head_end:
+        return None
+    attrs: dict[str, str] = {}
+    for part in text[len(_OPEN) : head_end].split():
+        name, _, value = part.partition("=")
+        attrs[name] = value.strip('"')
+    meta: list[str] = []
+    if attrs.get("exit_code"):
+        meta.append(f"exit {attrs['exit_code']}")
+    if attrs.get("duration"):
+        meta.append(attrs["duration"])
+    lines = text[head_end + 1 : close_at].splitlines()
+    while lines and (
+        not lines[0].strip() or lines[0].startswith(_BACKGROUND_PREAMBLE_PREFIX)
+    ):
+        lines.pop(0)
+    body = "\n".join(lines).replace("<\\/background-result", "</background-result")
+    return {
+        "job": attrs.get("job", ""),
+        "status": attrs.get("status", ""),
+        "meta": " \u00b7 ".join(meta),
+        "body": body,
+    }
 
 
 def user_view(
-    text: str, *, timestamp: int = 0, steering: bool = False, goal: bool = False
+    text: str,
+    *,
+    timestamp: int = 0,
+    steering: bool = False,
+    goal: bool = False,
+    background: bool = False,
 ) -> MessageView:
-    """A user turn, or the compact view of an injected ``/skill:`` message."""
+    """A user turn, the compact view of an injected ``/skill:`` message, or a
+    finished background result."""
+    parsed = parse_background_block(text) if background else None
+    if parsed is not None:
+        return MessageView(
+            kind="user",
+            text=text,
+            timestamp=timestamp,
+            background=True,
+            background_job=parsed["job"],
+            background_status=parsed["status"],
+            background_meta=parsed["meta"],
+            background_body=parsed["body"],
+        )
     display = parse_skill_display(text)
     if display is not None:
         return MessageView(
@@ -447,6 +520,7 @@ def messages_to_views(
                     timestamp=message.timestamp,
                     steering=message.steering,
                     goal=message.goal,
+                    background=message.background,
                 )
             )
         elif isinstance(message, AssistantMessage):
@@ -697,6 +771,7 @@ class TranscriptBuilder:
                     timestamp=message.timestamp,
                     steering=message.steering,
                     goal=message.goal,
+                    background=message.background,
                 )
             )
         elif isinstance(message, AssistantMessage):
