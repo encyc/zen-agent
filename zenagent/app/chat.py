@@ -925,7 +925,13 @@ def _on_background_finished(controller: ChatController) -> None:
     """Start a run for a result nobody is collecting, unless one is live."""
     if controller._running or controller._compacting or controller._task is not None:
         return  # the live run (or its teardown check) owns this result
-    if controller.runtime.agent.is_streaming:
+    agent = controller.runtime.agent
+    if agent.is_streaming:
+        return
+    # Only a clean ending wakes. An error or an abort leaves the result for
+    # the user: silently re-firing a failed request per landing job would turn
+    # one 401 into a loop the user never asked for.
+    if agent.termination not in (None, "stop"):
         return
     controller._running = True
     controller._notify()

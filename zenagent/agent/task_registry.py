@@ -187,6 +187,8 @@ class TaskManager:
         coroutine registers its cooperative stop hook and its progress
         snapshot without reaching back into the registry.
         """
+        from zenagent.agent.active_run import current_id
+
         self._loop = asyncio.get_running_loop()
         task_id = f"task_{next(self._counter)}"
         run = TaskRun(
@@ -195,6 +197,7 @@ class TaskManager:
             name=name,
             model_id=model_id,
             started_at=time.time(),
+            run_id=current_id(),
         )
         self._runs[task_id] = run
         run._task = asyncio.create_task(self._monitor(run, coro_factory(run)))

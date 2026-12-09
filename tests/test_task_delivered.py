@@ -103,3 +103,24 @@ def test_finish_hooks_fire_on_a_task():
     unsubscribe()
     manager._announce_finished(run)
     assert seen == ["task_1"]
+
+
+async def test_start_stamps_the_owning_run():
+    """Process-wide manager + two live sessions: the stamp is the only guard."""
+    from zenagent.agent import active_run
+
+    manager = TaskManager()
+    finished: list[TaskRun] = []
+
+    def factory(run: TaskRun):
+        async def body():
+            finished.append(run)
+            return ("<task-result/>", {"status": "ok"})
+
+        return body()
+
+    with active_run.bind("session-a"):
+        run = manager.start("call_1", "w", "m", factory)
+
+    assert run.run_id == "session-a"
+    await manager.wait(run.task_id, timeout_s=5.0)

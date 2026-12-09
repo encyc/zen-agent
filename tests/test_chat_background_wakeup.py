@@ -211,3 +211,37 @@ async def test_a_late_completion_is_ignored_while_a_run_is_in_flight(
     assert job.delivered is False  # the live run owns it
 
     await task
+
+
+async def test_an_errored_session_is_not_woken_by_a_late_completion(
+    runtime_factory, cleanup_jobs
+):
+    """A 401 must not re-fire itself once per landing background job."""
+
+    async def error_stream(model, messages, tools, options):
+        partial = AssistantMessage(
+            content=[TextContent(text="")],
+            provider="p",
+            model="m",
+            usage=Usage(),
+            stop_reason="error",
+            timestamp=0,
+        )
+        yield AssistantEvent(type="start", partial=partial)
+        yield AssistantEvent(type="done", partial=partial, reason="error")
+
+    runtime = await runtime_factory(stream_fn=error_stream)
+    chat = ChatController(runtime)
+    cleanup_jobs.append("bg_after_error")
+    job = _finished_job("bg_after_error")
+    job.status = "running"
+
+    await chat.submit("go")
+    await _settle(chat)
+    assert runtime.agent.termination == "error"
+
+    job.status = "ok"
+    get_job_manager()._announce_finished(job)
+    await _settle(chat)
+
+    assert job.delivered is False

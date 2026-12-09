@@ -289,7 +289,8 @@ class Agent:
         that output: it is the difference between a run that ended and a run
         that ended *informed*. Each result enters as a bounded, provenance
         marked message — never as something the user said — and is marked
-        delivered so a later ``wait`` cannot deliver it a second time.
+        delivered so it is never injected a second time (an explicit ``wait``
+        still answers — it re-reads the result, it does not re-inject it).
 
         The message is announced like any other: the transcript view and the
         session file are driven by ``message_start``/``message_end``, so
