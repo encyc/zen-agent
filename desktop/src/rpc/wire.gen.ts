@@ -860,6 +860,7 @@ export interface StatusResult {
   mode?: 'plan' | 'ask' | 'auto'
   tools?: number
   busy?: boolean
+  compacting?: boolean
   follow_ups?: number
   steering?: number
   continuing?: number

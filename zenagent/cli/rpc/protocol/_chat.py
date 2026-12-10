@@ -463,6 +463,7 @@ OPS: dict[str, OpSpec] = {
 "mode": Field(one_of("plan", "ask", "auto"), optional=True),
 "tools": Field(INT, optional=True),
 "busy": Field(BOOL, optional=True),
+"compacting": Field(BOOL, optional=True),
 "follow_ups": Field(INT, optional=True),
 "steering": Field(INT, optional=True),
 "continuing": Field(INT, optional=True),

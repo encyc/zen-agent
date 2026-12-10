@@ -271,6 +271,9 @@ class RunStatus:
     model_id: str
     thinking: str | None
     running: bool
+    #: True while a compaction (manual or automatic) owns the agent; the
+    #: frontend tells it apart from a running turn.
+    compacting: bool = False
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read: int = 0
