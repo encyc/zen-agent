@@ -267,10 +267,9 @@ async def _clear(services: AppServices, argument: str) -> CommandResult:
 
 @_command("compact")
 async def _compact(services: AppServices, argument: str) -> CommandResult:
-    # ``compact_now`` answers None for "already running" and for "nothing to
-    # compact" alike; only the first deserves its own line — a refusal that
-    # reads "nothing to compact" while a turn streams is simply wrong. It now
-    # raises for each of them instead, so the reason is decided in one place.
+    # ``compact_now`` raises for each refusal (busy / streaming / empty), so
+    # the reason is decided in one place instead of collapsing every case
+    # into "nothing to compact".
     try:
         message = await services.chat.compact_now()
     except CompactionRefused as exc:

@@ -6,6 +6,7 @@ import pytest
 from conftest import text_stream
 
 from zenagent.app.chat import ChatController
+from zenagent.app.compaction_chat import CompactionRefused
 from zenagent.events import AgentEvent, AssistantEvent
 from zenagent.i18n import t
 from zenagent.types import AssistantMessage, TextContent, Usage, UserMessage
@@ -253,7 +254,11 @@ async def test_compact_now_refuses_while_streaming(runtime_factory):
     task = asyncio.create_task(chat.submit("hi"))
     await asyncio.sleep(0.05)
 
-    assert await chat.compact_now() is None
+    # A manual compaction says why it refused; the frontend shows that line.
+    # (The automatic path still answers None — see test_app_commands.)
+    with pytest.raises(CompactionRefused) as refused:
+        await chat.compact_now()
+    assert str(refused.value) == t("cmdmsg.compact_busy")
 
     gate.set()
     await task
