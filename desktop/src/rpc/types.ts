@@ -46,7 +46,7 @@ export type ResultFrame =
 // kinds; this list mirrors it and is pinned by tests/test_rpc_contract.py so
 // a one-sided change goes red instead of failing at runtime.
 
-export const PROTOCOL_VERSION = 4
+export const PROTOCOL_VERSION = 5
 
 export const REQUEST_KINDS = [
   'approval',

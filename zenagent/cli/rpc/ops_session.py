@@ -27,6 +27,20 @@ _MAX_WATCHED_SUBAGENTS = 16
 _MAX_SUBAGENT_SEQ = 256
 
 
+def _pending_drop(chat, request: dict) -> dict:
+    """Remove one pending row without returning its text to the composer."""
+    if chat is None:
+        raise Refusal("pending_drop needs a runtime")
+    pending_id = request.get("pending_id")
+    if not isinstance(pending_id, int):
+        raise Refusal("pending_drop needs pending_id")
+    # A drop returns no text by design, so existence is read off the queue
+    # before it is taken; the response says whether a row actually went.
+    found = any(item.id == pending_id for item in chat.status.pending)
+    chat.dequeue_pending(pending_id, keep_text=False)
+    return {"dropped": found}
+
+
 async def session_list_frame(
     sessions, *, scope: str, live: Iterable[Path] = (), archived: str = "exclude"
 ) -> dict:
@@ -715,7 +729,10 @@ class SessionOps:
             pending_id = request.get("pending_id")
             if not isinstance(pending_id, int):
                 raise Refusal("promote needs pending_id")
-            return {"outcome": self.chat.promote(pending_id)}
+            target = request.get("to") or "steer"
+            return {"outcome": self.chat.promote(pending_id, to=target)}
+        if op == "pending_drop":
+            return _pending_drop(self.chat, request)
         if op == "dequeue":
             if self.chat is None:
                 raise Refusal("dequeue needs a runtime")

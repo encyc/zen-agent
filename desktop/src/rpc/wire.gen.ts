@@ -234,7 +234,7 @@ export interface ContextReport {
 /** One user message waiting to be delivered. */
 export interface PendingMessage {
   id: number
-  lane: 'queue' | 'steer'
+  lane: 'queue' | 'steer' | 'continue'
   text: string
   images: number
   created_at: number
@@ -1767,6 +1767,7 @@ export interface SessionExportResult {
 export interface SessionPromoteRequest {
   op: string
   pending_id: number
+  to?: 'steer' | 'continue'
 }
 
 export interface SessionPromoteResult {
@@ -1799,6 +1800,18 @@ export interface SessionInterruptPendingResult {
   id: string
   ok: true
   sent: boolean
+}
+
+export interface SessionPendingDropRequest {
+  op: string
+  pending_id: number
+}
+
+export interface SessionPendingDropResult {
+  type: 'result'
+  id: string
+  ok: true
+  dropped: boolean
 }
 
 export interface SessionClearContinuationsRequest {
@@ -1852,6 +1865,7 @@ export type SessionRequest =
   | SessionPromoteRequest
   | SessionDequeueRequest
   | SessionInterruptPendingRequest
+  | SessionPendingDropRequest
   | SessionClearContinuationsRequest
   | SessionClearPendingRequest
   | SessionClearTodosRequest

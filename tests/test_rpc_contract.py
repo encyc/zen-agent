@@ -51,8 +51,8 @@ def test_request_kinds_match_ts_contract_list():
 
 
 def test_protocol_version_pinned_both_sides():
-    assert "PROTOCOL_VERSION = 4" in RPC_PATH
-    assert "PROTOCOL_VERSION = 4" in TS_PATH.read_text()
+    assert "PROTOCOL_VERSION = 5" in RPC_PATH
+    assert "PROTOCOL_VERSION = 5" in TS_PATH.read_text()
 
 
 def _ok_stream():
