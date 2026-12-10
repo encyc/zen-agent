@@ -22,7 +22,12 @@ from zenagent.i18n import t
 if TYPE_CHECKING:
     from zenagent.app.runtime_types import ChatLike as ChatController
 
-__all__ = ["compact_now"]
+__all__ = ["CompactionRefused", "compact_now"]
+
+
+class CompactionRefused(Exception):
+    """A manual ``/compact`` that did not run; the message is already
+    localized, so every caller shows the same reason."""
 
 
 async def compact_now(chat: ChatController, *, force: bool = False) -> str | None:
@@ -34,6 +39,11 @@ async def compact_now(chat: ChatController, *, force: bool = False) -> str | Non
     transcript. ``force`` is the auto path: the controller already owns the
     busy flag, so only the agent streaming check applies.
 
+    A refusal is not one thing: a busy controller, a streaming agent and an
+    empty transcript each need their own line, so a manual call raises
+    :class:`CompactionRefused` with the reason already localized. The
+    automatic path must never break a session, so it still answers ``None``.
+
     A manual call owns ``_compacting`` for its whole duration too. That is what
     makes ``status.running`` true while the summarizer streams, so a frontend
     shows a stop affordance instead of a dead window, and what makes the host
@@ -41,12 +51,16 @@ async def compact_now(chat: ChatController, *, force: bool = False) -> str | Non
     the in-flight compaction. ``cancel_compaction`` aborts it.
     """
     runtime = chat.runtime
-    if not force and (chat._running or chat._compacting):
-        return None
+    if not force and (chat.busy or chat._running):
+        raise CompactionRefused(t("cmdmsg.compact_busy"))
     if runtime.agent.is_streaming:
-        return None
+        if force:
+            return None
+        raise CompactionRefused(t("cmdmsg.compact_streaming"))
     if not runtime.agent.messages:
-        return None
+        if force:
+            return None
+        raise CompactionRefused(t("cmdmsg.nothing_to_compact"))
     before = chat._before_tokens()
     token = AbortToken()
     chat._compact_abort = token

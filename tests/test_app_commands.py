@@ -1,6 +1,7 @@
 """Command registry: dispatch to UI intents and unknown-command handling."""
 
 from zenagent.app.commands import build_default_commands
+from zenagent.i18n import t
 
 
 async def test_dispatch_model_command_returns_screen(services):
@@ -596,3 +597,29 @@ async def test_memory_command_is_quiet_when_enabled(services):
     result = await registry.dispatch("memory", "")
     assert result.screen == "memory-manager"
     assert not result.message
+
+
+async def test_compact_refuses_with_the_busy_reason_while_a_turn_runs(services):
+    services.chat._running = True
+    result = await build_default_commands(services).dispatch("compact", "")
+    assert result.message == t("cmdmsg.compact_busy")
+    assert result.reset_transcript is False
+
+
+async def test_compact_refuses_with_the_streaming_reason(services, monkeypatch):
+    monkeypatch.setattr(services.runtime.agent, "_run", object())
+    result = await build_default_commands(services).dispatch("compact", "")
+    assert result.message == t("cmdmsg.compact_streaming")
+    assert result.reset_transcript is False
+
+
+async def test_compact_refuses_with_the_empty_reason_on_a_fresh_session(services):
+    services.runtime.agent.replace_messages([])
+    result = await build_default_commands(services).dispatch("compact", "")
+    assert result.message == t("cmdmsg.nothing_to_compact")
+    assert result.reset_transcript is False
+
+
+async def test_the_automatic_path_still_answers_none_instead_of_raising(services):
+    services.runtime.agent.replace_messages([])
+    assert await services.chat.compact_now(force=True) is None
