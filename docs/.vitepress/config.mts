@@ -49,6 +49,7 @@ export default defineConfig({
           { text: '扩展', link: '/guide/extensions' },
           { text: '会话 / 导出 / 用量', link: '/guide/sessions' },
           { text: 'RPC 与 Python SDK', link: '/guide/rpc-sdk' },
+          { text: 'ACP 与编辑器', link: '/guide/acp' },
           { text: '构建下游产品（App SDK 与桌面壳）', link: '/guide/downstream-apps' },
           { text: '自动化任务', link: '/guide/automations' },
           { text: '界面语言（i18n）', link: '/guide/i18n' },

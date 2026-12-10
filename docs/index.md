@@ -4,7 +4,7 @@ layout: home
 hero:
   name: ZenAgent
   text: 可读、可嵌入、可修改的编码 Agent
-  tagline: 一个纯 Python 内核（唯一运行时依赖 httpx），TUI、REPL、headless 与 RPC 共用同一个 runtime，桌面端只是另一个客户端。
+  tagline: 一个纯 Python 内核（唯一运行时依赖 httpx），TUI、REPL、headless、RPC 与 ACP 共用同一个 runtime，桌面端只是另一个客户端。
   image:
     src: /logo.png
     alt: ZenAgent
@@ -21,9 +21,9 @@ hero:
 
 features:
   - title: 一个小内核
-    details: 六层依赖严格向下，读一遍就能改一层；wheel 不到 1 MB，你和模型之间没有守护进程。
-  - title: 四种界面，一个 runtime
-    details: TUI、REPL、headless（-p/--json）和 zen rpc 驱动同一套 Runtime，行为不会各走各的。
+    details: 六层依赖严格向下，读一遍就能改一层；wheel 约 1 MB 纯源码，你和模型之间没有守护进程。
+  - title: 五个界面，一个 runtime
+    details: TUI、REPL、headless（-p/--json）、zen rpc 与编辑器用的 zen acp 驱动同一套 Runtime，行为不会各走各的。
   - title: 嵌入只需要 30 行
     details: Agent + subscribe 就是全部；发布带 py.typed，编辑器和 mypy 直接读取真实签名。
   - title: 文件即扩展
@@ -51,6 +51,7 @@ features:
 ### 嵌入与集成
 
 - [RPC 与 Python SDK](/guide/rpc-sdk)：同进程嵌入，或从任何语言走 JSONL
+- [ACP 与编辑器](/guide/acp)：Zed 等 ACP 客户端直接拉起 `zen acp`
 - [工具与权限](/guide/tools-permissions) · [MCP](/guide/mcp)
 - [扩展](/guide/extensions) · [插件与连接器](/guide/plugins)
 

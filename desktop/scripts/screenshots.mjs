@@ -451,6 +451,9 @@ const shots = [
     name: 'desktop-chat',
     viewport: { width: 1440, height: 1140 },
     theme: 'light',
+    // The compact overview card floats over the transcript on a fresh profile;
+    // the hero is about the turn, so start it collapsed.
+    storage: { 'zen.overview.open': false },
     state: baseState,
     async run(page) {
       await page.waitForTimeout(900)
@@ -470,6 +473,9 @@ const shots = [
     name: 'desktop-dark',
     viewport: { width: 1440, height: 1140 },
     theme: 'dark',
+    // The compact overview card floats over the transcript on a fresh profile;
+    // the hero is about the turn, so start it collapsed.
+    storage: { 'zen.overview.open': false },
     state: baseState,
     async run(page) {
       await page.waitForTimeout(900)

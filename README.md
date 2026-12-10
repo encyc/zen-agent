@@ -15,15 +15,16 @@ desktop app, a terminal, a headless one-shot, or your own program.
 
 Repo <https://github.com/encyc/zen-agent> · PyPI `zenagent-py` (imports as `zenagent`)
 
-![ZenAgent desktop: a session with tool rows and a task list](https://raw.githubusercontent.com/encyc/zen-agent/main/assets/screenshots/desktop-chat.png)
+![ZenAgent desktop: a session mid-turn, with tool rows, a process group and a task list](https://raw.githubusercontent.com/encyc/zen-agent/main/assets/screenshots/desktop-chat.png)
 
 ## One session, one agent
 
 ZenAgent is a coding agent, not a workspace with modes to switch between. A
 session is one conversation with one agent in one project. The desktop keeps a
 session list per project, and every surface drives the same runtime; there is no
-second orchestrator to supervise. Scheduled rounds, recall of earlier sessions
-and child agents are tools the agent can use inside that session.
+second orchestrator to supervise. Scheduled rounds, a goal that outlives the turn,
+recall of earlier sessions and child agents are tools the agent can use inside
+that session.
 
 Permissions are the only mode: `plan` (read-only), `ask` (confirm writes and
 commands) and `auto` (no prompts). `zen` starts in `ask`; `--mode` sets it.
@@ -84,38 +85,48 @@ Coding agents are either closed and vendor-tied, or large enough that changing o
 layer means reading ten. ZenAgent is the small one: a Python kernel you can read
 in an evening, embed in an afternoon, and change without permission.
 
-- **One dependency.** `types`, `events`, `providers`, `agent` and `tools` import `httpx` and nothing else; the wheel stays under 1 MB and there is no daemon between you and the model.
+- **One dependency.** `types`, `events`, `providers`, `agent` and `tools` import `httpx` and nothing else; the wheel is about a megabyte of source and there is no daemon between you and the model.
 - **Pure Python.** No node runtime, no build step — `pip install`, then run it.
 - **One kernel, five surfaces.** TUI, REPL, headless (`-p`/`--json`), `zen rpc` (a JSONL protocol) and `zen acp` (Agent Client Protocol for editors) all drive the same runtime the same way.
 - **A GUI is a client, not a rewrite.** The RPC surface already existed, so the Tauri desktop app reuses the same kernel instead of forking one — installers for macOS, Windows and Linux.
+- **The desktop is a workbench.** The same session with a step-by-step trace of the run, the Git review rail, a terminal, the file tree, project memory, a built-in browser, charts the agent draws inline, and a usage page that reads the ledger the kernel already writes.
 - **Embed it in 30 lines.** `Agent(model=..., tools=..., api_key=...)` plus one subscribe callback: your tools, your storage, your event loop.
 - **Extend without restarting.** Skills, prompt templates, extensions, MCP servers and custom providers are all files; `/reload` picks them up mid-session.
 - **No vendor lock-in.** Four protocol adapters (`openai-completions` — including the zai/deepseek dialects — `openai-responses`, `anthropic-messages`, `google-generative-ai`) plus a packaged catalog carrying prices and context windows.
 - **Costs you can see.** `zen usage`, `/usage`, per-request cost in the transcript, and budget knobs in `[limits]`.
 - **History is a tool.** `list_sessions`, `search_sessions` and `read_session` let the agent find what an earlier conversation settled instead of asking you to paste it.
 - **A schedule is a file.** An automation is a saved prompt plus `daily HH:MM` or `every N<m|h>`; a per-project daemon runs it in a fixed session and leaves the report there.
+- **A goal outlives the turn.** `/goal <objective>` keeps working round after round until a check you wrote passes (`--check "cmd"`), the budget runs out, or you pause it — the verdict is that command's exit code, not the model's opinion of itself.
+- **Shell commands run in an OS sandbox.** Seatbelt on macOS, bubblewrap on Linux: the workspace writable, credential paths denied, `auto` turning it on wherever a backend exists.
 
 ## Features
 
 | | What you get | Where |
 |---|---|---|
 | **A small kernel** | Six layers whose dependencies point strictly down; each layer is replaceable on its own | [architecture](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) |
-| **Four surfaces** | TUI (transcript, tool cards, sidebar), REPL, headless one-shot, RPC/SDK | [CLI](https://github.com/encyc/zen-agent/blob/main/docs/guide/cli.md) · [TUI](https://github.com/encyc/zen-agent/blob/main/docs/guide/tui.md) |
-| **Built-in tools** | files, bash with background jobs, grep/glob, web search + fetch, child agents, task list, project memory, LSP, GitHub (when `gh` is installed), checkpoint/rewind, cross-session search | [tools](https://github.com/encyc/zen-agent/blob/main/docs/guide/tools-permissions.md) |
+| **Five surfaces** | TUI (transcript, tool cards, sidebar), REPL, headless one-shot, RPC/SDK, ACP for editors | [CLI](https://github.com/encyc/zen-agent/blob/main/docs/guide/cli.md) · [TUI](https://github.com/encyc/zen-agent/blob/main/docs/guide/tui.md) · [ACP](https://github.com/encyc/zen-agent/blob/main/docs/guide/acp.md) |
+| **Built-in tools** | files, bash with background jobs, grep/glob, web search + fetch, child agents, task list, project memory, LSP, GitHub (when `gh` is installed), checkpoint/rewind, cross-session search, charts (desktop) | [tools](https://github.com/encyc/zen-agent/blob/main/docs/guide/tools-permissions.md) |
 | **59 commands** | one slash-command surface shared by the TUI and the REPL, with Tab completion | [commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
-| **Extend it** | skills, templates, extensions, MCP servers, custom providers — all file-driven | [extensions](https://github.com/encyc/zen-agent/blob/main/docs/guide/extensions.md) · [MCP](https://github.com/encyc/zen-agent/blob/main/docs/guide/mcp.md) |
+| **Extend it** | skills, templates, extensions, MCP servers, plugins, custom providers — all file-driven | [extensions](https://github.com/encyc/zen-agent/blob/main/docs/guide/extensions.md) · [MCP](https://github.com/encyc/zen-agent/blob/main/docs/guide/mcp.md) · [plugins](https://github.com/encyc/zen-agent/blob/main/docs/guide/plugins.md) |
 | **Automations** | a per-project daemon runs one round on a schedule; definitions are plain files the CLI and desktop share | [automations](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) |
-| **Embed it** | `Agent` + `subscribe` in Python (typed — ships `py.typed`); `zen rpc` for every other language | [RPC & SDK](https://github.com/encyc/zen-agent/blob/main/docs/guide/rpc-sdk.md) |
-| **Desktop app** | a Tauri shell over the same `zen rpc`: sessions and projects, split panes, files, Git review, terminal, memory, automations, approvals, self-update | [desktop](https://github.com/encyc/zen-agent/blob/main/desktop/README.md) |
+| **Embed it** | `Agent` + `subscribe` in Python (typed — ships `py.typed`); `zen rpc` for every other language; a composable app SDK on top | [RPC & SDK](https://github.com/encyc/zen-agent/blob/main/docs/guide/rpc-sdk.md) · [downstream apps](https://github.com/encyc/zen-agent/blob/main/docs/guide/downstream-apps.md) |
+| **Desktop app** | a Tauri shell over the same `zen rpc`: sessions and projects, split panes, chat and trace views, files, Git review, terminal, memory, a built-in browser, charts, plugins, usage, automations, approvals, self-update | [desktop](https://github.com/encyc/zen-agent/blob/main/desktop/README.md) |
 
 ### Desktop
 
 The desktop is the same kernel behind a Tauri shell, and the fullest view of a
 session: sessions and projects on the left, the turn in the middle, and a work
-panel that keeps files, the Git review rail, a terminal, project memory and
-automations beside the conversation. A session can be split beside another one
-or popped out into its own window, and the host keeps the projects you have open
-warm.
+panel beside it. The turn has two views — **Chat**, the transcript of tool rows
+and process groups, and **Trace**, the run as it was recorded — and the panel
+holds the Git review rail, the file tree, a terminal, project memory, plugins and
+a built-in browser. A session can be split beside another one or popped out into
+its own window, and the host keeps the projects you have open warm.
+
+Work that outlives a turn is drawn as work rather than as something you said: a
+`bash async` job is a card from the moment it starts, its result folds back into
+that same card, and it re-enters the context on its own — a session does not have
+to wait for your next message to notice. Charts the agent draws arrive inline in
+the transcript, and Settings → Usage reads back the ledger the kernel writes.
 
 The review rail groups the working tree, opens an inline diff for any changed
 file and draws the commit graph, so a change can be read without leaving the
@@ -150,11 +161,16 @@ Where to read next:
 | [Slash commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | All 59 commands |
 | [Configuration](https://github.com/encyc/zen-agent/blob/main/docs/guide/config.md) | `config.toml`, providers, budgets |
 | [Automations](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) | Scheduled rounds and the per-project daemon |
+| [Plugins](https://github.com/encyc/zen-agent/blob/main/docs/guide/plugins.md) | Capability packs: an external app wired up as tools, one directory and a manifest |
+| [ACP](https://github.com/encyc/zen-agent/blob/main/docs/guide/acp.md) | Driving ZenAgent from an editor |
+| [Downstream apps](https://github.com/encyc/zen-agent/blob/main/docs/guide/downstream-apps.md) | Embedding the shell, custom gateways, the app SDK |
 | [Contracts](https://github.com/encyc/zen-agent/blob/main/docs/reference/contracts.md) | The invariants the kernel is built on |
 | [Development](https://github.com/encyc/zen-agent/blob/main/docs/development.md) | Gates, packaging check, releasing |
 | [Docs](https://encyc.github.io/zen-agent/) | Browsable product docs with search; [index](https://github.com/encyc/zen-agent/blob/main/docs/README.md) for everything else |
 
-**Not done: OS-level sandboxing.** The workspace fence and write snapshots protect
-against agent mistakes, not against a malicious repository or prompt injection.
+**The sandbox is a fence, not a verdict.** It bounds what a shell command can
+touch; it does not tell you whether the instruction behind it was yours.
+`/sandbox` prints the mode, the backend and any environment override — and on a
+host with neither backend the sandbox is off, not quietly assumed.
 
 MIT licensed — see [LICENSE](https://github.com/encyc/zen-agent/blob/main/LICENSE).

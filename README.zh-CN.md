@@ -13,13 +13,13 @@
 
 仓库 <https://github.com/encyc/zen-agent> · PyPI 包名 `zenagent-py`（import 名 `zenagent`）
 
-![ZenAgent 桌面端：带工具行和任务清单的会话](https://raw.githubusercontent.com/encyc/zen-agent/main/assets/screenshots/desktop-chat.png)
+![ZenAgent 桌面端：一轮进行中的会话，带工具行、过程分组与任务清单](https://raw.githubusercontent.com/encyc/zen-agent/main/assets/screenshots/desktop-chat.png)
 
 ## 一个会话，一个 agent
 
 ZenAgent 是编码代理，不是一个要在模式之间切换的工作区。一个会话就是：一个项目里、一段对话、
 一个 agent。桌面端按项目组织会话，五个入口驱动同一个运行时；没有第二个需要盯着看的编排器。
-定时轮次、找回旧会话、子代理，都是 agent 在这个会话里能用的工具。
+定时轮次、会跨轮续跑的目标、找回旧会话、子代理，都是 agent 在这个会话里能用的工具。
 
 唯一的「模式」是权限：`plan`（只读）、`ask`（写操作与命令要确认）、`auto`（不打断）。
 `zen` 默认 `ask`，`--mode` 改它。
@@ -79,12 +79,14 @@ TUI 每小时最多查一次 PyPI，有新版本时安静打一行；`-p`/`--jso
 一个下午能嵌进项目、不需要谁批准就能改的 Python 内核。
 
 - **只有一个依赖。** `types`、`events`、`providers`、`agent`、`tools` 只 import `httpx`，
-  没有别的；wheel 不到 1 MB，你和模型之间没有 daemon。
+  没有别的；wheel 约 1 MB 纯源码，你和模型之间没有 daemon。
 - **纯 Python。** 没有 node runtime、没有编译步骤 —— `pip install` 就跑。
 - **一套内核，五个入口。** TUI、REPL、headless（`-p`/`--json`）、`zen rpc`（JSONL 协议）
   和 `zen acp`（编辑器用的 Agent Client Protocol）驱动的是同一个运行时，行为一致。
 - **做 GUI 是写客户端，不是重写。** RPC 面已经存在，所以 Tauri 桌面端复用它，
   而不是 fork 一份内核 —— 提供 macOS、Windows、Linux 安装包。
+- **桌面端是工作台。** 同一个会话，加上逐步的 Trace、Git 审查栏、终端、文件树、项目记忆、
+  内置浏览器、agent 随手画的图表，以及一个读内核账本的用量页。
 - **三十行嵌进你的程序。** `Agent(model=..., tools=..., api_key=...)` 加一个 subscribe 回调：
   你的工具、你的存储、你的事件循环。
 - **扩展不用重启。** skills、提示词模板、扩展、MCP server、自定义 provider 全是文件，
@@ -96,6 +98,10 @@ TUI 每小时最多查一次 PyPI，有新版本时安静打一行；`-p`/`--jso
   早先会话里已经定下的结论，而不是让你再贴一遍。
 - **定时任务就是一个文件。** 一条自动化 = 一段保存的 prompt + `daily HH:MM` 或 `every N<m|h>`；
   每个项目一个 daemon 在固定会话里跑一轮，报告留在那里。
+- **目标能活过一轮。** `/goal <objective>` 会一轮接一轮地做下去，直到你写的检查命令通过
+  （`--check "cmd"`）、预算用尽，或者你把它暂停 —— 判据是那条命令的退出码，不是模型对自己的评价。
+- **shell 命令跑在 OS 沙箱里。** macOS 用 Seatbelt，Linux 用 bubblewrap：工作区可写，
+  凭据路径拒之门外，宿主有后端时 `auto` 自动开启。
 
 ## 特性
 
@@ -103,18 +109,23 @@ TUI 每小时最多查一次 PyPI，有新版本时安静打一行；`-p`/`--jso
 |---|---|---|
 | **一个小的内核** | 六层依赖严格向下；每一层都能单独换掉 | [架构](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) |
 | **五个入口** | TUI（转录、工具卡、侧栏）、REPL、headless 一次性调用、RPC/SDK、ACP（Zed 等编辑器） | [CLI](https://github.com/encyc/zen-agent/blob/main/docs/guide/cli.md) · [TUI](https://github.com/encyc/zen-agent/blob/main/docs/guide/tui.md) · [ACP](https://github.com/encyc/zen-agent/blob/main/docs/guide/acp.md) |
-| **内置工具** | 文件读写、带后台作业的 bash、grep/glob、联网搜索 + 抓取、子代理、任务清单、项目记忆、LSP、GitHub（装了 `gh` 才有）、checkpoint/rewind、跨会话检索 | [工具与权限](https://github.com/encyc/zen-agent/blob/main/docs/guide/tools-permissions.md) |
+| **内置工具** | 文件读写、带后台作业的 bash、grep/glob、联网搜索 + 抓取、子代理、任务清单、项目记忆、LSP、GitHub（装了 `gh` 才有）、checkpoint/rewind、跨会话检索、图表（桌面端） | [工具与权限](https://github.com/encyc/zen-agent/blob/main/docs/guide/tools-permissions.md) |
 | **59 条命令** | TUI 与 REPL 共用同一套斜杠命令，支持 Tab 补全 | [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
-| **可扩展** | skills、模板、扩展、MCP server、自定义 provider —— 全是文件驱动 | [扩展](https://github.com/encyc/zen-agent/blob/main/docs/guide/extensions.md) · [MCP](https://github.com/encyc/zen-agent/blob/main/docs/guide/mcp.md) |
+| **可扩展** | skills、模板、扩展、MCP server、插件、自定义 provider —— 全是文件驱动 | [扩展](https://github.com/encyc/zen-agent/blob/main/docs/guide/extensions.md) · [MCP](https://github.com/encyc/zen-agent/blob/main/docs/guide/mcp.md) · [插件](https://github.com/encyc/zen-agent/blob/main/docs/guide/plugins.md) |
 | **自动化任务** | 每个项目一个 daemon，按计划跑一轮；定义是纯文件，CLI 与桌面端共用 | [自动化任务](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) |
-| **可嵌入** | Python 里用 `Agent` + `subscribe`；其它语言用 `zen rpc` | [RPC 与 SDK](https://github.com/encyc/zen-agent/blob/main/docs/guide/rpc-sdk.md) |
-| **桌面端** | 同一个 `zen rpc` 之上的 Tauri 外壳：会话与项目、分屏、文件、Git 审查、终端、记忆、自动化、审批、自动更新 | [desktop](https://github.com/encyc/zen-agent/blob/main/desktop/README.md) |
+| **可嵌入** | Python 里用 `Agent` + `subscribe`（带类型，发布 `py.typed`）；其它语言用 `zen rpc`；上面还有一层可组合的 App SDK | [RPC 与 SDK](https://github.com/encyc/zen-agent/blob/main/docs/guide/rpc-sdk.md) · [下游应用](https://github.com/encyc/zen-agent/blob/main/docs/guide/downstream-apps.md) |
+| **桌面端** | 同一个 `zen rpc` 之上的 Tauri 外壳：会话与项目、分屏、Chat 与 Trace 两个视图、文件、Git 审查、终端、记忆、内置浏览器、图表、插件、用量、自动化、审批、自动更新 | [desktop](https://github.com/encyc/zen-agent/blob/main/desktop/README.md) |
 
 ### 桌面端
 
 桌面端是同一个内核套一层 Tauri 外壳，也是一个会话最完整的视图：左侧会话与项目，中间是这一轮，
-右侧工作面板放着文件、Git 审查栏、终端、项目记忆和自动化。一个会话可以分屏到另一个会话旁边，
+旁边是工作面板。这一轮有两个视图 —— **Chat**（工具行与过程分组的转录）和 **Trace**（记录下来的执行过程）；
+面板里放着 Git 审查栏、文件树、终端、项目记忆、插件和内置浏览器。一个会话可以分屏到另一个会话旁边，
 也可以拖成独立窗口；打开着的项目由宿主保持常驻。
+
+活过一轮的工作会画成「工作」，而不是画成你说的话：`bash async` 起手就是一张卡片，结果落回同一张卡，
+并且自己重新进入上下文 —— 会话不用等你下一句话才发现它跑完了。agent 画的图表直接出现在转录里，
+「设置 → 用量」读的是内核一直在写的账本。
 
 审查栏把工作区改动分组，点开任何文件都是内联 diff，下面还有提交图——不用离开对话就能读完一次改动。
 
@@ -146,10 +157,14 @@ bash scripts/check.sh    # 唯一门禁：sync + ruff + pytest（CI 跑的完全
 | [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | 全部 59 条命令 |
 | [配置与目录](https://github.com/encyc/zen-agent/blob/main/docs/guide/config.md) | `config.toml`、provider、预算 |
 | [自动化任务](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) | 定时轮次与项目级 daemon |
+| [插件](https://github.com/encyc/zen-agent/blob/main/docs/guide/plugins.md) | 能力包：把外部应用接成模型可用的工具，一个目录加一份 manifest |
+| [ACP](https://github.com/encyc/zen-agent/blob/main/docs/guide/acp.md) | 从编辑器里驱动 ZenAgent |
+| [下游应用](https://github.com/encyc/zen-agent/blob/main/docs/guide/downstream-apps.md) | 嵌入外壳、自定义网关、App SDK |
 | [核心契约](https://github.com/encyc/zen-agent/blob/main/docs/reference/contracts.md) | 内核赖以成立的不变量 |
 | [开发与发版](https://github.com/encyc/zen-agent/blob/main/docs/development.md) | 门禁、打包检查、发版流程 |
 | [文档索引](https://github.com/encyc/zen-agent/blob/main/docs/README.md) | 其余全部，按阅读顺序 |
 
-**还没做的：OS 级沙箱。** 工作区围栏和写入快照防的是 agent 犯错，不是恶意仓库或提示注入。
+**沙箱是一道围栏，不是判词。** 它限定一条 shell 命令能碰到什么，但不会告诉你下这条指令的是不是你自己。
+`/sandbox` 能看到当前模式、后端和环境变量覆盖；两种后端都没有的宿主上，沙箱是关的，不会默认假装它开着。
 
 MIT 许可 —— 见 [LICENSE](https://github.com/encyc/zen-agent/blob/main/LICENSE)。
