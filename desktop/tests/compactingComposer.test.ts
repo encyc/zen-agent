@@ -26,3 +26,9 @@ test('a compaction counts as busy, so Esc still cancels it', () => {
   // the store: the stop affordance and Esc both hang off it.
   assert.match(bar, /const busy = [^;]*compacting/)
 })
+
+test('the command card says it is compacting while pending', () => {
+  const aux = read('ui/chat/AuxRows.tsx')
+  assert.match(aux, /pending/)
+  assert.match(aux, /composer\.placeholder\.compacting/)
+})

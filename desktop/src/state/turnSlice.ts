@@ -173,15 +173,25 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
     // answer. Otherwise a completed compaction would yank the person back
     // from the session they switched to while it ran.
     const viewAtSend = useSessionStore.getState().currentPath
+    // /compact spends tens of seconds inside the summarizer. The card lands
+    // before the request so the command is never silent, then settles with
+    // the answer in place.
+    const pendingId = name === 'compact'
+      ? useChatStore.getState().pushCommand(name, argument, null, true)
+      : null
     const frame = await sendForView(appHooks(get, set), { type: 'command', name, argument })
-    if (frame === null) return
+    if (frame === null) {
+      if (pendingId !== null) useChatStore.getState().dropCommand(pendingId)
+      return
+    }
     // A refused command prints on its own card below; routing the same frame
     // through `handleResultFrame` would raise the banner too and show one
     // failure twice. The card is the notice.
     if (frame.type !== 'result' || !frame.ok) {
       const message =
         frame.type === 'error' ? String(frame.message ?? 'command failed') : String(frame.reason ?? 'command failed')
-      useChatStore.getState().pushCommand(name, argument, message)
+      if (pendingId !== null) useChatStore.getState().settleCommand(pendingId, name, argument, message)
+      else useChatStore.getState().pushCommand(name, argument, message)
       void get().refreshStatus()
       return
     }
@@ -231,7 +241,10 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
     // in the same tick. A skill turn projects its own card from the streamed
     // message.
     if (stayed && !name.startsWith('skill:') && frame.screen !== 'memory-manager') {
-      useChatStore.getState().pushCommand(name, argument, message)
+      if (pendingId !== null) useChatStore.getState().settleCommand(pendingId, name, argument, message)
+      else useChatStore.getState().pushCommand(name, argument, message)
+    } else if (pendingId !== null) {
+      useChatStore.getState().dropCommand(pendingId)
     }
     void get().refreshStatus()
   },

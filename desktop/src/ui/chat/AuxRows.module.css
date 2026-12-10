@@ -72,6 +72,13 @@
   white-space: pre-wrap;
 }
 
+.commandMessagePending {
+  font-size: var(--ds-font-12);
+  line-height: var(--ds-leading-relaxed);
+  color: var(--dsw-alias-label-tertiary);
+  white-space: pre-wrap;
+}
+
 /* ---- usage row --------------------------------------------------------------- */
 
 .usageRow {

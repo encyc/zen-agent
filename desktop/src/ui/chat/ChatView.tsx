@@ -588,7 +588,14 @@ const NodeSeat = memo(function NodeSeat({
     case 'failure':
       return <FailureRow node={node} />
     case 'command':
-      return <CommandCard name={node.name} argument={node.argument} message={node.message} />
+      return (
+        <CommandCard
+          name={node.name}
+          argument={node.argument}
+          message={node.message}
+          pending={node.pending === true}
+        />
+      )
     case 'usage':
       return (
         <UsageRow
