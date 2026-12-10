@@ -3,7 +3,7 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased
+## v0.21.1 — 2026-12-10
 
 **界面破坏性改动：运行中的回车键语义反转了，待投递消息合并成一张卡。**
 
