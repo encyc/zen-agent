@@ -129,7 +129,10 @@ test('a steering row can be sent now instead of waiting', async ({ page }) => {
 })
 
 test('steering and continuation share one card', async ({ page }) => {
-  await boot(page, initialState({ running: true }))
+  // `continuing` must be seeded too: the old separate card only rendered above
+  // zero, so without it this test's last assertion would pass on the old code
+  // as well and prove nothing. Verified by re-adding the old card: it goes red.
+  await boot(page, initialState({ running: true, continuing: 1 }))
   await setPending(page, [
     { id: 41, lane: 'steer', text: '停一下', images: 0, created_at: 1 },
     { id: 42, lane: 'continue', text: '顺便补测试', images: 0, created_at: 2 },
