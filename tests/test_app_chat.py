@@ -1290,6 +1290,10 @@ async def test_follow_up_extends_the_running_turn(runtime_factory):
     assert runtime.agent.pending_follow_up == 1
     assert chat.status.continuing == 1
     assert chat.status.follow_ups == 0, "the next-run queue is a different lane"
+    assert [item.text for item in chat.status.pending] == ["then run the tests"], (
+        "a continuation is a visible row, not just a count"
+    )
+    assert chat.status.pending[0].lane == "continue"
 
     gate.set()
     await task

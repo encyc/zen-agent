@@ -385,6 +385,7 @@ class ChatController:
             # on the agent until some later turn happens to stop.
             self.queue_follow_up(cleaned)
             return True
+        self._add_pending(cleaned, [], "continue")
         self.runtime.agent.follow_up(cleaned)
         self._notify()
         return True
@@ -884,14 +885,16 @@ class ChatController:
                 # The tool returns the canonical snapshot even for a rejected
                 # call, so the HUD always reflects the stored list.
                 self._todos = coerce_todo_phases(details.get("phases"))
-        # The loop drains steering before yielding the injected user message, so
-        # an empty agent queue means every mirror entry has been delivered.
-        if (
-            self.runtime.agent.pending_steering == 0
-            and self._pending_queue.count("steer")
+        # The loop drains a lane before yielding the injected user message, so
+        # an empty engine queue means every mirror entry of that lane was
+        # delivered. Both injected lanes are mirrors; the queue lane is not.
+        for lane, pending in (
+            ("steer", self.runtime.agent.pending_steering),
+            ("continue", self.runtime.agent.pending_follow_up),
         ):
-            self._pending_queue.remove_lane("steer")
-            changed = True
+            if pending == 0 and self._pending_queue.count(lane):
+                self._pending_queue.remove_lane(lane)
+                changed = True
         if changed:
             self._notify()
 

@@ -784,3 +784,20 @@ async def test_a_second_takeover_aborts_the_first_takeover_turn(runtime_factory)
     assert "A" in texts and "B" in texts
     assert texts.index("A") < texts.index("B")
     assert chat.status.last_error == "", "the abort landed instead of a lost interrupt"
+
+
+async def test_a_delivered_continuation_leaves_no_mirror_row(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("extend")
+    assert chat.status.continuing == 1
+
+    gate.set()
+    await task
+    await chat.wait_for_idle()
+    assert chat.status.pending == [], "the card must not keep a row the engine ate"
+    assert chat.status.continuing == 0
