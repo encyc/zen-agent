@@ -77,16 +77,20 @@ class PendingQueue:
                 return self._items.pop(index)
         return None
 
-    def steer_ordinal(self, pending_id: int) -> int | None:
-        """Position among steering entries (the agent's delivery order)."""
+    def lane_ordinal(self, pending_id: int, lane: PendingLane) -> int | None:
+        """Position among the entries of ``lane`` (the engine's delivery order)."""
         ordinal = 0
         for item in self._items:
-            if item.message.lane != "steer":
+            if item.message.lane != lane:
                 continue
             if item.message.id == pending_id:
                 return ordinal
             ordinal += 1
         return None
+
+    def steer_ordinal(self, pending_id: int) -> int | None:
+        """Position among steering entries (the agent's delivery order)."""
+        return self.lane_ordinal(pending_id, "steer")
 
     def dequeue_latest(self) -> tuple[str, list[ImageContent]] | None:
         """Pop the most recently queued follow-up: ``(text, images)``, or None.

@@ -551,6 +551,35 @@ def test_take_next_queue_item_is_oldest_first_and_lane_scoped():
     assert queue.count("queue") == 1
 
 
+def test_lane_ordinal_counts_only_that_lane():
+    from zenagent.app.pending import PendingQueue
+
+    queue = PendingQueue()
+    first = queue.add("q1", [], "queue")
+    steer_a = queue.add("s1", [], "steer")
+    cont_a = queue.add("c1", [], "continue")
+    steer_b = queue.add("s2", [], "steer")
+    cont_b = queue.add("c2", [], "continue")
+
+    assert queue.lane_ordinal(steer_a.id, "steer") == 0
+    assert queue.lane_ordinal(steer_b.id, "steer") == 1
+    assert queue.lane_ordinal(cont_a.id, "continue") == 0
+    assert queue.lane_ordinal(cont_b.id, "continue") == 1
+    assert queue.lane_ordinal(first.id, "steer") is None
+
+
+def test_count_handles_the_continue_lane():
+    from zenagent.app.pending import PendingQueue
+
+    queue = PendingQueue()
+    queue.add("c1", [], "continue")
+    queue.add("c2", [], "continue")
+    queue.add("q1", [], "queue")
+    assert queue.count("continue") == 2
+    assert queue.count("queue") == 1
+    assert queue.count("steer") == 0
+
+
 def test_find_and_remove_by_id():
     from zenagent.app.pending import PendingQueue
 
