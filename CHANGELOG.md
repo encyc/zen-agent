@@ -16,6 +16,18 @@ of cutting.**
   - `--ds-motion-glide` drops from 520ms to 420ms, the beat this switch actually uses; that retunes every glide in the shell (the sidebar's width, the rail's inset, the dial's entrance) by the same 100ms.
 - **`desktop/e2e/git-panel.spec.ts` pinned nothing about the fullscreen rail's insets.**
   - It now asserts the settled geometry `8 x <banner height> x viewport - 16` in one poll, which covers both the frame inset and the fact that the banner row survives fullscreen.
+- **The dev app kept drawing the previous Dock icon after the icon files changed（`desktop/src-tauri/build.rs`）.**
+  - The bundle icon is compiled into the binary — in dev there is no `.app` for the Dock to read one from — but `tauri_build` only asks cargo to re-run for `tauri.conf.json` and `capabilities/`. Replacing `icons/icon.icns` therefore changed nothing cargo could see: `cargo run` handed back the build from before the swap, and the Dock drew the yin-yang until some unrelated Rust edit forced a rebuild. `build.rs` now declares `cargo:rerun-if-changed=icons`, so touching an icon is a rebuild. Packaging was never affected — `tauri build` reads the files when it assembles the bundle.
+
+### Changed
+
+- **New logo: the isometric "ZN" cube replaces the brush yin-yang（`desktop/app-icon.png`、`desktop/src-tauri/icons/`、`desktop/src/assets/app-icon.png`、`docs/public/logo.png`、`assets/logo.png`）.**
+  - The source art is traced into the three solid faces it is made of and redrawn, rather than cropped from the render: a 1275px photographic PNG carries soft edges that turn to mush in a 16px frame. The cube then sits on the same 824px macOS tile of a 1024px canvas the yin-yang used, at 0.72 of the tile against the disc's 0.70 — a hexagon carries less area than a circle of the same height, so matching heights would have read lighter than the mark it replaces.
+  - Every platform icon (icns, ico, the Windows square set, Android, iOS) is regenerated from `desktop/app-icon.png` with `tauri icon`. The docs hero and favicon, the in-app mark and `assets/logo.png` are drawn from the same geometry, so nothing is a re-crop of a differently-sized copy.
+  - `AppMark`'s drawn fallback — what the hero shows when a stale webview cache keeps 404ing the hashed asset — is redrawn from the traced faces instead of the circle-and-dots yin-yang.
+- **The running indicator is a glyph now, not a bitmap（`desktop/src/ui/RunningMark.tsx`、`desktop/src/ui/zenMark.ts`）.**
+  - The mark is all ink, and the paper tile behind the app icon is the only white it has: the same PNG that read on a light theme would have been black on near-black on the dark canvas, exactly where a live turn is easiest to lose. `RunningMark` draws the faces inline with `currentColor`, the way every other glyph in the chrome does, which also keeps it sharp at the 11–12px it is actually drawn at.
+  - The face geometry lives in one module both callers read, so the fallback drawing and the spinner cannot drift from each other. `desktop/src/assets/running-mark.png` goes with it.
 
 ## v0.20.3 — 2026-12-09
 
