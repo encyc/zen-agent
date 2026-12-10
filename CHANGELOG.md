@@ -3,13 +3,28 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased
+## v0.21.0 — 2026-12-10
+
+**The mark is new: an isometric "ZN" cube replaces the brush yin-yang, traced
+into geometry and redrawn across every icon, the docs and the app.**
+
+**A compaction is visible while it runs — `/compact` raises its card before it
+answers, the answer lands in that same card, and the status frame says when a
+compaction owns the agent.**
 
 **The work rail's fullscreen keeps the top banner and glides into place instead
 of cutting.**
 
+### Added
+
+- **A compaction is visible from the moment it is asked（`desktop/src/state/chatStore.ts`、`sessionPanes.ts`、`turnSlice.ts`、`desktop/src/ui/chat/AuxRows.tsx`、`desktop/src/ui/composer/InputBar.tsx`、`zenagent/app/chat.py`、`zenagent/app/views.py`、`zenagent/cli/rpc/protocol/_chat.py`）.**
+  - `/compact` sat still until it answered: the command is acknowledged before the compaction runs, so the transcript had no card to show for the whole wait. It raises a pending card as soon as it is asked, and the answer lands in that same card. The card survives a view switch — a `reset_transcript` keeps it, in `turnSlice.ts` — so the two entry points cannot drop the only sign that the agent is busy.
+  - The status frame now carries the compaction, which is what lets the composer say a compaction owns the agent while one runs. Before it, a send went out against an agent that could not take it and the refusal was the first the person heard of it.
+
 ### Fixed
 
+- **A refused compaction says why, and stays an answer（`zenagent/app/compaction_chat.py`、`zenagent/cli/rpc/ops_session.py`）.**
+  - Each refusal carried a generic failure, so "too early", "nothing to compact" and "already running" read the same. The reason now travels with the refusal, and over RPC a refused session compact is an answer rather than an error the caller has to interpret.
 - **Fullscreen swallowed the top banner and snapped instead of moving（`desktop/src/ui/AppFrame.tsx`、`AppFrame.module.css`、`styles/tokens.css`）.**
   - `hasTopbar` was `!fullscreen && …`, so entering fullscreen dropped the whole banner row and the rail took its row too: the project crumb, the sidebar/search controls and the panel toggles vanished, and the only way back out was the panel's own button or Escape. The banner is chrome, not a column — it keeps its row now (`.frame[data-has-topbar]` still reserves `auto`), and the rail sits below it.
   - The switch had no animation to speak of. `grid-template-columns` tweens only between track lists that pair up by count and type, and the fullscreen branch wrote a single `minmax(0px, 1fr)` track against the docked branch's three — an un-interpolable change, so the grid snapped in one frame. Both branches now write the same three-track shape (the first two collapse to `0px` in fullscreen), and each pane pins its own `grid-column` so the collapsed tracks cannot capture the rail via auto-placement. It glides, at `--ds-ease-settle` rather than the spring: the spring spends most of its budget in the first frames, which is why the largest geometry change the shell makes read as a cut.
