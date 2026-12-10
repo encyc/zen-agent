@@ -2751,3 +2751,26 @@ async def test_memory_set_on_another_project_does_not_touch_the_open_runtime(
     # not reshape the agent that is currently running.
     assert runtime.memory_enabled is False
     assert "memory" not in {tool.name for tool in runtime.agent.tools}
+
+
+async def test_a_refused_session_compact_answers_false_instead_of_failing(
+    runtime_factory, monkeypatch
+):
+    """A manual refusal now raises so the reason reaches ``/compact``; this op
+    must keep its historical wire answer (``compacted: false``), not turn into
+    a ``session_failed`` frame."""
+    from zenagent.app.compaction_chat import CompactionRefused
+
+    _runtime, server, writes, queue = await build(runtime_factory)
+
+    async def refuse(*args, **kwargs):
+        raise CompactionRefused("cannot compact while the agent is working")
+
+    monkeypatch.setattr(server.chat, "compact_now", refuse)
+    await run_lines(
+        server, queue, [{"type": "session", "id": "c", "op": "compact"}]
+    )
+    payload = decode(writes)[0]
+    assert payload["type"] == "result"
+    assert payload["ok"] is True
+    assert payload["compacted"] is False

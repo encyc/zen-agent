@@ -173,6 +173,9 @@ function scripted(options: ScriptedOptions = {}): Bridge & { log: WireLog; held:
           for (const entry of rest) held.add(entry)
           return ok({ reset_transcript: true, message: '新会话' }) as T
         }
+        if (payload.type === 'command' && payload.name === 'compact') {
+          return ok({ reset_transcript: true, message: '已压缩' }) as T
+        }
         return ok({ session }) as T
       }
       if (payload.type === 'status') {
@@ -586,4 +589,41 @@ test('returning to a session paints its cached pane before the snapshot', async 
   // The snapshot revalidates to the file's own rows — the cached pane bought
   // the first paint, not the last word.
   assert.deepEqual(useChatStore.getState().nodes.map((node) => node.id), ['a1'])
+})
+
+// ---- a command card survives the transcript refresh it triggers -----------
+
+test('a reset_transcript command keeps its card after the transcript refresh', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  await useAppStore.getState().runCommand('compact', '')
+  const nodes = useChatStore.getState().nodes
+  const card = nodes.find((node) => node.kind === 'command')
+  assert.ok(card, 'the /compact card survived the refresh')
+  assert.equal(card.name, 'compact')
+  assert.equal(card.message, '已压缩')
+})
+
+test('a reset_transcript card lands after the transcript it describes', async () => {
+  const host = scripted({ held: [A], files: { [A]: [{ kind: 'user', id: 'a1', text: '行', timestamp: 1 }] } })
+  reset(host, A)
+  await useAppStore.getState().runCommand('compact', '')
+  const nodes = useChatStore.getState().nodes
+  assert.equal(nodes[nodes.length - 1]?.kind, 'command')
+})
+
+test('a card is dropped when the view moved while the command ran', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  const running = useAppStore.getState().runCommand('compact', '')
+  useSessionStore.getState().setCurrent(B)
+  await running
+  assert.equal(useChatStore.getState().nodes.some((node) => node.kind === 'command'), false)
+})
+
+test('/new keeps its card too', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  await useAppStore.getState().runCommand('new', '')
+  assert.ok(useChatStore.getState().nodes.some((node) => node.kind === 'command'))
 })

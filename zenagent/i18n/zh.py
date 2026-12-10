@@ -535,6 +535,7 @@ CATALOG: dict[str, str] = {
     "cmdmsg.goal_cleared": "目标已清除",
     "cmdmsg.compaction_failed": "压缩失败：{error}",
     "cmdmsg.compact_busy": "agent 正在工作时不能压缩",
+    "cmdmsg.compact_streaming": "agent 正在输出时不能压缩",
     "cmdmsg.nothing_to_compact": "没有可压缩的内容",
     "cmdmsg.image_usage": "用法：/image <path>",
     "cmdmsg.image_not_supported": "{model} 不支持图片",

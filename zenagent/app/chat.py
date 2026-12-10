@@ -202,6 +202,7 @@ class ChatController:
             model_id=model_id_of(agent.model),
             thinking=agent.thinking,
             running=self._running or self._compacting,
+            compacting=self._compacting,
             input_tokens=usage.input,
             output_tokens=usage.output,
             cache_read=usage.cache_read,

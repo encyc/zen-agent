@@ -537,6 +537,7 @@ CATALOG: dict[str, str] = {
     "cmdmsg.goal_cleared": "goal cleared",
     "cmdmsg.compaction_failed": "compaction failed: {error}",
     "cmdmsg.compact_busy": "cannot compact while the agent is working",
+    "cmdmsg.compact_streaming": "cannot compact while the agent is streaming",
     "cmdmsg.nothing_to_compact": "nothing to compact",
     "cmdmsg.image_usage": "usage: /image <path>",
     "cmdmsg.image_not_supported": "{model} does not accept images",

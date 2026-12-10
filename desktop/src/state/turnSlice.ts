@@ -187,12 +187,13 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
     }
     handleResultFrame(frame, { set, get })
     const message = typeof frame.message === 'string' ? frame.message : null
+    // Whether the person is still on the conversation this command was sent
+    // to. A long command (/compact streams a summary for tens of seconds)
+    // can outlive the view, and its card must not land in whatever pane is
+    // on screen when it finally answers.
+    const stayed = useSessionStore.getState().currentPath === viewAtSend
     if (frame.screen === 'memory-manager') {
       useWorkPanelStore.getState().showTab('memory')
-    }
-    // A skill turn projects its own card from the streamed message.
-    if (!name.startsWith('skill:') && frame.screen !== 'memory-manager') {
-      useChatStore.getState().pushCommand(name, argument, message)
     }
     if (frame.appearance === 'dark' || frame.appearance === 'light' || frame.appearance === 'auto') {
       useSettingsStore.getState().setTheme(frame.appearance)
@@ -222,9 +223,15 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
     // the client adopts it, so the transcript request is tagged for the file
     // the command produced — the frames carry no path of their own.
     if (frame.reset_transcript === true) {
-      const stayed = useSessionStore.getState().currentPath === viewAtSend
       await get().refreshSessions(stayed ? { adopt: true } : {})
       if (stayed) await get().refreshTranscript()
+    }
+    // The card lands after the refresh: `loadSnapshot` rebuilds the node
+    // stream from the server transcript, so a card pushed before it is wiped
+    // in the same tick. A skill turn projects its own card from the streamed
+    // message.
+    if (stayed && !name.startsWith('skill:') && frame.screen !== 'memory-manager') {
+      useChatStore.getState().pushCommand(name, argument, message)
     }
     void get().refreshStatus()
   },

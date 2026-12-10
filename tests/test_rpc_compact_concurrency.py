@@ -120,6 +120,7 @@ async def test_status_is_answered_while_a_compaction_streams(runtime_factory):
         # ...and it reports the compaction, so a frontend can show a stop
         # affordance instead of a dead window.
         assert status["running"] is True
+        assert status["compacting"] is True
         assert all(frame.get("id") != "c" for frame in frames), "compact answered early"
 
         gate.set()
@@ -150,6 +151,11 @@ async def test_cancel_stops_a_compaction_and_writes_nothing(runtime_factory):
 
         answered = await wait_for(frames, "c", timeout=2.0)
         assert answered["message"] == t("notice.compaction_cancelled")
+        # Once it is cancelled the agent is no longer compacting: the status
+        # the frontend reads must settle back to false.
+        await queue.put(json.dumps({"type": "status", "id": "s2"}))
+        settled = await wait_for(frames, "s2", timeout=1.0)
+        assert settled["compacting"] is False
         # Cancelled means nothing was appended: no boundary in the session.
         path = runtime.session.path
         written = path.read_text(encoding="utf-8") if path.exists() else ""

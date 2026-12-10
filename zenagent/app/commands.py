@@ -13,6 +13,7 @@ from zenagent.app.appearance import THEME_CHOICES
 from zenagent.app.background_commands import run_jobs_command
 from zenagent.app.chat import ChatController
 from zenagent.app.command_types import CommandResult
+from zenagent.app.compaction_chat import CompactionRefused
 from zenagent.app.desktop_commands import desktop_command, desktop_mcp_line
 from zenagent.app.goal_commands import run_goal_command
 from zenagent.app.links import extract_links, parse_index
@@ -266,13 +267,13 @@ async def _clear(services: AppServices, argument: str) -> CommandResult:
 
 @_command("compact")
 async def _compact(services: AppServices, argument: str) -> CommandResult:
-    # ``compact_now`` answers None for "already running" and for "nothing to
-    # compact" alike; only the first deserves its own line — a refusal that
-    # reads "nothing to compact" while a turn streams is simply wrong.
-    if services.chat.busy and not services.chat.compacting:
-        return CommandResult(message=t("cmdmsg.compact_busy"))
+    # ``compact_now`` raises for each refusal (busy / streaming / empty), so
+    # the reason is decided in one place instead of collapsing every case
+    # into "nothing to compact".
     try:
         message = await services.chat.compact_now()
+    except CompactionRefused as exc:
+        return CommandResult(message=str(exc))
     except (ValueError, RuntimeError) as exc:
         return CommandResult(message=t("cmdmsg.compaction_failed", error=exc))
     return CommandResult(

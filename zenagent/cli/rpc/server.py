@@ -645,6 +645,7 @@ class RpcServer(
         if self.chat is not None:
             status = self.chat.status
             payload["busy"] = self.chat.busy
+            payload["compacting"] = self.chat.compacting
             payload["follow_ups"] = status.follow_ups
             payload["steering"] = status.steering
             # Kernel follow-ups (the same run continues at its stop); the
