@@ -16,7 +16,7 @@ from zenagent.app.compact import should_auto_compact
 from zenagent.app.context import build_context_report
 from zenagent.app.error_notice import bug_notice, run_error_notice
 from zenagent.app.git import git_status
-from zenagent.app.pending import PendingQueue, sync_mirror_lanes
+from zenagent.app.pending import PendingItem, PendingQueue, sync_mirror_lanes
 from zenagent.app.retry import prepare_retry
 from zenagent.app.runtime import Runtime
 from zenagent.app.subagent_tracker import SubagentTracker
@@ -215,8 +215,12 @@ class ChatController:
             context_used=context_used,
             context_window=model_window_of(agent.model),
             follow_ups=self._pending_queue.count("queue"),
-            steering=agent.pending_steering,
-            continuing=agent.pending_follow_up,
+            # Derived from the queue, not the engine: the number labels the
+            # row the user can see, and a mirror can outlive its engine copy
+            # for one notification. Counting the engine would let the card say
+            # "0" above a row that is still right there.
+            steering=self._pending_queue.count("steer"),
+            continuing=self._pending_queue.count("continue"),
             pending=self._pending_queue.items,
             session_name=Path(self.runtime.session.path).stem,
             cwd=str(self.runtime.cwd),
@@ -392,10 +396,7 @@ class ChatController:
 
     def clear_continuations(self) -> int:
         """Drop the queued continuations without touching the other lanes."""
-        cleared = len(self.runtime.agent.take_follow_up())
-        if self._pending_queue.count("continue"):
-            self._pending_queue.remove_lane("continue")
-            cleared = max(cleared, 1)
+        cleared = clear_lane(self.runtime.agent, self._pending_queue, "continue")
         if cleared:
             self._notify()
         return cleared
@@ -407,15 +408,9 @@ class ChatController:
         them too, or they would be injected into the next request after the
         user cleared.
         """
-        cleared = self._pending_queue.clear()
-        # The engine copies are the same texts the rows mirror: take them so
-        # nothing is injected after the user cleared, but never count them
-        # twice. "Cleared" means the rows that left the card.
-        self.runtime.agent.take_steering()
-        self.runtime.agent.take_follow_up()
-        if not cleared:
-            return 0
-        self._notify()
+        cleared = clear_everything(self.runtime.agent, self._pending_queue)
+        if cleared:
+            self._notify()
         return cleared
 
     def drop_pending(self) -> int:
@@ -437,21 +432,41 @@ class ChatController:
         """Backwards-compatible alias for :meth:`clear_pending`."""
         self.clear_pending()
 
-    def dequeue_pending(self, pending_id: int) -> str | None:
-        """Take one pending row back into the composer, from either lane.
+    def _take_pending_row(self, pending_id: int) -> PendingItem | None:
+        """Pop one visible row and the engine copy that mirrors it.
 
-        A steering row also lives on the agent: dropping the visible row
-        without dropping the queued text would deliver it anyway.
+        The injected lanes also live on the agent: dropping the visible row
+        without dropping the queued text would deliver it anyway. The queue
+        lane has no engine copy, so nothing to drop there.
         """
-        ordinal = self._pending_queue.steer_ordinal(pending_id)
+        item = self._pending_queue.find(pending_id)
+        if item is None:
+            return None
+        lane = item.message.lane
+        ordinal = (
+            None if lane == "queue" else self._pending_queue.lane_ordinal(pending_id, lane)
+        )
         taken = self._pending_queue.take(pending_id)
+        if taken is not None and ordinal is not None:
+            drop_from_engine(self.runtime.agent, lane, ordinal)
+        return taken
+
+    def dequeue_pending(self, pending_id: int, *, keep_text: bool = True) -> str | None:
+        """Take one pending row out of the card, from either lane.
+
+        ``keep_text`` returns the text so the composer can show it again (the
+        card's 取回). ``keep_text=False`` is the card's 丢弃: the row goes away
+        and the text is not put back. Attachment images come back either way —
+        a discard must not silently destroy an image the user attached.
+        """
+        taken = self._take_pending_row(pending_id)
         if taken is None:
             return None
-        if ordinal is not None:
-            self.runtime.agent.drop_steering(ordinal)
         if taken.images:
-            self._attachments.prepend(taken.images)  # back into the composer
+            self._attachments.prepend(taken.images)
         self._notify()
+        if not keep_text:
+            return None
         return taken.message.text
 
     def dequeue_follow_up(self) -> str | None:
@@ -508,23 +523,19 @@ class ChatController:
         self.runtime.agent.steer(text)
         self._notify()
 
-    def promote(self, pending_id: int) -> str:
-        """Move one queued entry into the steering lane.
+    def promote(self, pending_id: int, to: PendingLane = "steer") -> str:
+        """Re-time one queued entry into an injected lane (``steer`` default).
 
-        Returns ``"ok"``, ``"blocked_images"`` (the steering channel is
-        text-only), ``"not_running"`` (no step boundary to inject at), or
-        ``"missing"`` (unknown id, or already steering).
+        Returns ``"ok"``, ``"blocked_images"`` (both injected channels are
+        text-only), ``"not_running"`` (no live run to inject into), or
+        ``"missing"`` (unknown id, or not in the queue lane).
         """
-        item = self._pending_queue.find(pending_id)
-        if item is None or item.message.lane != "queue":
-            return "missing"
-        if item.images:
-            return "blocked_images"
-        if not self.runtime.agent.is_streaming:
-            return "not_running"
+        item, refusal = promotable(self._pending_queue, self.runtime.agent, pending_id)
+        if item is None:
+            return refusal
         self._pending_queue.remove(item)
-        self._add_pending(item.message.text, [], "steer")
-        self.runtime.agent.steer(item.message.text)
+        self._add_pending(item.message.text, [], to)
+        retimed(self.runtime.agent, item.message.text, to)
         self._notify()
         return "ok"
 
@@ -965,6 +976,59 @@ async def _wake_run(controller: ChatController) -> None:
         controller._notify()
         return
     await controller._run(None)
+
+
+def promotable(queue, agent, pending_id: int):
+    """The queue row ``pending_id`` if it may be re-timed, else the refusal code."""
+    item = queue.find(pending_id)
+    if item is None or item.message.lane != "queue":
+        return None, "missing"
+    if item.images:
+        return None, "blocked_images"
+    if not agent.is_streaming:
+        return None, "not_running"
+    return item, "ok"
+
+
+def clear_everything(agent, queue: PendingQueue) -> int:
+    """Empty every lane on both sides; returns the rows that left the card.
+
+    The engine copies carry the same texts the rows mirror, so they are taken
+    down (nothing may be injected after a clear) but never counted: the number
+    the user reads is the number of rows that disappeared.
+    """
+    cleared = queue.clear()
+    agent.take_steering()
+    agent.take_follow_up()
+    return cleared
+
+
+def clear_lane(agent, queue: PendingQueue, lane: PendingLane) -> int:
+    """Empty one injected lane on both sides (engine copy and mirror rows).
+
+    Returns the engine's count, which is what the caller reports: the mirror
+    is a view of that queue, not a second queue.
+    """
+    taken = len(agent.take_follow_up() if lane == "continue" else agent.take_steering())
+    rows = queue.count(lane)
+    queue.remove_lane(lane)
+    return max(taken, rows)
+
+
+def drop_from_engine(agent, lane: PendingLane, ordinal: int) -> None:
+    """Remove the engine copy at ``ordinal`` so a taken-back row is not sent."""
+    if lane == "steer":
+        agent.drop_steering(ordinal)
+    else:
+        agent.drop_follow_up(ordinal)
+
+
+def retimed(agent, text: str, lane: PendingLane) -> None:
+    """Hand ``text`` to the engine channel that matches the row's new lane."""
+    if lane == "continue":
+        agent.follow_up(text)
+    else:
+        agent.steer(text)
 
 
 def demote_lane(controller: ChatController, lane: PendingLane, texts: list[str]) -> None:
