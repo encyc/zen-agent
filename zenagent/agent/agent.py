@@ -224,6 +224,18 @@ class Agent:
         self._follow_up = []
         return texts
 
+    def drop_follow_up(self, index: int) -> bool:
+        """Remove one queued continuation by its delivery position.
+
+        The controller keeps a visible row per continuation; taking that row
+        back must take the queued text with it or the model still sees it.
+        Mirrors :meth:`drop_steering`.
+        """
+        if 0 <= index < len(self._follow_up):
+            del self._follow_up[index]
+            return True
+        return False
+
     # -- control ------------------------------------------------------------
 
     def abort(self) -> None:

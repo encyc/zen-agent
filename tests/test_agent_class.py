@@ -492,3 +492,21 @@ async def test_take_steering_removes_and_returns_in_order():
     assert agent.pending_steering == 0
     assert agent.take_steering() == []
 
+
+
+def test_drop_follow_up_removes_one_queued_line():
+    agent = make_agent(scripted([("text", "hi"), end()]))
+    agent.follow_up("one")
+    agent.follow_up("two")
+    assert agent.pending_follow_up == 2
+
+    assert agent.drop_follow_up(0) is True
+    assert agent.pending_follow_up == 1
+    assert agent.take_follow_up() == ["two"]
+
+
+def test_drop_follow_up_out_of_range_is_a_no_op():
+    agent = make_agent(scripted([("text", "hi"), end()]))
+    agent.follow_up("only")
+    assert agent.drop_follow_up(5) is False
+    assert agent.pending_follow_up == 1
