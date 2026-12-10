@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from dataclasses import asdict
 from pathlib import Path
 
+from zenagent.app.compaction_chat import CompactionRefused
 from zenagent.app.session_lease import SessionLeaseBusy
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 
@@ -199,6 +200,25 @@ def disk_transcript(
         "total": len(views),
         "resident": False,
     }
+
+
+async def _compact_session(ops) -> dict:
+    """``session op=compact``: a refusal is an answer, not a failure.
+
+    ``compact_now`` raises :class:`CompactionRefused` for a manual refusal
+    since the reason became user-visible; this op keeps its historical wire
+    answer (``compacted: false``) so a client that never asks why sees no
+    change.
+    """
+    if ops.chat is None:
+        raise Refusal("compaction needs a runtime")
+    try:
+        notice = await ops.chat.compact_now()
+    except CompactionRefused:
+        return {"compacted": False}
+    if notice is None:
+        return {"compacted": False}
+    return {"compacted": True, "path": str(ops.runtime.session.path)}
 
 
 class HostSessionOps:
@@ -676,12 +696,7 @@ class SessionOps:
                 self.chat.reload_transcript(drop_pending=True)
             return {"path": str(trashed)}
         if op == "compact":
-            if self.chat is None:
-                raise Refusal("compaction needs a runtime")
-            notice = await self.chat.compact_now()
-            if notice is None:
-                return {"compacted": False}
-            return {"compacted": True, "path": str(self.runtime.session.path)}
+            return await _compact_session(self)
         if op == "retry":
             if self.chat is None:
                 raise Refusal("retry needs a runtime")
