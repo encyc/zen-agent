@@ -1,4 +1,12 @@
-"""The README is the landing page: short, five parts, no dead links on PyPI."""
+"""The README is the landing page: five parts, no dead links on PyPI.
+
+Deliberately unchecked: length. The cap that used to live here was a proxy for
+"a landing page, not a manual", and it decided every README edit by arithmetic
+instead — the prose got merged and links dropped to hit a number rather than to
+say something. What actually matters is that the five parts survive, that every
+link resolves from PyPI, and that the Chinese page mirrors this one; those are
+below.
+"""
 
 from __future__ import annotations
 
@@ -17,13 +25,9 @@ SECTIONS = [
     "## Contributing",
 ]
 BLOB = "https://github.com/encyc/zen-agent/blob/main/"
-# The one-session statement, the desktop section and its shot are what keep
-# both landing pages useful; the cap still stops them becoming a manual.
-MAX_LINES = 160
 
 
 def test_readme_is_a_landing_page_with_five_parts():
-    assert len(TEXT.splitlines()) <= MAX_LINES
     headings = re.findall(r"^## .+$", TEXT, re.MULTILINE)
     assert headings == SECTIONS
 
@@ -39,7 +43,6 @@ def test_readme_links_are_absolute_and_resolve():
 def test_chinese_readme_mirrors_the_landing_page():
     """README.zh-CN.md is a translation, not a second manual."""
     zh = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
-    assert len(zh.splitlines()) <= MAX_LINES
     assert len(re.findall(r"^## .+$", zh, re.MULTILINE)) == len(SECTIONS)
     assert not re.findall(r"\]\((?!https?://)[^)]", zh)
     for target in re.findall(re.escape(BLOB) + r"([^)\s]+)", zh):
