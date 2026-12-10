@@ -45,6 +45,21 @@ def gated_stream(gate: asyncio.Event):
     return stream
 
 
+def aborting_stream(gate: asyncio.Event):
+    """Stops at the gate, then ends the run as aborted (not a clean stop)."""
+
+    async def stream(model, messages, tools, options):
+        partial = AssistantMessage(
+            content=[TextContent(text="")], provider="p", model="m",
+            usage=Usage(), stop_reason="pending", timestamp=0,
+        )
+        yield AssistantEvent(type="start", partial=partial)
+        await gate.wait()
+        raise Aborted("interrupted by the user")
+
+    return stream
+
+
 def gated_tool_stream(gate: asyncio.Event):
     """First turn asks for ``read_file`` and waits at ``gate``; then answers."""
 
@@ -800,4 +815,40 @@ async def test_a_delivered_continuation_leaves_no_mirror_row(runtime_factory):
     await task
     await chat.wait_for_idle()
     assert chat.status.pending == [], "the card must not keep a row the engine ate"
+    assert chat.status.continuing == 0
+
+
+async def test_clear_continuations_clears_its_rows_too(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("extend")
+    assert chat.status.continuing == 1
+
+    assert chat.clear_continuations() == 1
+    assert chat.status.continuing == 0
+    assert chat.status.pending == [], "an engine-cleared row must leave the card"
+
+    gate.set()
+    await task
+
+
+async def test_an_undelivered_continuation_demotes_to_a_visible_queue_row(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=aborting_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("keep me visible")
+    gate.set()
+    await task
+    await chat.wait_for_idle()
+
+    rows = [item for item in chat.status.pending if "keep me visible" in item.text]
+    assert len(rows) == 1, "the text must not vanish"
+    assert rows[0].lane == "queue", "and it must not auto-retry"
     assert chat.status.continuing == 0

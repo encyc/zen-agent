@@ -1322,10 +1322,13 @@ async def test_clear_pending_drops_undelivered_follow_ups(runtime_factory):
     await asyncio.sleep(0.05)
 
     chat.follow_up("extend")
+    chat.steer("interject")
     chat.queue_follow_up("next")
-    assert chat.clear_pending() == 2
+    assert chat.clear_pending() == 3, "one count per visible row"
     assert runtime.agent.pending_follow_up == 0
+    assert runtime.agent.pending_steering == 0
     assert chat.status.follow_ups == 0
+    assert chat.status.pending == []
 
     gate.set()
     await task

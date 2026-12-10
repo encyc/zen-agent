@@ -16,7 +16,7 @@ from zenagent.app.compact import should_auto_compact
 from zenagent.app.context import build_context_report
 from zenagent.app.error_notice import bug_notice, run_error_notice
 from zenagent.app.git import git_status
-from zenagent.app.pending import PendingQueue
+from zenagent.app.pending import PendingQueue, sync_mirror_lanes
 from zenagent.app.retry import prepare_retry
 from zenagent.app.runtime import Runtime
 from zenagent.app.subagent_tracker import SubagentTracker
@@ -391,8 +391,11 @@ class ChatController:
         return True
 
     def clear_continuations(self) -> int:
-        """Drop the queued continuations without touching the pending lanes."""
+        """Drop the queued continuations without touching the other lanes."""
         cleared = len(self.runtime.agent.take_follow_up())
+        if self._pending_queue.count("continue"):
+            self._pending_queue.remove_lane("continue")
+            cleared = max(cleared, 1)
         if cleared:
             self._notify()
         return cleared
@@ -405,8 +408,11 @@ class ChatController:
         user cleared.
         """
         cleared = self._pending_queue.clear()
-        cleared += len(self.runtime.agent.take_steering())
-        cleared += len(self.runtime.agent.take_follow_up())
+        # The engine copies are the same texts the rows mirror: take them so
+        # nothing is injected after the user cleared, but never count them
+        # twice. "Cleared" means the rows that left the card.
+        self.runtime.agent.take_steering()
+        self.runtime.agent.take_follow_up()
         if not cleared:
             return 0
         self._notify()
@@ -824,13 +830,16 @@ class ChatController:
 
     def _demote_steering(self) -> None:
         """Turn undelivered steering into visible queue entries (nothing lost)."""
-        texts = self.runtime.agent.take_steering()
-        if not texts:
-            return
-        self._pending_queue.remove_lane("steer")
-        for text in texts:
-            self._add_pending(text, [], "queue")
-        self._notify()
+        demote_lane(self, "steer", self.runtime.agent.take_steering())
+
+    def _demote_continuations(self) -> None:
+        """Turn undelivered continuations into visible queue entries.
+
+        Same rule as :meth:`_demote_steering`: a run that ended in anything but
+        a clean stop leaves the text where the user can see it and decide,
+        never auto-retried into the next run.
+        """
+        demote_lane(self, "continue", self.runtime.agent.take_follow_up())
 
     async def _maybe_auto_compact(self) -> None:
         """One automatic compaction; failures become a transcript notice."""
@@ -885,16 +894,14 @@ class ChatController:
                 # The tool returns the canonical snapshot even for a rejected
                 # call, so the HUD always reflects the stored list.
                 self._todos = coerce_todo_phases(details.get("phases"))
-        # The loop drains a lane before yielding the injected user message, so
-        # an empty engine queue means every mirror entry of that lane was
-        # delivered. Both injected lanes are mirrors; the queue lane is not.
-        for lane, pending in (
-            ("steer", self.runtime.agent.pending_steering),
-            ("continue", self.runtime.agent.pending_follow_up),
+        if sync_mirror_lanes(
+            self._pending_queue,
+            {
+                "steer": self.runtime.agent.pending_steering,
+                "continue": self.runtime.agent.pending_follow_up,
+            },
         ):
-            if pending == 0 and self._pending_queue.count(lane):
-                self._pending_queue.remove_lane(lane)
-                changed = True
+            changed = True
         if changed:
             self._notify()
 
@@ -960,6 +967,16 @@ async def _wake_run(controller: ChatController) -> None:
     await controller._run(None)
 
 
+def demote_lane(controller: ChatController, lane: PendingLane, texts: list[str]) -> None:
+    """Park an undelivered lane's texts as visible queue rows (nothing lost)."""
+    if not texts:
+        return
+    controller._pending_queue.remove_lane(lane)
+    for text in texts:
+        controller._add_pending(text, [], "queue")
+    controller._notify()
+
+
 async def _settle_continuation(
     controller: ChatController, termination: str | None
 ) -> bool:
@@ -980,4 +997,9 @@ async def _settle_continuation(
             continuation = True
         else:
             controller._demote_steering()
+    if controller.runtime.agent.pending_follow_up and termination != "stop":
+        # A clean stop drains them inside the loop; any other ending leaves
+        # them unread, so demote to a visible queue row instead of stranding
+        # them on the agent for some later turn to pick up.
+        controller._demote_continuations()
     return continuation
