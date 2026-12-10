@@ -49,7 +49,7 @@ interface MenuState {
 
 export function InputBar() {
   const t = useT()
-  const busy = useAppStore((state) => state.busy)
+  const appBusy = useAppStore((state) => state.busy)
   const currentPath = useSessionStore((state) => state.currentPath) ?? ''
   const submit = useAppStore((state) => state.submit)
   const cancel = useAppStore((state) => state.cancel)
@@ -57,6 +57,10 @@ export function InputBar() {
   const followUp = useAppStore((state) => state.followUp)
   const setMode = useAppStore((state) => state.setMode)
   const status = useStatusStore((state) => state.status)
+  // A compaction owns the agent without being a turn: it reads as busy (so
+  // Esc and the stop affordance work) but says what it is doing.
+  const compacting = status?.compacting === true
+  const busy = appBusy || compacting
   // A view no slot holds has no status: show the person's saved choices — the
   // values a bind replays — instead of the previous session's leftovers.
   const saved = status === null ? loadPrefs() : null
@@ -261,11 +265,13 @@ export function InputBar() {
     }
   }
 
-  const placeholder = busy
-    ? t('composer.placeholder.busy')
-    : mode === 'plan'
-      ? t('composer.placeholder.plan')
-      : t('composer.placeholder')
+  const placeholder = compacting
+    ? t('composer.placeholder.compacting')
+    : busy
+      ? t('composer.placeholder.busy')
+      : mode === 'plan'
+        ? t('composer.placeholder.plan')
+        : t('composer.placeholder')
 
   const primary: ComposerPrimary = busy
     ? empty
