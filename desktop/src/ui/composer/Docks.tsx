@@ -236,7 +236,7 @@ export function PendingDock() {
           {ordered.map((item, index) => (
             <li key={item.id} className={css.pendingRow} data-lane={item.lane}>
               <span className={css.pendingIndex}>{index + 1}.</span>
-              <span className={css.pendingMoment} data-lane={item.lane}>
+              <span className={css.pendingMoment} data-moment={item.lane}>
                 {t(laneLabelKey(item.lane))}
               </span>
               <span className={css.pendingText} title={item.text}>
