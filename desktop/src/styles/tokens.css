@@ -768,7 +768,7 @@ body {
   --ds-motion-fast: 140ms;
   --ds-motion: 200ms;
   --ds-motion-slow: 320ms;
-  --ds-motion-glide: 520ms;
+  --ds-motion-glide: 420ms;
   --ds-motion-calm: 860ms;
   --ds-motion-loop: 1100ms;
   --ds-motion-loop-slow: 2600ms;

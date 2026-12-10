@@ -56,7 +56,7 @@ test('the ladder is closed: every rung names a role', () => {
   // Geometry and light are not interaction beats: a pane sliding open is a
   // glide, and a theme flip is a dimmer moving — both outlast a hover on
   // purpose, and both are named so a component cannot invent a fifth value.
-  assert.match(ladder, /--ds-motion-glide:\s*520ms;/)
+  assert.match(ladder, /--ds-motion-glide:\s*420ms;/)
   assert.match(ladder, /--ds-motion-calm:\s*860ms;/)
   assert.deepEqual(
     [...ladder.matchAll(/--ds-motion[\w-]*:/g)].map((match) => match[0].slice(0, -1)).sort(),

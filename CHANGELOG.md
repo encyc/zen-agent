@@ -3,6 +3,20 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+**The work rail's fullscreen keeps the top banner and glides into place instead
+of cutting.**
+
+### Fixed
+
+- **Fullscreen swallowed the top banner and snapped instead of moving（`desktop/src/ui/AppFrame.tsx`、`AppFrame.module.css`、`styles/tokens.css`）.**
+  - `hasTopbar` was `!fullscreen && …`, so entering fullscreen dropped the whole banner row and the rail took its row too: the project crumb, the sidebar/search controls and the panel toggles vanished, and the only way back out was the panel's own button or Escape. The banner is chrome, not a column — it keeps its row now (`.frame[data-has-topbar]` still reserves `auto`), and the rail sits below it.
+  - The switch had no animation to speak of. `grid-template-columns` tweens only between track lists that pair up by count and type, and the fullscreen branch wrote a single `minmax(0px, 1fr)` track against the docked branch's three — an un-interpolable change, so the grid snapped in one frame. Both branches now write the same three-track shape (the first two collapse to `0px` in fullscreen), and each pane pins its own `grid-column` so the collapsed tracks cannot capture the rail via auto-placement. It glides, at `--ds-ease-settle` rather than the spring: the spring spends most of its budget in the first frames, which is why the largest geometry change the shell makes read as a cut.
+  - `--ds-motion-glide` drops from 520ms to 420ms, the beat this switch actually uses; that retunes every glide in the shell (the sidebar's width, the rail's inset, the dial's entrance) by the same 100ms.
+- **`desktop/e2e/git-panel.spec.ts` pinned nothing about the fullscreen rail's insets.**
+  - It now asserts the settled geometry `8 x <banner height> x viewport - 16` in one poll, which covers both the frame inset and the fact that the banner row survives fullscreen.
+
 ## v0.20.3 — 2026-12-09
 
 **The desktop stops mangling non-ASCII text in every place it clips a preview to

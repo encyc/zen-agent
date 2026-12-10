@@ -13,8 +13,13 @@
   height: 100%;
   width: 100%;
   background: var(--ds-surface-window);
+  /* `--ds-ease-settle`, not the spring: the spring spends most of its budget in
+     the first frames, so the widest geometry change the shell makes — fullscreen
+     handing three columns to one pane — arrived almost instantly and read as a
+     cut. A settle curve keeps the glide beat but spends it evenly, so the eye can
+     follow which surface it is landing on. */
   transition:
-    grid-template-columns var(--ds-motion-glide) var(--ds-ease-spring-soft),
+    grid-template-columns var(--ds-motion-glide) var(--ds-ease-settle),
     background-color var(--ds-motion-calm) var(--ds-ease-out);
 }
 
@@ -54,11 +59,19 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  grid-column: 1;
 }
+
+/* The panes name their own columns instead of relying on auto-placement. The
+ * fullscreen solve keeps three tracks (see AppFrame.tsx) with the first two
+ * collapsed to zero so the track list stays interpolable; without these, the
+ * rail — the only child left in fullscreen — would be seated in that empty
+ * first track and painted at width 0. `.rightbarCol`'s own rule carries it. */
 
 /* The conversation pane. It is the "knob" of the shell: a rounded solid that
    floats over the track, lit along its top edge and glowing underneath. */
 .centerCol {
+  grid-column: 2;
   position: relative;
   z-index: var(--ds-z-shell);
   min-width: 0;
@@ -95,6 +108,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  grid-column: 3;
   margin: var(--ds-space-8) var(--ds-space-8) var(--ds-space-8) 0;
   border-radius: var(--ds-radius-panel);
   background: var(--ds-surface-raised);

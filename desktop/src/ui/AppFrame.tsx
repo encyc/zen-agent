@@ -24,7 +24,8 @@ interface AppFrameProps {
   /** Optional full-width top banner spanning above all three columns. */
   topbar?: ReactNode
   /** The work panel's fullscreen: the center column is not rendered at all
-   * (chat, room pages and composer) and the rail fills the rest. */
+   * (chat, room pages and composer) and the rail fills the rest. The banner
+   * is chrome, not a column — it keeps its row. */
   fullscreen?: boolean
   sidebar: ReactNode
   rightbar: ReactNode
@@ -88,19 +89,25 @@ export function AppFrame(props: AppFrameProps) {
     [cols.sidebar, props.onSidebarWidth, viewport],
   )
 
-  const hasTopbar = !fullscreen && props.topbar !== undefined && props.topbar !== null
+  const hasTopbar = props.topbar !== undefined && props.topbar !== null
+
+  // Both branches write the same three-track shape — `length`,
+  // `minmax(length, 1fr)`, `minmax(0, length)` — because
+  // `grid-template-columns` only tweens between lists whose tracks pair up and
+  // share a type. The old fullscreen branch dropped to a single `1fr` track,
+  // which cannot interpolate against a three-track list: the grid snapped in one
+  // frame and only the panes' own margins had anything to move, so entering and
+  // leaving fullscreen read as a cut rather than a glide.
+  const centerMin = cols.rightbar === 0 ? 0 : CENTER_MIN
+  const tracks = fullscreen
+    ? `0px minmax(0px, 1fr) minmax(0px, ${cols.rightbar}px)`
+    : `${cols.sidebar}px minmax(${centerMin}px, 1fr) minmax(0px, ${cols.rightbar}px)`
 
   return (
     <div
       ref={frameRef}
       className={css.frame}
-      style={{
-        gridTemplateColumns: fullscreen
-          ? 'minmax(0px, 1fr)'
-          : `${cols.sidebar}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${
-              cols.rightbar === 0 ? 0 : cols.rightbar
-            }px)`,
-      }}
+      style={{ gridTemplateColumns: tracks }}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
       data-has-topbar={hasTopbar || undefined}
       data-fullscreen={fullscreen || undefined}

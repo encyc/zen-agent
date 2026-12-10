@@ -84,9 +84,11 @@ test('fullscreen expands the rail and idle escape restores the layout', async ({
   // True fullscreen: the app sidebar gives its column to the rail too.
   await expect(page.locator('[data-shell-sidebar]')).toHaveCount(0)
   // The rail is the leftmost surface now, so it takes the frame's 8px inset on
-  // both sides instead of hugging the window edge on the left.
+  // both sides instead of hugging the window edge on the left. It sits BELOW the
+  // top banner: fullscreen reclaims the columns, not the chrome's row.
   const viewport = page.viewportSize()
-  assert.ok(viewport !== null)
+  const topbar = await page.getByRole('toolbar').first().boundingBox()
+  assert.ok(viewport !== null && topbar !== null)
   await expect
     .poll(async () => {
       const box = await panel.boundingBox()
@@ -94,7 +96,7 @@ test('fullscreen expands the rail and idle escape restores the layout', async ({
         ? ''
         : `${Math.round(box.x)}x${Math.round(box.y)}x${Math.round(box.width)}`
     })
-    .toBe(`8x8x${viewport.width - 16}`)
+    .toBe(`8x${Math.round(topbar.height)}x${viewport.width - 16}`)
   // Wide span: list and detail live side by side, so there is no back button.
   await panel.getByRole('button', { name: /git\.py/ }).click()
   await expect(panel).toContainText('@@ -1,2 +1,3 @@')
