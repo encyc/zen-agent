@@ -349,6 +349,15 @@ export const usePanesStore = create<PanesState>((set, get) => {
       if (!(await bindSession(appHandling(), path))) return
       await loadSnapshot(path)
     }
+    // /compact spends tens of seconds inside the summarizer: acknowledge it
+    // before the request so the pane is never silent.
+    const pendingId =
+      name === 'compact'
+        ? (get().panes
+            .find((entry) => entry.path === path)
+            ?.chat.getState()
+            .pushCommand(name, argument, null, true) ?? null)
+        : null
     let frame: Record<string, unknown>
     try {
       frame = await useAppStore
@@ -356,21 +365,21 @@ export const usePanesStore = create<PanesState>((set, get) => {
         .client()
         .send({ type: 'command', name, argument, session: path })
     } catch {
+      if (pendingId !== null) withChat(path, (chat) => chat.getState().dropCommand(pendingId))
       return
     }
     const ok = frame.type === 'result' && frame.ok !== false
-    const message =
-      frame.type === 'error'
-        ? String(frame.message ?? 'command failed')
-        : String(frame.reason ?? frame.message ?? 'command failed')
-    withChat(path, (chat) =>
-      chat.getState().pushCommand(name, argument, ok ? (frame.message as string | null) ?? null : message),
-    )
+    const text = ok ? (frame.message as string | null) ?? null : String(frame.reason ?? frame.message ?? 'command failed')
     // /new, /fork, /resume, /retry and friends rebuild the transcript; the
-    // pane refetches its own snapshot instead of the shell's.
+    // pane refetches its own snapshot instead of the shell's. Settle after
+    // the refetch: it rebuilds the node stream and would wipe the card.
     if (ok && frame.reset_transcript === true) {
       await loadSnapshot(path)
     }
+    withChat(path, (chat) => {
+      if (pendingId !== null) chat.getState().settleCommand(pendingId, name, argument, text)
+      else chat.getState().pushCommand(name, argument, text)
+    })
   }
 })
 

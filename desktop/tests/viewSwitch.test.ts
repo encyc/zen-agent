@@ -39,6 +39,10 @@ interface ScriptedOptions {
   refuseResume?: boolean
   /** The `session resume` answer waits on this before landing. */
   resumeGate?: Promise<void>
+  /** A command request waits on this before answering. */
+  commandGate?: Promise<void>
+  /** Command names that answer with a refusal frame instead of a result. */
+  refuseCommands?: string[]
   /** A transcript for a named session waits on its gate before answering. */
   transcriptGates?: Record<string, Promise<void>>
 }
@@ -165,6 +169,16 @@ function scripted(options: ScriptedOptions = {}): Bridge & { log: WireLog; held:
             code: 'session_invalid',
             message: 'no resident slot for session',
           } as T
+        }
+        if (payload.type === 'command') {
+          if (options.commandGate !== undefined) await options.commandGate
+          if (options.refuseCommands?.includes(String(payload.name)) === true) {
+            return {
+              type: 'error',
+              id,
+              message: 'cannot compact while the agent is working',
+            } as T
+          }
         }
         if (payload.type === 'command' && payload.name === 'new') {
           const rest = [...held]
@@ -626,4 +640,45 @@ test('/new keeps its card too', async () => {
   reset(host, A)
   await useAppStore.getState().runCommand('new', '')
   assert.ok(useChatStore.getState().nodes.some((node) => node.kind === 'command'))
+})
+
+// ---- a slow command acknowledges itself before it answers -----------------
+
+test('a slow command shows a pending card before it answers', async () => {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const host = scripted({ held: [A], files: { [B]: [] }, commandGate: gate })
+  reset(host, A)
+  const running = useAppStore.getState().runCommand('compact', '')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const pending = useChatStore.getState().nodes.find((node) => node.kind === 'command')
+  assert.ok(pending, 'the card is on screen before the command answers')
+  assert.equal(pending.pending, true)
+  assert.equal(pending.message, null)
+  release()
+  await running
+  const settled = useChatStore.getState().nodes.find((node) => node.kind === 'command')
+  assert.equal(settled.pending, false)
+  assert.equal(settled.message, '已压缩')
+})
+
+test('a refused slow command settles its pending card instead of adding a second', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] }, refuseCommands: ['compact'] })
+  reset(host, A)
+  await useAppStore.getState().runCommand('compact', '')
+  const cards = useChatStore.getState().nodes.filter((node) => node.kind === 'command')
+  assert.equal(cards.length, 1)
+  assert.equal(cards[0].pending, false)
+  assert.equal(cards[0].message, 'cannot compact while the agent is working')
+})
+
+test('a fast command gets no pending card', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] } })
+  reset(host, A)
+  await useAppStore.getState().runCommand('help', '')
+  const cards = useChatStore.getState().nodes.filter((node) => node.kind === 'command')
+  assert.equal(cards.length, 1)
+  assert.notEqual(cards[0].pending, true)
 })

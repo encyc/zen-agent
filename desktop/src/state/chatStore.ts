@@ -122,6 +122,9 @@ export interface CommandNode {
   name: string
   argument: string
   message: string | null
+  /** The command is still running: the card acknowledges the request before
+   * the result lands, so a slow command is never silent. */
+  pending?: boolean
 }
 
 export interface UsageNode {
@@ -192,7 +195,19 @@ interface ChatState {
   /** Prepend one older wire page to the loaded transcript. */
   prependOlder(result: TranscriptResult): void
   applyEvent(event: AgentEventFrame): void
-  pushCommand(name: string, argument: string, message: string | null): void
+  /** Append a command card; returns its id so a slow command can settle it
+   * in place when the answer lands. */
+  pushCommand(
+    name: string,
+    argument: string,
+    message: string | null,
+    pending?: boolean,
+  ): string
+  /** Replace a pending card's message with the result. The transcript
+   * refresh may have rebuilt the stream (the card is gone): then append. */
+  settleCommand(id: string, name: string, argument: string, message: string | null): void
+  /** Remove a pending card whose command never reached the server. */
+  dropCommand(id: string): void
   pushUsage(
     usage: Usage | null,
     turnMs: number | null,
@@ -787,10 +802,31 @@ export function createChatStore() {
     }
   },
 
-  pushCommand(name, argument, message) {
+  pushCommand(name, argument, message, pending = false) {
     const state = get()
-    const node: CommandNode = { kind: 'command', id: nid(), name, argument, message }
+    const node: CommandNode = { kind: 'command', id: nid(), name, argument, message, pending }
     set({ nodes: [...state.nodes, node], revision: get().revision + 1 })
+    return node.id
+  },
+
+  settleCommand(id, name, argument, message) {
+    const state = get()
+    const index = state.nodes.findIndex((node) => node.kind === 'command' && node.id === id)
+    if (index === -1) {
+      const node: CommandNode = { kind: 'command', id: nid(), name, argument, message, pending: false }
+      set({ nodes: [...state.nodes, node], revision: state.revision + 1 })
+      return
+    }
+    const nodes = state.nodes.slice()
+    nodes[index] = { ...(nodes[index] as CommandNode), message, pending: false }
+    set({ nodes, revision: state.revision + 1 })
+  },
+
+  dropCommand(id) {
+    const state = get()
+    const nodes = state.nodes.filter((node) => !(node.kind === 'command' && node.id === id))
+    if (nodes.length === state.nodes.length) return
+    set({ nodes, revision: state.revision + 1 })
   },
 
   pushUsage(usage, turnMs, termination, detail = null) {

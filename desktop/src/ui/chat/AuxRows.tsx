@@ -41,11 +41,16 @@ export function CommandCard({
   name,
   argument,
   message,
+  pending = false,
 }: {
   name: string
   argument: string
   message: string | null
+  /** The command is still running: say what it is doing instead of showing
+   * its old result. Only /compact sets it. */
+  pending?: boolean
 }) {
+  const t = useT()
   return (
     <div className={css.commandCard} data-selectable>
       <div className={css.commandHead}>
@@ -55,7 +60,11 @@ export function CommandCard({
         <span className={css.commandName}>/{name}</span>
         {argument !== '' && <span className={css.commandArg}>{argument}</span>}
       </div>
-      {message !== null && <div className={css.commandMessage}>{message}</div>}
+      {pending ? (
+        <div className={css.commandMessagePending}>{t('composer.placeholder.compacting')}</div>
+      ) : (
+        message !== null && <div className={css.commandMessage}>{message}</div>
+      )}
     </div>
   )
 }
