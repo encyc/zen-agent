@@ -154,7 +154,7 @@ test('handshake adopts the host’s active project for later requests', async ()
     type: 'result',
     id: 'r1',
     ok: true,
-    protocol_version: 4,
+    protocol_version: 5,
     active: '/work/q',
   }))
   _useBridge(recorder.bridge)

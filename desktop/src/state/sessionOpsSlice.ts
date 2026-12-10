@@ -33,6 +33,7 @@ type SessionOpsSlice = Pick<
   | 'importSession'
   | 'exportSession'
   | 'promotePending'
+  | 'dropPending'
   | 'dequeuePending'
   | 'interruptPending'
   | 'clearContinuations'
@@ -210,8 +211,21 @@ export const sessionOpsSlice: StateCreator<AppState, [], [], SessionOpsSlice> = 
     return typeof frame.path === 'string' ? frame.path : null
   },
 
-  async promotePending(id) {
-    await statusOp(appHooks(get, _set), { type: 'session', op: 'promote', pending_id: id })
+  async promotePending(id, to) {
+    await statusOp(appHooks(get, _set), {
+      type: 'session',
+      op: 'promote',
+      pending_id: id,
+      ...(to === undefined ? {} : { to }),
+    })
+  },
+
+  async dropPending(id) {
+    await statusOp(appHooks(get, _set), {
+      type: 'session',
+      op: 'pending_drop',
+      pending_id: id,
+    })
   },
 
   async dequeuePending(pendingId?: number) {

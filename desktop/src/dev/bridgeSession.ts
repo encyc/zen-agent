@@ -168,6 +168,11 @@ const handleSession: BridgeHandler = (ctx, payload) => {
       state.pending = state.pending.filter((item) => item.id !== payload.pending_id)
       return { type: 'result', id: payload.id, ok: true, sent: true }
     }
+    case 'pending_drop': {
+      const before = state.pending.length
+      state.pending = state.pending.filter((item) => item.id !== payload.pending_id)
+      return { type: 'result', id: payload.id, ok: true, dropped: state.pending.length < before }
+    }
     case 'clear_continuations':
       state.continuing = 0
       return { type: 'result', id: payload.id, ok: true }

@@ -127,3 +127,16 @@ test('a steering row can be sent now instead of waiting', async ({ page }) => {
   await expect(group).not.toContainText('先停下看日志')
   await expect(group).toContainText('另一个想法')
 })
+
+test('steering and continuation share one card', async ({ page }) => {
+  await boot(page, initialState({ running: true }))
+  await setPending(page, [
+    { id: 41, lane: 'steer', text: '停一下', images: 0, created_at: 1 },
+    { id: 42, lane: 'continue', text: '顺便补测试', images: 0, created_at: 2 },
+  ])
+  const card = page.locator('[data-pending-card]')
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText('停一下')
+  await expect(card).toContainText('顺便补测试')
+  await expect(page.locator('[data-continuing-dock]')).toHaveCount(0)
+})

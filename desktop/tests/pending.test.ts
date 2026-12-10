@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import {
   canDequeuePending,
   canPromotePending,
+  canPromoteTo,
+  laneLabelKey,
   nextDraft,
   queuedNewestFirst,
 } from '../src/state/pending.ts'
@@ -46,4 +48,24 @@ test('the queue headline is the newest entry, matching dequeue', () => {
     [1, 2, 3],
     'the pending snapshot must not be reversed in place',
   )
+})
+
+test('a queue row can be re-timed to either delivery lane', () => {
+  assert.equal(canPromoteTo(queued(1), 'steer', true), true)
+  assert.equal(canPromoteTo(queued(1), 'continue', true), true)
+})
+
+test('a row only re-times while a run can receive it', () => {
+  assert.equal(canPromoteTo(queued(1), 'steer', false), false)
+})
+
+test('an image-bearing row cannot enter a text-only lane', () => {
+  assert.equal(canPromoteTo(queued(1, 1), 'steer', true), false)
+  assert.equal(canPromoteTo(queued(1, 1), 'continue', true), false)
+})
+
+test('each lane names its own delivery moment', () => {
+  assert.equal(laneLabelKey('queue'), 'composer.queue')
+  assert.equal(laneLabelKey('steer'), 'composer.steering')
+  assert.equal(laneLabelKey('continue'), 'composer.continuing')
 })

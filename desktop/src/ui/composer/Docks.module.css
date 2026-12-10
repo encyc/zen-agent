@@ -306,11 +306,35 @@
   font-size: var(--ds-font-13);
 }
 
-.pendingGroup[data-lane='steer'] {
-  color: var(--dsw-alias-label-primary);
-  box-shadow:
-    var(--ds-shadow-soft),
-    inset 2px 0 0 0 var(--dsw-alias-state-business-primary);
+/* One card now holds every lane, so the lane tint moved from the group to the
+ * row: the accent marks the row whose delivery moment changed, not a section. */
+.pendingRow[data-lane='steer'] {
+  box-shadow: inset 2px 0 0 0 var(--dsw-alias-state-business-primary);
+}
+
+.pendingRow[data-lane='continue'] {
+  box-shadow: inset 2px 0 0 0 var(--dsw-alias-state-warn-primary);
+}
+
+/* The delivery moment, ahead of the text: the lane's own name in caption ink. */
+.pendingMoment {
+  flex: none;
+  padding: 0 var(--ds-space-4);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-surface-hover);
+  color: var(--dsw-alias-label-caption);
+  font-size: var(--ds-font-11);
+  white-space: nowrap;
+}
+
+.pendingAction:disabled {
+  color: var(--dsw-alias-label-caption);
+  cursor: default;
+}
+
+.pendingAction:disabled:hover {
+  background: none;
+  color: var(--dsw-alias-label-caption);
 }
 
 .pendingHead {

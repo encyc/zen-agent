@@ -26,7 +26,7 @@ import { GoalPanel } from '../chat/GoalPanel'
 import { pickImagePaths } from './pickImages'
 import { extractClipboardImages, readClipboardImages } from './pasteImages'
 import { useImageDrop } from './useImageDrop'
-import { ChangedFilesDock, TodoDock, PendingDock, ContinuingDock, ContextMeter } from './Docks'
+import { ChangedFilesDock, TodoDock, PendingDock, ContextMeter } from './Docks'
 import { ModelMenu, ModeMenu } from './Menus'
 import {
   ComposerAttachments,
@@ -305,7 +305,6 @@ export function InputBar() {
           cannot hang over the reading area. */}
       <ApprovalPanel />
       <PendingDock />
-      <ContinuingDock />
       <TodoDock />
       <ChangedFilesDock />
       {goal !== null && (
