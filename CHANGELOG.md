@@ -3,6 +3,26 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+**界面破坏性改动：运行中的回车键语义反转了，待投递消息合并成一张卡。**
+
+- **Enter = 接续，⌘/Ctrl+Enter = 插话**（原先是反的）。Enter 是本轮该停时继续，
+  修饰键才是"在下个步骤边界插进去"。输入框占位提示已同步。
+- **两张卡合成一张**：原先"插话队列"能取回、"接续"只能清空全部，因为接续在控制器里
+  只是一个计数。接续现在是待发区的第三种行，和插话一样可以**取回 / 丢弃 / 改时机**。
+  `ContinuingDock` 及其 `data-continuing-dock` 锚点删除。
+- **「接续」按钮移除**：不再需要在输入框里弹出一个按钮，直接按 Enter。
+- **每次送达时机不一致的问题修掉了**：本轮以非正常方式结束（abort / provider error）时，
+  没送出的接续原本会滞留在 agent 上、等下一次任意 turn 悄悄注入；现在和插话同规则——
+  降级成可见的排队行，**不自动重发**。
+- **`clear_pending()` 不再双计**：镜像行和引擎副本一直是同一条文本，此前各算一次，
+  用户会看到"清空 5 条"而卡片上只有 3 行。返回值现在恒等于消失的行数。
+- **`PROTOCOL_VERSION` 4 → 5**：`PendingMessage.lane` 多了 `continue`，新增
+  `session pending_drop` op，`session promote` 多了可选 `to`。旧客户端握手会明确失败
+  并给出诊断卡，不会静默画错。
+- TUI 待发区同步显示第三组；`ctrl+x` 清三条 lane。
+
 ## v0.21.0 — 2026-12-10
 
 **The mark is new: an isometric "ZN" cube replaces the brush yin-yang, traced
