@@ -120,3 +120,22 @@ async def test_band_clicking_header_steer_row_or_hint_does_nothing(fake_runtime)
         await pilot.pause()
 
         assert seen == []
+
+
+async def test_band_renders_the_continue_group(fake_runtime):
+    app = ZenAgentApp(fake_runtime)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await pilot.pause()
+        band = app.query_one(PendingBand)
+        band.set_pending(
+            [
+                PendingMessage(id=1, lane="queue", text="next turn"),
+                PendingMessage(id=2, lane="continue", text="when this stops"),
+            ],
+            120,
+        )
+        await pilot.pause()
+        lines = band.plain.splitlines()
+        assert lines[0] == "Queued · 1"
+        assert "Continue · 1" in band.plain
+        assert "when this stops" in band.plain
