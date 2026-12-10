@@ -97,7 +97,8 @@ export interface AppState {
   togglePin(path: string, pinned: boolean): Promise<void>
   importSession(path: string): Promise<boolean>
   exportSession(format: ExportFormat): Promise<string | null>
-  promotePending(id: number): Promise<void>
+  promotePending(id: number, to?: 'steer' | 'continue'): Promise<void>
+  dropPending(id: number): Promise<void>
   dequeuePending(pendingId?: number): Promise<void>
   interruptPending(pendingId: number): Promise<void>
   clearPending(): Promise<void>

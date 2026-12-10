@@ -21,13 +21,15 @@ zen rpc [--model ID] [--yes] [--mode plan|ask|auto] [--read-only]
 `RpcHost`：先为一个项目创建 Runtime slot，再按需为其他项目或并行会话开 slot。每个
 slot 仍是完整的 `Runtime`，所以会话持久化、MCP、skills、扩展、工具集和审批与
 TUI/REPL 是同一套实现（headless `-p` 例外，它自己装配 Agent，见
-[功能地图](../feature-map.md) §6.5）。当前 `PROTOCOL_VERSION = 3`，握手与桌面契约由
+[功能地图](../feature-map.md) §6.5）。当前 `PROTOCOL_VERSION = 5`，握手与桌面契约由
 `tests/test_rpc_contract.py` 双向钉住。
 
 ### 请求
 
 | type | 字段 | 作用 |
 |---|---|---|
+| `session` `promote` | `pending_id`、可选 `to`（`steer`/`continue`） | 改一条排队消息的送达时机 |
+| `session` `pending_drop` | `pending_id` | 丢弃一条待投递消息，不把文本退回输入框 |
 | `prompt` | `text`, `images?` | 跑一轮；`images` 是图片路径列表（同 `--image` 的校验：非 vision 模型/坏文件报 `error`）。运行中再发返回 `error`（`message: "busy"`） |
 | `cancel` | — | abort 当前 run |
 | `status` | — | running / busy / messages / model / session / mode / tools / usage / termination / detail / follow_ups / steering / continuing / cost，以及 TUI reducer 字段：thinking / context_used / context_window / cache_hit_ratio / turn_ms / todos / last_error / pending / jobs / subagents / active_subagent / subagent_cost / subagent_tokens |

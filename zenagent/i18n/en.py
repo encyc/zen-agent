@@ -40,6 +40,7 @@ CATALOG: dict[str, str] = {
     "tui.status.continuing.other": "{n} continuing",
     # TUI: pending band (above the composer)
     "tui.queue.title.queued": "Queued",
+    "tui.queue.title.continue": "Continue",
     "tui.queue.title.steer": "Steering",
     "tui.queue.hint": "└ alt+↑ edit · ctrl+x clear · click a queued row to steer",
     "tui.queue.more": "… {n} more",

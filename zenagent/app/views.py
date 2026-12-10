@@ -342,8 +342,9 @@ class RunStatus:
 
 
 #: Delivery lane of a pending message: ``queue`` waits for the run to end,
-#: ``steer`` is injected after the current tool round of the running turn.
-PendingLane = Literal["queue", "steer"]
+#: ``steer`` is injected after the current tool round of the running turn,
+#: ``continue`` is injected when the running turn would otherwise stop.
+PendingLane = Literal["queue", "steer", "continue"]
 
 
 @dataclass(frozen=True)

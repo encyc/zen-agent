@@ -39,6 +39,7 @@ CATALOG: dict[str, str] = {
     "tui.status.continuing.other": "接续 {n}",
     # TUI：输入框上方的待发区
     "tui.queue.title.queued": "排队",
+    "tui.queue.title.continue": "接续",
     "tui.queue.title.steer": "插话",
     "tui.queue.hint": "└ alt+↑ 取回 · ctrl+x 清空 · 点击排队行插话",
     "tui.queue.more": "… 还有 {n} 条",

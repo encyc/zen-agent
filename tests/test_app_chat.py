@@ -1290,6 +1290,10 @@ async def test_follow_up_extends_the_running_turn(runtime_factory):
     assert runtime.agent.pending_follow_up == 1
     assert chat.status.continuing == 1
     assert chat.status.follow_ups == 0, "the next-run queue is a different lane"
+    assert [item.text for item in chat.status.pending] == ["then run the tests"], (
+        "a continuation is a visible row, not just a count"
+    )
+    assert chat.status.pending[0].lane == "continue"
 
     gate.set()
     await task
@@ -1318,10 +1322,13 @@ async def test_clear_pending_drops_undelivered_follow_ups(runtime_factory):
     await asyncio.sleep(0.05)
 
     chat.follow_up("extend")
+    chat.steer("interject")
     chat.queue_follow_up("next")
-    assert chat.clear_pending() == 2
+    assert chat.clear_pending() == 3, "one count per visible row"
     assert runtime.agent.pending_follow_up == 0
+    assert runtime.agent.pending_steering == 0
     assert chat.status.follow_ups == 0
+    assert chat.status.pending == []
 
     gate.set()
     await task

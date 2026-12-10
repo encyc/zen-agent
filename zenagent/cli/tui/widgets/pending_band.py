@@ -26,6 +26,13 @@ __all__ = ["MAX_MESSAGE_ROWS", "PendingBand"]
 #: Message rows the band renders before folding the rest into a summary row.
 MAX_MESSAGE_ROWS = 6
 
+#: Lane -> catalog key for its group title, in delivery-moment order.
+LANE_TITLE_KEY = {
+    "queue": "tui.queue.title.queued",
+    "continue": "tui.queue.title.continue",
+    "steer": "tui.queue.title.steer",
+}
+
 
 def _one_line(text: str) -> str:
     """Fold embedded newlines so one pending message stays one terminal line."""
@@ -78,15 +85,11 @@ class PendingBand(Static):
         row = 0
         budget = MAX_MESSAGE_ROWS
         hidden = 0
-        for lane in ("queue", "steer"):
+        for lane in ("queue", "continue", "steer"):
             entries = [item for item in pending if item.lane == lane]
             if not entries:
                 continue
-            title = t(
-                "tui.queue.title.queued"
-                if lane == "queue"
-                else "tui.queue.title.steer"
-            )
+            title = t(LANE_TITLE_KEY[lane])
             text.append(f"{title} · {len(entries)}", style=palette.ACCENT)
             text.append("\n")
             row += 1

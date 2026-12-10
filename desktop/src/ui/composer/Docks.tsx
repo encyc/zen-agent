@@ -12,7 +12,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useAppStore } from '../../state/appStore'
 import { useGitStore } from '../../state/gitStore'
-import { canPromotePending, queuedNewestFirst } from '../../state/pending'
+import { canPromoteTo, laneLabelKey } from '../../state/pending'
 import { useSessionStore, useSettingsStore, useStatusStore, useWorkPanelStore } from '../../state/stores'
 import type { PendingMessage } from '../../rpc/types'
 import { useT } from '../../i18n/locale'
@@ -211,142 +211,107 @@ export function PendingDock() {
   const promotePending = useAppStore((state) => state.promotePending)
   const dequeuePending = useAppStore((state) => state.dequeuePending)
   const interruptPending = useAppStore((state) => state.interruptPending)
+  const dropPending = useAppStore((state) => state.dropPending)
   const clearPending = useAppStore((state) => state.clearPending)
   if (pending.length === 0) return null
-  const queued = queuedNewestFirst(pending)
-  const steering = pending.filter((item) => item.lane === 'steer')
+  // One card, one row shape: the lane says *when* a row is delivered, and the
+  // row's actions let the person change their mind about any of them.
+  const ordered = laneOrder(pending)
   return (
     <div className={css.pendingDock}>
-      {steering.length > 0 && (
-        <PendingGroup
-          lane="steer"
-          label={t('composer.steering')}
-          items={steering}
-          onClear={() => void clearPending()}
-          rowActions={(item) => [
-            {
-              label: t('queue.interrupt'),
-              onPress: () => void interruptPending(item.id),
-            },
-            { label: t('queue.dequeue'), onPress: () => void dequeuePending(item.id) },
-          ]}
-        />
-      )}
-      {queued.length > 0 && (
-        <PendingGroup
-          lane="queue"
-          label={t('composer.queue')}
-          items={queued}
-          onClear={() => void clearPending()}
-          rowActions={(item) => [
-            ...(canPromotePending(item, running)
-              ? [
-                  {
-                    label: t('queue.promote'),
-                    onPress: () => void promotePending(item.id),
-                  },
-                ]
-              : []),
-            {
-              label: t('queue.interrupt'),
-              onPress: () => void interruptPending(item.id),
-            },
-            ...(item.images === 0
-              ? [
-                  {
-                    label: t('queue.dequeue'),
-                    onPress: () => void dequeuePending(item.id),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      )}
+      <div className={css.pendingGroup} data-pending-card>
+        <div className={css.pendingHead}>
+          <span className={css.pendingLabel}>
+            {t('composer.queue')} · {pending.length}
+          </span>
+          <button
+            type="button"
+            className={css.pendingAction}
+            onClick={() => void clearPending()}
+          >
+            {t('queue.clear')}
+          </button>
+        </div>
+        <ul className={css.pendingList}>
+          {ordered.map((item, index) => (
+            <li key={item.id} className={css.pendingRow} data-lane={item.lane}>
+              <span className={css.pendingIndex}>{index + 1}.</span>
+              <span className={css.pendingMoment} data-moment={item.lane}>
+                {t(laneLabelKey(item.lane))}
+              </span>
+              <span className={css.pendingText} title={item.text}>
+                {item.text}
+              </span>
+              <span className={css.pendingRowActions}>
+                {item.lane === 'queue' && (
+                  <>
+                    <PendingAction
+                      label={t('queue.promote')}
+                      disabled={!canPromoteTo(item, 'steer', running)}
+                      onPress={() => void promotePending(item.id, 'steer')}
+                    />
+                    <PendingAction
+                      label={t('queue.retimeContinue')}
+                      disabled={!canPromoteTo(item, 'continue', running)}
+                      onPress={() => void promotePending(item.id, 'continue')}
+                    />
+                  </>
+                )}
+                {item.lane === 'continue' && (
+                  // The other direction the lane allows: pull a row forward
+                  // to the next step boundary instead of the end of the turn.
+                  <PendingAction
+                    label={t('queue.promote')}
+                    disabled={!canPromoteTo(item, 'steer', running)}
+                    onPress={() => void promotePending(item.id, 'steer')}
+                  />
+                )}
+                <PendingAction
+                  label={t('queue.interrupt')}
+                  onPress={() => void interruptPending(item.id)}
+                />
+                <PendingAction
+                  label={t('queue.dequeue')}
+                  onPress={() => void dequeuePending(item.id)}
+                />
+                <PendingAction
+                  label={t('pending.drop')}
+                  onPress={() => void dropPending(item.id)}
+                />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   )
 }
 
-interface PendingRowAction {
-  label: string
-  onPress(): void
+/** The nearest delivery moment first: a row that stops with this turn is the
+ * one the person is most likely to want to change. */
+function laneOrder(items: PendingMessage[]): PendingMessage[] {
+  const rank: Record<PendingMessage['lane'], number> = { continue: 0, steer: 1, queue: 2 }
+  return [...items].sort((a, b) => rank[a.lane] - rank[b.lane] || a.created_at - b.created_at)
 }
 
-/** One lane rendered row by row: every message keeps its own actions, so a
- * specific entry can be sent now or taken back without touching its siblings. */
-function PendingGroup({
-  lane,
+function PendingAction({
   label,
-  items,
-  onClear,
-  rowActions,
+  disabled = false,
+  onPress,
 }: {
-  lane: string
   label: string
-  items: PendingMessage[]
-  onClear: () => void
-  rowActions(item: PendingMessage): PendingRowAction[]
+  disabled?: boolean
+  onPress(): void
 }) {
-  const t = useT()
   return (
-    <div className={css.pendingGroup} data-lane={lane}>
-      <div className={css.pendingHead}>
-        <span className={css.pendingLabel}>
-          {label} · {items.length}
-        </span>
-        <button type="button" className={css.pendingAction} onClick={onClear}>
-          {t('queue.clear')}
-        </button>
-      </div>
-      <ul className={css.pendingList}>
-        {items.map((item, index) => (
-          <li key={item.id} className={css.pendingRow}>
-            <span className={css.pendingIndex}>{index + 1}.</span>
-            <span className={css.pendingText} title={item.text}>
-              {item.text}
-            </span>
-            <span className={css.pendingRowActions}>
-              {rowActions(item).map((action) => (
-                <button
-                  key={action.label}
-                  type="button"
-                  className={css.pendingAction}
-                  onClick={action.onPress}
-                >
-                  {action.label}
-                </button>
-              ))}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-/** Kernel follow-ups: the running turn answers them when it would stop.
- * They are not pending rows — the agent drains them mid-run and the message
- * lands in the transcript when delivered — so the dock only reports the count. */
-export function ContinuingDock() {
-  const t = useT()
-  const continuing = useStatusStore((state) => state.status?.continuing ?? 0)
-  const clearContinuations = useAppStore((state) => state.clearContinuations)
-  if (continuing <= 0) return null
-  return (
-    <div className={css.pendingDock} data-continuing-dock>
-      <div className={css.pendingGroup} data-lane="continue">
-        <span className={css.pendingLabel}>
-          {t('composer.continuing')} · {continuing}
-        </span>
-        <span className={css.pendingText}>{t('composer.continuingHint')}</span>
-        <button
-          type="button"
-          className={css.pendingAction}
-          onClick={() => void clearContinuations()}
-        >
-          {t('queue.clear')}
-        </button>
-      </div>
-    </div>
+    <button
+      type="button"
+      className={css.pendingAction}
+      disabled={disabled}
+      onClick={onPress}
+    >
+      {label}
+    </button>
   )
 }
 

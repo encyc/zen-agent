@@ -199,7 +199,7 @@ SHAPES: dict[str, dict] = dict(
         }, doc="The context window split into slices."),
         shape("PendingMessage", {
             "id": Field(INT),
-            "lane": Field(one_of("queue", "steer")),
+            "lane": Field(one_of("queue", "steer", "continue")),
             "text": Field(STRING),
             "images": Field(INT),
             "created_at": Field(FLOAT),

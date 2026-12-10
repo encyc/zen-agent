@@ -26,7 +26,7 @@ import { GoalPanel } from '../chat/GoalPanel'
 import { pickImagePaths } from './pickImages'
 import { extractClipboardImages, readClipboardImages } from './pasteImages'
 import { useImageDrop } from './useImageDrop'
-import { ChangedFilesDock, TodoDock, PendingDock, ContinuingDock, ContextMeter } from './Docks'
+import { ChangedFilesDock, TodoDock, PendingDock, ContextMeter } from './Docks'
 import { ModelMenu, ModeMenu } from './Menus'
 import {
   ComposerAttachments,
@@ -171,20 +171,22 @@ export function InputBar() {
     // reason. Steering the literal "/compact" would feed it to the model.
     if (busy && !text.startsWith('/')) {
       if (text === '') return
-      void steer(text)
+      // Enter is the default lane: extend this turn when it would stop. The
+      // modifier is the explicit "interrupt now" choice (see doSteer).
+      void followUp(text)
       return
     }
     void submit()
     requestAnimationFrame(() => textRef.current?.focus())
   }
 
-  // While a turn runs, ⌘/Ctrl+Enter extends it instead of steering it: the
-  // agent answers the text when it would otherwise stop (same run, no notice).
-  const doFollowUp = () => {
+  // While a turn runs, ⌘/Ctrl+Enter steers: the text lands at the next step
+  // boundary of the running turn instead of waiting for it to stop.
+  const doSteer = () => {
     setMenu({ kind: null })
     const text = draft.trim()
     if (text === '') return
-    void followUp(text)
+    void steer(text)
     requestAnimationFrame(() => textRef.current?.focus())
   }
 
@@ -251,7 +253,7 @@ export function InputBar() {
     }
     if (busy && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
-      doFollowUp()
+      doSteer()
       return
     }
     if (isSubmitKey(event, enterToSend)) {
@@ -305,7 +307,6 @@ export function InputBar() {
           cannot hang over the reading area. */}
       <ApprovalPanel />
       <PendingDock />
-      <ContinuingDock />
       <TodoDock />
       <ChangedFilesDock />
       {goal !== null && (
@@ -342,15 +343,6 @@ export function InputBar() {
           })
         }}
         primary={primary}
-        secondary={
-          busy && draft.trim() !== ''
-            ? {
-                label: t('composer.continue'),
-                hint: t('composer.continueHint'),
-                onPress: doFollowUp,
-              }
-            : undefined
-        }
         plateData={{ 'data-composer-plate': '' }}
         menu={
           menuOpen ? (

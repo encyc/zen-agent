@@ -134,6 +134,13 @@ class SessionPendingIdRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"pending_id": Field(INT, required=True)}
 
 
+class SessionPromoteRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "pending_id": Field(INT, required=True),
+        "to": Field(one_of("steer", "continue")),
+    }
+
+
 class SessionDequeueRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"pending_id": Field(INT)}
 
@@ -709,7 +716,7 @@ OPS: dict[str, OpSpec] = {
     "text": Field(STRING, optional=True),
 }),
 "export": OpSpec("session", SessionExportRequest, {"path": Field(STRING)}),
-"promote": OpSpec("session", SessionPendingIdRequest, {
+"promote": OpSpec("session", SessionPromoteRequest, {
     "outcome": Field(one_of("ok", "blocked_images", "not_running", "missing")),
 }),
 "dequeue": OpSpec("session", SessionDequeueRequest, {
@@ -717,6 +724,7 @@ OPS: dict[str, OpSpec] = {
     "text": Field(STRING, nullable=True),
 }),
 "interrupt_pending": OpSpec("session", SessionPendingIdRequest, {"sent": Field(BOOL)}),
+"pending_drop": OpSpec("session", SessionPendingIdRequest, {"dropped": Field(BOOL)}),
 "clear_continuations": OpSpec("session", NoFields, {"cleared": Field(INT)}),
 "clear_pending": OpSpec("session", NoFields, {"cleared": Field(INT)}),
 "clear_todos": OpSpec("session", NoFields, {"cleared": Field(INT)}),

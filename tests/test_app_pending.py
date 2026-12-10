@@ -45,6 +45,21 @@ def gated_stream(gate: asyncio.Event):
     return stream
 
 
+def aborting_stream(gate: asyncio.Event):
+    """Stops at the gate, then ends the run as aborted (not a clean stop)."""
+
+    async def stream(model, messages, tools, options):
+        partial = AssistantMessage(
+            content=[TextContent(text="")], provider="p", model="m",
+            usage=Usage(), stop_reason="pending", timestamp=0,
+        )
+        yield AssistantEvent(type="start", partial=partial)
+        await gate.wait()
+        raise Aborted("interrupted by the user")
+
+    return stream
+
+
 def gated_tool_stream(gate: asyncio.Event):
     """First turn asks for ``read_file`` and waits at ``gate``; then answers."""
 
@@ -551,6 +566,35 @@ def test_take_next_queue_item_is_oldest_first_and_lane_scoped():
     assert queue.count("queue") == 1
 
 
+def test_lane_ordinal_counts_only_that_lane():
+    from zenagent.app.pending import PendingQueue
+
+    queue = PendingQueue()
+    first = queue.add("q1", [], "queue")
+    steer_a = queue.add("s1", [], "steer")
+    cont_a = queue.add("c1", [], "continue")
+    steer_b = queue.add("s2", [], "steer")
+    cont_b = queue.add("c2", [], "continue")
+
+    assert queue.lane_ordinal(steer_a.id, "steer") == 0
+    assert queue.lane_ordinal(steer_b.id, "steer") == 1
+    assert queue.lane_ordinal(cont_a.id, "continue") == 0
+    assert queue.lane_ordinal(cont_b.id, "continue") == 1
+    assert queue.lane_ordinal(first.id, "steer") is None
+
+
+def test_count_handles_the_continue_lane():
+    from zenagent.app.pending import PendingQueue
+
+    queue = PendingQueue()
+    queue.add("c1", [], "continue")
+    queue.add("c2", [], "continue")
+    queue.add("q1", [], "queue")
+    assert queue.count("continue") == 2
+    assert queue.count("queue") == 1
+    assert queue.count("steer") == 0
+
+
 def test_find_and_remove_by_id():
     from zenagent.app.pending import PendingQueue
 
@@ -755,3 +799,197 @@ async def test_a_second_takeover_aborts_the_first_takeover_turn(runtime_factory)
     assert "A" in texts and "B" in texts
     assert texts.index("A") < texts.index("B")
     assert chat.status.last_error == "", "the abort landed instead of a lost interrupt"
+
+
+async def test_a_delivered_continuation_leaves_no_mirror_row(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("extend")
+    assert chat.status.continuing == 1
+
+    gate.set()
+    await task
+    await chat.wait_for_idle()
+    assert chat.status.pending == [], "the card must not keep a row the engine ate"
+    assert chat.status.continuing == 0
+
+
+async def test_clear_continuations_clears_its_rows_too(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("extend")
+    assert chat.status.continuing == 1
+
+    assert chat.clear_continuations() == 1
+    assert chat.status.continuing == 0
+    assert chat.status.pending == [], "an engine-cleared row must leave the card"
+
+    gate.set()
+    await task
+
+
+async def test_an_undelivered_continuation_demotes_to_a_visible_queue_row(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=aborting_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("keep me visible")
+    gate.set()
+    await task
+    await chat.wait_for_idle()
+
+    rows = [item for item in chat.status.pending if "keep me visible" in item.text]
+    assert len(rows) == 1, "the text must not vanish"
+    assert rows[0].lane == "queue", "and it must not auto-retry"
+    assert chat.status.continuing == 0
+
+
+async def test_dequeue_pending_takes_one_continuation_row_back(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("one")
+    chat.follow_up("two")
+    assert runtime.agent.pending_follow_up == 2
+    newest = [item for item in chat.status.pending if item.lane == "continue"][-1]
+
+    assert chat.dequeue_pending(newest.id) == "two"
+    assert runtime.agent.pending_follow_up == 1
+    assert [item.text for item in chat.status.pending] == ["one"]
+
+    gate.set()
+    await task
+    await chat.wait_for_idle()
+    texts = [str(getattr(message, "content", "")) for message in runtime.agent.messages]
+    assert "one" in texts
+    assert "two" not in texts, "the taken-back text must not be delivered"
+
+
+async def test_drop_one_pending_removes_a_row_without_touching_the_draft(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.steer("throw me away")
+    row = chat.status.pending[0]
+    assert chat.dequeue_pending(row.id, keep_text=False) is None, "a drop returns no text"
+    assert chat.status.pending == []
+    assert runtime.agent.pending_steering == 0
+    assert chat.dequeue_pending(row.id, keep_text=False) is None, "an unknown id is a no-op"
+
+    gate.set()
+    await task
+
+
+async def test_dropping_a_row_with_images_returns_them_to_the_composer(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    image = ImageContent(data="a", mime_type="image/png")
+    chat.queue_follow_up("with a screenshot", [image])
+    row = next(item for item in chat.status.pending if item.lane == "queue")
+
+    assert chat.dequeue_pending(row.id, keep_text=False) is None
+    assert chat.status.pending == []
+    assert chat.attachments == [image], "a dropped attachment must not vanish"
+
+    gate.set()
+    await task
+
+
+async def test_promote_can_target_the_continue_lane(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.queue_follow_up("move me")
+    row = next(item for item in chat.status.pending if item.lane == "queue")
+
+    assert chat.promote(row.id, to="continue") == "ok"
+    assert runtime.agent.pending_follow_up == 1
+    assert runtime.agent.pending_steering == 0
+    assert [item.lane for item in chat.status.pending] == ["continue"]
+
+    gate.set()
+    await task
+
+
+async def test_lane_counts_equal_the_visible_rows(runtime_factory):
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.queue_follow_up("q")
+    chat.steer("s")
+    chat.follow_up("c")
+    status = chat.status
+    assert (status.follow_ups, status.steering, status.continuing) == (1, 1, 1)
+    assert len(status.pending) == 3
+
+    gate.set()
+    await task
+    await chat.wait_for_idle()
+    assert (chat.status.follow_ups, chat.status.steering, chat.status.continuing) == (0, 0, 0)
+
+
+async def test_a_count_never_disagrees_with_the_rows_it_labels(runtime_factory):
+    """A stale mirror must still count as a row: the card's number labels what
+    the user sees, so it cannot be derived from an engine copy that may have
+    been drained by a path that did not clean the mirror."""
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("extend")
+    runtime.agent.take_follow_up()  # drained behind the mirror's back
+
+    assert len(chat.status.pending) == 1
+    assert chat.status.continuing == 1, "the number labels the visible row"
+
+    gate.set()
+    await task
+
+
+async def test_promote_can_retime_a_continuation_into_steering(runtime_factory):
+    """The spec's other direction: a row already in the continue lane can be
+    pulled forward to the next step boundary."""
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("pull me forward")
+    row = next(item for item in chat.status.pending if item.lane == "continue")
+
+    assert chat.promote(row.id, to="steer") == "ok"
+    assert runtime.agent.pending_steering == 1
+    assert runtime.agent.pending_follow_up == 0, "the continue copy must be gone"
+    assert [item.lane for item in chat.status.pending] == ["steer"]
+
+    gate.set()
+    await task

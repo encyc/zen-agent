@@ -2477,6 +2477,22 @@ async def test_session_dequeue_takes_a_named_row(runtime_factory):
     assert [item.text for item in server.chat.status.pending] == ["later"]
 
 
+async def test_session_pending_drop_removes_one_row_without_a_draft(runtime_factory):
+    _runtime, server, writes, queue = await build(runtime_factory)
+    server.chat.queue_follow_up("drop me")
+    row = server.chat.status.pending[0]
+
+    await run_lines(
+        server,
+        queue,
+        [{"type": "session", "id": "x", "op": "pending_drop", "pending_id": row.id}],
+    )
+
+    frame = next(m for m in decode(writes) if m.get("id") == "x")
+    assert frame["dropped"] is True
+    assert server.chat.status.pending == []
+
+
 async def test_session_interrupt_pending_sends_the_row_now(runtime_factory):
     _runtime, server, writes, queue = await build(runtime_factory)
     server.chat.queue_follow_up("go now")

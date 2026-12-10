@@ -663,9 +663,9 @@ test('a queued message can be promoted to steering', async ({ page }) => {
       ),
     )
     .toBe(true)
-  await expect(page.locator('[data-lane="queue"]')).toBeHidden()
+  await expect(page.locator('[data-pending-card] [data-lane="queue"]')).toBeHidden()
   await expect(
-    page.locator('[data-lane="steer"]').getByText('把测试补上'),
+    page.locator('[data-pending-card] [data-lane="steer"]').getByText('把测试补上'),
   ).toBeVisible()
 })
 test('every queued row takes itself back', async ({ page }) => {
@@ -674,7 +674,7 @@ test('every queued row takes itself back', async ({ page }) => {
     { id: 8, lane: 'queue', text: '第一条', images: 0, created_at: 2 },
     { id: 9, lane: 'queue', text: '取回我', images: 0, created_at: 3 },
   ])
-  const queue = page.locator('[data-lane="queue"]')
+  const queue = page.locator('[data-pending-card]')
   await expect(queue).toContainText('取回我', { timeout: 10_000 })
   // row-by-row: both rows are listed, each owning its actions
   await expect(queue).toContainText('第一条')

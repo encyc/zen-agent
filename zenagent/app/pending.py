@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from zenagent.app.views import PendingLane, PendingMessage
 from zenagent.types import ImageContent
 
-__all__ = ["PendingItem", "PendingQueue"]
+__all__ = ["PendingItem", "PendingQueue", "sync_mirror_lanes"]
 
 
 @dataclass
@@ -21,6 +21,23 @@ class PendingItem:
 
     message: PendingMessage
     images: list[ImageContent] = field(default_factory=list)
+
+
+def sync_mirror_lanes(
+    queue: PendingQueue, pending: dict[PendingLane, int]
+) -> bool:
+    """Drop mirror rows for every lane the engine has already drained.
+
+    The loop drains a lane before it yields the injected user message, so an
+    empty engine queue means every mirror entry of that lane was delivered.
+    Only the injected lanes are mirrors; ``queue`` has no engine copy.
+    """
+    dropped = False
+    for lane, waiting in pending.items():
+        if waiting == 0 and queue.count(lane):
+            queue.remove_lane(lane)
+            dropped = True
+    return dropped
 
 
 class PendingQueue:
@@ -77,16 +94,20 @@ class PendingQueue:
                 return self._items.pop(index)
         return None
 
-    def steer_ordinal(self, pending_id: int) -> int | None:
-        """Position among steering entries (the agent's delivery order)."""
+    def lane_ordinal(self, pending_id: int, lane: PendingLane) -> int | None:
+        """Position among the entries of ``lane`` (the engine's delivery order)."""
         ordinal = 0
         for item in self._items:
-            if item.message.lane != "steer":
+            if item.message.lane != lane:
                 continue
             if item.message.id == pending_id:
                 return ordinal
             ordinal += 1
         return None
+
+    def steer_ordinal(self, pending_id: int) -> int | None:
+        """Position among steering entries (the agent's delivery order)."""
+        return self.lane_ordinal(pending_id, "steer")
 
     def dequeue_latest(self) -> tuple[str, list[ImageContent]] | None:
         """Pop the most recently queued follow-up: ``(text, images)``, or None.
