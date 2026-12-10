@@ -530,9 +530,18 @@ class ChatController:
         text-only), ``"not_running"`` (no live run to inject into), or
         ``"missing"`` (unknown id, or not in the queue lane).
         """
-        item, refusal = promotable(self._pending_queue, self.runtime.agent, pending_id)
+        item, refusal = promotable(
+            self._pending_queue, self.runtime.agent, pending_id, to
+        )
         if item is None:
             return refusal
+        # Leaving a lane means leaving its engine copy too, or the model gets
+        # the text from both channels.
+        leaving = item.message.lane
+        if leaving != "queue":
+            ordinal = self._pending_queue.lane_ordinal(pending_id, leaving)
+            if ordinal is not None:
+                drop_from_engine(self.runtime.agent, leaving, ordinal)
         self._pending_queue.remove(item)
         self._add_pending(item.message.text, [], to)
         retimed(self.runtime.agent, item.message.text, to)
@@ -978,10 +987,18 @@ async def _wake_run(controller: ChatController) -> None:
     await controller._run(None)
 
 
-def promotable(queue, agent, pending_id: int):
-    """The queue row ``pending_id`` if it may be re-timed, else the refusal code."""
+def promotable(queue, agent, pending_id: int, to: PendingLane = "steer"):
+    """The row ``pending_id`` if it may be re-timed to ``to``, else the refusal.
+
+    A row may move between the injected lanes in either direction (queue ->
+    steer, queue -> continue, continue -> steer); what it may not do is move
+    into the lane it already sits in, and an image-bearing row may not enter a
+    text-only lane at all.
+    """
     item = queue.find(pending_id)
-    if item is None or item.message.lane != "queue":
+    if item is None:
+        return None, "missing"
+    if item.message.lane == to or to == "queue":
         return None, "missing"
     if item.images:
         return None, "blocked_images"

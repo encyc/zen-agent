@@ -257,6 +257,15 @@ export function PendingDock() {
                     />
                   </>
                 )}
+                {item.lane === 'continue' && (
+                  // The other direction the lane allows: pull a row forward
+                  // to the next step boundary instead of the end of the turn.
+                  <PendingAction
+                    label={t('queue.promote')}
+                    disabled={!canPromoteTo(item, 'steer', running)}
+                    onPress={() => void promotePending(item.id, 'steer')}
+                  />
+                )}
                 <PendingAction
                   label={t('queue.interrupt')}
                   onPress={() => void interruptPending(item.id)}

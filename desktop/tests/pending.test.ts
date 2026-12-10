@@ -69,3 +69,11 @@ test('each lane names its own delivery moment', () => {
   assert.equal(laneLabelKey('steer'), 'composer.steering')
   assert.equal(laneLabelKey('continue'), 'composer.continuing')
 })
+
+test('a continuation can be pulled forward but steering never goes backwards', () => {
+  const cont = { ...queued(1), lane: 'continue' } as PendingMessage
+  const steer = { ...queued(2), lane: 'steer' } as PendingMessage
+  assert.equal(canPromoteTo(cont, 'steer', true), true)
+  assert.equal(canPromoteTo(steer, 'continue', true), false)
+  assert.equal(canPromoteTo(steer, 'steer', true), false)
+})

@@ -12,10 +12,15 @@ export function canPromoteTo(
   to: 'steer' | 'continue',
   running: boolean,
 ): boolean {
-  // Both injected lanes are text-only, so the destination does not narrow the
-  // rule; it is a parameter because the call sites name their intent.
-  void to
-  return running && item.lane === 'queue' && item.images === 0
+  // The lane a row may move to is fixed by what the two channels mean, not by
+  // the destination alone: queue slides into either injected lane, and a
+  // continuation can be pulled forward to a step boundary. Steering cannot go
+  // backwards into the end-of-turn lane — that would delay text the user sent
+  // to speed the run up.
+  if (item.images !== 0) return false
+  if (!running) return false
+  if (item.lane === 'queue') return true
+  return item.lane === 'continue' && to === 'steer'
 }
 
 /** The catalog key naming when a row will be delivered. The lane carries the

@@ -972,3 +972,24 @@ async def test_a_count_never_disagrees_with_the_rows_it_labels(runtime_factory):
 
     gate.set()
     await task
+
+
+async def test_promote_can_retime_a_continuation_into_steering(runtime_factory):
+    """The spec's other direction: a row already in the continue lane can be
+    pulled forward to the next step boundary."""
+    gate = asyncio.Event()
+    runtime = await runtime_factory(stream_fn=gated_stream(gate))
+    chat = ChatController(runtime)
+    task = asyncio.create_task(chat.submit("first"))
+    await asyncio.sleep(0.05)
+
+    chat.follow_up("pull me forward")
+    row = next(item for item in chat.status.pending if item.lane == "continue")
+
+    assert chat.promote(row.id, to="steer") == "ok"
+    assert runtime.agent.pending_steering == 1
+    assert runtime.agent.pending_follow_up == 0, "the continue copy must be gone"
+    assert [item.lane for item in chat.status.pending] == ["steer"]
+
+    gate.set()
+    await task
