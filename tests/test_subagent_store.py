@@ -146,3 +146,42 @@ def test_runtime_config_defaults():
     assert isinstance(cfg.limits, SubagentLimits)
     assert cfg.idle_timeout_s >= 0
     assert cfg.wind_down_grace_s >= 0
+
+
+def test_store_large_transcript_over_4kb_not_marked_truncated(tmp_path: Path):
+    session = tmp_path / "sess.jsonl"
+    store = SubagentStore(session)
+
+    # Normal >4KB transcript: must have truncated=False in meta() and list()
+    ok_id = "sub_large_ok"
+    store.begin(ok_id, "worker", "mock-model")
+    messages = [
+        UserMessage(content=f"msg {i} " + ("x" * 600), timestamp=i + 1)
+        for i in range(12)
+    ]
+    store.append(ok_id, messages)
+    store.finish(ok_id, status="ok", duration_ms=100, cost=0.01, tokens=50)
+
+    path = Path(store.path_for(ok_id))
+    assert path.stat().st_size > 4096
+
+    ok_meta = store.meta(ok_id)
+    assert ok_meta is not None
+    assert ok_meta.truncated is False
+    assert ok_meta.status == "ok"
+
+    listed = {m.call_id: m for m in store.list()}
+    assert listed[ok_id].truncated is False
+
+    # Genuinely truncated tail (>4KB): must still report truncated=True
+    bad_id = "sub_large_torn"
+    store.begin(bad_id, "worker", "mock-model")
+    store.append(bad_id, messages)
+    bad_path = Path(store.path_for(bad_id))
+    with bad_path.open("a", encoding="utf-8") as handle:
+        handle.write('{"role": "user", "content": "torn')
+    assert bad_path.stat().st_size > 4096
+
+    bad_meta = store.meta(bad_id)
+    assert bad_meta is not None
+    assert bad_meta.truncated is True

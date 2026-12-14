@@ -446,10 +446,16 @@ def _read_meta(path: Path) -> SubagentMeta | None:
     try:
         with path.open("rb") as handle:
             header = handle.readline().decode("utf-8", "replace")
+            header_end = handle.tell()
             size = path.stat().st_size
-            if size > _TAIL_BYTES:
-                handle.seek(size - _TAIL_BYTES)
-            tail = handle.read().decode("utf-8", "replace")
+            seek_pos = size - _TAIL_BYTES
+            prefix = b""
+            if seek_pos > header_end:
+                handle.seek(seek_pos)
+                first_fragment = handle.readline()
+                if not first_fragment.endswith(b"\n"):
+                    prefix = first_fragment
+            tail = (prefix + handle.read()).decode("utf-8", "replace")
     except OSError:
         return None
     try:
