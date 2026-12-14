@@ -3,6 +3,16 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.21.2 — 2026-12-14
+
+**Subagent 升级为一等独立子系统，解决长任务 900s 误杀与上下文溢出，并开放 `resume` / `steer` 控制面。**
+
+- **独立子系统与命名统一（`zenagent/subagent/`）**：抽立顶层包 `zenagent/subagent/`，彻底去 `task` 化改名（`subagent`、`subagent_control`、`sub_N`、`<subagent-result>`、`[subagent]`、`subagents/`、`/subagents` 命令）；`wait` 与 `/jobs` 回归纯 bash 后台作业。通过 `BackgroundResultSource` 反转 `agent ↔ subagent` 依赖，保持 0 循环依赖。
+- **活跃度看门狗与两阶段软收尾**：默认开启 `idle_timeout_s = 300`（流式输出、工具执行、压缩与纠偏均重置计时，仅连续无进展触发中断），总挂钟 `timeout_s = 0` 默认关闭；开启总预算且到期时先进入 `wind_down_grace_s = 60` 注入收尾指令，超时未停再硬中止，且所有 `[subagent]` 参数支持热生效。
+- **双保险上下文防溢出**：子代理接入纯内存 `compact_messages_in_memory`（压缩后清零 `ContextGuard.last_usage` 并遵循 `compact_threshold`），同时修复 `naive_overflow_prune` 在单 `UserMessage` 轮次下失效的问题（按原子 `AssistantMessage + ToolResultMessage` 步级裁剪）。
+- **`resume` 与 `steer` 生命周期**：支持对运行中子代理 `steer` 纠偏、对已结束/中断/超时子代理 `resume` 续跑（自动补齐尾部未闭合工具调用、持久化并继承 `provider/model-id` 与保留的 `worktree` 分支）。
+- **并发与后台唤醒护栏**：同步 `subagent` 支持并发执行；`MAX_AUTO_WAKES` 提升至 `16`（配合 `MAX_CHAINED_WAKES = 3` 防链式派生）；`slot_pool` 900s 空闲回收跳过有在途子代理的 slot，`automation_exec.settle()` 在复位槽位前先排空或取消归属子代理。
+
 ## v0.21.1 — 2026-12-10
 
 **界面破坏性改动：运行中的回车键语义反转了，待投递消息合并成一张卡。**
