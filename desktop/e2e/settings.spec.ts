@@ -201,7 +201,7 @@ test('limit settings lists grouped knobs and their defaults', async ({ page }) =
   await expect(guard).toContainText('默认 5')
   await expect(guard).toContainText('立即生效')
   await expect(guard.getByRole('textbox')).toHaveCount(0)
-  await expect(page.locator('[data-knob="task.keep_transcripts"]')).toContainText('64')
+  await expect(page.locator('[data-knob="subagent.keep_transcripts"]')).toContainText('64')
   await expect(page.getByRole('button', { name: '修改' })).toBeVisible()
 })
 test('limit settings: 修改 dims the copy, 保存 submits the whole batch', async ({ page }) => {
@@ -261,7 +261,7 @@ test('limit settings surfaces a refused write instead of pretending', async ({ p
     page,
     initialState({
       running: false,
-      limitSetError: 'unknown keys [task.future_budget] in managed tables',
+      limitSetError: 'unknown keys [subagent.future_budget] in managed tables',
     }),
   )
   await page.getByRole('button', { name: '设置' }).click()

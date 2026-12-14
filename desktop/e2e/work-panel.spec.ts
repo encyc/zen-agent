@@ -374,7 +374,7 @@ test('a task row opens the subagent conversation in the work panel', async ({ pa
           id: 't1',
           kind: 'tool',
           call_id: 'c1',
-          name: 'task',
+          name: 'subagent',
           args_preview: '{"name":"Researcher"}',
           args: { name: 'Researcher', prompt: 'find x' },
           status: 'ok',
@@ -414,7 +414,7 @@ test('a task row opens the subagent conversation in the work panel', async ({ pa
       },
     }),
   )
-  const task = page.locator('[data-tool="task"] button')
+  const task = page.locator('[data-tool="subagent"] button')
   await expect(task).toHaveAttribute('title', '打开子智能体过程')
   await task.click()
 
@@ -431,7 +431,7 @@ test('a task row opens the subagent conversation in the work panel', async ({ pa
   await expect(transcript).toContainText('已完成')
   await expect(transcript).toContainText('1.5k tok')
   // The parent row stays one line: the conversation lives in the panel only.
-  await expect(page.locator('[data-tool="task"] pre')).toHaveCount(0)
+  await expect(page.locator('[data-tool="subagent"] pre')).toHaveCount(0)
 
   await page.getByRole('button', { name: '关闭 Researcher' }).click()
   await expect(panel.getByRole('tab', { name: /Researcher/ })).toHaveCount(0)
@@ -453,7 +453,7 @@ test('a pushed subagent patch streams into the open panel', async ({ page }) => 
           id: 't1',
           kind: 'tool',
           call_id: 'c1',
-          name: 'task',
+          name: 'subagent',
           args_preview: '{"name":"Researcher"}',
           args: { name: 'Researcher', prompt: 'find x' },
           status: 'running',
@@ -476,7 +476,7 @@ test('a pushed subagent patch streams into the open panel', async ({ page }) => 
       },
     }),
   )
-  await page.locator('[data-tool="task"] button').click()
+  await page.locator('[data-tool="subagent"] button').click()
   const transcript = page.getByTestId('subagent-transcript')
   await expect(transcript).toContainText('he')
 
