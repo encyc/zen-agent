@@ -676,3 +676,71 @@ async def test_sync_subagent_exception_and_cancel_settle_run_status(monkeypatch)
     cancel_run = get_subagent_manager().find("call_cancel")
     assert cancel_run is not None
     assert cancel_run.status == "aborted"
+
+
+async def test_async_worktree_cancel_preserves_worktree_meta(tmp_path):
+    repo = _init_git_repo(tmp_path)
+    session_path = tmp_path / "sessions" / "cancel_wt.jsonl"
+    session_path.parent.mkdir(parents=True, exist_ok=True)
+    session_path.write_text("", encoding="utf-8")
+
+    class _WriteThenHangStream:
+        async def __call__(self, model, messages, tools, options):
+            has_tool_result = any(
+                isinstance(m, ToolResultMessage) for m in messages[-2:]
+            )
+            partial = AssistantMessage(
+                content=[],
+                provider="p",
+                model=model.id,
+                usage=Usage(),
+                stop_reason="pending",
+                timestamp=0,
+            )
+            yield AssistantEvent(type="start", partial=partial)
+            if not has_tool_result:
+                partial.content = [
+                    ToolCall(
+                        id="tc_wt_hang",
+                        name="write_file",
+                        arguments={"path": "wip.txt", "content": "partial"},
+                    )
+                ]
+                partial.stop_reason = "tool_use"
+                yield AssistantEvent(type="done", partial=partial, reason="tool_use")
+                return
+            await asyncio.sleep(10)
+            partial.content = [TextContent("done")]
+            partial.stop_reason = "stop"
+            yield AssistantEvent(type="done", partial=partial, reason="stop")
+
+    bundle = build_subagent_tools(
+        model=_model(),
+        base_tools=[_read_tool(), _write_tool()],
+        stream_fn=_WriteThenHangStream(),
+        get_config=lambda: SubagentRuntimeConfig(),
+        mode=lambda: "auto",
+        cwd=lambda: repo,
+        session_path=session_path,
+        rebind_tools=lambda tools, root: [_read_tool(), _write_tool(root=root)],
+    )
+    dispatched = await bundle.subagent.execute(
+        "call_async_wt_cancel",
+        {"prompt": "write wip.txt", "name": "wt_cancel", "async": True, "worktree": True},
+        None,
+    )
+    assert not dispatched.is_error
+    await asyncio.sleep(0.05)
+
+    run = get_subagent_manager().find("call_async_wt_cancel")
+    assert run is not None
+    killed = await get_subagent_manager().kill(run.subagent_id, grace_s=0.0)
+    assert killed.status == "aborted"
+
+    meta = SubagentStore(session_path).meta("call_async_wt_cancel")
+    assert meta is not None
+    assert meta.worktree_used is True
+    assert meta.worktree_path
+    assert Path(meta.worktree_path).is_dir()
+    assert meta.worktree_branch
+    assert meta.worktree_base_sha

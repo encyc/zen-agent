@@ -288,6 +288,27 @@ def _stamp_run_worktree(run: SubagentRun, lease: WorktreeLease | None) -> None:
     run.worktree_base_sha = lease.base_sha
 
 
+def _sync_settled_lease(
+    run: SubagentRun,
+    store: SubagentStore,
+    call_id: str,
+    settled: WorktreeLease,
+) -> None:
+    wt_path = str(settled.path) if settled.kept else ""
+    wt_branch = (settled.branch or "") if settled.kept else ""
+    run.worktree_used = True
+    run.worktree_path = wt_path
+    run.worktree_branch = wt_branch
+    run.worktree_base_sha = settled.base_sha
+    store.update_worktree_meta(
+        call_id,
+        worktree_used=True,
+        worktree_path=wt_path,
+        worktree_branch=wt_branch,
+        worktree_base_sha=settled.base_sha,
+    )
+
+
 def _render_running_subagent(run: SubagentRun, waited_s: float) -> str:
     progress = run.progress()
     lines = [f"subagent {run.subagent_id} still running after {waited_s:g}s: {run.name}"]
@@ -685,26 +706,14 @@ def build_subagent_tools(
             if lease is not None:
                 with contextlib.suppress(Exception):
                     settled_lease = await asyncio.shield(finalize_isolated_worktree(lease))
-                    store.update_worktree_meta(
-                        kwargs["call_id"],
-                        worktree_used=True,
-                        worktree_path=str(settled_lease.path) if settled_lease.kept else "",
-                        worktree_branch=settled_lease.branch or "" if settled_lease.kept else "",
-                        worktree_base_sha=settled_lease.base_sha,
-                    )
+                    _sync_settled_lease(run, store, kwargs["call_id"], settled_lease)
             raise
         except BaseException as exc:
             failure = f"{type(exc).__name__}: {exc}"
             if lease is not None:
                 with contextlib.suppress(Exception):
                     settled_lease = await asyncio.shield(finalize_isolated_worktree(lease))
-                    store.update_worktree_meta(
-                        kwargs["call_id"],
-                        worktree_used=True,
-                        worktree_path=str(settled_lease.path) if settled_lease.kept else "",
-                        worktree_branch=settled_lease.branch or "" if settled_lease.kept else "",
-                        worktree_base_sha=settled_lease.base_sha,
-                    )
+                    _sync_settled_lease(run, store, kwargs["call_id"], settled_lease)
             raise
         finally:
             finish = getattr(run_sink, "finish", None)

@@ -328,7 +328,7 @@ class _SubagentRecorder:
             },
         )
 
-    def finish_cancelled(self) -> dict[str, Any]:
+    def finish_cancelled(self, run: SubagentRun | None = None) -> dict[str, Any]:
         messages = self._messages()
         cost, tokens = _child_usage(messages)
         turns = sum(
@@ -340,6 +340,10 @@ class _SubagentRecorder:
             duration_ms=duration_ms,
             cost=cost,
             tokens=tokens,
+            worktree_used=run.worktree_used if run is not None else False,
+            worktree_path=run.worktree_path if run is not None else "",
+            worktree_branch=run.worktree_branch if run is not None else "",
+            worktree_base_sha=run.worktree_base_sha if run is not None else "",
         )
         return {
             "duration_ms": duration_ms,
@@ -398,7 +402,7 @@ def _wire_run_hooks(
     call_id: str,
 ) -> None:
     run._stop = child.abort
-    run._abort_sink = recorder.finish_cancelled
+    run._abort_sink = lambda: recorder.finish_cancelled(run)
     run._snapshot = recorder.snapshot
 
     def _steer_child(message: str) -> None:
