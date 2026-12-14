@@ -14,9 +14,85 @@ never for a provider adapter.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
+
 from zenagent.types import UserMessage
 
-__all__ = ["background_user_message", "render_background_result"]
+__all__ = [
+    "BackgroundResultItem",
+    "BackgroundResultSource",
+    "background_user_message",
+    "register_source",
+    "registered_sources",
+    "render_background_result",
+    "subscribe_all_finish_hooks",
+    "unregister_source",
+]
+
+
+@dataclass(frozen=True)
+class BackgroundResultItem:
+    """One finished background item drained from a ``BackgroundResultSource``."""
+
+    job_id: str
+    status: str
+    body: str
+    exit_code: int | None = None
+    duration_ms: int | None = None
+
+
+@runtime_checkable
+class BackgroundResultSource(Protocol):
+    """Protocol for subsystems that produce background results for an agent."""
+
+    def drain_undelivered(self, owner_id: str) -> list[BackgroundResultItem]: ...
+
+    def add_finish_hook(
+        self, hook: Callable[[object], None]
+    ) -> Callable[[], None]: ...
+
+    def spawn_count(self, owner_id: str) -> int: ...
+
+
+_SOURCES: dict[str, Callable[[], BackgroundResultSource | None]] = {}
+
+
+def register_source(
+    name: str,
+    source_getter: Callable[[], BackgroundResultSource | None],
+) -> None:
+    """Register a named background-result source getter."""
+    _SOURCES[name] = source_getter
+
+
+def unregister_source(name: str) -> None:
+    """Remove a previously registered background-result source."""
+    _SOURCES.pop(name, None)
+
+
+def registered_sources() -> list[BackgroundResultSource]:
+    """Return all currently active background-result sources."""
+    sources: list[BackgroundResultSource] = []
+    for getter in list(_SOURCES.values()):
+        source = getter()
+        if source is not None:
+            sources.append(source)
+    return sources
+
+
+def subscribe_all_finish_hooks(
+    hook: Callable[[object], None],
+) -> Callable[[], None]:
+    """Subscribe ``hook`` to every active source; returns a combined remover."""
+    removers = [source.add_finish_hook(hook) for source in registered_sources()]
+
+    def unsubscribe() -> None:
+        for remove in removers:
+            remove()
+
+    return unsubscribe
 
 #: Said inside the block, so the payload is framed even when the model only
 #: reads the bound region.

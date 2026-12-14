@@ -21,6 +21,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import count
 
+from zenagent.agent.background_result import (
+    BackgroundResultItem,
+    BackgroundResultSource,
+    register_source,
+)
+
 __all__ = [
     "KILL_GRACE_S",
     "TASK_RUN_RETENTION",
@@ -177,6 +183,7 @@ class TaskManager:
         #: whose background child nobody is waiting on.
         self._finish_hooks: list[Callable[[TaskRun], None]] = []
         self._counter = count(1)
+        self._spawn_counts: dict[str, int] = {}
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -200,6 +207,7 @@ class TaskManager:
             run_id=current_id(),
         )
         self._runs[task_id] = run
+        self._spawn_counts[run.run_id] = self._spawn_counts.get(run.run_id, 0) + 1
         run._task = asyncio.create_task(self._monitor(run, coro_factory(run)))
         return run
 
@@ -344,6 +352,24 @@ class TaskManager:
         if run is not None:
             run.delivered = True
 
+    def drain_undelivered(self, owner_id: str) -> builtins.list[BackgroundResultItem]:
+        """Return and mark delivered all finished runs for ``owner_id``."""
+        items: builtins.list[BackgroundResultItem] = []
+        for run in self.undelivered(owner_id):
+            self.mark_delivered(run.task_id)
+            items.append(
+                BackgroundResultItem(
+                    job_id=run.task_id,
+                    status=run.status,
+                    body=run.envelope,
+                )
+            )
+        return items
+
+    def spawn_count(self, owner_id: str) -> int:
+        """Monotonic count of tasks spawned for ``owner_id``."""
+        return self._spawn_counts.get(owner_id, 0)
+
     # -- internals ---------------------------------------------------------
 
     async def _monitor(self, run: TaskRun, coro) -> None:
@@ -429,4 +455,15 @@ async def close_task_manager() -> None:
     if _task_manager is not None:
         await _task_manager.close()
         _task_manager = None
+
+
+def _current_task_manager() -> BackgroundResultSource | None:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+    return get_task_manager()
+
+
+register_source("tasks", _current_task_manager)
 

@@ -641,6 +641,38 @@ def _split_turns(messages: list[Message]) -> tuple[list[Message], list[list[Mess
     return leading, turns
 
 
+def _split_turn_steps(
+    turn: list[Message],
+) -> tuple[Message | None, list[list[Message]]]:
+    """Separate an optional leading UserMessage anchor from atomic steps.
+
+    Each AssistantMessage is grouped with all contiguous following
+    ToolResultMessages so tool calls and their results are never split. Any
+    other message forms a 1-item step.
+    """
+    if turn and type(turn[0]).__name__ == "UserMessage":
+        anchor: Message | None = turn[0]
+        rest = turn[1:]
+    else:
+        anchor = None
+        rest = turn
+
+    steps: list[list[Message]] = []
+    for message in rest:
+        name = type(message).__name__
+        if name == "AssistantMessage":
+            steps.append([message])
+        elif (
+            name == "ToolResultMessage"
+            and steps
+            and type(steps[-1][0]).__name__ == "AssistantMessage"
+        ):
+            steps[-1].append(message)
+        else:
+            steps.append([message])
+    return anchor, steps
+
+
 async def naive_overflow_prune(
     messages: list[Message],
     context_window: int,
@@ -650,7 +682,9 @@ async def naive_overflow_prune(
 
     Never drops the leading system message or the newest turn; a turn that
     requested tools is dropped together with its tool results, so no
-    ``tool_call`` is left without a result.
+    ``tool_call`` is left without a result. When only a single turn remains and
+    it still overflows, drop the oldest atomic steps inside that turn while
+    preserving its anchor ``UserMessage`` and newest step.
     """
     if context_window <= 0 or not messages:
         return messages
@@ -665,6 +699,18 @@ async def naive_overflow_prune(
     while len(turns) > 1 and remaining > target:
         dropped = turns.pop(0)
         remaining -= _estimate_chars(dropped)
+
+    if len(turns) == 1 and remaining > target:
+        anchor, steps = _split_turn_steps(turns[0])
+        while len(steps) > 1 and remaining > target:
+            dropped = steps.pop(0)
+            remaining -= _estimate_chars(dropped)
+        rebuilt: list[Message] = []
+        if anchor is not None:
+            rebuilt.append(anchor)
+        for step in steps:
+            rebuilt.extend(step)
+        turns = [rebuilt]
 
     pruned = [*leading, *(message for turn in turns for message in turn)]
     return pruned if len(pruned) < len(messages) else messages

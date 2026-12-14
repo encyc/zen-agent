@@ -35,13 +35,13 @@ from pathlib import Path
 from zenagent.agent import active_run
 from zenagent.agent.background_result import (
     background_user_message,
+    registered_sources,
     render_background_result,
 )
 from zenagent.agent.guard import LOOP_GUARD_THRESHOLD
 from zenagent.agent.loop import AgentConfig, AgentState, agent_loop
 from zenagent.agent.protocol import AgentTool
 from zenagent.agent.result_budget import MAX_RESULT_BYTES
-from zenagent.agent.task_registry import get_task_manager
 from zenagent.clock import now_ms
 from zenagent.events import AbortToken, AgentEvent
 from zenagent.providers.catalog import Model
@@ -132,6 +132,9 @@ class Agent:
         self._run: _Run | None = None
         #: Wakeups already spent by the current user turn.
         self._wake_spent = 0
+        #: Consecutive auto-wake turns that spawned new background work.
+        self._chained_wakes = 0
+        self._pending_auto_wake = False
         self._error_message: str | None = None
         self._termination_detail: str | None = None
 
@@ -271,7 +274,9 @@ class Agent:
     #: How many times one user turn may be restarted by finished background
     #: work. A job that starts further jobs must not keep the session alive
     #: forever; results past the budget wait for the next turn.
-    MAX_AUTO_WAKES = 3
+    MAX_AUTO_WAKES = 16
+    #: Maximum consecutive auto-wake turns that each spawn new background work.
+    MAX_CHAINED_WAKES = 3
 
     async def wake_for_background_results(self) -> bool:
         """Deliver finished background results; report whether to keep going.
@@ -279,11 +284,15 @@ class Agent:
         The one place a wake is decided, so the run-end path and the
         completion path cannot drift apart.
         """
-        if self._wake_spent >= self.MAX_AUTO_WAKES:
+        if (
+            self._wake_spent >= self.MAX_AUTO_WAKES
+            or self._chained_wakes >= self.MAX_CHAINED_WAKES
+        ):
             return False
         if not await self.inject_background_results():
             return False
         self._wake_spent += 1
+        self._pending_auto_wake = True
         return True
 
     def _wake_owner(self) -> str:
@@ -293,6 +302,15 @@ class Agent:
     def reset_wake_budget(self) -> None:
         """A new user turn gets a fresh budget."""
         self._wake_spent = 0
+        self._chained_wakes = 0
+        self._pending_auto_wake = False
+
+    def note_auto_wake_turn(self) -> None:
+        """Mark the next continuation turn as an auto-wake for chain tracking."""
+        self._pending_auto_wake = True
+
+    def _total_spawn_count(self, owner_id: str) -> int:
+        return sum(source.spawn_count(owner_id) for source in registered_sources())
 
     async def inject_background_results(self) -> int:
         """Append finished background results to the transcript; return the count.
@@ -314,39 +332,22 @@ class Agent:
         """
         if self._run is not None:
             return 0
-        # Imported here: zenagent.tools pulls in the session stack, which
-        # imports this module at load time.
-        from zenagent.tools.jobs import get_job_manager
-
+        owner_id = self._wake_owner()
         messages: list[UserMessage] = []
-        jobs = get_job_manager()
-        for job in jobs.undelivered(self._wake_owner()):
-            messages.append(
-                background_user_message(
-                    render_background_result(
-                        job_id=job.id,
-                        status=job.status,
-                        body=job.output,
-                        exit_code=job.exit_code,
-                        duration_ms=job.duration_ms,
-                    ),
-                    timestamp=now_ms(),
+        for source in registered_sources():
+            for item in source.drain_undelivered(owner_id):
+                messages.append(
+                    background_user_message(
+                        render_background_result(
+                            job_id=item.job_id,
+                            status=item.status,
+                            body=item.body,
+                            exit_code=item.exit_code,
+                            duration_ms=item.duration_ms,
+                        ),
+                        timestamp=now_ms(),
+                    )
                 )
-            )
-            jobs.mark_delivered(job.id)
-        tasks = get_task_manager()
-        for run in tasks.undelivered(self._wake_owner()):
-            messages.append(
-                background_user_message(
-                    render_background_result(
-                        job_id=run.task_id,
-                        status=run.status,
-                        body=run.envelope,
-                    ),
-                    timestamp=now_ms(),
-                )
-            )
-            tasks.mark_delivered(run.task_id)
         for message in messages:
             self._state.messages.append(message)
             await self._dispatch(
@@ -457,11 +458,14 @@ class Agent:
         self._run = run
         self._error_message = None
         self._termination_detail = None
+        run_id = self._wake_owner()
+        is_auto_wake = self._pending_auto_wake and prompt is None
+        self._pending_auto_wake = False
+        spawn_before = self._total_spawn_count(run_id) if is_auto_wake else 0
         try:
             # Tool tasks started inside the run inherit this identity, so
             # per-run tool state (read-before-write) cannot leak between
             # sessions that share one process.
-            run_id = self.session_id or f"agent-{id(self)}"
             with active_run.bind(run_id):
                 async for event in agent_loop(
                     prompt, self._state, self._config(), run.abort, user_goal=goal
@@ -475,6 +479,8 @@ class Agent:
             self._error_message = run.error_message or "run cancelled"
             raise
         finally:
+            if is_auto_wake and self._total_spawn_count(run_id) > spawn_before:
+                self._chained_wakes += 1
             self._error_message = run.error_message
             self._run = None
             run.done.set()
