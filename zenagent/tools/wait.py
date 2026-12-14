@@ -12,7 +12,6 @@ import asyncio
 import contextlib
 
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
-from zenagent.agent.subagents_runtime import UnknownTaskError, get_task_manager
 from zenagent.prompts import tool_description
 from zenagent.tools._result import text_result
 from zenagent.tools.jobs import (
@@ -75,40 +74,6 @@ def _render_running(job: Job, waited_s: float) -> str:
     return "\n".join(lines)
 
 
-def _elapsed(ms: int) -> str:
-    seconds = max(0, int(ms) // 1000)
-    minutes, seconds = divmod(seconds, 60)
-    return f"{minutes}m{seconds:02d}s" if minutes else f"{seconds}s"
-
-
-def _render_running_task(run, waited_s: float) -> str:
-    """A running child's snapshot: enough to decide wait / narrow / kill."""
-    progress = run.progress()
-    lines = [f"task {run.task_id} still running after {waited_s:g}s: {run.name}"]
-    stats: list[str] = []
-    if progress.get("duration_ms") is not None:
-        stats.append(_elapsed(int(progress["duration_ms"])))
-    if progress.get("turns"):
-        turns = int(progress["turns"])
-        stats.append(f"{turns} turn" if turns == 1 else f"{turns} turns")
-    if progress.get("tokens"):
-        stats.append(f"{int(progress['tokens']):,} tokens")
-    if stats:
-        lines.append("  " + " · ".join(stats))
-    if progress.get("last_tool"):
-        lines.append(f"  last tool: {progress['last_tool']}")
-    last_text = " ".join(str(progress.get("last_text") or "").split())
-    if last_text:
-        lines.append(f"  last text: {last_text[:200]}")
-    if progress.get("transcript"):
-        lines.append(f"  transcript: {progress['transcript']}")
-    lines.append(
-        f"call wait again with job_id={run.task_id!r} for the result, or "
-        f"action='kill' to stop it"
-    )
-    return "\n".join(lines)
-
-
 async def _wait_for_result(
     manager, job_id: str | None, timeout_s: float, abort
 ) -> tuple[Job | None, bool]:
@@ -140,98 +105,6 @@ async def _wait_for_result(
     return await wait_task, False
 
 
-async def _wait_task(task_id: str, timeout_s: float, abort) -> ToolResultAgent:
-    """Collect a background ``task`` child (``task_N`` ids from async dispatch).
-
-    Children keep running across waits, aborts and session switches: a wait
-    only observes — the same contract as bash jobs. A completed run answers
-    immediately and stays waitable until retention prunes it.
-    """
-    manager = get_task_manager()
-    wait_task = asyncio.create_task(manager.wait(task_id, timeout_s=timeout_s))
-    if abort is None:
-        run = await wait_task
-    else:
-        abort_watch = asyncio.create_task(abort.wait())
-        aborted = False
-        try:
-            done, _ = await asyncio.wait(
-                {wait_task, abort_watch}, return_when=asyncio.FIRST_COMPLETED
-            )
-            aborted = abort_watch in done and wait_task not in done
-        finally:
-            abort_watch.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await abort_watch
-            if not wait_task.done():
-                wait_task.cancel()
-        if aborted:
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await wait_task
-            known = ", ".join(manager.ids()) or "none"
-            return text_result(
-                "aborted while waiting: background tasks keep running; call wait "
-                f"again to collect the result (known tasks: {known})",
-                aborted=True,
-                task_ids=manager.ids(),
-            )
-        run = await wait_task
-    if run.status == "running":
-        return text_result(
-            _render_running_task(run, timeout_s),
-            task_id=run.task_id,
-            name=run.name,
-            status="running",
-            **run.progress(),
-        )
-    # The full envelope text plus the run's details: subagent_cost/tokens ride
-    # along on the FIRST collection so spend accounting and telemetry see
-    # background children; a re-wait re-reads the envelope text but must not
-    # double-count the run into the HUD.
-    details = dict(run.details)
-    if run.spend_reported:
-        details.pop("subagent_cost", None)
-        details.pop("subagent_tokens", None)
-    else:
-        run.spend_reported = True
-    return text_result(run.envelope, task_id=run.task_id, **details)
-
-
-async def _kill_task(task_id: str) -> ToolResultAgent:
-    """Stop one background child; the envelope is collected like a wait's."""
-    manager = get_task_manager()
-    try:
-        run = await manager.kill(task_id)
-    except UnknownTaskError as exc:
-        return _task_unknown(exc)
-    if run.status == "running":
-        return text_result(
-            f"task {run.task_id} is still winding down: {run.name}\n"
-            f"call wait again with job_id={run.task_id!r} to collect its envelope",
-            task_id=run.task_id,
-            name=run.name,
-            status="running",
-        )
-    details = dict(run.details)
-    if run.spend_reported:
-        details.pop("subagent_cost", None)
-        details.pop("subagent_tokens", None)
-    else:
-        run.spend_reported = True
-    header = f"task {run.task_id} {run.status}: {run.name}\n"
-    return text_result(header + run.envelope, task_id=run.task_id, **details)
-
-
-def _task_unknown(exc: UnknownTaskError) -> ToolResultAgent:
-    known = ", ".join(exc.known) if exc.known else "none"
-    return text_result(
-        f"unknown task id {exc.task_id!r}; known tasks: {known}",
-        is_error=True,
-        task_id=exc.task_id,
-        known_task_ids=list(exc.known),
-    )
-
-
 async def _wait(
     tool_call_id: str, args: dict, abort, on_update=None
 ) -> ToolResultAgent:
@@ -249,21 +122,6 @@ async def _wait(
     job_id = args.get("job_id")
     if job_id is not None:
         job_id = str(job_id).strip() or None
-
-    action = str(args.get("action") or "wait").strip().lower()
-    if action == "kill":
-        if job_id is None or not job_id.startswith("task_"):
-            return text_result(
-                "action='kill' needs a background task id (task_N) as job_id",
-                is_error=True,
-            )
-        return await _kill_task(job_id)
-
-    if job_id is not None and job_id.startswith("task_"):
-        try:
-            return await _wait_task(job_id, timeout_s, abort)
-        except UnknownTaskError as exc:
-            return _task_unknown(exc)
 
     manager = get_job_manager()
     try:
@@ -306,15 +164,6 @@ WAIT = AgentTool(
                 "description": (
                     "Job id reported by bash async: true "
                     "(default: any running job)."
-                ),
-            },
-            "action": {
-                "type": "string",
-                "enum": ["wait", "kill"],
-                "default": "wait",
-                "description": (
-                    "wait collects the result; kill stops a running task "
-                    "child (task_N) and returns its aborted envelope."
                 ),
             },
             "timeout_s": {

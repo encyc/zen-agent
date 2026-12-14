@@ -20,6 +20,7 @@ from zenagent.subagent.runtime import (
     run_child,
     sanitize_resumed_messages,
 )
+from zenagent.subagent.tools import SubagentTools, build_subagent_tools
 
 __all__ = [
     "KILL_GRACE_S",
@@ -29,7 +30,9 @@ __all__ = [
     "SubagentManager",
     "SubagentObserver",
     "SubagentRun",
+    "SubagentTools",
     "UnknownSubagentError",
+    "build_subagent_tools",
     "close_subagent_manager",
     "construct_child",
     "envelope_text",

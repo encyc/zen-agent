@@ -12,7 +12,6 @@ from zenagent.agent.hooks import PromptBuildContext, compose_before_tool_call
 from zenagent.agent.protocol import AgentTool
 from zenagent.prompts.registry import read_block
 from zenagent.prompts.render import render
-from zenagent.prompts.spec import BLOCKS
 from zenagent.providers.catalog import Model
 from zenagent.skills import build_skill_tool, skills_prompt_index
 
@@ -98,13 +97,8 @@ def wrap_worktree_gate(
 
 
 def _default_child_system_prompt(child_tools: Sequence[AgentTool]) -> str:
-    block_id = (
-        "subagent_child_system"
-        if "subagent_child_system" in BLOCKS
-        else "task_child_system"
-    )
     return render(
-        read_block(block_id),
+        read_block("subagent_child_system"),
         {"child_tools": ", ".join(tool.name for tool in child_tools) or "(none)"},
     )
 

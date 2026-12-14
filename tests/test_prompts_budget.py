@@ -16,9 +16,10 @@ from zenagent.prompts.spec import (
     TOTAL_BUDGET_CHARS,
 )
 from zenagent.skills import build_skill_tool, format_skill_entries
+from zenagent.subagent.config import SubagentRuntimeConfig
+from zenagent.subagent.tools import build_subagent_tools
 from zenagent.tools.desktop import build_desktop_tool
 from zenagent.tools.sessions import build_session_tools
-from zenagent.tools.task import build_task_tool
 from zenagent.tools.todo import build_todo_tool
 
 
@@ -32,7 +33,10 @@ def test_template_budgets_hold() -> None:
 def test_tool_budgets_hold() -> None:
     tools = golden_tools()
     tools.append(build_todo_tool(None))
-    tools.append(build_task_tool(model=None, base_tools=[]))
+    sub = build_subagent_tools(
+        model=None, base_tools=[], get_config=lambda: SubagentRuntimeConfig()
+    )
+    tools.extend([sub.subagent, sub.control])
     tools.append(build_skill_tool([]))
     tools.extend(build_session_tools(Path("/repo")))
     tools.append(build_desktop_tool(lambda: None, version=COMPUTE_USE_VERSION))

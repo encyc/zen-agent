@@ -4,6 +4,15 @@ Every content change bumps `PROMPT_VERSION` (`zenagent/prompts/spec.py`) and get
 one entry here: what changed, why, and the experiment/report that justified it.
 P0 extracted the v0.4.1 text verbatim — no behavior change.
 
+## 2026-12-14.1 — `subagent` & `subagent_control` replace `task`
+
+- Replaced `task_child_system` with `subagent_child_system` and `tool.task` with
+  `tool.subagent` (<= 900 chars) and `tool.subagent_control` (<= 900 chars).
+- Updated `tool.wait` to be bash-only (`bg_N` jobs; removed `task_N` and `action=kill`).
+- Updated `system.tool_policy` delegation wording from `task child` to `subagent`.
+- Raised `system.environment` `budget_chars` from 244 to 270 to accommodate
+  `subagent, subagent_control` in the rendered tool roster.
+
 ## 2026-12-08.1 — `render_chart` joins the roster
 
 - One block is new: `tool.render_chart` (357 chars, budget 900). It documents

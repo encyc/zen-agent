@@ -14,9 +14,10 @@ from prompt_fixtures import SKILLS, TOOL_GOLDEN_NAMES, golden_tools
 from zenagent.mcp.builtin import COMPUTE_USE_VERSION
 from zenagent.prompts import BLOCKS, TOOL_BLOCK_NAMES, tool_description
 from zenagent.skills import build_skill_tool
+from zenagent.subagent.config import SubagentRuntimeConfig
+from zenagent.subagent.tools import build_subagent_tools
 from zenagent.tools.desktop import build_desktop_tool
 from zenagent.tools.sessions import build_session_tools
-from zenagent.tools.task import build_task_tool
 from zenagent.tools.todo import build_todo_tool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,7 +49,10 @@ def test_tool_descriptions_match_golden() -> None:
     golden = _golden()
     tools = golden_tools()
     tools.append(build_todo_tool(None))
-    tools.append(build_task_tool(model=None, base_tools=[]))
+    sub = build_subagent_tools(
+        model=None, base_tools=[], get_config=lambda: SubagentRuntimeConfig()
+    )
+    tools.extend([sub.subagent, sub.control])
     tools.append(build_skill_tool(list(SKILLS)))
     tools.extend(build_session_tools(Path("/repo")))
     tools.append(build_desktop_tool(lambda: None, version=COMPUTE_USE_VERSION))
@@ -75,12 +79,12 @@ def test_read_skill_count_flows_into_block() -> None:
     assert "alpha" not in tool_description("read_skill", skill_count="2")
 
 
-def test_task_child_system_prompt_comes_from_block() -> None:
+def test_subagent_child_system_prompt_comes_from_block() -> None:
     from zenagent.prompts import render
     from zenagent.prompts.registry import read_block
 
     rendered = render(
-        read_block("task_child_system"),
+        read_block("subagent_child_system"),
         {"child_tools": "read_file, grep"},
     )
 

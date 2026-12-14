@@ -23,11 +23,12 @@ from prompt_fixtures import CONFIGS, SKILLS, TOOL_GOLDEN_NAMES, TRANSCRIPT, gold
 from zenagent.mcp.builtin import COMPUTE_USE_VERSION
 from zenagent.prompts import PromptContext, compose_compact, compose_system
 from zenagent.skills import build_skill_tool, format_skill_entries
+from zenagent.subagent.config import SubagentRuntimeConfig
+from zenagent.subagent.tools import build_subagent_tools
 from zenagent.tools.automations import build_automation_tools
 from zenagent.tools.chart import RENDER_CHART
 from zenagent.tools.desktop import build_desktop_tool
 from zenagent.tools.sessions import build_session_tools
-from zenagent.tools.task import build_task_tool
 from zenagent.tools.todo import build_todo_tool
 
 DEFAULT_OUT = ROOT / "tests" / "golden" / "prompts"
@@ -70,7 +71,10 @@ def tool_descriptions() -> dict[str, dict]:
     """Capture every golden-tested tool description as the model sees it."""
     tools = golden_tools()
     tools.append(build_todo_tool(None))
-    tools.append(build_task_tool(model=None, base_tools=[]))
+    sub = build_subagent_tools(
+        model=None, base_tools=[], get_config=lambda: SubagentRuntimeConfig()
+    )
+    tools.extend([sub.subagent, sub.control])
     tools.append(build_skill_tool(list(SKILLS)))
     tools.extend(build_session_tools(Path("/repo")))
     tools.extend(build_automation_tools(Path("/repo")))
