@@ -129,7 +129,7 @@ async def test_coding_scaffolding_off_skips_background_resources(runtime_factory
         coding_scaffolding=False, stream_fn=text_stream()
     )
 
-    assert runtime.task_tool is None
+    assert runtime.subagent_tools is None
     assert runtime.journal is None
 
 
@@ -174,6 +174,6 @@ async def test_coding_scaffolding_off_skips_the_titler(runtime_factory):
 async def test_coding_scaffolding_defaults_on(runtime_factory):
     runtime = await runtime_factory()
 
-    assert runtime.task_tool is not None
+    assert runtime.subagent_tools is not None
     assert runtime.journal is not None
     assert runtime.auto_titler is not None

@@ -1,7 +1,7 @@
 """Subagent view-model state: live transcripts, sidebar rows, spend totals.
 
 Split out of ``ChatController`` — everything keyed by a ``task`` call id lives
-here; the controller keeps only one-line delegates so the ``tools.task``
+here; the controller keeps only one-line delegates so the ``subagent.tools``
 observer contract and the tests keep addressing it the same way.
 """
 
@@ -79,7 +79,7 @@ class SubagentTracker:
         self.tokens = 0
 
     def on_event(self, call_id: str, kind: str, payload: dict) -> dict | None:
-        """Live hook from ``tools.task``: apply the event, return its row patch.
+        """Live hook from ``subagent.tools``: apply the event, return its row patch.
 
         The patch is what a watching frontend needs to paint the change without
         re-reading the transcript: ``reset``/``append``/``replace``/``delta``/

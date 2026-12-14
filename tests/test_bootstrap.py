@@ -135,7 +135,7 @@ async def test_bootstrap_failure_releases_lease_and_refs(monkeypatch, tmp_path):
     # build_task_tool is the first unconditional call after the session
     # (and therefore the lease) is bound; extension loading is skipped when
     # no extension files exist, so it is not a reliable injection point.
-    monkeypatch.setattr("zenagent.app.runtime_assembly.build_task_tool", boom)
+    monkeypatch.setattr("zenagent.app.runtime_assembly.build_subagent_tools", boom)
 
     with pytest.raises(RuntimeError, match="plugin wiring exploded"):
         await Runtime.bootstrap(

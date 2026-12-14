@@ -414,7 +414,7 @@ async def test_task_and_ask_are_read_only_for_name_only_callers():
     assert build_ask_tool(lambda: None).approval == "read"
     gate = PermissionGate(interactive=False, mode="plan")
     assert (await gate.check("ask", {}))[0] is True
-    assert (await gate.check("task", {"prompt": "x"}))[0] is True
+    assert (await gate.check("subagent", {"prompt": "x"}))[0] is True
     # Declarations agree with the name fallback.
     async def _noop(*args, **kwargs):  # pragma: no cover - never executed
         raise AssertionError
@@ -422,13 +422,13 @@ async def test_task_and_ask_are_read_only_for_name_only_callers():
     from zenagent.agent.loop import AgentTool
 
     task = AgentTool(
-        name="task",
-        description="task",
+        name="subagent",
+        description="subagent",
         parameters={"type": "object"},
         execute=_noop,
         approval="read",
     )
-    assert (await gate.check("task", {"prompt": "x"}, task))[0] is True
+    assert (await gate.check("subagent", {"prompt": "x"}, task))[0] is True
 
 
 # ---------------------------------------------------------------------------

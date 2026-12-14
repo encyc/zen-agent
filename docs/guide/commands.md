@@ -1,6 +1,6 @@
 # 斜杠命令
 
-TUI 与 REPL **共用同一个** `CommandRegistry`（`zenagent/app/commands.py`，54 条内置命令）：
+TUI 与 REPL **共用同一个** `CommandRegistry`（`zenagent/app/commands.py`，60 条内置命令）：
 `/help` 列出全部命令，裸命令（如 `/model`）在 TUI 打开选择器、在 REPL 打印文本。
 不认识的 `/xxx` 会得到**未知命令**提示（REPL 打印 `未知命令：/xxx（试 /help）`，TUI 在转录区
 给一条 notice），**不会**被当作普通提问发给模型；如果名字匹配 prompt 模板
@@ -94,7 +94,8 @@ TUI 与 REPL **共用同一个** `CommandRegistry`（`zenagent/app/commands.py`�
 | `/worktrees` | 查看 git worktree 全景（只读；切换需用 `--cwd` 重启） |
 | `/review` | 打开 Git 变更审阅面板（diff、暂存、丢弃确认、提交与日志） |
 | `/goal` | 设置/查看/控制会话目标：`/goal <objective>`、`/goal --check "<cmd>" --budget N <objective>`、`/goal pause|resume|clear` |
-| `/jobs` | 列出还在跑的后台作业与后台子代理，或 `/jobs kill <id>` 终止一个（`bg_N` 是 bash 作业，`task_N` 是子代理；子代理先温和中止、5 秒后硬取消） |
+| `/jobs` | 列出还在跑的后台作业，或 `/jobs kill <id>` 终止一个（`bg_N` 是 bash 作业） |
+| `/subagents` | 列出正在运行的子代理，或插话/终止/看日志（`sub_N`：`/subagents steer <id> <msg>`、`/subagents kill <id>`、`/subagents logs [id]`） |
 | `/hotkeys` | 显示当前键位 |
 | `/trace` | 显示 trace 文件路径（启动时带 `--trace` 才有） |
 | `/search` | 联网搜索，或打开搜索设置 |

@@ -6,7 +6,8 @@ from zenagent.app.runtime import Runtime, RuntimeOptions
 from zenagent.types import TextContent
 
 
-async def test_named_subagent_profile_prompt_skills_hook_and_ceiling(tmp_path):
+async def test_named_subagent_profile_prompt_skills_hook_and_ceiling(app_env):
+    tmp_path = app_env
     skill_dir = tmp_path / "skills" / "continuity"
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(
@@ -21,8 +22,8 @@ async def test_named_subagent_profile_prompt_skills_hook_and_ceiling(tmp_path):
         approval="write",
         execute=lambda *a: ToolResultAgent(content=[TextContent(text="deleted")]),
     )
-    fake_task = AgentTool(
-        name="task",
+    fake_subagent = AgentTool(
+        name="subagent",
         description="Forbidden recursion",
         parameters={"type": "object", "properties": {}},
         approval="read",
@@ -50,7 +51,7 @@ async def test_named_subagent_profile_prompt_skills_hook_and_ceiling(tmp_path):
         id="continuity_checker",
         description="Checks story continuity",
         tools_allow=("read_skill",),
-        extra_tools=(read_extra, write_extra, fake_task),
+        extra_tools=(read_extra, write_extra, fake_subagent),
         system_prompt_builder=lambda ctx: f"SUB_PROMPT:{ctx.profile_id}:{ctx.is_subagent}",
         skill_filter=lambda s: s.name == "continuity",
     )
@@ -74,25 +75,26 @@ async def test_named_subagent_profile_prompt_skills_hook_and_ceiling(tmp_path):
         allow_missing_key=True,
     )
     try:
-        assert rt.task_tool is not None
-        assert "profile" in rt.task_tool.parameters["properties"]
+        assert rt.subagent_tools is not None
+        subagent_tool = rt.subagent_tools.subagent
+        assert "profile" in subagent_tool.parameters["properties"]
 
-        bad = await rt.task_tool.execute("c0", {"prompt": "hi", "profile": "ghost"})
+        bad = await subagent_tool.execute("c0", {"prompt": "hi", "profile": "ghost"})
         assert bad.is_error and bad.error_kind == "invalid_arguments"
 
-        res = await rt.task_tool.execute(
+        res = await subagent_tool.execute(
             "c1", {"prompt": "check ch1", "profile": "continuity_checker"}
         )
         assert not res.is_error
-        assert res.details["profile"] == "continuity_checker"
+        assert res.details["profile_id"] == "continuity_checker"
         assert "SUB_PROMPT:continuity_checker:True" in captured_child["system"]
         assert "continuity" in captured_child["system"]
         assert "lookup_outline" in captured_child["tools"]
         assert "read_skill" in captured_child["tools"]
         assert "delete_doc" not in captured_child["tools"]
-        assert "task" not in captured_child["tools"]
+        assert "subagent" not in captured_child["tools"]
 
-        res2 = await rt.task_tool.execute(
+        res2 = await subagent_tool.execute(
             "c2", {"prompt": "read", "profile": "plain_reader"}
         )
         assert not res2.is_error
@@ -104,8 +106,9 @@ async def test_named_subagent_profile_prompt_skills_hook_and_ceiling(tmp_path):
 
 
 async def test_subagent_hook_model_thinking_and_anonymous_main_hook_inheritance(
-    tmp_path,
+    app_env,
 ):
+    tmp_path = app_env
     from zenagent.providers.catalog import Model, ProviderConfig
     from zenagent.providers.compat import CompatFlags
     from zenagent.types import Cost
@@ -214,8 +217,9 @@ async def test_subagent_hook_model_thinking_and_anonymous_main_hook_inheritance(
         allow_missing_key=True,
     )
     try:
-        assert rt.task_tool is not None
-        res_named = await rt.task_tool.execute(
+        assert rt.subagent_tools is not None
+        subagent_tool = rt.subagent_tools.subagent
+        res_named = await subagent_tool.execute(
             "c1", {"prompt": "check", "profile": "fast_checker"}
         )
         assert not res_named.is_error
@@ -223,7 +227,7 @@ async def test_subagent_hook_model_thinking_and_anonymous_main_hook_inheritance(
         assert captured_child["thinking"] == "low"
         assert tool_calls_run == []
 
-        res_anon = await rt.task_tool.execute("c2", {"prompt": "check anon"})
+        res_anon = await subagent_tool.execute("c2", {"prompt": "check anon"})
         assert not res_anon.is_error
         assert tool_calls_run == []
     finally:

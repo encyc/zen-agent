@@ -8,6 +8,7 @@ import pytest
 
 from zenagent.agent import active_run, background_result
 from zenagent.subagent.registry import (
+    SUBAGENT_RUN_RETENTION,
     SubagentManager,
     SubagentRun,
     UnknownSubagentError,
@@ -173,3 +174,345 @@ def test_envelope_text_includes_id_call_id_and_stop_notes():
         assert 'call_id="call_abc"' in text
         assert f'reason="{reason}"' in text
         assert 'subagent(resume="sub_7"' in text
+
+
+def _make_run(subagent_id: str, *, status: str = "ok", started_at: float = 1.0) -> SubagentRun:
+    return SubagentRun(
+        subagent_id=subagent_id,
+        call_id=f"call_{subagent_id}",
+        name="worker",
+        model_id="test/model",
+        started_at=started_at,
+        status=status,
+        envelope="<subagent-result/>",
+    )
+
+
+def test_undelivered_lists_only_finished_runs():
+    manager = SubagentManager()
+    manager._runs.update(
+        {
+            "sub_1": _make_run("sub_1", status="running"),
+            "sub_2": _make_run("sub_2"),
+        }
+    )
+
+    assert [run.subagent_id for run in manager.undelivered()] == ["sub_2"]
+
+
+def test_undelivered_is_sorted_by_start_time():
+    manager = SubagentManager()
+    manager._runs["sub_2"] = _make_run("sub_2", started_at=20.0)
+    manager._runs["sub_1"] = _make_run("sub_1", started_at=10.0)
+
+    assert [run.subagent_id for run in manager.undelivered()] == ["sub_1", "sub_2"]
+
+
+def test_mark_delivered_is_idempotent_and_ignores_unknown():
+    manager = SubagentManager()
+    run = _make_run("sub_1")
+    manager._runs["sub_1"] = run
+
+    manager.mark_delivered("sub_1")
+    manager.mark_delivered("sub_1")
+    assert run.delivered is True
+    assert manager.undelivered() == []
+    manager.mark_delivered("nope")  # no raise
+
+
+def test_delivered_is_independent_of_spend_reported():
+    manager = SubagentManager()
+    run = _make_run("sub_1")
+    manager._runs["sub_1"] = run
+    run.spend_reported = True
+
+    assert run.delivered is False
+    assert [r.subagent_id for r in manager.undelivered()] == ["sub_1"]
+
+
+@pytest.mark.asyncio
+async def test_wait_marks_a_finished_run_delivered():
+    manager = SubagentManager()
+    run = _make_run("sub_1")
+    manager._runs["sub_1"] = run
+
+    returned = await manager.wait("sub_1", timeout_s=0.01)
+
+    assert returned.delivered is True
+    assert manager.undelivered() == []
+
+
+@pytest.mark.asyncio
+async def test_wait_does_not_mark_a_running_run_delivered():
+    manager = SubagentManager()
+    run = _make_run("sub_1", status="running")
+    manager._runs["sub_1"] = run
+
+    returned = await manager.wait("sub_1", timeout_s=0.01)
+
+    assert returned.status == "running"
+    assert returned.delivered is False
+
+
+@pytest.mark.asyncio
+async def test_kill_marks_a_terminal_run_delivered():
+    """The envelope is the kill's tool result, so it must not be injected too."""
+    manager = SubagentManager()
+    run = _make_run("sub_1")
+    manager._runs["sub_1"] = run
+
+    killed = await manager.kill("sub_1", grace_s=0.0)
+
+    assert killed.status != "running"
+    assert killed.delivered is True
+    assert manager.undelivered() == []
+
+
+def test_finish_hooks_fire_on_a_subagent():
+    manager = SubagentManager()
+    run = _make_run("sub_1")
+    manager._runs["sub_1"] = run
+    seen: list[str] = []
+
+    unsubscribe = manager.add_finish_hook(lambda finished: seen.append(finished.subagent_id))
+    manager._announce_finished(run)
+    assert seen == ["sub_1"]
+
+    unsubscribe()
+    manager._announce_finished(run)
+    assert seen == ["sub_1"]
+
+
+@pytest.mark.asyncio
+async def test_start_stamps_the_owning_run():
+    """Process-wide manager + two live sessions: the stamp is the only guard."""
+    manager = SubagentManager()
+    finished: list[SubagentRun] = []
+
+    def factory(run: SubagentRun):
+        async def body():
+            finished.append(run)
+            return ("<subagent-result/>", {"status": "ok"})
+
+        return body()
+
+    with active_run.bind("session-a"):
+        run = manager.start("call_1", "w", "m", factory)
+
+    assert run.run_id == "session-a"
+    await manager.wait(run.subagent_id, timeout_s=5.0)
+
+
+@pytest.mark.asyncio
+async def test_subagent_manager_start_and_wait_roundtrip():
+    manager = SubagentManager()
+
+    def factory(_run):
+        async def run():
+            return "envelope-text", {"status": "ok"}
+
+        return run()
+
+    run = manager.start("call-1", "Research", "child-model", factory)
+    assert run.subagent_id.startswith("sub_")
+    assert run.status == "running"
+    assert (run.call_id, run.name, run.model_id) == ("call-1", "Research", "child-model")
+
+    done = await manager.wait(run.subagent_id, timeout_s=5)
+    assert done is run
+    assert done.status == "ok"
+    assert done.envelope == "envelope-text"
+    assert done.details == {"status": "ok"}
+
+
+@pytest.mark.asyncio
+async def test_subagent_manager_wait_is_idempotent_after_completion():
+    manager = SubagentManager()
+
+    def factory(_run):
+        async def run():
+            return "e", {}
+
+        return run()
+
+    run = manager.start("call-1", "T", "m", factory)
+    first = await manager.wait(run.subagent_id, timeout_s=5)
+    second = await manager.wait(run.subagent_id, timeout_s=5)
+    assert first is second and first.envelope == "e"
+
+
+@pytest.mark.asyncio
+async def test_subagent_manager_unknown_id_raises_with_known_list():
+    manager = SubagentManager()
+
+    def factory(_run):
+        async def run():
+            return "e", {}
+
+        return run()
+
+    run = manager.start("call-1", "T", "m", factory)
+    await manager.wait(run.subagent_id, timeout_s=5)
+    with pytest.raises(UnknownSubagentError) as exc_info:
+        await manager.wait("sub_nope", timeout_s=1)
+    assert exc_info.value.subagent_id == "sub_nope"
+    assert run.subagent_id in exc_info.value.known
+
+
+@pytest.mark.asyncio
+async def test_subagent_manager_running_call_ids_tracks_lifecycle():
+    manager = SubagentManager()
+    gate = asyncio.Event()
+
+    def factory(_run):
+        async def run():
+            await gate.wait()
+            return "e", {}
+
+        return run()
+
+    run = manager.start("call-1", "T", "m", factory)
+    assert manager.running_call_ids() == {"call-1"}
+    gate.set()
+    await manager.wait(run.subagent_id, timeout_s=5)
+    assert manager.running_call_ids() == set()
+
+
+@pytest.mark.asyncio
+async def test_subagent_manager_retention_keeps_last_32():
+    manager = SubagentManager()
+
+    def factory(_run):
+        async def run():
+            return "e", {}
+
+        return run()
+
+    first = manager.start("call-0", "T", "m", factory)
+    await manager.wait(first.subagent_id, timeout_s=5)
+    for i in range(1, SUBAGENT_RUN_RETENTION + 1):
+        run = manager.start(f"call-{i}", "T", "m", factory)
+        await manager.wait(run.subagent_id, timeout_s=5)
+
+    assert len(manager.ids()) == SUBAGENT_RUN_RETENTION
+    with pytest.raises(UnknownSubagentError):
+        await manager.wait(first.subagent_id, timeout_s=1)
+
+
+@pytest.mark.asyncio
+async def test_subagent_manager_error_run_carries_status_details():
+    manager = SubagentManager()
+
+    def factory(_run):
+        async def run():
+            raise RuntimeError("boom")
+
+        return run()
+
+    run = manager.start("call-1", "T", "m", factory)
+    done = await manager.wait(run.subagent_id, timeout_s=5)
+    assert done.status == "error"
+    assert done.details.get("status") == "error"
+    assert "boom" in done.envelope
+
+
+@pytest.mark.asyncio
+async def test_kill_stops_a_running_run_cooperatively():
+    """The stop hook lands first: the child winds down and reports honestly."""
+    manager = SubagentManager()
+    gate = asyncio.Event()
+
+    def factory(run):
+        run._stop = gate.set
+
+        async def body():
+            await gate.wait()
+            return "<subagent-result status='aborted'>", {"status": "aborted"}
+
+        return body()
+
+    run = manager.start("call-1", "Worker", "m", factory)
+    stopped = await manager.kill(run.subagent_id, grace_s=1)
+
+    assert stopped is run
+    assert gate.is_set()
+    assert stopped.status == "aborted"
+    assert stopped.envelope.startswith("<subagent-result")
+
+
+@pytest.mark.asyncio
+async def test_kill_without_a_stop_hook_cancels_hard_and_records_the_run():
+    """A child that never registered a stop hook still ends with a record."""
+    manager = SubagentManager()
+    gate = asyncio.Event()
+
+    def factory(_run):
+        async def body():
+            await gate.wait()
+            return "never", {}
+
+        return body()
+
+    run = manager.start("call-1", "Stuck", "m", factory)
+    stopped = await manager.kill(run.subagent_id, grace_s=0.01)
+
+    assert stopped.status == "aborted"
+    assert "<subagent-result" in stopped.envelope
+    assert 'status="aborted"' in stopped.envelope
+    assert 'reason="killed"' in stopped.envelope
+
+
+@pytest.mark.asyncio
+async def test_kill_records_stats_through_the_abort_sink():
+    manager = SubagentManager()
+    gate = asyncio.Event()
+
+    def factory(run):
+        def sink():
+            return {"duration_ms": 1234, "cost": 0.5, "tokens": 77, "turns": 3}
+
+        run._abort_sink = sink
+
+        async def body():
+            await gate.wait()
+            return "never", {}
+
+        return body()
+
+    run = manager.start("call-1", "Stuck", "m", factory)
+    stopped = await manager.kill(run.subagent_id, grace_s=0.01)
+
+    assert stopped.details["tokens"] == 77
+    assert stopped.details["turns"] == 3
+    assert 'tokens="77"' in stopped.envelope
+    assert 'turns="3"' in stopped.envelope
+
+
+@pytest.mark.asyncio
+async def test_kill_is_idempotent_once_the_run_ended():
+    manager = SubagentManager()
+
+    def factory(_run):
+        async def body():
+            return "e", {"status": "ok"}
+
+        return body()
+
+    run = manager.start("call-1", "T", "m", factory)
+    await manager.wait(run.subagent_id, timeout_s=5)
+    again = await manager.kill(run.subagent_id)
+
+    assert again is run
+    assert again.status == "ok"
+    assert again.envelope == "e"
+
+
+@pytest.mark.asyncio
+async def test_kill_unknown_id_raises_with_the_known_list():
+    manager = SubagentManager()
+
+    with pytest.raises(UnknownSubagentError) as caught:
+        await manager.kill("sub_404")
+    assert caught.value.known == []
+
+

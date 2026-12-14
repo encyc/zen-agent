@@ -794,7 +794,7 @@ def test_headless_exposes_the_task_tool(monkeypatch, capsys):
     _patch_bootstrap(monkeypatch, fake_stream("ok"), captured)
     assert cli_main.main(["-p", "hi"]) == 0
     names = [tool.name for tool in captured["tools"]]
-    assert "task" in names
+    assert "subagent" in names
     assert "ask" in names
 
 

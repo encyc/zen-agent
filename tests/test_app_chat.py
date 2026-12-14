@@ -605,7 +605,7 @@ async def test_task_result_cost_is_surfaced_in_run_status(runtime_factory):
         AgentEvent(
             type="tool_execution_end",
             tool_call_id="t1",
-            tool_name="task",
+            tool_name="subagent",
             result=result,
         )
     )
@@ -696,7 +696,7 @@ async def test_status_lists_task_subagents_with_the_active_one_first(runtime_fac
         AgentEvent(
             type="tool_execution_start",
             tool_call_id="t2",
-            tool_name="task",
+            tool_name="subagent",
             args={"prompt": "go", "name": "research"},
         )
     )
@@ -704,7 +704,7 @@ async def test_status_lists_task_subagents_with_the_active_one_first(runtime_fac
         AgentEvent(
             type="tool_execution_end",
             tool_call_id="t2",
-            tool_name="task",
+            tool_name="subagent",
             args={"prompt": "go", "name": "research"},
             result=ToolResultAgent(
                 content=[TextContent(text="<task-result …>")],
@@ -723,7 +723,7 @@ async def test_status_lists_task_subagents_with_the_active_one_first(runtime_fac
         AgentEvent(
             type="tool_execution_start",
             tool_call_id="t3",
-            tool_name="task",
+            tool_name="subagent",
             args={"prompt": "again", "name": "scan"},
         )
     )
@@ -791,7 +791,7 @@ async def test_subagent_events_build_a_live_read_only_transcript(runtime_factory
         AgentEvent(
             type="tool_execution_start",
             tool_call_id="c1",
-            tool_name="task",
+            tool_name="subagent",
             args={"prompt": "go", "name": "research"},
         )
     )
@@ -816,7 +816,7 @@ async def test_subagent_events_build_a_live_read_only_transcript(runtime_factory
         AgentEvent(
             type="tool_execution_end",
             tool_call_id="c1",
-            tool_name="task",
+            tool_name="subagent",
             args={"prompt": "go", "name": "research"},
             result=ToolResultAgent(
                 content=[TextContent(text="<task-result …>")],
@@ -845,9 +845,9 @@ async def test_subagent_transcript_reads_the_session_sidecar_after_resume(
     runtime_factory,
 ):
     from zenagent.agent.loop import ToolResultAgent
-    from zenagent.agent.subagents import SubagentStore
     from zenagent.app.views import ToolCallView
     from zenagent.events import AgentEvent
+    from zenagent.subagent.store import SubagentStore
     from zenagent.types import TextContent
 
     runtime = await runtime_factory()
@@ -862,7 +862,7 @@ async def test_subagent_transcript_reads_the_session_sidecar_after_resume(
         AgentEvent(
             type="tool_execution_start",
             tool_call_id="c1",
-            tool_name="task",
+            tool_name="subagent",
             args={"prompt": "go", "name": "research"},
         )
     )
@@ -870,7 +870,7 @@ async def test_subagent_transcript_reads_the_session_sidecar_after_resume(
         AgentEvent(
             type="tool_execution_end",
             tool_call_id="c1",
-            tool_name="task",
+            tool_name="subagent",
             args={"prompt": "go", "name": "research"},
             result=ToolResultAgent(content=[TextContent(text="<task-result …>")]),
             is_error=False,
@@ -894,7 +894,7 @@ async def test_subagent_transcript_reads_the_session_sidecar_after_resume(
 async def test_sidebar_hides_transcripts_the_transcript_no_longer_references(
     runtime_factory,
 ):
-    from zenagent.agent.subagents import SubagentStore
+    from zenagent.subagent.store import SubagentStore
 
     runtime = await runtime_factory()
     chat = ChatController(runtime)
@@ -955,7 +955,7 @@ async def test_wait_result_cost_is_surfaced_in_run_status(runtime_factory):
         AgentEvent(
             type="tool_execution_end",
             tool_call_id="w1",
-            tool_name="wait",
+            tool_name="subagent_control",
             result=collected,
         )
     )
@@ -980,7 +980,7 @@ async def test_task_dispatch_result_adds_no_spend(runtime_factory):
         AgentEvent(
             type="tool_execution_end",
             tool_call_id="t1",
-            tool_name="task",
+            tool_name="subagent",
             result=dispatched,
         )
     )

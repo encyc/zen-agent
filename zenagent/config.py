@@ -377,6 +377,68 @@ class UserConfig:
     limits: Limits = field(default_factory=Limits)
 
 
+def _parse_tools_section(data: dict, target: Path) -> tuple[list[str], list[str]]:
+    tools_table = data.get("tools") or {}
+    if not isinstance(tools_table, dict):
+        raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
+            f"config {target}: [tools] must be a table"
+        )
+    unknown_tool_keys = set(tools_table) - {"allow", "deny"}
+    if unknown_tool_keys:
+        raise UnknownConfigField.keys(
+            target=target,
+            prefix="[tools]",
+            unknown=unknown_tool_keys,
+            allowed=("allow", "deny"),
+        )
+    tool_allow: list[str] = []
+    tool_deny: list[str] = []
+    for label, destination in (("allow", tool_allow), ("deny", tool_deny)):
+        value = tools_table.get(label) or []
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise ValueError(
+                f"config {target}: tools.{label} must be an array of strings"
+            )
+        destination.extend(value)
+    return tool_allow, tool_deny
+
+
+def _parse_providers_section(
+    data: dict, target: Path
+) -> tuple[dict[str, dict], dict[str, ProviderConfig]]:
+    providers = data.get("providers") or {}
+    if not isinstance(providers, dict):
+        raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
+            f"config {target}: [providers] must be a table"
+        )
+    overrides: dict[str, dict] = {}
+    custom_providers = (
+        _parse_custom_providers(providers["custom"], target)
+        if "custom" in providers
+        else {}
+    )
+    allowed = {"base_url", "api_key_env"}
+    for provider_id, values in providers.items():
+        if provider_id == "custom":
+            continue  # reserved for full provider definitions
+        if not isinstance(values, dict):
+            raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
+                f"config {target}: providers.{provider_id} must be a table"
+            )
+        unknown = set(values) - allowed
+        if unknown:
+            raise UnknownConfigField.keys(
+                target=target,
+                prefix=f"providers.{provider_id}",
+                unknown=unknown,
+                allowed=allowed,
+            )
+        overrides[provider_id] = {
+            key: str(value) for key, value in values.items() if value is not None
+        }
+    return overrides, custom_providers
+
+
 def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfig:
     """Read one config file; a missing file means "use the defaults".
 
@@ -419,13 +481,6 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
     if default_model is not None and not isinstance(default_model, str):
         raise ValueError(f"config {target}: default_model must be a string")
 
-    overrides: dict[str, dict] = {}
-    custom_providers: dict[str, ProviderConfig] = {}
-    providers = data.get("providers") or {}
-    if not isinstance(providers, dict):
-        raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
-            f"config {target}: [providers] must be a table"
-        )
     extensions_raw = data.get("extensions") or []
     if not isinstance(extensions_raw, list) or not all(
         isinstance(item, str) for item in extensions_raw
@@ -433,48 +488,8 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         raise ValueError(f"config {target}: extensions must be an array of strings")
     extensions = [_absolute_path(item, target) for item in extensions_raw]
 
-    tools_table = data.get("tools") or {}
-    if not isinstance(tools_table, dict):
-        raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
-            f"config {target}: [tools] must be a table"
-        )
-    unknown_tool_keys = set(tools_table) - {"allow", "deny"}
-    if unknown_tool_keys:
-        raise UnknownConfigField.keys(
-            target=target, prefix="[tools]", unknown=unknown_tool_keys,
-            allowed=("allow", "deny"),
-        )
-    tool_allow: list[str] = []
-    tool_deny: list[str] = []
-    for label, destination in (("allow", tool_allow), ("deny", tool_deny)):
-        value = tools_table.get(label) or []
-        if not isinstance(value, list) or not all(
-            isinstance(item, str) for item in value
-        ):
-            raise ValueError(
-                f"config {target}: tools.{label} must be an array of strings"
-            )
-        destination.extend(value)
-
-    if "custom" in providers:
-        custom_providers = _parse_custom_providers(providers["custom"], target)
-    for provider_id, values in providers.items():
-        if provider_id == "custom":
-            continue  # reserved for full provider definitions
-        if not isinstance(values, dict):
-            raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
-                f"config {target}: providers.{provider_id} must be a table"
-            )
-        allowed = {"base_url", "api_key_env"}
-        unknown = set(values) - allowed
-        if unknown:
-            raise UnknownConfigField.keys(
-                target=target, prefix=f"providers.{provider_id}",
-                unknown=unknown, allowed=allowed,
-            )
-        overrides[provider_id] = {
-            key: str(value) for key, value in values.items() if value is not None
-        }
+    tool_allow, tool_deny = _parse_tools_section(data, target)
+    overrides, custom_providers = _parse_providers_section(data, target)
 
     safety_allow_outside, safety_allow_destructive, safety_allow_protected = (
         _parse_safety(_section_table(data, "safety", target), target)

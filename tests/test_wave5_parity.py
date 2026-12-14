@@ -7,7 +7,6 @@ import subprocess
 
 from conftest import text_stream
 
-from zenagent.agent.subagents import SubagentStore
 from zenagent.app.agent_profile import AgentProfile
 from zenagent.app.bootstrap import prepare
 from zenagent.app.diff_preview import preview_diff
@@ -19,6 +18,7 @@ from zenagent.cli.repl_ops import (
 )
 from zenagent.cli.tui.screens.dialogs import preview_diff as dialogs_preview_diff
 from zenagent.cli.tui.screens.git_review import GitReviewScreen
+from zenagent.subagent.store import SubagentStore
 from zenagent.types import AssistantMessage, TextContent, Usage, UserMessage
 
 
@@ -116,14 +116,14 @@ async def test_repl_followup_queue_and_jobs_logs(app_env, tmp_path):
 
         out.clear()
         handled = await handle_repl_local_slash(
-            "jobs", "logs", chat=prepared.chat, runtime=prepared.runtime, print_fn=out.append
+            "subagents", "logs", chat=prepared.chat, runtime=prepared.runtime, print_fn=out.append
         )
         assert handled is True
         assert any("call-sub-1" in line for line in out)
 
         out.clear()
         handled = await handle_repl_local_slash(
-            "jobs",
+            "subagents",
             "logs call-sub-1",
             chat=prepared.chat,
             runtime=prepared.runtime,

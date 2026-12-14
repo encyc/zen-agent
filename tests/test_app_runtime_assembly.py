@@ -148,7 +148,7 @@ async def test_broker_and_downstream_hook_chain_revalidate_and_coding_scaffoldin
     try:
         rt = prepared.runtime
         # Important 4: RuntimeOptions.coding_scaffolding=None falls back to app.coding_scaffolding_default
-        assert rt.task_tool is None
+        assert rt.subagent_tools is None
 
         ok_out = await execute_tool(
             ToolCall(id="t1", name="write_note", arguments={"count": 5, "path": "ok.txt"}),

@@ -3,9 +3,9 @@
 import pytest
 
 from zenagent.agent import Agent
-from zenagent.agent.task_registry import TaskRun, get_task_manager
 from zenagent.providers.catalog import Model
 from zenagent.providers.compat import CompatFlags
+from zenagent.subagent.registry import SubagentRun, get_subagent_manager
 from zenagent.tools.jobs import Job, get_job_manager
 from zenagent.types import Cost
 
@@ -47,19 +47,19 @@ async def finished_job():
 
 @pytest.fixture
 async def finished_run():
-    manager = get_task_manager()
-    run = TaskRun(
-        task_id="task_test_1",
+    manager = get_subagent_manager()
+    run = SubagentRun(
+        subagent_id="sub_test_1",
         call_id="call_1",
         name="worker",
         model_id="test/model",
         started_at=1.0,
         status="ok",
-        envelope="<task-result>done</task-result>",
+        envelope="<subagent-result>done</subagent-result>",
     )
-    manager._runs[run.task_id] = run
+    manager._runs[run.subagent_id] = run
     yield run
-    manager._runs.pop(run.task_id, None)
+    manager._runs.pop(run.subagent_id, None)
 
 
 async def test_injects_one_message_and_marks_delivered(finished_job):
@@ -78,14 +78,14 @@ async def test_injects_one_message_and_marks_delivered(finished_job):
     assert len(agent.messages) == 1
 
 
-async def test_injects_a_finished_task_envelope(finished_run):
+async def test_injects_a_finished_subagent_envelope(finished_run):
     agent = make_agent()
 
     assert await agent.inject_background_results() == 1
 
     injected = agent.messages[-1]
     assert injected.background is True
-    assert '<background-result job="task_test_1"' in injected.content
+    assert '<background-result job="sub_test_1"' in injected.content
     assert "done" in injected.content
     assert finished_run.delivered is True
 

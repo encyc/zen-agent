@@ -291,7 +291,7 @@ class ChatController:
     # -- subagent transcripts -----------------------------------------------
 
     def on_subagent_event(self, call_id: str, kind: str, payload: dict) -> dict | None:
-        """Live hook from ``tools.task``: the row patch a watcher should push."""
+        """Live hook from ``subagent.tools``: the row patch a watcher should push."""
         return self._subagents.on_event(call_id, kind, payload)
 
     def subagent_transcript(

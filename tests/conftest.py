@@ -99,6 +99,25 @@ def isolated_settings(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def isolated_user_config(tmp_path, monkeypatch):
+    """Never read the developer's real ~/.zenagent/config.toml."""
+    from pathlib import Path
+
+    from zenagent import config
+
+    real_home = Path.home()
+    real_config_path = config.config_path
+
+    def safe_config_path() -> Path:
+        resolved = real_config_path()
+        if resolved == real_home / ".zenagent" / "config.toml":
+            return tmp_path / "no-user-config.toml"
+        return resolved
+
+    monkeypatch.setattr(config, "config_path", safe_config_path)
+
+
+@pytest.fixture(autouse=True)
 def isolated_tui_history(tmp_path, monkeypatch):
     """Never write the developer's real ~/.zenagent/tui-history.jsonl."""
     from zenagent.cli.tui import history as history_module

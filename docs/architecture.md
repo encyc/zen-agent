@@ -61,8 +61,7 @@ re-export 是懒加载（PEP 562），import 一个叶子模块不会拉起整�
 - **四个前端（REPL/headless/Textual TUI/JSONL RPC）的装配仪式收敛为 `app/bootstrap.py::prepare`**。
   历史上它复制了 4 份且已漂移过一次（只有 RPC 转发了 `read_only`）；现在 broker 与 runtime
   读同一个 `RuntimeOptions`，参数化测试钉死每个模式都透传。
-- `task` 工具 854 行里藏着子代理运行时（进程监管/看门狗/子 Agent 构造）——搬到了
-  `agent/subagents_runtime.py`，`tools/task.py` 只剩 350 行的工具面。
+- 子代理从 `tools/` 与 `agent/` 中独立为顶层包 `zenagent/subagent/`（策略、看门狗、worktree 隔离、存储、注册表、运行时与工具面），通过 `BackgroundResultSource` 协议与 `agent/` 解耦。
 - `set_ask_handler`/`set_subagent_observer` 是进程级全局变量（同进程双前端互踩）——改为
   每 Runtime 槽位（`runtime.ask_handler`），工具在调用时解析。
 
@@ -162,16 +161,15 @@ agent_end 事件
 | `zenagent/agent/protocol.py` | 工具协议（扩展面的唯一 import 目标） | `AgentTool`、`ToolContext`、`ToolResultAgent` |
 | `zenagent/agent/loop.py` | 无状态执行器 | `agent_loop`、`AgentConfig`、`AgentState`（协议类型从 `protocol` re-export） |
 | `zenagent/agent/agent.py` | 有状态包装 | `Agent`（subscribe/steer/abort/wait_for_idle） |
-| `zenagent/agent/subagents_runtime.py` | 子代理运行时（构造与执行） | `run_child`、`construct_child`、`child_allowed`、转录记录器（`task` 工具只是它的表面） |
-| `zenagent/agent/task_registry.py` | 后台 run 的登记与停止 | `TaskRun`、`TaskManager`、`kill`、`get_task_manager`、`envelope_text` |
+| `zenagent/subagent/` | 顶层子代理子系统（在 `agent/` 之上、与 `tools/` 并列） | `SubagentManager`、`SubagentRun`、`SubagentStore`、`SubagentWatchdog`、`build_subagent_tools`（`subagent`/`subagent_control`）、`run_child`、`child_tool_names`、`create_isolated_worktree` |
 | `zenagent/agent/validate.py` | 参数 schema 校验 | `validate_arguments` |
 | `zenagent/agent/session.py` | JSONL 会话持久化 | `Session`、`latest_session`、`truncate_last_turn` |
-| `zenagent/tools/` | 内置工具 | `base_tools(ask_tool)` = `read_file`/`write_file`/`edit_file`/`list_dir`/`bash`/`wait`/`ask`/`glob`/`grep`/`web_search`/`fetch`（ask 每 Runtime 一份，handler 挂在 `runtime.ask_handler`）；`Runtime` 另外注入 `todo`/`task`/`memory`/`checkpoint`/`lsp`/`github`/skills/MCP，以及按项目根构造的三个跨会话检索工具 `list_sessions`/`search_sessions`/`read_session`（`base_tools(session_root=runtime.root)`） |
+| `zenagent/tools/` | 内置工具 | `base_tools(ask_tool)` = `read_file`/`write_file`/`edit_file`/`list_dir`/`bash`/`ask`/`glob`/`grep`/`web_search`/`fetch`（ask 每 Runtime 一份，handler 挂在 `runtime.ask_handler`）；`Runtime` 另外注入 `todo`/`subagent`/`subagent_control`/`memory`/`checkpoint`/`lsp`/`github`/skills/MCP，以及按项目根构造的三个跨会话检索工具 `list_sessions`/`search_sessions`/`read_session`（`base_tools(session_root=runtime.root)`） |
 | `zenagent/app/` | UI 无关的应用层 | `Runtime`、`ChatController`、`CommandRegistry`、`SessionManager`、`PermissionGate`/`PermissionBroker`、`RunStatus`、`records`、`RunLedger`/`run_wiring`（运行账本）、`SessionLease`（单 writer 租约）、`AgentProfile`（运行时装配身份）、`ApprovalRouter`（审批关联）、`SlotRegistry`（常驻槽位的容量/LRU/激活路由/回收）、`automation_schedule`/`automation_store`/`automation_due`（定时任务的定义、存储与到期判定）、`automation_run`（单轮执行与会话）、`automation_migrate`（v1 迁移）、`bootstrap.prepare`（四前端唯一装配序列） |
 | `zenagent/cli/` | 所有交互面 | `main`、`repl`、`rpc`、`tui` |
 | `zenagent/mcp/` | MCP 客户端与生命周期（不 import `agent` 运行时，只用 `agent.protocol` 的工具词汇） | `McpClient`、`StdioTransport`、`HttpTransport`、`McpManager` |
 | `zenagent/skills.py` / `templates.py` | 文件即扩展 | `discover_skills`、`build_skill_tool`、`expand` |
-| `zenagent/limits.py` | 可调预算的唯一注册表与写盘 | `LIMITS`、`TASK_KNOBS`、`parse_limits`、`write_managed`（`[limits]`/`[task]` 外科手术式重写，唯一写路径） |
+| `zenagent/limits.py` | 可调预算的唯一注册表与写盘 | `LIMITS`、`SUBAGENT_KNOBS`、`parse_limits`、`write_managed`（`[limits]`/`[subagent]` 外科手术式重写，唯一写路径） |
 | `zenagent/extensions.py` | Python 扩展 | `ExtensionAPI`、`load_extensions` |
 | `zenagent/usage.py` / `export.py` / `telemetry.py` / `crash.py` | 可观测性 | `collect_usage`、`export_session`、`MetricsRecorder` |
 
