@@ -16,8 +16,8 @@ from zenagent.events import AssistantEvent
 from zenagent.providers.catalog import Model
 from zenagent.providers.compat import CompatFlags
 from zenagent.subagent.config import SubagentRuntimeConfig
-from zenagent.subagent.registry import close_subagent_manager
-from zenagent.subagent.store import subagent_dir
+from zenagent.subagent.registry import close_subagent_manager, get_subagent_manager
+from zenagent.subagent.store import SubagentStore, subagent_dir
 from zenagent.subagent.tools import SubagentTools, build_subagent_tools
 from zenagent.types import (
     AssistantMessage,
@@ -586,3 +586,93 @@ async def test_live_config_getter_applies_timeout_changes_without_rebuilding_too
     assert not result.is_error
     assert result.details["status"] == "truncated"
     assert result.details["reason"] in ("timeout", "timeout_wind_down")
+
+
+async def test_resume_worktree_persists_meta_to_disk_across_manager_reset(tmp_path):
+    repo = _init_git_repo(tmp_path)
+    session_path = tmp_path / "sessions" / "persist.jsonl"
+    session_path.parent.mkdir(parents=True, exist_ok=True)
+    session_path.write_text("", encoding="utf-8")
+
+    bundle = build_subagent_tools(
+        model=_model(),
+        base_tools=[_read_tool(), _write_tool()],
+        stream_fn=_WriteOnceStream(filename="disk.txt", content="v1"),
+        get_config=lambda: SubagentRuntimeConfig(),
+        mode=lambda: "auto",
+        cwd=lambda: repo,
+        session_path=session_path,
+        rebind_tools=lambda tools, root: [_read_tool(), _write_tool(root=root)],
+    )
+    first = await bundle.subagent.execute(
+        "call_wt_disk_1",
+        {"prompt": "write disk.txt", "name": "wt", "worktree": True},
+        None,
+    )
+    assert not first.is_error
+    wt_path = first.details["worktree_path"]
+    assert wt_path
+
+    # Disk metadata must persist all worktree fields.
+    meta = SubagentStore(session_path).meta("call_wt_disk_1")
+    assert meta is not None
+    assert meta.worktree_used is True
+    assert meta.worktree_path == wt_path
+    assert meta.worktree_branch == first.details["worktree_branch"]
+    assert meta.worktree_base_sha == first.details["worktree_base_sha"]
+
+    # Simulate process restart / manager reset: resume by call_id from disk only.
+    await close_subagent_manager()
+    bundle2 = build_subagent_tools(
+        model=_model(),
+        base_tools=[_read_tool(), _write_tool()],
+        stream_fn=_WriteOnceStream(filename="disk2.txt", content="v2"),
+        get_config=lambda: SubagentRuntimeConfig(),
+        mode=lambda: "auto",
+        cwd=lambda: repo,
+        session_path=session_path,
+        rebind_tools=lambda tools, root: [_read_tool(), _write_tool(root=root)],
+    )
+    resumed = await bundle2.subagent.execute(
+        "call_wt_disk_2",
+        {"prompt": "continue", "resume": "call_wt_disk_1"},
+        None,
+    )
+    assert not resumed.is_error
+    assert resumed.details["worktree_path"] == wt_path
+
+
+async def test_sync_subagent_exception_and_cancel_settle_run_status(monkeypatch):
+    import zenagent.subagent.tools as tools_mod
+
+    async def boom_run_child(**_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(tools_mod, "run_child", boom_run_child)
+    bundle = build_subagent_tools(
+        model=_model(),
+        base_tools=[_read_tool()],
+        stream_fn=_FixedStream(),
+        get_config=lambda: SubagentRuntimeConfig(),
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        await bundle.subagent.execute("call_err", {"prompt": "fail"}, None)
+    err_run = get_subagent_manager().find("call_err")
+    assert err_run is not None
+    assert err_run.status == "error"
+
+    async def hang_run_child(**_kwargs):
+        await asyncio.sleep(10)
+        return "ok", {}
+
+    monkeypatch.setattr(tools_mod, "run_child", hang_run_child)
+    task = asyncio.create_task(
+        bundle.subagent.execute("call_cancel", {"prompt": "hang"}, None)
+    )
+    await asyncio.sleep(0.02)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    cancel_run = get_subagent_manager().find("call_cancel")
+    assert cancel_run is not None
+    assert cancel_run.status == "aborted"

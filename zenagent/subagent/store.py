@@ -324,6 +324,48 @@ class SubagentStore:
             self._stopped.add(call_id)
         self._prune()
 
+    def update_worktree_meta(
+        self,
+        call_id: str,
+        *,
+        worktree_used: bool,
+        worktree_path: str = "",
+        worktree_branch: str = "",
+        worktree_base_sha: str = "",
+    ) -> None:
+        """Persist finalized worktree metadata onto the transcript's ``end`` record."""
+        if self._directory is None:
+            memory = self._memory.get(call_id)
+            if memory is not None:
+                memory.update(
+                    worktree_used=worktree_used,
+                    worktree_path=worktree_path,
+                    worktree_branch=worktree_branch,
+                    worktree_base_sha=worktree_base_sha,
+                )
+            return
+        path = self._path(call_id)
+        if path is None or not path.is_file():
+            return
+        try:
+            existing = _read_meta(path)
+            footer: dict[str, Any] = {
+                "type": "end",
+                "status": existing.status if existing is not None else "ok",
+                "duration_ms": existing.duration_ms if existing is not None else 0,
+                "cost": existing.cost if existing is not None else 0.0,
+                "tokens": existing.tokens if existing is not None else 0,
+                "worktree_used": worktree_used,
+                "worktree_path": worktree_path,
+                "worktree_branch": worktree_branch,
+                "worktree_base_sha": worktree_base_sha,
+            }
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(footer, ensure_ascii=False) + "\n")
+                handle.flush()
+        except OSError:
+            self._stopped.add(call_id)
+
     def list(self) -> list[SubagentMeta]:
         """Every known transcript, newest first (disk wins over memory)."""
         metas: list[SubagentMeta] = []

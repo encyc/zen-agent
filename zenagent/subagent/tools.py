@@ -672,17 +672,39 @@ def build_subagent_tools(
         try:
             text, details = await run_child(run=run, **kwargs)
             text, details = await _finalize_lease(lease, text, details)
+            if lease is not None:
+                store.update_worktree_meta(
+                    kwargs["call_id"],
+                    worktree_used=bool(details.get("worktree_used", False)),
+                    worktree_path=str(details.get("worktree_path") or ""),
+                    worktree_branch=str(details.get("worktree_branch") or ""),
+                    worktree_base_sha=str(details.get("worktree_base_sha") or ""),
+                )
             return text, details
         except asyncio.CancelledError:
             if lease is not None:
                 with contextlib.suppress(Exception):
-                    await asyncio.shield(finalize_isolated_worktree(lease))
+                    settled_lease = await asyncio.shield(finalize_isolated_worktree(lease))
+                    store.update_worktree_meta(
+                        kwargs["call_id"],
+                        worktree_used=True,
+                        worktree_path=str(settled_lease.path) if settled_lease.kept else "",
+                        worktree_branch=settled_lease.branch or "" if settled_lease.kept else "",
+                        worktree_base_sha=settled_lease.base_sha,
+                    )
             raise
         except BaseException as exc:
             failure = f"{type(exc).__name__}: {exc}"
             if lease is not None:
                 with contextlib.suppress(Exception):
-                    await asyncio.shield(finalize_isolated_worktree(lease))
+                    settled_lease = await asyncio.shield(finalize_isolated_worktree(lease))
+                    store.update_worktree_meta(
+                        kwargs["call_id"],
+                        worktree_used=True,
+                        worktree_path=str(settled_lease.path) if settled_lease.kept else "",
+                        worktree_branch=settled_lease.branch or "" if settled_lease.kept else "",
+                        worktree_base_sha=settled_lease.base_sha,
+                    )
             raise
         finally:
             finish = getattr(run_sink, "finish", None)
@@ -912,6 +934,7 @@ def build_subagent_tools(
                 child.abort()
 
             abort_task = asyncio.create_task(_watch_abort())
+        settled = False
         try:
             text, details = await _dispatch_child(
                 lease=prep.lease,
@@ -930,7 +953,58 @@ def build_subagent_tools(
                 profile_id=spec.profile_id,
             )
             manager.finish_sync(run, envelope=text, details=details)
+            settled = True
             return ToolResultAgent(content=[TextContent(text=text)], details=details)
+        except asyncio.CancelledError:
+            if not settled:
+                err_env = envelope_text(
+                    name,
+                    "aborted",
+                    0,
+                    0.0,
+                    0,
+                    "",
+                    "cancelled",
+                    subagent_id=run.subagent_id,
+                    call_id=tool_call_id,
+                )
+                manager.finish_sync(
+                    run,
+                    envelope=err_env,
+                    details={
+                        "subagent_id": run.subagent_id,
+                        "call_id": tool_call_id,
+                        "name": name,
+                        "status": "aborted",
+                    },
+                )
+            raise
+        except Exception as exc:
+            if not settled:
+                err_msg = f"{type(exc).__name__}: {exc}"
+                err_env = envelope_text(
+                    name,
+                    "error",
+                    0,
+                    0.0,
+                    0,
+                    "",
+                    err_msg,
+                    subagent_id=run.subagent_id,
+                    call_id=tool_call_id,
+                )
+                manager.finish_sync(
+                    run,
+                    envelope=err_env,
+                    details={
+                        "subagent_id": run.subagent_id,
+                        "call_id": tool_call_id,
+                        "name": name,
+                        "status": "error",
+                        "error": err_msg,
+                    },
+                )
+            raise
         finally:
             if abort_task is not None:
                 abort_task.cancel()
