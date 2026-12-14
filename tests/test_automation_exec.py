@@ -338,6 +338,7 @@ async def test_settle_waits_for_inflight_subagent_before_restoring_slot(
     tmp_path, monkeypatch, app_env
 ):
     import asyncio
+
     from zenagent.subagent.registry import close_subagent_manager, get_subagent_manager
 
     host, live, _task = await _begin_a_round(tmp_path, monkeypatch, app_env)
@@ -394,6 +395,7 @@ async def test_settle_cancels_inflight_subagent_on_timeout_before_restoring_slot
     tmp_path, monkeypatch, app_env
 ):
     import asyncio
+
     from zenagent.subagent.registry import close_subagent_manager, get_subagent_manager
 
     host, live, _task = await _begin_a_round(tmp_path, monkeypatch, app_env)
@@ -433,5 +435,74 @@ async def test_settle_cancels_inflight_subagent_on_timeout_before_restoring_slot
         assert manager.has_running(owner_id) is False
         assert "reset:running=False" in events
         assert "unattended_off:running=False" in events
+    finally:
+        await close_subagent_manager()
+
+
+async def test_settle_cancels_inflight_subagent_when_live_idle_raises(
+    tmp_path, monkeypatch, app_env
+):
+    import asyncio
+    from dataclasses import replace
+
+    from zenagent.subagent.registry import close_subagent_manager, get_subagent_manager
+
+    host, live, _task = await _begin_a_round(tmp_path, monkeypatch, app_env)
+    await live.idle
+    owner_id = live.slot.runtime.agent._wake_owner()
+    manager = get_subagent_manager()
+    events: list[str] = []
+
+    orig_cancel_for_owner = manager.cancel_for_owner
+    orig_reset = live.slot.reset_settings
+    orig_unattended = live.slot.set_unattended
+
+    async def tracked_cancel(oid, *, grace_s=5.0):
+        events.append(f"cancel_for_owner:{oid}")
+        return await orig_cancel_for_owner(oid, grace_s=grace_s)
+
+    def tracked_reset(options):
+        events.append(f"reset:running={manager.has_running(owner_id)}")
+        return orig_reset(options)
+
+    def tracked_unattended(flag):
+        if flag is False:
+            events.append(f"unattended_off:running={manager.has_running(owner_id)}")
+        return orig_unattended(flag)
+
+    manager.cancel_for_owner = tracked_cancel  # type: ignore[method-assign]
+    live.slot.reset_settings = tracked_reset
+    live.slot.set_unattended = tracked_unattended
+
+    never = asyncio.Event()
+
+    def factory(_run):
+        async def _coro():
+            await never.wait()
+            return "ok", {"status": "ok"}
+
+        return _coro()
+
+    run = manager.start("call-auto-3", "worker", "m", factory, owner_id=owner_id)
+
+    async def _boom():
+        raise RuntimeError("boom in main run")
+
+    failing_idle = asyncio.create_task(_boom())
+    failing_live = replace(live, idle=failing_idle)
+
+    try:
+        with pytest.raises(RuntimeError, match="boom in main run"):
+            await settle(
+                host,
+                failing_live,
+                timeout_s=5,
+                keep_warm_s=0,
+                now=time.time,
+                settle_grace_s=0.05,
+            )
+        assert f"cancel_for_owner:{owner_id}" in events
+        assert run.status != "running"
+        assert manager.has_running(owner_id) is False
     finally:
         await close_subagent_manager()

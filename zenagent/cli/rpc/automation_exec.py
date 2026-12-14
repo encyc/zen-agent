@@ -149,6 +149,24 @@ async def begin(
     return LiveRun(row=row, slot=slot, idle=idle, watchdog=None, stop=stop)
 
 
+async def _cancel_owner_subagents(
+    runtime,
+    *,
+    settle_grace_s: float,
+) -> None:
+    """Cancel any remaining owner-scoped in-flight subagents."""
+    agent = getattr(runtime, "agent", None)
+    wake_owner = getattr(agent, "_wake_owner", None)
+    if wake_owner is None:
+        return
+    owner_id = wake_owner()
+    manager = get_subagent_manager()
+    if manager.has_running(owner_id):
+        await manager.cancel_for_owner(
+            owner_id, grace_s=min(settle_grace_s, KILL_GRACE_S)
+        )
+
+
 async def _drain_owner_subagents(
     runtime,
     chat,
@@ -245,6 +263,7 @@ async def settle(
     deadline = time.monotonic() + timeout_s
     watchdog = asyncio.create_task(_sleep_then_abort(chat, timeout_s))
     stop_task = asyncio.create_task(live.stop.wait())
+    drained = False
     try:
         done, _pending = await asyncio.wait(
             {live.idle, watchdog, stop_task}, return_when=asyncio.FIRST_COMPLETED
@@ -277,6 +296,7 @@ async def settle(
             stopped=stopped,
             timed_out=timed_out,
         )
+        drained = True
 
         outcome = classify_outcome(
             runtime,
@@ -286,6 +306,11 @@ async def settle(
             now=now(),
         )
     finally:
+        if not drained:
+            with contextlib.suppress(Exception):
+                await _cancel_owner_subagents(
+                    runtime, settle_grace_s=settle_grace_s
+                )
         watchdog.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await watchdog
