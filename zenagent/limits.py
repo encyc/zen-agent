@@ -1,8 +1,8 @@
-"""The tunable budgets behind the settings page: ``[limits]`` and ``[task]``.
+"""The tunable budgets behind the settings page: ``[limits]`` and ``[subagent]``.
 
 These values used to be module constants scattered across the kernel
 (``skills.MAX_INDEX_BYTES``, ``loop._MAX_TURNS``, ``shell.MAX_OUTPUT_BYTES``)
-or reachable only by hand-editing ``config.toml`` (``[task]``). One registry
+or reachable only by hand-editing ``config.toml`` (``[subagent]``). One registry
 here is the single description of every knob — its table, range, default,
 unit and when a change takes effect — so the settings page, ``zen doctor`` and
 the config parser cannot drift apart:
@@ -13,8 +13,8 @@ the config parser cannot drift apart:
     [limits.context]
     compact_threshold = 0.85
 
-    [task]                    # subagent budgets, already shipped
-    max_turns = 300
+    [subagent]                # subagent watchdog, retry, and retention budgets
+    idle_timeout_s = 300
 
 Three rules shape this module:
 
@@ -58,7 +58,7 @@ __all__ = [
     "KNOB_BY_KEY",
     "LIMITS",
     "MANAGED_TABLES",
-    "TASK_KNOBS",
+    "SUBAGENT_KNOBS",
     "Limit",
     "Limits",
     "LimitsWriteError",
@@ -80,7 +80,7 @@ class Limit:
     """One tunable knob: where it lives, what it accepts, when it takes effect."""
 
     table: str
-    """The TOML table holding it: ``limits.<section>`` or ``task``."""
+    """The TOML table holding it: ``limits.<section>`` or ``subagent``."""
 
     name: str
     """The TOML key inside that table."""
@@ -90,7 +90,7 @@ class Limit:
 
     attr: str
     """Field name: on :class:`Limits` for ``[limits]``, on ``UserConfig`` for
-    ``[task]`` (``task_max_turns`` and friends)."""
+    ``[subagent]`` (``subagent_idle_timeout_s`` and friends)."""
 
     default: int | float | str | None
     kind: Kind
@@ -101,7 +101,7 @@ class Limit:
 
     unit: str = ""
     nullable: bool = False
-    """``None`` is legal and means "off"/"uncapped" (``task.max_cost``)."""
+    """``None`` is legal and means "off"/"uncapped"."""
 
     choices: tuple[str, ...] = ()
     """Allowed values for ``kind="str"``."""
@@ -117,7 +117,6 @@ class Limit:
 RETIRED: dict[str, frozenset[str]] = {
     "agent": frozenset({"max_turns"}),
     "goal": frozenset({"max_turns", "max_tokens", "max_wall_minutes"}),
-    "subagents": frozenset({"max_turns", "max_cost"}),
 }
 
 _warned_retired: set[tuple[str, str]] = set()
@@ -265,25 +264,61 @@ LIMITS: tuple[Limit, ...] = (
     ),
 )
 
-#: The ``[task]`` registry: subagent budgets that already shipped as config.
-TASK_KNOBS: tuple[Limit, ...] = (
+#: The ``[subagent]`` registry: watchdog, retry, and transcript retention budgets.
+SUBAGENT_KNOBS: tuple[Limit, ...] = (
     Limit(
-        table="task",
+        table="subagent",
+        name="idle_timeout_s",
+        section="subagents",
+        attr="subagent_idle_timeout_s",
+        default=300,
+        kind="int",
+        minimum=0,
+        maximum=86400,
+        apply="immediate",
+        unit="seconds (0 = no idle watchdog)",
+    ),
+    Limit(
+        table="subagent",
         name="timeout_s",
         section="subagents",
-        attr="task_timeout_s",
+        attr="subagent_timeout_s",
         default=0,
         kind="int",
         minimum=0,
         maximum=86400,
-        apply="session",
-        unit="seconds (0 = no watchdog)",
+        apply="immediate",
+        unit="seconds (0 = no wall-clock watchdog)",
     ),
     Limit(
-        table="task",
+        table="subagent",
+        name="wind_down_grace_s",
+        section="subagents",
+        attr="subagent_wind_down_grace_s",
+        default=60,
+        kind="int",
+        minimum=0,
+        maximum=600,
+        apply="immediate",
+        unit="seconds",
+    ),
+    Limit(
+        table="subagent",
+        name="retries",
+        section="subagents",
+        attr="subagent_retries",
+        default=2,
+        kind="int",
+        minimum=0,
+        maximum=10,
+        apply="immediate",
+        unit="attempts",
+    ),
+    Limit(
+        table="subagent",
         name="keep_transcripts",
         section="subagents",
-        attr="task_keep_transcripts",
+        attr="subagent_keep_transcripts",
         default=64,
         kind="int",
         minimum=1,
@@ -292,10 +327,10 @@ TASK_KNOBS: tuple[Limit, ...] = (
         unit="transcripts per session",
     ),
     Limit(
-        table="task",
+        table="subagent",
         name="max_transcript_bytes",
         section="subagents",
-        attr="task_max_transcript_bytes",
+        attr="subagent_max_transcript_bytes",
         default=32 * 1024 * 1024,
         kind="int",
         minimum=1024 * 1024,
@@ -304,10 +339,10 @@ TASK_KNOBS: tuple[Limit, ...] = (
         unit="bytes per session",
     ),
     Limit(
-        table="task",
+        table="subagent",
         name="max_transcript_file_bytes",
         section="subagents",
-        attr="task_max_transcript_file_bytes",
+        attr="subagent_max_transcript_file_bytes",
         default=8 * 1024 * 1024,
         kind="int",
         minimum=1024 * 1024,
@@ -317,7 +352,7 @@ TASK_KNOBS: tuple[Limit, ...] = (
     ),
 )
 
-ALL_KNOBS: tuple[Limit, ...] = LIMITS + TASK_KNOBS
+ALL_KNOBS: tuple[Limit, ...] = LIMITS + SUBAGENT_KNOBS
 KNOB_BY_KEY: dict[str, Limit] = {knob.key: knob for knob in ALL_KNOBS}
 KNOB_BY_ATTR: dict[str, Limit] = {knob.attr: knob for knob in ALL_KNOBS}
 KNOBS_BY_TABLE: dict[str, tuple[Limit, ...]] = {
@@ -331,7 +366,7 @@ MANAGED_TABLES: tuple[str, ...] = (
     "limits.agent",
     "limits.tools",
     "limits.goal",
-    "task",
+    "subagent",
 )
 
 #: Presentation order of the groups, shared by the page and the docs.
@@ -472,7 +507,7 @@ MANAGED_NOTES: dict[str, str] = {
         "# Managed by zen's settings page (Parameters). Global-only: a project "
         "layer may not set these."
     ),
-    "task": (
+    "subagent": (
         "# Managed by zen's settings page (Parameters · Subagents). Global-only: "
         "subagent budgets are a machine-level guard."
     ),
@@ -609,7 +644,6 @@ def _scan_owned(lines: list[str]) -> tuple[int, set[int]]:
 _RETIRED_TABLES = {
     "limits.agent": "agent",
     "limits.goal": "goal",
-    "task": "subagents",
 }
 
 
@@ -672,7 +706,7 @@ def write_managed(path: Path, tables: dict[str, dict[str, object]]) -> None:
 
 
 def write_limits(path: Path, limits: Limits) -> None:
-    """Write only the ``[limits]`` half (the ``[task]`` half is left alone)."""
+    """Write only the ``[limits]`` half (the ``[subagent]`` half is left alone)."""
     tables = read_managed(path)
     for table in MANAGED_TABLES:
         if not table.startswith("limits"):

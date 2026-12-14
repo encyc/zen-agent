@@ -15,6 +15,7 @@ from zenagent.limits import (
     ALL_KNOBS,
     KNOB_BY_KEY,
     KNOBS_BY_TABLE,
+    SUBAGENT_KNOBS,
     Limit,
     Limits,
     coerce_value,
@@ -102,21 +103,38 @@ def test_limits_are_global_only(tmp_path, monkeypatch):
         load_user_config(cwd=tmp_path / "repo")
 
 
-def test_task_knobs_share_the_same_registry(tmp_path):
-    path = write_config(tmp_path, "[task]\ntimeout_s = 12\n")
+def test_subagent_knobs_share_the_same_registry(tmp_path):
+    names = {knob.name for knob in SUBAGENT_KNOBS}
+    assert names == {
+        "idle_timeout_s",
+        "timeout_s",
+        "wind_down_grace_s",
+        "retries",
+        "keep_transcripts",
+        "max_transcript_bytes",
+        "max_transcript_file_bytes",
+    }
+    for knob in SUBAGENT_KNOBS:
+        assert knob.table == "subagent"
+        assert knob.section == "subagents"
+        assert knob.attr == f"subagent_{knob.name}"
+    immediate = {
+        "idle_timeout_s",
+        "timeout_s",
+        "wind_down_grace_s",
+        "retries",
+    }
+    for knob in SUBAGENT_KNOBS:
+        expected_apply = "immediate" if knob.name in immediate else "session"
+        assert knob.apply == expected_apply
+
+    path = write_config(tmp_path, "[subagent]\ntimeout_s = 12\nretries = 4\n")
     config = load_user_config(path)
-    assert config.task_timeout_s == 12
-    knob = KNOB_BY_KEY["task.timeout_s"]
-    assert knob.attr == "task_timeout_s"
+    assert config.subagent_timeout_s == 12
+    assert config.subagent_retries == 4
+    knob = KNOB_BY_KEY["subagent.timeout_s"]
+    assert knob.attr == "subagent_timeout_s"
     assert getattr(config, knob.attr) == 12
-
-
-def test_retired_task_keys_are_accepted_and_ignored(tmp_path, caplog):
-    path = write_config(tmp_path, "[task]\nmax_turns = 12\nmax_cost = 0.5\n")
-    config = load_user_config(path)
-    assert not hasattr(config, "task_max_turns")
-    assert not hasattr(config, "task_max_cost")
-    assert "max_turns" in caplog.text and "retired" in caplog.text
 
 
 def test_coerce_rejects_booleans_and_floats_for_integer_knobs():
@@ -229,22 +247,57 @@ def test_rewrite_replaces_in_place_and_keeps_one_block(tmp_path):
     assert text.count("Managed by zen") == 1
 
 
-def test_managed_write_keeps_task_and_limits_apart(tmp_path):
-    path = write_config(tmp_path, "[task]\ntimeout_s = 250\nkeep_transcripts = 5\n")
+def test_managed_write_keeps_subagent_and_limits_apart(tmp_path):
+    path = write_config(
+        tmp_path,
+        "[subagent]\nidle_timeout_s = 180\ntimeout_s = 250\n"
+        "wind_down_grace_s = 45\nretries = 3\nkeep_transcripts = 5\n",
+    )
     tables = read_managed(path)
     tables.setdefault("limits.skills", {})["max_index_bytes"] = 16384
     write_managed(path, tables)
     config = load_user_config(path)
-    assert config.task_timeout_s == 250
-    assert config.task_keep_transcripts == 5
+    assert config.subagent_idle_timeout_s == 180
+    assert config.subagent_timeout_s == 250
+    assert config.subagent_wind_down_grace_s == 45
+    assert config.subagent_retries == 3
+    assert config.subagent_keep_transcripts == 5
     assert config.limits.max_index_bytes == 16384
 
-    # Dropping the limits half must not touch [task].
+    # Dropping the limits half must not touch [subagent].
     tables.pop("limits.skills")
     write_managed(path, tables)
     config = load_user_config(path)
-    assert config.task_timeout_s == 250
+    assert config.subagent_idle_timeout_s == 180
+    assert config.subagent_timeout_s == 250
+    assert config.subagent_wind_down_grace_s == 45
+    assert config.subagent_retries == 3
+    assert config.subagent_keep_transcripts == 5
     assert config.limits.explicit == frozenset()
+
+
+def test_limits_apply_copy_onto_copies_all_subagent_fields():
+    from types import SimpleNamespace
+
+    from zenagent.app.limits_apply import copy_onto
+
+    live = UserConfig()
+    fresh = UserConfig(
+        limits=Limits().with_value("loop_guard_threshold", 42),
+        subagent_idle_timeout_s=150,
+        subagent_timeout_s=600,
+        subagent_wind_down_grace_s=30,
+        subagent_retries=5,
+        subagent_keep_transcripts=16,
+        subagent_max_transcript_bytes=16 * 1024 * 1024,
+        subagent_max_transcript_file_bytes=4 * 1024 * 1024,
+    )
+    runtime = SimpleNamespace(user_config=live)
+    copy_onto(runtime, fresh)
+
+    assert live.limits == fresh.limits
+    for knob in SUBAGENT_KNOBS:
+        assert getattr(live, knob.attr) == getattr(fresh, knob.attr)
 
 
 def test_writer_refuses_unknown_keys_instead_of_deleting_them(tmp_path):

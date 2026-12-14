@@ -11,7 +11,7 @@ project layer winning; list-shaped keys append (``tools.allow``) or union
 (``tools.deny``, so a project can never widen permissions). Relative
 ``extensions`` paths (and ``safety.allow_outside`` entries) resolve against the
 directory of the file that names them. ``[safety]``, ``[backup]`` and
-``[task]`` are global-only: a project layer that defines any of them is
+``[subagent]`` are global-only: a project layer that defines any of them is
 rejected, so a checked-out repository can never grant itself permissions,
 switch off backups, or raise its own subagent budget and transcript retention.
 
@@ -38,15 +38,24 @@ from zenagent.config_fields import (
 from zenagent.config_fields import (
     unknown_section_keys as _unknown_section_keys,
 )
-from zenagent.limits import Limits, parse_limits
+from zenagent.limits import (
+    KNOB_BY_KEY,
+    SUBAGENT_KNOBS,
+    Limits,
+    coerce_value,
+    parse_limits,
+)
 from zenagent.providers.catalog import ProviderConfig, model_from_mapping
 from zenagent.types import AssistantMessage, Message, Usage
 
 __all__ = [
-    "DEFAULT_TASK_KEEP_TRANSCRIPTS",
-    "DEFAULT_TASK_MAX_TRANSCRIPT_BYTES",
-    "DEFAULT_TASK_MAX_TRANSCRIPT_FILE_BYTES",
-    "DEFAULT_TASK_TIMEOUT_S",
+    "DEFAULT_SUBAGENT_IDLE_TIMEOUT_S",
+    "DEFAULT_SUBAGENT_KEEP_TRANSCRIPTS",
+    "DEFAULT_SUBAGENT_MAX_TRANSCRIPT_BYTES",
+    "DEFAULT_SUBAGENT_MAX_TRANSCRIPT_FILE_BYTES",
+    "DEFAULT_SUBAGENT_RETRIES",
+    "DEFAULT_SUBAGENT_TIMEOUT_S",
+    "DEFAULT_SUBAGENT_WIND_DOWN_GRACE_S",
     "ContextGuard",
     "UserConfig",
     "apply_user_config",
@@ -83,28 +92,38 @@ _BACKUP_KEYS = frozenset({"enabled", "max_file_bytes", "keep_runs"})
 _DEFAULT_BACKUP_MAX_FILE_BYTES = 2 * 1024 * 1024
 _DEFAULT_BACKUP_KEEP_RUNS = 50
 
-#: Keys accepted inside ``[task]`` (subagent budgets, global-only).
-_TASK_KEYS = frozenset(
+#: Keys accepted inside ``[subagent]`` (watchdog, retry, retention; global-only).
+_SUBAGENT_KEYS = frozenset(knob.name for knob in SUBAGENT_KNOBS)
+#: Top-level sections that only the global config file may define.
+_GLOBAL_ONLY_SECTIONS = ("safety", "backup", "subagent", "limits")
+#: Known top-level keys/tables in ``config.toml``.
+_TOP_LEVEL_KEYS = frozenset(
     {
-        "timeout_s",
-        "keep_transcripts",
-        "max_transcript_bytes",
-        "max_transcript_file_bytes",
+        "default_model",
+        "providers",
+        "extensions",
+        "tools",
+        "safety",
+        "backup",
+        "subagent",
+        "memory",
+        "limits",
     }
 )
-#: ``[task]`` keys this release retired: accepted, ignored, warned about once.
-_TASK_RETIRED = frozenset({"max_turns", "max_cost"})
-#: Default subagent wall-clock budget, in seconds. Off by default: a run ends
-#: when the model stops, the provider fails, or the parent kills it — a clock
-#: cannot tell "slow" from "stuck", and the timeout it enforces used to discard
-#: work that was still progressing. Set it to a positive number for a fuse.
-DEFAULT_TASK_TIMEOUT_S = 0
+#: Default subagent idle-activity watchdog, in seconds (0 = disabled).
+DEFAULT_SUBAGENT_IDLE_TIMEOUT_S = 300
+#: Default subagent wall-clock budget, in seconds (0 = disabled).
+DEFAULT_SUBAGENT_TIMEOUT_S = 0
+#: Default graceful wind-down window after watchdog trips, in seconds.
+DEFAULT_SUBAGENT_WIND_DOWN_GRACE_S = 60
+#: Default automatic retry count for transient subagent failures.
+DEFAULT_SUBAGENT_RETRIES = 2
 #: Default subagent transcripts retained per session.
-DEFAULT_TASK_KEEP_TRANSCRIPTS = 64
+DEFAULT_SUBAGENT_KEEP_TRANSCRIPTS = 64
 #: Default total bytes of retained subagent transcripts per session.
-DEFAULT_TASK_MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024
+DEFAULT_SUBAGENT_MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024
 #: Default per-transcript cap; a larger transcript is cut and marked.
-DEFAULT_TASK_MAX_TRANSCRIPT_FILE_BYTES = 8 * 1024 * 1024
+DEFAULT_SUBAGENT_MAX_TRANSCRIPT_FILE_BYTES = 8 * 1024 * 1024
 
 _log = logging.getLogger(__name__)
 
@@ -227,48 +246,26 @@ def _choice(
     return value
 
 
-def _parse_task(table: dict, target: Path) -> tuple[int, int, int, int]:
-    """Parse a ``[task]`` table into the subagent budget fields."""
-    _unknown_section_keys(table, _TASK_KEYS | _TASK_RETIRED, "task", target)
-    for retired in sorted(_TASK_RETIRED & set(table)):
-        from zenagent.limits import warn_retired
-
-        warn_retired("subagents", retired)
-    timeout_s = table.get("timeout_s", DEFAULT_TASK_TIMEOUT_S)
-    if isinstance(timeout_s, bool) or not isinstance(timeout_s, int) or timeout_s < 0:
-        # 0 disables the wall-clock watchdog; anything negative is a typo.
-        raise ValueError(
-            f"config {target}: task.timeout_s must be a non-negative integer"
-        )
-    values = (
-        timeout_s,
-        _positive_int(
-            table, "keep_transcripts", DEFAULT_TASK_KEEP_TRANSCRIPTS, "task", target
-        ),
-        _positive_int(
-            table,
-            "max_transcript_bytes",
-            DEFAULT_TASK_MAX_TRANSCRIPT_BYTES,
-            "task",
-            target,
-        ),
-        _positive_int(
-            table,
-            "max_transcript_file_bytes",
-            DEFAULT_TASK_MAX_TRANSCRIPT_FILE_BYTES,
-            "task",
-            target,
-        ),
+def _parse_subagent(
+    table: dict, target: Path
+) -> tuple[int, int, int, int, int, int, int]:
+    """Parse a ``[subagent]`` table into the subagent budget fields."""
+    _unknown_section_keys(table, _SUBAGENT_KEYS, "subagent", target)
+    values = tuple(
+        int(coerce_value(KNOB_BY_KEY[f"subagent.{knob.name}"], table[knob.name], target))
+        if knob.name in table
+        else int(knob.default)
+        for knob in SUBAGENT_KNOBS
     )
-    if values[3] > values[2]:
+    if values[6] > values[5]:
         # A total budget smaller than one transcript would make retention
         # impossible: the store would either prune the file it just wrote or
         # keep the first file that lands (transcripts then pile up silently).
         raise ValueError(
-            f"config {target}: task.max_transcript_file_bytes "
-            f"({values[3]}) must not exceed task.max_transcript_bytes ({values[2]})"
+            f"config {target}: subagent.max_transcript_file_bytes "
+            f"({values[6]}) must not exceed subagent.max_transcript_bytes ({values[5]})"
         )
-    return values
+    return values  # type: ignore[return-value]
 
 
 def _parse_custom_providers(raw: object, target: Path) -> dict[str, ProviderConfig]:
@@ -362,16 +359,20 @@ class UserConfig:
     backup_max_file_bytes: int = _DEFAULT_BACKUP_MAX_FILE_BYTES
     #: number of backup runs kept per project
     backup_keep_runs: int = _DEFAULT_BACKUP_KEEP_RUNS
-    #: ``[task]``: provider requests a subagent may make before it is cut off
-    #: ``[task]``: wall-clock budget per subagent run, in seconds (0 = no watchdog)
-    task_timeout_s: int = DEFAULT_TASK_TIMEOUT_S
-    #: ``[task]``: spend cap per subagent run (None = uncapped)
-    #: ``[task]``: subagent transcripts retained per session
-    task_keep_transcripts: int = DEFAULT_TASK_KEEP_TRANSCRIPTS
-    #: ``[task]``: total bytes of retained subagent transcripts per session
-    task_max_transcript_bytes: int = DEFAULT_TASK_MAX_TRANSCRIPT_BYTES
-    #: ``[task]``: one transcript past this is cut and marked truncated
-    task_max_transcript_file_bytes: int = DEFAULT_TASK_MAX_TRANSCRIPT_FILE_BYTES
+    #: ``[subagent]``: idle-activity watchdog per subagent run, in seconds (0 = off)
+    subagent_idle_timeout_s: int = DEFAULT_SUBAGENT_IDLE_TIMEOUT_S
+    #: ``[subagent]``: wall-clock budget per subagent run, in seconds (0 = off)
+    subagent_timeout_s: int = DEFAULT_SUBAGENT_TIMEOUT_S
+    #: ``[subagent]``: graceful wind-down window after watchdog trips, in seconds
+    subagent_wind_down_grace_s: int = DEFAULT_SUBAGENT_WIND_DOWN_GRACE_S
+    #: ``[subagent]``: automatic retry attempts for transient subagent failures
+    subagent_retries: int = DEFAULT_SUBAGENT_RETRIES
+    #: ``[subagent]``: subagent transcripts retained per session
+    subagent_keep_transcripts: int = DEFAULT_SUBAGENT_KEEP_TRANSCRIPTS
+    #: ``[subagent]``: total bytes of retained subagent transcripts per session
+    subagent_max_transcript_bytes: int = DEFAULT_SUBAGENT_MAX_TRANSCRIPT_BYTES
+    #: ``[subagent]``: one transcript past this is cut and marked truncated
+    subagent_max_transcript_file_bytes: int = DEFAULT_SUBAGENT_MAX_TRANSCRIPT_FILE_BYTES
     #: ``[limits]``: prompt/loop budgets (global-only; see zenagent.limits)
     limits: Limits = field(default_factory=Limits)
 
@@ -380,7 +381,7 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
     """Read one config file; a missing file means "use the defaults".
 
     ``project_layer=True`` marks the committable ``<root>/.zenagent/config.toml``
-    layer: it may not set the global-only ``[safety]``/``[backup]``/``[task]``/
+    layer: it may not set the global-only ``[safety]``/``[backup]``/``[subagent]``/
     ``[limits]`` sections, so a repository can never grant itself permissions,
     raise its own subagent budgets, or resize the prompt budgets of the machine
     it was cloned onto.
@@ -395,9 +396,19 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
     for name in sorted(_RETIRED_SECTIONS & set(data)):
         _warn_retired_section(name)
 
-    global_only = [
-        name for name in ("safety", "backup", "task", "limits") if name in data
-    ]
+    unknown_top = set(data) - _TOP_LEVEL_KEYS - _RETIRED_SECTIONS
+    if unknown_top:
+        names = sorted(unknown_top)
+        field_names = ", ".join(
+            f"[{name}]" if isinstance(data[name], dict) else name for name in names
+        )
+        raise UnknownConfigField(
+            target=target,
+            field=field_names,
+            detail=f"unknown top-level entries {names}",
+        )
+
+    global_only = [name for name in _GLOBAL_ONLY_SECTIONS if name in data]
     if project_layer and global_only:
         listed = ", ".join(f"[{name}]" for name in global_only)
         raise ValueError(
@@ -472,11 +483,14 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         _section_table(data, "backup", target), target
     )
     (
-        task_timeout_s,
-        task_keep_transcripts,
-        task_max_transcript_bytes,
-        task_max_transcript_file_bytes,
-    ) = _parse_task(_section_table(data, "task", target), target)
+        subagent_idle_timeout_s,
+        subagent_timeout_s,
+        subagent_wind_down_grace_s,
+        subagent_retries,
+        subagent_keep_transcripts,
+        subagent_max_transcript_bytes,
+        subagent_max_transcript_file_bytes,
+    ) = _parse_subagent(_section_table(data, "subagent", target), target)
     memory_enabled = _parse_memory(_section_table(data, "memory", target), target)
     limits = parse_limits(data.get("limits"), target)
     return UserConfig(
@@ -493,10 +507,13 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         backup_enabled=backup_enabled,
         backup_max_file_bytes=backup_max_file_bytes,
         backup_keep_runs=backup_keep_runs,
-        task_timeout_s=task_timeout_s,
-        task_keep_transcripts=task_keep_transcripts,
-        task_max_transcript_bytes=task_max_transcript_bytes,
-        task_max_transcript_file_bytes=task_max_transcript_file_bytes,
+        subagent_idle_timeout_s=subagent_idle_timeout_s,
+        subagent_timeout_s=subagent_timeout_s,
+        subagent_wind_down_grace_s=subagent_wind_down_grace_s,
+        subagent_retries=subagent_retries,
+        subagent_keep_transcripts=subagent_keep_transcripts,
+        subagent_max_transcript_bytes=subagent_max_transcript_bytes,
+        subagent_max_transcript_file_bytes=subagent_max_transcript_file_bytes,
         limits=limits,
     )
 
@@ -543,10 +560,13 @@ def _merge_user_configs(base: UserConfig, override: UserConfig) -> UserConfig:
         backup_enabled=base.backup_enabled,
         backup_max_file_bytes=base.backup_max_file_bytes,
         backup_keep_runs=base.backup_keep_runs,
-        task_timeout_s=base.task_timeout_s,
-        task_keep_transcripts=base.task_keep_transcripts,
-        task_max_transcript_bytes=base.task_max_transcript_bytes,
-        task_max_transcript_file_bytes=base.task_max_transcript_file_bytes,
+        subagent_idle_timeout_s=base.subagent_idle_timeout_s,
+        subagent_timeout_s=base.subagent_timeout_s,
+        subagent_wind_down_grace_s=base.subagent_wind_down_grace_s,
+        subagent_retries=base.subagent_retries,
+        subagent_keep_transcripts=base.subagent_keep_transcripts,
+        subagent_max_transcript_bytes=base.subagent_max_transcript_bytes,
+        subagent_max_transcript_file_bytes=base.subagent_max_transcript_file_bytes,
         limits=base.limits,
     )
 
