@@ -11,7 +11,7 @@ from zenagent.app.views import ToolCallView
 def _task_card(call_id: str = "call-1", status: str = "running") -> ToolCallView:
     return ToolCallView(
         call_id=call_id,
-        name="task",
+        name="subagent",
         args_preview="",
         args={"name": "search"},
         status=status,  # type: ignore[arg-type]
@@ -66,18 +66,18 @@ def test_notify_fires_on_start_and_end():
 def test_tracker_shows_running_for_inflight_background_task(tmp_path):
     import asyncio
 
-    from zenagent.agent.subagents import SubagentStore
-    from zenagent.agent.subagents_runtime import close_task_manager, get_task_manager
     from zenagent.app.subagent_tracker import SubagentTracker
+    from zenagent.subagent.registry import close_subagent_manager, get_subagent_manager
+    from zenagent.subagent.store import SubagentStore
 
     async def scenario():
         # A background child pinned to this session has written only the
         # transcript header so far: the disk meta reads "interrupted", but the
-        # TaskManager knows the run is alive and the row must say running.
+        # SubagentManager knows the run is alive and the row must say running.
         session = tmp_path / "s.jsonl"
         SubagentStore(session).begin("call-1", "Research", "m")
 
-        manager = get_task_manager()
+        manager = get_subagent_manager()
         gate = asyncio.Event()
 
         def factory(_run):
@@ -85,7 +85,7 @@ def test_tracker_shows_running_for_inflight_background_task(tmp_path):
                 await gate.wait()
                 return "e", {}
 
-            return run
+            return run()
 
         run = manager.start("call-1", "Research", "m", factory)
 
@@ -96,7 +96,7 @@ def test_tracker_shows_running_for_inflight_background_task(tmp_path):
         assert [v.status for v in views] == ["running"]
 
         gate.set()
-        await manager.wait(run.task_id, timeout_s=5)
+        await manager.wait(run.subagent_id, timeout_s=5)
         # The recorder's finish hook writes the end line and emits the end
         # event to the tracker — same contract as the sync path.
         SubagentStore(session).finish(
@@ -107,6 +107,6 @@ def test_tracker_shows_running_for_inflight_background_task(tmp_path):
         )
         views = tracker.views([card], session_path=session)
         assert [v.status for v in views] == ["ok"]
-        await close_task_manager()
+        await close_subagent_manager()
 
     asyncio.run(scenario())

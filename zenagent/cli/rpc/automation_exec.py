@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -38,6 +39,7 @@ from zenagent.cli.rpc.slot_pool import (
     spawn_private_slot,
     take_warm_slot,
 )
+from zenagent.subagent.registry import KILL_GRACE_S, get_subagent_manager
 
 #: Re-exported under one name for ``warm_window`` and its tests.
 WARM_WINDOW_S = WARM_S
@@ -147,6 +149,83 @@ async def begin(
     return LiveRun(row=row, slot=slot, idle=idle, watchdog=None, stop=stop)
 
 
+async def _drain_owner_subagents(
+    runtime,
+    chat,
+    *,
+    deadline: float,
+    stop: asyncio.Event,
+    settle_grace_s: float,
+    stopped: bool,
+    timed_out: bool,
+) -> tuple[bool, bool]:
+    """Wait for or cancel owner-scoped in-flight subagents before slot restore."""
+    agent = getattr(runtime, "agent", None)
+    wake_owner = getattr(agent, "_wake_owner", None)
+    if wake_owner is None:
+        return stopped, timed_out
+    owner_id = wake_owner()
+    manager = get_subagent_manager()
+    grace = min(settle_grace_s, KILL_GRACE_S)
+
+    if not stopped and not timed_out:
+        while manager.has_running(owner_id) or chat.busy:
+            if stop.is_set():
+                stopped = True
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                timed_out = True
+                break
+            if manager.has_running(owner_id):
+                changed = asyncio.Event()
+
+                def _on_finish(_run: object, ev: asyncio.Event = changed) -> None:
+                    ev.set()
+
+                remove = manager.add_finish_hook(_on_finish)
+                wait_done = asyncio.create_task(changed.wait())
+                wait_stop = asyncio.create_task(stop.wait())
+                try:
+                    await asyncio.wait(
+                        {wait_done, wait_stop},
+                        timeout=remaining,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                finally:
+                    remove()
+                    for task in (wait_done, wait_stop):
+                        if not task.done():
+                            task.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await task
+                # Let any finish-hook wakeup schedule before checking chat.busy.
+                await asyncio.sleep(0)
+            elif chat.busy:
+                wait_idle = asyncio.create_task(chat.wait_for_idle())
+                wait_stop = asyncio.create_task(stop.wait())
+                try:
+                    await asyncio.wait(
+                        {wait_idle, wait_stop},
+                        timeout=remaining,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                finally:
+                    for task in (wait_idle, wait_stop):
+                        if not task.done():
+                            task.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await task
+
+    if (stopped or timed_out) and manager.has_running(owner_id):
+        await manager.cancel_for_owner(owner_id, grace_s=grace)
+    if (stopped or timed_out) and chat.busy:
+        chat.abort()
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(chat.wait_for_idle(), timeout=settle_grace_s)
+    return stopped, timed_out
+
+
 async def settle(
     host,
     live: LiveRun,
@@ -163,6 +242,7 @@ async def settle(
     """
     chat = live.slot.chat
     runtime = live.slot.runtime
+    deadline = time.monotonic() + timeout_s
     watchdog = asyncio.create_task(_sleep_then_abort(chat, timeout_s))
     stop_task = asyncio.create_task(live.stop.wait())
     try:
@@ -187,6 +267,16 @@ async def settle(
                 raise
         else:
             live.idle.result()  # surface a run that raised
+
+        stopped, timed_out = await _drain_owner_subagents(
+            runtime,
+            chat,
+            deadline=deadline,
+            stop=live.stop,
+            settle_grace_s=settle_grace_s,
+            stopped=stopped,
+            timed_out=timed_out,
+        )
 
         outcome = classify_outcome(
             runtime,

@@ -239,8 +239,10 @@ def recompose(runtime: Runtime) -> None:
         tools.append(build_memory_write_tool(runtime.memory_store))
     if runtime.todo_tool is not None:
         tools.append(runtime.todo_tool)
-    if runtime.task_tool is not None:
-        tools.append(runtime.task_tool)
+    if runtime.subagent_tools is not None:
+        tools.extend(
+            (runtime.subagent_tools.subagent, runtime.subagent_tools.control)
+        )
     if runtime.mcp is not None:
         mcp_tools = runtime.mcp.tool_defs()
         mcp_tools, folded = _fold_builtin_servers(runtime, mcp_tools)

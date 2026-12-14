@@ -332,3 +332,106 @@ async def test_a_read_only_run_cannot_write(tmp_path, monkeypatch, app_env):
     await settle(host, live, timeout_s=30, keep_warm_s=0, now=time.time)
     # After the round, the slot is back to a fresh-slot default (writable).
     assert live.slot.broker.gate.read_only is False or live.slot.key not in host.slots
+
+
+async def test_settle_waits_for_inflight_subagent_before_restoring_slot(
+    tmp_path, monkeypatch, app_env
+):
+    import asyncio
+    from zenagent.subagent.registry import close_subagent_manager, get_subagent_manager
+
+    host, live, _task = await _begin_a_round(tmp_path, monkeypatch, app_env)
+    await live.idle
+    owner_id = live.slot.runtime.agent._wake_owner()
+    manager = get_subagent_manager()
+    events: list[str] = []
+
+    orig_reset = live.slot.reset_settings
+    orig_unattended = live.slot.set_unattended
+
+    def tracked_reset(options):
+        events.append(f"reset:running={manager.has_running(owner_id)}")
+        return orig_reset(options)
+
+    def tracked_unattended(flag):
+        if flag is False:
+            events.append(f"unattended_off:running={manager.has_running(owner_id)}")
+        return orig_unattended(flag)
+
+    live.slot.reset_settings = tracked_reset
+    live.slot.set_unattended = tracked_unattended
+
+    gate = asyncio.Event()
+
+    def factory(_run):
+        async def _coro():
+            await gate.wait()
+            events.append("subagent_done")
+            return "ok", {"status": "ok"}
+
+        return _coro()
+
+    manager.start("call-auto-1", "worker", "m", factory, owner_id=owner_id)
+
+    async def _release_soon():
+        await asyncio.sleep(0.05)
+        gate.set()
+
+    releaser = asyncio.create_task(_release_soon())
+    try:
+        await settle(host, live, timeout_s=5, keep_warm_s=0, now=time.time)
+        assert events[0] == "subagent_done"
+        assert "reset:running=False" in events
+        assert "unattended_off:running=False" in events
+        assert events.index("subagent_done") < events.index("reset:running=False")
+        assert events.index("reset:running=False") < events.index("unattended_off:running=False")
+    finally:
+        await releaser
+        await close_subagent_manager()
+
+
+async def test_settle_cancels_inflight_subagent_on_timeout_before_restoring_slot(
+    tmp_path, monkeypatch, app_env
+):
+    import asyncio
+    from zenagent.subagent.registry import close_subagent_manager, get_subagent_manager
+
+    host, live, _task = await _begin_a_round(tmp_path, monkeypatch, app_env)
+    await live.idle
+    owner_id = live.slot.runtime.agent._wake_owner()
+    manager = get_subagent_manager()
+    events: list[str] = []
+
+    orig_reset = live.slot.reset_settings
+    orig_unattended = live.slot.set_unattended
+
+    def tracked_reset(options):
+        events.append(f"reset:running={manager.has_running(owner_id)}")
+        return orig_reset(options)
+
+    def tracked_unattended(flag):
+        if flag is False:
+            events.append(f"unattended_off:running={manager.has_running(owner_id)}")
+        return orig_unattended(flag)
+
+    live.slot.reset_settings = tracked_reset
+    live.slot.set_unattended = tracked_unattended
+
+    never = asyncio.Event()
+
+    def factory(_run):
+        async def _coro():
+            await never.wait()
+            return "ok", {"status": "ok"}
+
+        return _coro()
+
+    run = manager.start("call-auto-2", "worker", "m", factory, owner_id=owner_id)
+    try:
+        await settle(host, live, timeout_s=0.05, keep_warm_s=0, now=time.time, settle_grace_s=0.05)
+        assert run.status != "running"
+        assert manager.has_running(owner_id) is False
+        assert "reset:running=False" in events
+        assert "unattended_off:running=False" in events
+    finally:
+        await close_subagent_manager()

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from zenagent.agent.subagents import SubagentStore
 from zenagent.app.diff_preview import preview_diff
+from zenagent.subagent.store import SubagentStore
 from zenagent.types import (
     AssistantMessage,
     TextContent,
@@ -74,13 +74,13 @@ def _format_subagent_message(message) -> str:
     return str(type(message).__name__)
 
 
-def _handle_jobs_logs(argument: str, runtime, print_fn: PrintFn) -> None:
+def _handle_subagents_logs(argument: str, runtime, print_fn: PrintFn) -> None:
     store = SubagentStore(runtime.session.path)
     target = argument.strip()
     if not target:
         metas = store.list()
         if not metas:
-            print_fn("jobs logs: no subagent transcripts recorded in this session.")
+            print_fn("subagents logs: no subagent transcripts recorded in this session.")
             return
         print_fn("subagent transcripts:")
         for meta in metas[:20]:
@@ -91,7 +91,7 @@ def _handle_jobs_logs(argument: str, runtime, print_fn: PrintFn) -> None:
         return
     messages = store.load(target)
     if messages is None:
-        print_fn(f"jobs logs: unknown subagent id {target!r}")
+        print_fn(f"subagents logs: unknown subagent id {target!r}")
         return
     print_fn(f"=== subagent {target} ({len(messages)} messages) ===")
     for msg in messages:
@@ -171,9 +171,9 @@ async def handle_repl_local_slash(
     if name == "queue":
         await _handle_queue(argument, chat, print_fn)
         return True
-    if name == "jobs":
+    if name == "subagents":
         parts = argument.strip().split(None, 1)
         if parts and parts[0].lower() == "logs":
-            _handle_jobs_logs(parts[1] if len(parts) > 1 else "", runtime, print_fn)
+            _handle_subagents_logs(parts[1] if len(parts) > 1 else "", runtime, print_fn)
             return True
     return False

@@ -25,7 +25,6 @@ from zenagent.agent.session import (
     unique_session_path,
 )
 from zenagent.agent.session_refs import resolve_session_reference
-from zenagent.agent.subagents_runtime import SubagentObserver
 from zenagent.app import (
     browser_wiring,
     limits_apply,
@@ -68,7 +67,7 @@ _log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from zenagent.app.journal import SnapshotJournal
-    from zenagent.tools.task import TaskTool
+    from zenagent.subagent import SubagentObserver, SubagentTools
 from zenagent.limits import Limits
 from zenagent.llm_hints import HintCache
 from zenagent.mcp.manager import McpManager
@@ -162,8 +161,8 @@ class Runtime:
         #: Session files this process opened fresh (nothing was resumed). An
         #: unused one is removed at close instead of left in the listings.
         self._created_sessions: set[Path] = set()
-        #: Per-session task/subagent tool (read-only children share this model).
-        self.task_tool: TaskTool | None = None
+        #: Per-session subagent tools (subagent + subagent_control).
+        self.subagent_tools: SubagentTools | None = None
         #: The frontend that answers ``ask`` calls, installed after bootstrap
         #: (REPL reader, RPC server, the mounted TUI). None degrades gracefully.
         self.ask_handler: AskHandler | None = None
@@ -265,9 +264,9 @@ class Runtime:
         self.artifact_sink = build_artifact_sink(session.path)
         if self.todo_tool is not None:
             self.todo_tool.bind_session(session.path)
-        task_tool = getattr(self, "task_tool", None)
-        if task_tool is not None:
-            task_tool.bind_session(session.path)
+        subagent_tools = getattr(self, "subagent_tools", None)
+        if subagent_tools is not None:
+            subagent_tools.bind_session(session.path)
         agent = getattr(self, "agent", None)
         if agent is not None:
             agent.artifact_sink = self.artifact_sink

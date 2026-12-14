@@ -8,8 +8,8 @@ import weakref
 from collections.abc import Callable
 from pathlib import Path
 
+from zenagent.agent.background_result import subscribe_all_finish_hooks
 from zenagent.agent.session import Session
-from zenagent.agent.subagents import carry_task_dir
 from zenagent.app import compaction_chat, goal_chat
 from zenagent.app.attachments_state import Attachments
 from zenagent.app.compact import should_auto_compact
@@ -46,6 +46,8 @@ from zenagent.app.views import (
 )
 from zenagent.events import AbortToken, AgentEvent
 from zenagent.i18n import t
+from zenagent.subagent.registry import get_subagent_manager
+from zenagent.subagent.store import carry_subagent_dir
 from zenagent.tools.jobs import get_job_manager
 from zenagent.tools.todo import coerce_todo_phases, load_todo_phases
 from zenagent.types import ImageContent, Usage
@@ -58,11 +60,9 @@ MCP_PROMPT_GRACE_S = 2.0
 __all__ = ["ChatController"]
 
 
-def _inflight_task_ids() -> set[str]:
+def _inflight_subagent_ids() -> set[str]:
     """Call ids of background children still running (they pin their store)."""
-    from zenagent.agent.subagents_runtime import get_task_manager
-
-    return get_task_manager().running_call_ids()
+    return get_subagent_manager().running_call_ids()
 
 
 def _maybe_append_compaction_notice(
@@ -722,7 +722,7 @@ class ChatController:
         if prepared is None:
             return None
         text, new_session = prepared
-        carry_task_dir(old_path, new_session.path, skip=_inflight_task_ids())
+        carry_subagent_dir(old_path, new_session.path, skip=_inflight_subagent_ids())
         self.runtime.session = new_session
         todo_tool = getattr(self.runtime, "todo_tool", None)
         if todo_tool is not None:
@@ -898,14 +898,17 @@ class ChatController:
         changed = self._builder.apply(event)
         if (
             event.type in ("tool_execution_start", "tool_execution_end")
-            and event.tool_name == "task"
+            and event.tool_name == "subagent"
         ):
             self._subagents.invalidate_disk()
         if event.type == "tool_execution_end":
             # The ``tool_end`` record is the runtime's (so headless sessions
             # carry it too); here we only fold the same event into view state.
             details = dict(getattr(event.result, "details", None) or {})
-            if event.tool_name in ("task", "wait") and "subagent_cost" in details:
+            if (
+                event.tool_name in ("subagent", "subagent_control")
+                and "subagent_cost" in details
+            ):
                 self._subagents.add_spend(
                     float(details.get("subagent_cost") or 0.0),
                     int(details.get("subagent_tokens") or 0),
@@ -938,8 +941,7 @@ def _subscribe_wake_hooks(controller: ChatController) -> None:
     itself. Held weakly: a dropped controller is never woken by a job it no
     longer owns, and the hook outlives it harmlessly.
     """
-    from zenagent.agent.task_registry import get_task_manager
-    from zenagent.tools.jobs import get_job_manager
+    import zenagent.tools.jobs  # noqa: F401 - register jobs source
 
     reference = weakref.ref(controller)
 
@@ -948,8 +950,7 @@ def _subscribe_wake_hooks(controller: ChatController) -> None:
         if live is not None:
             _on_background_finished(live)
 
-    get_job_manager().add_finish_hook(on_finished)
-    get_task_manager().add_finish_hook(on_finished)
+    subscribe_all_finish_hooks(on_finished)
 
 
 def _on_background_finished(controller: ChatController) -> None:
