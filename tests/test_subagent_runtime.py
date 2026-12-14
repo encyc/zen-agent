@@ -236,3 +236,108 @@ async def test_run_child_inherits_retries_and_limits_and_reports_id_in_envelope(
     assert details["subagent_id"] == "sub_1"
     # CompactionNotice imported to verify event type compatibility if needed
     assert CompactionNotice is not None
+
+
+@pytest.mark.asyncio
+async def test_construct_child_mid_run_compaction_resets_context_guard_usage():
+    """After mid-run compaction on a child with high prior usage, next turn's transform_context does not prune."""
+    model = _dummy_model()
+    model.context_window = 1000
+    seen_message_counts: list[int] = []
+    compacted_calls = 0
+
+    async def compact_context(messages, _usage):
+        nonlocal compacted_calls
+        compacted_calls += 1
+        return [
+            messages[0],
+            _assistant_msg(tool_calls=[ToolCall(id="tc_prev", name="echo", arguments={})]),
+            ToolResultMessage(
+                tool_call_id="tc_prev",
+                tool_name="echo",
+                content=[TextContent(text="prev")],
+                is_error=False,
+                timestamp=1500,
+            ),
+            UserMessage(content="compacted summary", timestamp=2000),
+        ]
+
+    turn = 0
+
+    async def stream_fn(_model, messages, _tools, _options):
+        nonlocal turn
+        turn += 1
+        seen_message_counts.append(len(messages))
+        if turn == 1:
+            # First turn reports very high usage (95% of 1000 window) with a tool call
+            # so compaction runs after turn 1, and then turn 2 runs.
+            msg = AssistantMessage(
+                content=[ToolCall(id="tc_c1", name="echo", arguments={})],
+                provider="anthropic",
+                model="test-model",
+                usage=Usage(input=950, output=40),
+                stop_reason="tool_use",
+                timestamp=1000,
+            )
+            yield AssistantEvent(type="start", partial=msg)
+            yield AssistantEvent(type="done", reason="tool_use", partial=msg)
+        else:
+            msg = _assistant_msg(text="done after compact")
+            yield AssistantEvent(type="start", partial=msg)
+            yield AssistantEvent(type="done", reason="stop", partial=msg)
+
+    from zenagent.agent.protocol import AgentTool, ToolResultAgent
+
+    async def _echo(_cid, _args, _abort, _on_update=None):
+        return ToolResultAgent(content=[TextContent(text="ok")])
+
+    echo_tool = AgentTool(
+        name="echo",
+        description="echo",
+        parameters={"type": "object", "properties": {}},
+        execute=_echo,
+        approval="read",
+    )
+
+    child = construct_child(
+        model=model,
+        api_key="k",
+        thinking=None,
+        stream_fn=stream_fn,
+        system_prompt="sys",
+        child_tools=[echo_tool],
+        artifact_sink=None,
+        before_tool_call=None,
+        compact_context=compact_context,
+    )
+    await child.prompt("go")
+
+    assert compacted_calls == 1
+    # Turn 2 sees SystemMessage + 4 compacted messages (not pruned down)
+    assert seen_message_counts[1] == 5
+
+
+def test_subagent_recorder_snapshot_exposes_winding_down():
+    from zenagent.subagent.runtime import _SubagentRecorder
+    from zenagent.subagent.watchdog import SubagentWatchdog
+
+    watchdog = SubagentWatchdog(
+        idle_timeout_s=10.0,
+        wall_timeout_s=10.0,
+        wind_down_grace_s=1.0,
+        on_steer=lambda _m: None,
+        on_abort=lambda: None,
+    )
+    recorder = _SubagentRecorder(
+        store=SubagentStore(None),
+        call_id="c_snap",
+        name="snap",
+        model="anthropic/test-model",
+        messages=list,
+        on_update=None,
+        get_observer=lambda: None,
+        watchdog=watchdog,
+    )
+    assert recorder.snapshot()["winding_down"] is False
+    watchdog._state = "winding_down"
+    assert recorder.snapshot()["winding_down"] is True

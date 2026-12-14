@@ -258,21 +258,29 @@ class SubagentManager:
         run._task = asyncio.create_task(self._monitor(run, coro_factory(run)))
         return run
 
-    def find(self, ref: str) -> SubagentRun | None:
-        """Look up a run by ``sub_N`` id or ``call_id``."""
+    def find(self, ref: str, *, owner_id: str | None = None) -> SubagentRun | None:
+        """Look up a run by ``sub_N`` id or ``call_id``, optionally scoped to ``owner_id``."""
+        if not ref:
+            return None
+
+        def _owned(run: SubagentRun) -> bool:
+            return not owner_id or run.run_id in (owner_id, "")
+
         direct = self._runs.get(ref)
-        if direct is not None:
+        if direct is not None and _owned(direct):
             return direct
         for run in self._runs.values():
-            if run.call_id == ref:
+            if run.call_id == ref and _owned(run):
                 return run
         return None
 
-    def steer(self, ref: str, message: str) -> SubagentRun:
+    def steer(
+        self, ref: str, message: str, *, owner_id: str | None = None
+    ) -> SubagentRun:
         """Deliver a steering message to a running child."""
-        run = self.find(ref)
+        run = self.find(ref, owner_id=owner_id)
         if run is None:
-            raise UnknownSubagentError(ref, self.ids())
+            raise UnknownSubagentError(ref, self.ids(owner_id=owner_id))
         if run.status != "running":
             raise ValueError(
                 f"subagent {run.subagent_id!r} is not running (status={run.status})"
@@ -292,9 +300,10 @@ class SubagentManager:
         self._loop = asyncio.get_running_loop()
         if ref is None:
             return await self._wait_any(owner_id, timeout_s)
-        run = self.find(ref)
+        scope = owner_id or None
+        run = self.find(ref, owner_id=scope)
         if run is None:
-            raise UnknownSubagentError(ref, self.ids())
+            raise UnknownSubagentError(ref, self.ids(owner_id=scope))
         if run.status == "running":
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(
@@ -340,13 +349,17 @@ class SubagentManager:
         return None
 
     async def kill(
-        self, ref: str, *, grace_s: float = KILL_GRACE_S
+        self,
+        ref: str,
+        *,
+        grace_s: float = KILL_GRACE_S,
+        owner_id: str | None = None,
     ) -> SubagentRun:
         """Cooperatively stop a running child, cancelling hard after ``grace_s``."""
         self._loop = asyncio.get_running_loop()
-        run = self.find(ref)
+        run = self.find(ref, owner_id=owner_id)
         if run is None:
-            raise UnknownSubagentError(ref, self.ids())
+            raise UnknownSubagentError(ref, self.ids(owner_id=owner_id))
         if run.status != "running":
             run.delivered = True
             return run
@@ -416,9 +429,15 @@ class SubagentManager:
             run.call_id for run in self._runs.values() if run.status == "running"
         }
 
-    def ids(self) -> list[str]:
-        """All retained ``sub_N`` ids in start order."""
-        return list(self._runs)
+    def ids(self, *, owner_id: str | None = None) -> list[str]:
+        """All retained ``sub_N`` ids in start order, optionally scoped to ``owner_id``."""
+        if not owner_id:
+            return list(self._runs)
+        return [
+            sid
+            for sid, run in self._runs.items()
+            if run.run_id in (owner_id, "")
+        ]
 
     def list(self) -> list[SubagentRun]:
         """All retained runs in start order."""

@@ -149,9 +149,11 @@ class SubagentWatchdog:
 
         self._state = "winding_down"
         _cancel_other_task(self._idle_task)
-        self._on_steer(WIND_DOWN_PROMPT)
+        with contextlib.suppress(Exception):
+            self._on_steer(WIND_DOWN_PROMPT)
         if self._on_wind_down is not None:
-            self._on_wind_down()
+            with contextlib.suppress(Exception):
+                self._on_wind_down()
 
         grace_deadline = time.monotonic() + self._wind_down_grace_s
         if not await self._sleep_until(grace_deadline, "winding_down"):

@@ -186,6 +186,7 @@ def _build_subagent_tools(
                 api_key=live_key,
                 session_id=session_id_for(live_model),
                 stream_fn=stream_fn,
+                threshold=runtime.limits.compact_threshold,
                 usage_source="subagent",
                 preserve_goal_anchor=True,
             )

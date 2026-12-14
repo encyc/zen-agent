@@ -941,6 +941,7 @@ def _subscribe_wake_hooks(controller: ChatController) -> None:
     itself. Held weakly: a dropped controller is never woken by a job it no
     longer owns, and the hook outlives it harmlessly.
     """
+    import zenagent.subagent.registry
     import zenagent.tools.jobs  # noqa: F401 - register jobs source
 
     reference = weakref.ref(controller)

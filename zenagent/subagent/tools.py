@@ -104,12 +104,25 @@ def _elapsed(ms: int) -> str:
     return f"{minutes}m{seconds:02d}s" if minutes else f"{seconds}s"
 
 
+def _model_ref(model: Any) -> str:
+    if model is None:
+        return ""
+    provider = getattr(model, "provider", "") or ""
+    model_id = getattr(model, "id", "") or ""
+    if provider and model_id:
+        return f"{provider}/{model_id}"
+    return str(model_id)
+
+
 def _resolve_resume_target(
     ref: str,
     manager: SubagentManager,
     store: SubagentStore,
+    *,
+    owner_id: str = "",
 ) -> _ResumeTarget | ToolResultAgent:
-    run = manager.find(ref)
+    scope = owner_id or None
+    run = manager.find(ref, owner_id=scope)
     if run is not None:
         if run.status == "running":
             return _error(
@@ -157,7 +170,7 @@ def _resolve_resume_target(
             messages=sanitize_resumed_messages(loaded),
         )
 
-    known = ", ".join(manager.ids()) or "none"
+    known = ", ".join(manager.ids(owner_id=scope)) or "none"
     return _error(f"unknown subagent id {ref!r}; known subagents: {known}")
 
 
@@ -320,6 +333,8 @@ def _render_running_subagent(run: SubagentRun, waited_s: float) -> str:
         stats.append(f"{turns} turn" if turns == 1 else f"{turns} turns")
     if progress.get("tokens"):
         stats.append(f"{int(progress['tokens']):,} tokens")
+    if progress.get("winding_down"):
+        stats.append("winding down")
     if stats:
         lines.append("  " + " · ".join(stats))
     if progress.get("last_tool"):
@@ -406,7 +421,7 @@ def _control_steer(
     if not message:
         return _error("action='steer' requires non-empty message")
     try:
-        run = manager.steer(ref, message)
+        run = manager.steer(ref, message, owner_id=current_id() or None)
     except UnknownSubagentError as exc:
         known = ", ".join(exc.known) or "none"
         return _error(
@@ -436,7 +451,7 @@ async def _control_kill(
     if not ref:
         return _error("action='kill' requires id")
     try:
-        run = await manager.kill(ref)
+        run = await manager.kill(ref, owner_id=current_id() or None)
     except UnknownSubagentError as exc:
         known = ", ".join(exc.known) or "none"
         return _error(
@@ -484,7 +499,8 @@ async def _control_wait(
     if aborted:
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await wait_task
-        known = ", ".join(manager.ids()) or "none"
+        known_ids = manager.ids(owner_id=current_id() or None)
+        known = ", ".join(known_ids) or "none"
         return ToolResultAgent(
             content=[
                 TextContent(
@@ -494,7 +510,7 @@ async def _control_wait(
                     )
                 )
             ],
-            details={"aborted": True, "subagent_ids": manager.ids()},
+            details={"aborted": True, "subagent_ids": known_ids},
         )
     try:
         run = await wait_task
@@ -582,7 +598,7 @@ def _spawn_schema(subagent_profiles: Mapping[str, Any] | None) -> dict[str, Any]
             },
             "model": {
                 "type": "string",
-                "description": "Optional model override (id or provider/id).",
+                "description": "Optional model override (provider/model-id).",
             },
             "worktree": {
                 "type": "boolean",
@@ -743,7 +759,9 @@ def build_subagent_tools(
         resume_ref = str(args.get("resume") or "").strip()
         resume_target: _ResumeTarget | None = None
         if resume_ref:
-            resolved = _resolve_resume_target(resume_ref, manager, store)
+            resolved = _resolve_resume_target(
+                resume_ref, manager, store, owner_id=current_id()
+            )
             if isinstance(resolved, ToolResultAgent):
                 return resolved
             resume_target = resolved
@@ -790,15 +808,21 @@ def build_subagent_tools(
             return prep
 
         live_parent_model = _live(model)
+        live_parent_ref = _model_ref(live_parent_model)
         model_override = str(args.get("model") or "").strip()
         if (
             not model_override
             and resume_target is not None
             and resume_target.model_id
-            and resume_target.model_id != live_parent_model.id
             and resolve_model is not None
         ):
-            model_override = resume_target.model_id
+            same_model = (
+                resume_target.model_id == live_parent_ref
+                if "/" in resume_target.model_id
+                else resume_target.model_id == getattr(live_parent_model, "id", "")
+            )
+            if not same_model:
+                model_override = resume_target.model_id
 
         available = _live(live_tools) if live_tools is not None else base_tools
         wt_root = prep.lease.path if prep.lease is not None else prep.readonly_root
@@ -863,7 +887,7 @@ def build_subagent_tools(
                     "duration_ms": 0,
                     "cost": 0.0,
                     "tokens": 0,
-                    "model": spec.model.id,
+                    "model": _model_ref(spec.model),
                 },
             )
 
@@ -888,7 +912,7 @@ def build_subagent_tools(
             run = manager.start(
                 tool_call_id,
                 name,
-                spec.model.id,
+                _model_ref(spec.model),
                 lambda r: _dispatch_child(
                     lease=prep.lease,
                     run=r,
@@ -922,7 +946,7 @@ def build_subagent_tools(
                     "subagent_id": run.subagent_id,
                     "name": name,
                     "dispatched": True,
-                    "model": spec.model.id,
+                    "model": _model_ref(spec.model),
                     **({"profile": spec.profile_id} if spec.profile_id else {}),
                     **({"resumed_from": resumed_from} if resumed_from else {}),
                 },
@@ -931,7 +955,7 @@ def build_subagent_tools(
         run = manager.register_sync(
             tool_call_id,
             name,
-            spec.model.id,
+            _model_ref(spec.model),
             profile_id=spec.profile_id,
             delegation_depth=depth if depth is not None else 1,
         )

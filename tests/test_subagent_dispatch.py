@@ -147,7 +147,7 @@ async def test_task_returns_an_envelope_and_child_cost():
     assert tool.execution_mode == "parallel"
 
 
-async def test_child_only_gets_read_only_tools_and_never_task_itself():
+async def test_child_only_gets_read_only_tools_and_never_subagent_itself():
     stream = ChildStream()
     tool = _tool(stream)
     await tool.execute("t1", {"prompt": "go"})
@@ -155,7 +155,7 @@ async def test_child_only_gets_read_only_tools_and_never_task_itself():
     child_tools = set(stream.tools_seen[0])
     assert child_tools <= {"read_file", "read_image", "glob", "grep", "list_dir", "web_search", "fetch"}
     assert "write_file" not in child_tools and "bash" not in child_tools
-    assert "task" not in child_tools
+    assert "subagent" not in child_tools and "subagent_control" not in child_tools
 
 
 async def test_auto_child_mirrors_the_parent_but_never_the_denylist():
@@ -372,8 +372,8 @@ async def test_child_follows_a_live_model_switch():
     second_result = await tool.execute("t2", {"prompt": "b"})
 
     assert stream.models_seen == ["child-model", "second-model"]
-    assert first_result.details["model"] == "child-model"
-    assert second_result.details["model"] == "second-model"
+    assert first_result.details["model"] == "test/child-model"
+    assert second_result.details["model"] == "test/second-model"
 
 
 async def test_envelope_body_cannot_spoof_the_closing_tag():
@@ -746,7 +746,7 @@ async def test_task_model_arg_resolves_provider_model():
 
     assert not result.is_error
     assert stream.models_seen == ["second-model"]
-    assert result.details["model"] == "second-model"
+    assert result.details["model"] == "other/second-model"
 
 
 async def test_task_model_arg_unknown_fails_fast_without_running_a_child():

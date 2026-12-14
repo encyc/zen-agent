@@ -250,3 +250,29 @@ async def test_stop_before_start_and_double_stop_are_safe():
 
     await watchdog.stop()
     assert watchdog.state == "stopped"
+
+
+async def test_wall_loop_suppresses_callback_exceptions_and_still_hard_aborts():
+    aborted = asyncio.Event()
+
+    def failing_steer(_msg: str) -> None:
+        raise RuntimeError("steer boom")
+
+    def failing_wind_down() -> None:
+        raise RuntimeError("wind_down boom")
+
+    watchdog = SubagentWatchdog(
+        idle_timeout_s=1.0,
+        wall_timeout_s=0.02,
+        wind_down_grace_s=0.03,
+        on_steer=failing_steer,
+        on_abort=aborted.set,
+        on_wind_down=failing_wind_down,
+    )
+    watchdog.start()
+    try:
+        await asyncio.wait_for(aborted.wait(), timeout=1.0)
+        assert watchdog.state == "aborted_wall"
+        assert watchdog.stop_reason == "timeout"
+    finally:
+        await watchdog.stop()

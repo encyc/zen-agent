@@ -516,3 +516,44 @@ async def test_kill_unknown_id_raises_with_the_known_list():
     assert caught.value.known == []
 
 
+@pytest.mark.asyncio
+async def test_owner_id_scopes_find_steer_kill_wait_and_ids():
+    manager = SubagentManager()
+    gate = asyncio.Event()
+
+    async def worker(_run: SubagentRun) -> tuple[str, dict]:
+        await gate.wait()
+        return "ok", {"status": "ok"}
+
+    with active_run.bind("owner-A"):
+        run_a = manager.start("call-a", "A", "p/m", lambda r: worker(r))
+    with active_run.bind("owner-B"):
+        run_b = manager.start("call-b", "B", "p/m", lambda r: worker(r))
+
+    try:
+        assert manager.find("") is None
+        assert manager.find(run_a.subagent_id, owner_id="owner-A") is run_a
+        assert manager.find(run_a.subagent_id, owner_id="owner-B") is None
+        assert manager.find("call-a", owner_id="owner-B") is None
+        assert manager.ids(owner_id="owner-A") == [run_a.subagent_id]
+        assert manager.ids(owner_id="owner-B") == [run_b.subagent_id]
+
+        with pytest.raises(UnknownSubagentError) as steer_err:
+            manager.steer(run_a.subagent_id, "hi", owner_id="owner-B")
+        assert steer_err.value.known == [run_b.subagent_id]
+
+        with pytest.raises(UnknownSubagentError) as wait_err:
+            await manager.wait(run_a.subagent_id, owner_id="owner-B", timeout_s=0.05)
+        assert wait_err.value.known == [run_b.subagent_id]
+
+        with pytest.raises(UnknownSubagentError) as kill_err:
+            await manager.kill(run_a.subagent_id, owner_id="owner-B")
+        assert kill_err.value.known == [run_b.subagent_id]
+    finally:
+        gate.set()
+        await asyncio.gather(
+            manager.wait(run_a.subagent_id, timeout_s=2.0),
+            manager.wait(run_b.subagent_id, timeout_s=2.0),
+        )
+
+

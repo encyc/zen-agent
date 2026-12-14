@@ -118,6 +118,16 @@ def _files_touched(messages: list[Message]) -> list[str]:
     return list(seen)
 
 
+def _model_ref(model: Any) -> str:
+    if model is None:
+        return ""
+    provider = getattr(model, "provider", "") or ""
+    model_id = getattr(model, "id", "") or ""
+    if provider and model_id:
+        return f"{provider}/{model_id}"
+    return str(model_id)
+
+
 def _status_for(child: Agent) -> str:
     termination = child.termination
     if termination == "aborted":
@@ -284,6 +294,9 @@ class _SubagentRecorder:
             "last_text": _final_text(messages)[:400],
             "cost": cost,
             "tokens": tokens,
+            "winding_down": (
+                self._watchdog.winding_down if self._watchdog is not None else False
+            ),
             "transcript": self._store.path_for(self._call_id) or "",
         }
 
@@ -454,7 +467,7 @@ async def run_child(
         store=store,
         call_id=call_id,
         name=name,
-        model=getattr(child.model, "id", "") or "",
+        model=_model_ref(child.model),
         messages=lambda: child.messages,
         on_update=on_update,
         get_observer=observer_src,
@@ -524,7 +537,7 @@ async def run_child(
         "duration_ms": duration_ms,
         "cost": cost,
         "tokens": tokens,
-        "model": getattr(child.model, "id", "") or "",
+        "model": _model_ref(child.model),
         "termination": child.termination,
         "reason": reason,
         "turns": turns,

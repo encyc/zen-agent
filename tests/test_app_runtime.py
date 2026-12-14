@@ -480,7 +480,7 @@ async def test_subagent_follows_the_switched_provider(runtime_factory, monkeypat
 
     result = await runtime.subagent_tools.subagent.execute("c1", {"prompt": "probe", "name": "Probe"})
 
-    assert result.details["model"] == "deepseek-v4-pro"
+    assert result.details["model"] == "opencode-go/deepseek-v4-pro"
     assert seen[-1] == ("opencode-go", "deepseek-v4-pro")
 
 

@@ -744,3 +744,89 @@ async def test_async_worktree_cancel_preserves_worktree_meta(tmp_path):
     assert Path(meta.worktree_path).is_dir()
     assert meta.worktree_branch
     assert meta.worktree_base_sha
+
+
+async def test_resume_inherits_provider_qualified_child_model(tmp_path: Path):
+    parent_model = _model("parent-model")
+    other_model = Model(
+        id="other-model",
+        provider="other",
+        api="openai-completions",
+        base_url="https://other.test/v1",
+        context_window=10_000,
+        max_tokens=1_000,
+        reasoning=False,
+        cost=Cost(input=0.0, output=0.0),
+        compat=CompatFlags(),
+    )
+    seen_models: list[str] = []
+    resolved_refs: list[str] = []
+
+    async def stream_fn(model, _messages, _tools, _options):
+        seen_models.append(f"{model.provider}/{model.id}")
+        msg = AssistantMessage(
+            content=[TextContent(text="ok")],
+            provider=model.provider,
+            model=model.id,
+            usage=Usage(),
+            stop_reason="stop",
+            timestamp=1,
+        )
+        yield AssistantEvent(type="start", partial=msg)
+        yield AssistantEvent(type="done", reason="stop", partial=msg)
+
+    def resolve_model(raw: str) -> tuple[Model, str]:
+        resolved_refs.append(raw)
+        if raw == "other/other-model":
+            return other_model, "other-key"
+        raise ValueError(f"unknown model {raw!r}; use provider/model")
+
+    session_path = tmp_path / "session.jsonl"
+    session_path.write_text("", encoding="utf-8")
+    bundle = build_subagent_tools(
+        model=parent_model,
+        base_tools=[_read_tool()],
+        stream_fn=stream_fn,
+        get_config=lambda: SubagentRuntimeConfig(),
+        resolve_model=resolve_model,
+        session_path=session_path,
+    )
+
+    first = await bundle.subagent.execute(
+        "call_model_1",
+        {"prompt": "first", "model": "other/other-model"},
+        None,
+    )
+    assert not first.is_error
+    assert first.details["model"] == "other/other-model"
+
+    resumed = await bundle.subagent.execute(
+        "call_model_2",
+        {"prompt": "continue", "resume": first.details["subagent_id"]},
+        None,
+    )
+    assert not resumed.is_error
+    assert resumed.details["model"] == "other/other-model"
+    assert seen_models == ["other/other-model", "other/other-model"]
+    assert resolved_refs == ["other/other-model", "other/other-model"]
+
+
+def test_render_running_subagent_surfaces_winding_down():
+    from zenagent.subagent.registry import SubagentRun
+    from zenagent.subagent.tools import _render_running_subagent
+
+    run = SubagentRun(
+        subagent_id="sub_1",
+        call_id="c1",
+        name="worker",
+        model_id="test/child-model",
+        started_at=0.0,
+        _snapshot=lambda: {
+            "duration_ms": 5000,
+            "turns": 2,
+            "tokens": 1200,
+            "winding_down": True,
+        },
+    )
+    rendered = _render_running_subagent(run, 10.0)
+    assert "winding down" in rendered
