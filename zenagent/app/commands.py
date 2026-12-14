@@ -22,6 +22,7 @@ from zenagent.app.modes import describe_modes
 from zenagent.app.restore import run_restore_command
 from zenagent.app.runtime import Runtime
 from zenagent.app.sessions import SessionManager
+from zenagent.app.subagent_commands import run_subagents_command
 from zenagent.i18n import LANGUAGE_CHOICES, t
 
 __all__ = [
@@ -819,6 +820,12 @@ async def _jobs(services: AppServices, argument: str) -> CommandResult:
     return CommandResult(message=await run_jobs_command(argument))
 
 
+@_command("subagents")
+async def _subagents(services: AppServices, argument: str) -> CommandResult:
+    """List running subagents, or steer/kill one with ``/subagents``."""
+    return CommandResult(message=await run_subagents_command(argument))
+
+
 @_command("copy")
 async def _copy(services: AppServices, argument: str) -> CommandResult:
     """Copy the argument (or the last answer, or link <n> of it) to the clipboard."""
@@ -1055,6 +1062,7 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _theme,
         _lang,
         _jobs,
+        _subagents,
         _copy,
         _urls,
         _open,

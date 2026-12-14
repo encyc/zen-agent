@@ -124,7 +124,7 @@ class RuntimeLike(Protocol):
     auto_titler: Any
     ask_tool: Any
     todo_tool: Any
-    task_tool: Any
+    subagent_tools: Any
     tool_registry: Any
     artifact_sink: Any
     subagent_observer: Any

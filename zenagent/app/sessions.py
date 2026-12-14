@@ -26,11 +26,12 @@ from zenagent.agent.session import (
     set_session_title,
     truncate_last_turn,
 )
-from zenagent.agent.subagents import carry_task_dir, trash_task_dir
 from zenagent.app import records
 from zenagent.app.runtime import Runtime
 from zenagent.export import export_session
 from zenagent.i18n import t
+from zenagent.subagent.registry import get_subagent_manager
+from zenagent.subagent.store import carry_subagent_dir, trash_subagent_dir
 
 __all__ = [
     "SessionEntry",
@@ -40,11 +41,9 @@ __all__ = [
 ]
 
 
-def _inflight_task_ids() -> set[str]:
+def _inflight_subagent_ids() -> set[str]:
     """Call ids of background children still running (they pin their store)."""
-    from zenagent.agent.subagents_runtime import get_task_manager
-
-    return get_task_manager().running_call_ids()
+    return get_subagent_manager().running_call_ids()
 
 
 def _same_directory(one: Path, two: Path) -> bool:
@@ -155,7 +154,7 @@ def fork_saved_session(path: Path, *, root: Path | str | None = None) -> Path:
     ):
         target.append_meta(record)
     # Historical subagent transcripts follow the history they describe.
-    carry_task_dir(source, target.path, skip=_inflight_task_ids())
+    carry_subagent_dir(source, target.path, skip=_inflight_subagent_ids())
     return target.path
 
 
@@ -460,7 +459,7 @@ class SessionManager:
             root=self.runtime.root,
         )
         # The truncated history keeps its subagent transcripts.
-        carry_task_dir(source, new_path, skip=_inflight_task_ids())
+        carry_subagent_dir(source, new_path, skip=_inflight_subagent_ids())
         self.runtime.session = records.open_session(new_path, cwd=self.runtime.root)
         return dropped, new_path
 
@@ -479,7 +478,7 @@ class SessionManager:
             if destination.exists():
                 destination = trash / f"{target.stem}-{time.strftime('%H%M%S')}.jsonl"
             target.replace(destination)
-        trash_task_dir(target, trash)
+        trash_subagent_dir(target, trash)
         if self.runtime.session.path == target:
             self.runtime.use_new_session()
             self.runtime.agent.replace_messages([])

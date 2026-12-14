@@ -20,6 +20,7 @@ from zenagent.clock import now_ms
 from zenagent.events import Aborted, AbortToken
 from zenagent.prompts import compact_result, compose_compact
 from zenagent.prompts.registry import read_block
+from zenagent.providers.catalog import Model
 from zenagent.providers.limits import estimate_text_tokens
 from zenagent.providers.registry import StreamFn, safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
@@ -40,6 +41,7 @@ __all__ = [
     "KEEP_RECENT_TOKENS",
     "compact",
     "compact_in_run",
+    "compact_messages_in_memory",
     "manual_keep_recent",
     "maybe_auto_compact",
     "should_auto_compact",
@@ -234,6 +236,107 @@ async def maybe_auto_compact(
     return path
 
 
+async def _summarize(
+    summarize_source: list[Message],
+    *,
+    previous: str | None,
+    model: Model | None,
+    api_key: str,
+    session_id: str | None,
+    stream_fn: StreamFn | None,
+    abort: AbortToken | None,
+    usage_source: str,
+    preserve_goal_anchor: bool = False,
+) -> tuple[str, str | None]:
+    """Run the summarizer model call and return ``(summary_text, error_message)``."""
+    transcript = _render_transcript(summarize_source)
+    now = now_ms()
+    system_prompt, user_prompt = compose_compact(
+        transcript, previous_summary=previous
+    )
+    if preserve_goal_anchor and previous is None:
+        user_prompt = (
+            "重要指令：请在摘要中务必原样保留原始任务目标、文件范围约束以及已修改文件清单。\n\n"
+            + user_prompt
+        )
+    request: list[Message] = [
+        SystemMessage(content=system_prompt, timestamp=now),
+        UserMessage(content=user_prompt, timestamp=now),
+    ]
+    # The summarizer is a second caller of the provider, not a special case: it
+    # must carry the session id the loop sends, or a gateway that routes on it
+    # (opencode-go) refuses the request with a 400 while every normal turn works.
+    options = StreamOptions(
+        api_key=api_key,
+        thinking=None,
+        session_id=session_id,
+        abort=abort,
+    )
+    fn = stream_fn or stream_fn_for(model)
+    summary = ""
+    error: str | None = None
+    with usage_scope(source=usage_source):
+        async for event in safe_stream(fn, model, request, [], options):
+            if event.type in ("done", "error"):
+                summary = "".join(
+                    block.text
+                    for block in event.partial.content
+                    if isinstance(block, TextContent)
+                )
+                error = event.partial.error_message
+    return summary, error
+
+
+async def compact_messages_in_memory(
+    messages: list[Message],
+    usage: Usage | None,
+    *,
+    model: Model,
+    api_key: str,
+    session_id: str | None = None,
+    stream_fn: StreamFn | None = None,
+    threshold: float = AUTO_COMPACT_THRESHOLD,
+    keep_recent_tokens: int = KEEP_RECENT_TOKENS,
+    abort: AbortToken | None = None,
+    usage_source: str = "compact",
+    preserve_goal_anchor: bool = False,
+) -> tuple[UserMessage, list[Message]] | None:
+    """Compact ``messages`` in memory without touching any session file.
+
+    Returns ``(summary_msg, tail)`` when compacted, or ``None`` when below
+    threshold, aborted, failed, or nothing compactable exists.
+    """
+    if abort is not None and abort.aborted:
+        return None
+    if not messages or not should_auto_compact(
+        usage, model_window_of(model), threshold
+    ):
+        return None
+    previous = _previous_summary(messages)
+    cut = _choose_cut(messages, keep_recent_tokens, floor=2 if previous else 1)
+    head, tail = messages[:cut], messages[cut:]
+    summarize_source = head[1:] if previous is not None else head
+    if not summarize_source:
+        return None
+    summary, error = await _summarize(
+        summarize_source,
+        previous=previous,
+        model=model,
+        api_key=api_key,
+        session_id=session_id,
+        stream_fn=stream_fn,
+        abort=abort,
+        usage_source=usage_source,
+        preserve_goal_anchor=preserve_goal_anchor,
+    )
+    if (abort is not None and abort.aborted) or error or not summary.strip():
+        return None
+    summary_msg = UserMessage(
+        content=compact_result(summary.strip()), timestamp=now_ms()
+    )
+    return summary_msg, tail
+
+
 async def compact_in_run(
     messages: list[Message],
     usage: Usage | None,
@@ -250,55 +353,27 @@ async def compact_in_run(
     Returns the compacted ``[summary, *tail]`` view to swap into ``state.messages``
     or ``None`` when below threshold, aborted, or nothing compactable exists.
     """
-    if abort is not None and abort.aborted:
+    if agent.model is None:
         return None
-    if not messages or not should_auto_compact(
-        usage, model_window_of(agent.model), threshold
-    ):
-        return None
-    tokens_before = (usage.input + usage.cache_read) if usage is not None else 0
-    previous = _previous_summary(messages)
-    cut = _choose_cut(messages, keep_recent_tokens, floor=2 if previous else 1)
-    head, tail = messages[:cut], messages[cut:]
-    summarize_source = head[1:] if previous is not None else head
-    if not summarize_source:
-        return None
-    transcript = _render_transcript(summarize_source)
-    now = now_ms()
-    system_prompt, user_prompt = compose_compact(
-        transcript, previous_summary=previous
-    )
-    request: list[Message] = [
-        SystemMessage(content=system_prompt, timestamp=now),
-        UserMessage(content=user_prompt, timestamp=now),
-    ]
-    options = StreamOptions(
+    compacted = await compact_messages_in_memory(
+        messages,
+        usage,
+        model=agent.model,
         api_key=agent.api_key,
-        thinking=None,
         session_id=agent.session_id,
+        stream_fn=stream_fn or agent.stream_fn,
+        threshold=threshold,
+        keep_recent_tokens=keep_recent_tokens,
         abort=abort,
     )
-    fn = stream_fn or agent.stream_fn or stream_fn_for(agent.model)
-    summary = ""
-    error: str | None = None
-    with usage_scope(source="compact"):
-        async for event in safe_stream(fn, agent.model, request, [], options):
-            if event.type in ("done", "error"):
-                summary = "".join(
-                    block.text
-                    for block in event.partial.content
-                    if isinstance(block, TextContent)
-                )
-                error = event.partial.error_message
-    if (abort is not None and abort.aborted) or error or not summary.strip():
+    if compacted is None:
         return None
+    summary_msg, tail = compacted
+    tokens_before = (usage.input + usage.cache_read) if usage is not None else 0
     if session.path.exists():
         set_session_title(session.path, session_title(session.path))
     session.append_meta(
         records.compaction(tokens_before, reason="auto_mid_run", kept=len(tail))
-    )
-    summary_msg = UserMessage(
-        content=compact_result(summary.strip()), timestamp=now_ms()
     )
     await session.append(summary_msg)
     for kept_message in tail:
@@ -350,41 +425,20 @@ async def compact(
         raise ValueError(
             "nothing to compact: nothing new since the last summary"
         )
-    transcript = _render_transcript(summarize_source)
-    now = now_ms()
-    system_prompt, user_prompt = compose_compact(
-        transcript, previous_summary=previous
-    )
-    request: list[Message] = [
-        SystemMessage(content=system_prompt, timestamp=now),
-        UserMessage(content=user_prompt, timestamp=now),
-    ]
-    # The summarizer is a second caller of the provider, not a special case: it
-    # must carry the session id the loop sends, or a gateway that routes on it
-    # (opencode-go) refuses the request with a 400 while every normal turn works.
     # ``abort`` is the caller's own token: compaction is not a run, so it must
     # never inherit the run's (that one is minted per turn and already spent).
     # A manual /compact on a large transcript spends tens of seconds here, and
     # the frontend's Esc has to be able to stop it.
-    options = StreamOptions(
+    summary, error = await _summarize(
+        summarize_source,
+        previous=previous,
+        model=agent.model,
         api_key=agent.api_key,
-        thinking=None,
         session_id=agent.session_id,
+        stream_fn=stream_fn or agent.stream_fn,
         abort=abort,
+        usage_source="compact",
     )
-    fn = stream_fn or agent.stream_fn or stream_fn_for(agent.model)
-
-    summary = ""
-    error: str | None = None
-    with usage_scope(source="compact"):
-        async for event in safe_stream(fn, agent.model, request, [], options):
-            if event.type in ("done", "error"):
-                summary = "".join(
-                    block.text
-                    for block in event.partial.content
-                    if isinstance(block, TextContent)
-                )
-                error = event.partial.error_message
     # ``safe_stream`` folds an aborted transport into a terminal error event;
     # re-raise the cancellation so callers can tell it apart from a failure
     # (nothing is written either way).

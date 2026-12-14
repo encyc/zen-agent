@@ -70,7 +70,8 @@ READ_ONLY_TOOLS = frozenset(
         "read_skill",
         "wait",
         "ask",
-        "task",
+        "subagent",
+        "subagent_control",
     }
 )
 

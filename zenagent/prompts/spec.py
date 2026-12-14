@@ -24,7 +24,7 @@ __all__ = [
 
 #: Bumped whenever block content changes; recorded in eval reports and the
 #: prompt CHANGELOG.
-PROMPT_VERSION = "2026-12-08.1"
+PROMPT_VERSION = "2026-12-14.1"
 
 CacheClass = Literal["stable", "session", "volatile"]
 
@@ -55,10 +55,9 @@ BLOCKS: dict[str, BlockSpec] = {
         path="system/environment.md",
         version=PROMPT_VERSION,
         cache_class="stable",
-        # 240 -> 244: the block renders the tool roster, so a twelfth builtin
-        # (read_image, 2026-11-28.2) grows the rendered text by its name's
-        # length; the ceiling tracks the roster, not a prose change.
-        budget_chars=244,
+        # 244 -> 270: replacing `task` with `subagent, subagent_control` in the
+        # rendered tool roster grows the environment block by 22 chars.
+        budget_chars=270,
         required_vars=("cwd", "tool_list"),
     ),
     "system.tool_policy": BlockSpec(
@@ -154,9 +153,9 @@ BLOCKS: dict[str, BlockSpec] = {
         budget_chars=1600,
         required_vars=("previous_summary", "transcript"),
     ),
-    "task_child_system": BlockSpec(
-        id="task_child_system",
-        path="task_child_system.md",
+    "subagent_child_system": BlockSpec(
+        id="subagent_child_system",
+        path="subagent_child_system.md",
         version=PROMPT_VERSION,
         cache_class="stable",
         budget_chars=1100,
@@ -242,7 +241,8 @@ TOOL_BLOCK_NAMES: tuple[str, ...] = (
     "web_search",
     "fetch",
     "todo",
-    "task",
+    "subagent",
+    "subagent_control",
     "read_skill",
     "list_sessions",
     "search_sessions",

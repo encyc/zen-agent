@@ -594,3 +594,194 @@ async def test_compact_sends_no_abort_token_because_no_run_owns_it(
     session = live_session(agent, isolated_sessions)
     await compact(agent, session, reason="manual")
     assert seen[0].abort is None
+
+
+async def test_compact_messages_in_memory_does_not_require_session_and_preserves_usage_source(
+    isolated_sessions,
+):
+    from zenagent.app.compact import compact_messages_in_memory
+    from zenagent.usage_hook import register_usage_sink
+
+    seen_requests: list[list] = []
+    usage_records: list = []
+    unregister = register_usage_sink(usage_records.append)
+
+    async def stream(model_, messages, tools, options):
+        seen_requests.append(list(messages))
+        partial = AssistantMessage(
+            content=[TextContent(text="子代理摘要内容")],
+            provider="test",
+            model="m",
+            usage=Usage(input=120, output=30),
+            stop_reason="stop",
+            timestamp=int(time.time()),
+        )
+        yield AssistantEvent(type="done", partial=partial, reason="stop")
+
+    m = model()
+    m.context_window = 1000
+    messages = [
+        UserMessage(
+            content="TASK_ANCHOR: refactor module X only under zenagent/app/",
+            timestamp=1,
+        ),
+        _assistant("step 1 " + "a" * 2000, 2),
+        UserMessage(content="recent follow-up", timestamp=3),
+        _assistant("recent reply", 4),
+    ]
+
+    try:
+        result = await compact_messages_in_memory(
+            messages,
+            Usage(input=900, cache_read=0),
+            model=m,
+            api_key="k",
+            session_id="sub-sess-1",
+            stream_fn=stream,
+            keep_recent_tokens=150,
+            usage_source="subagent",
+            preserve_goal_anchor=True,
+        )
+    finally:
+        unregister()
+
+    assert result is not None
+    summary_msg, tail = result
+    assert isinstance(summary_msg, UserMessage)
+    assert isinstance(summary_msg.content, str)
+    assert summary_msg.content.startswith("# 此前会话摘要")
+    assert "子代理摘要内容" in summary_msg.content
+    assert tail == messages[2:]
+    assert not isolated_sessions.exists()
+    assert len(usage_records) == 1
+    assert usage_records[0].source == "subagent"
+    assert usage_records[0].session_id == "sub-sess-1"
+    assert len(seen_requests) == 1
+    summarizer_prompt = seen_requests[0][-1].content
+    assert "TASK_ANCHOR: refactor module X only under zenagent/app/" in summarizer_prompt
+    assert "原始任务目标" in summarizer_prompt
+
+
+async def test_compact_messages_in_memory_returns_none_below_threshold_or_aborted(
+    isolated_sessions,
+):
+    from zenagent.app.compact import compact_messages_in_memory
+    from zenagent.events import AbortToken
+
+    m = model()
+    m.context_window = 1000
+    messages = [
+        UserMessage(content="task", timestamp=1),
+        _assistant("reply", 2),
+    ]
+
+    assert (
+        await compact_messages_in_memory(
+            messages,
+            Usage(input=100),
+            model=m,
+            api_key="k",
+            stream_fn=summary_stream("unused"),
+        )
+        is None
+    )
+
+    token = AbortToken()
+    token.abort()
+    assert (
+        await compact_messages_in_memory(
+            messages,
+            Usage(input=900),
+            model=m,
+            api_key="k",
+            stream_fn=summary_stream("unused"),
+            abort=token,
+        )
+        is None
+    )
+
+    assert (
+        await compact_messages_in_memory(
+            messages,
+            Usage(input=900),
+            model=m,
+            api_key="k",
+            stream_fn=failing_stream("down"),
+        )
+        is None
+    )
+    assert not isolated_sessions.exists()
+
+
+async def test_compact_messages_in_memory_skips_goal_anchor_when_updating_previous_summary():
+    from zenagent.app.compact import compact_messages_in_memory
+
+    stream = recording_stream("更新后的子代理摘要")
+    m = model()
+    m.context_window = 1000
+    messages = [
+        UserMessage(content="# 此前会话摘要\n旧摘要", timestamp=1),
+        _assistant("step 2 " + "b" * 2000, 2),
+        UserMessage(content="latest", timestamp=3),
+    ]
+
+    result = await compact_messages_in_memory(
+        messages,
+        Usage(input=900),
+        model=m,
+        api_key="k",
+        stream_fn=stream,
+        keep_recent_tokens=50,
+        preserve_goal_anchor=True,
+    )
+
+    assert result is not None
+    summary_msg, tail = result
+    assert "更新后的子代理摘要" in summary_msg.content
+    assert tail == messages[2:]
+    prompt = stream.requests[0][-1].content
+    assert "已有摘要" in prompt
+    assert "原始任务目标" not in prompt
+
+
+async def test_compact_in_run_delegates_and_persists_boundary(isolated_sessions):
+    import json
+
+    from zenagent.app.compact import compact_in_run
+
+    agent = Agent(
+        model(),
+        "system",
+        api_key="k",
+        stream_fn=summary_stream("run summary"),
+        session_id="run-sess-1",
+    )
+    agent.model.context_window = 1000
+    messages = [
+        UserMessage(content="initial turn " + "x" * 2000, timestamp=1),
+        _assistant("reply 1 " + "y" * 2000, 2),
+        UserMessage(content="recent turn", timestamp=3),
+    ]
+    agent.replace_messages(messages)
+    session = live_session(agent, isolated_sessions)
+
+    compacted = await compact_in_run(
+        messages,
+        Usage(input=900, cache_read=20),
+        agent=agent,
+        session=session,
+        keep_recent_tokens=50,
+    )
+
+    assert compacted is not None
+    assert compacted[0].content.startswith("# 此前会话摘要")
+    assert "run summary" in compacted[0].content
+    assert compacted[1:] == messages[2:]
+    lines = [json.loads(line) for line in session.path.read_text().splitlines()]
+    boundary = next(line for line in lines if line.get("type") == "compaction")
+    assert boundary["reason"] == "auto_mid_run"
+    assert boundary["tokensBefore"] == 920
+    assert boundary["kept"] == 1
+    assert records.open_session(session.path).load() == compacted
+
+

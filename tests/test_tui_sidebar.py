@@ -44,7 +44,7 @@ def task_start(call_id: str, name: str) -> AgentEvent:
     return AgentEvent(
         type="tool_execution_start",
         tool_call_id=call_id,
-        tool_name="task",
+        tool_name="subagent",
         args={"prompt": "go", "name": name},
     )
 
@@ -53,7 +53,7 @@ def task_end(call_id: str, name: str, *, status: str = "ok") -> AgentEvent:
     return AgentEvent(
         type="tool_execution_end",
         tool_call_id=call_id,
-        tool_name="task",
+        tool_name="subagent",
         args={"prompt": "go", "name": name},
         result=ToolResultAgent(
             content=[TextContent(text="<task-result …>")],

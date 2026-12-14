@@ -308,12 +308,12 @@ export function backgroundNode(fields: {
 }
 
 /** The background id a dispatch card carries: `bash async` reports its job,
- *  `task async` its child. */
+ *  `subagent async` its child. */
 export function backgroundIdOf(node: ToolNode): string {
   const details = node.details ?? {}
   if (details.background_job) return String(details.background_job)
   if (typeof details.job_id === 'string') return details.job_id
-  if (node.name === 'task' && typeof details.task_id === 'string') return details.task_id
+  if (node.name === 'subagent' && typeof details.subagent_id === 'string') return details.subagent_id
   return ''
 }
 

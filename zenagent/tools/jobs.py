@@ -31,6 +31,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from zenagent.agent.background_result import (
+    BackgroundResultItem,
+    BackgroundResultSource,
+    register_source,
+)
 from zenagent.tools.sandbox import SandboxError, SandboxPolicy
 from zenagent.tools.shell import (
     DRAIN_TIMEOUT_S,
@@ -138,6 +143,7 @@ class JobManager:
         #: Called once per finished job, so a host can wake an idle session
         #: whose background work nobody is waiting on.
         self._finish_hooks: list[Callable[[Job], None]] = []
+        self._spawn_counts: dict[str, int] = {}
 
     # -- introspection ----------------------------------------------------
 
@@ -196,6 +202,26 @@ class JobManager:
         if job is not None:
             job.delivered = True
 
+    def drain_undelivered(self, owner_id: str) -> builtins.list[BackgroundResultItem]:
+        """Return and mark delivered all finished jobs for ``owner_id``."""
+        items: builtins.list[BackgroundResultItem] = []
+        for job in self.undelivered(owner_id):
+            self.mark_delivered(job.id)
+            items.append(
+                BackgroundResultItem(
+                    job_id=job.id,
+                    status=job.status,
+                    body=job.output,
+                    exit_code=job.exit_code,
+                    duration_ms=job.duration_ms,
+                )
+            )
+        return items
+
+    def spawn_count(self, owner_id: str) -> int:
+        """Monotonic count of jobs spawned for ``owner_id``."""
+        return self._spawn_counts.get(owner_id, 0)
+
     # -- lifecycle --------------------------------------------------------
 
     async def start(
@@ -235,6 +261,7 @@ class JobManager:
             raise JobStartError(f"cannot start command: {exc}") from exc
         job._proc = proc
         self._jobs[job.id] = job
+        self._spawn_counts[job.run_id] = self._spawn_counts.get(job.run_id, 0) + 1
         self._reap_retained()
         job._task = asyncio.create_task(self._monitor(job, proc, timeout_s))
         return job
@@ -501,3 +528,14 @@ async def close_job_manager() -> None:
     manager, _manager = _manager, None
     if manager is not None:
         await manager.close()
+
+
+def _current_job_manager() -> BackgroundResultSource | None:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+    return get_job_manager()
+
+
+register_source("jobs", _current_job_manager)

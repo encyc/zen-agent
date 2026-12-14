@@ -1,0 +1,3 @@
+Control or collect background subagents (sub_N or call_id). action defaults to wait: blocks up to timeout_s (1-600, default 120) for id or any running async child of this session, returning its <subagent-result> envelope or a progress snapshot (turns, elapsed, last tool/text, transcript) on timeout without stopping it. action: steer sends message to a running child and resets its idle timer (for finished children, use subagent with resume). action: kill cooperatively stops a running child first, then hard-cancels, returning its aborted envelope. action: list shows running and recent subagents for this session.
+
+Waiting costs the turn: no tokens, no other tool. Wait only when you need the result to decide the next step; finished results also arrive on their own.

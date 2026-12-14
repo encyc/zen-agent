@@ -18,6 +18,6 @@ def test_bash_block_warns_against_async_for_short_commands():
     assert "short, deterministic command" in text
 
 
-def test_task_block_says_a_dispatch_does_not_need_an_immediate_wait():
-    text = tool_description("task")
+def test_subagent_block_says_a_dispatch_does_not_need_an_immediate_wait():
+    text = tool_description("subagent")
     assert "do not wait for it straight away" in text

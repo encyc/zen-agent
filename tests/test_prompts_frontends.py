@@ -43,8 +43,8 @@ def test_fixture_rosters_differ_by_frontend() -> None:
     """
     tui = frontend_prompt("tui-14")
     headless = frontend_prompt("headless-14")
-    assert "todo, task, read_skill" in tui
-    assert "read_skill, todo, task" in headless
+    assert "todo, subagent, subagent_control, read_skill" in tui
+    assert "read_skill, todo, subagent, subagent_control" in headless
 
 
 async def test_real_runtime_appends_extension_fragments_last(runtime_factory, tmp_path):

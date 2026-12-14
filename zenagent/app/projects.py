@@ -9,8 +9,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from zenagent.agent.subagents import trash_task_dir
 from zenagent.project import project_sessions_dir
+from zenagent.subagent.store import trash_subagent_dir
 
 __all__ = ["trash_project_sessions"]
 
@@ -39,5 +39,5 @@ def trash_project_sessions(root: str | Path) -> int:
         except OSError:
             continue  # a session we cannot move survives, visibly
         moved += 1
-        trash_task_dir(path, trash)
+        trash_subagent_dir(path, trash)
     return moved

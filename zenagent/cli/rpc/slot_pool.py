@@ -30,6 +30,7 @@ from pathlib import Path
 from zenagent.cli.rpc.errors import Refusal
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.project import project_key
+from zenagent.subagent.registry import get_subagent_manager
 
 __all__ = [
     "REAP_INTERVAL_S",
@@ -110,6 +111,17 @@ async def release_private_slot(
     await host.slots.drop(slot.key)
 
 
+def _slot_has_running_subagent(slot: RuntimeSlot) -> bool:
+    agent = getattr(slot.runtime, "agent", None)
+    wake_owner = getattr(agent, "_wake_owner", None)
+    if wake_owner is None:
+        return False
+    try:
+        return get_subagent_manager().has_running(wake_owner())
+    except RuntimeError:
+        return False
+
+
 async def sweep_idle_slots(host, now: float | None = None) -> int:
     """Close every unclaimed slot that has been idle past ``WARM_S``.
 
@@ -121,7 +133,7 @@ async def sweep_idle_slots(host, now: float | None = None) -> int:
     moment = time.monotonic() if now is None else now
     closed = 0
     for slot in list(host.slots.values()):
-        if slot.busy or slot_is_claimed(host, slot):
+        if slot.busy or slot_is_claimed(host, slot) or _slot_has_running_subagent(slot):
             _idle_since.pop(slot.key, None)
             continue
         since = _idle_since.setdefault(slot.key, moment)

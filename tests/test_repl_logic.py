@@ -757,7 +757,7 @@ async def test_repl_exposes_the_tools_the_tui_has(
     )
 
     assert code == 0
-    for name in ("checkpoint", "rewind", "lsp", "todo", "task", "read_skill"):
+    for name in ("checkpoint", "rewind", "lsp", "todo", "subagent", "read_skill"):
         assert name in seen, name
 
 

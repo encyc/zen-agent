@@ -28,7 +28,6 @@ from dataclasses import replace
 from pathlib import Path
 
 from zenagent.agent.session import set_session_title, unique_session_path
-from zenagent.agent.subagents import trash_task_dir
 from zenagent.app.records import automation_start, session_origin
 from zenagent.app.run_wiring import terminal_error, update_run_scope
 from zenagent.app.runs import status_for_termination
@@ -46,6 +45,7 @@ from zenagent.automations.store import (
     TaskStore,
     new_run_id,
 )
+from zenagent.subagent.store import trash_subagent_dir
 
 __all__ = [
     "RunSetupError",
@@ -342,7 +342,7 @@ def trash_run_sessions(task_id: str) -> list[str]:
             destination = trash / f"{path.stem}-{time.strftime('%H%M%S')}.jsonl"
         try:
             path.replace(destination)
-            trash_task_dir(path, trash)
+            trash_subagent_dir(path, trash)
             trashed.append(destination.name)
         except OSError:
             continue  # a session we cannot move survives, visibly

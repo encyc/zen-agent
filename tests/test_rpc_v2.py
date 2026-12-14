@@ -105,7 +105,7 @@ async def test_tools_request_lists_model_visible_tools(runtime_factory):
     _runtime, server, writes, queue = await build(runtime_factory)
     await run_lines(server, queue, [{"type": "tools", "id": "t"}])
     tools = {tool["name"] for tool in decode(writes)[0]["tools"]}
-    assert {"read_file", "bash", "todo", "task"} <= tools
+    assert {"read_file", "bash", "todo", "subagent"} <= tools
 
 
 async def test_snapshot_verbs_match_the_in_process_catalogs(runtime_factory):

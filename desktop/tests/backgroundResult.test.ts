@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 // Relative import with the extension, as tests/columns.test.ts does: the suite
 // runs through node's type stripping, not the bundler.
-import { createChatStore, viewToNode } from '../src/state/chatStore.ts'
+import { backgroundIdOf, createChatStore, viewToNode } from '../src/state/chatStore.ts'
 
 const BACKGROUND_VIEW = {
   kind: 'user' as const,
@@ -117,6 +117,22 @@ test('a finished result folds into the card that dispatched the job', () => {
   assert.equal(card?.resultText, 'the payload')
   assert.equal(card?.details.background_result, true)
   assert.equal(card?.details.background_meta, 'exit 0 · 42.00s')
+})
+
+test('backgroundIdOf reads subagent_id from async subagent dispatch cards', () => {
+  const id = backgroundIdOf({
+    kind: 'tool',
+    id: 't_sub',
+    callId: 'c_sub',
+    name: 'subagent',
+    argsPreview: '{"prompt":"go","async":true}',
+    args: { prompt: 'go', async: true },
+    state: 'running',
+    resultText: '',
+    diff: null,
+    details: { subagent_id: 'sub_1', status: 'running', async: true },
+  })
+  assert.equal(id, 'sub_1')
 })
 
 test('a result with no dispatch on screen stays its own card', () => {

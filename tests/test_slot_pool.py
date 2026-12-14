@@ -258,3 +258,45 @@ async def test_a_claimed_slot_is_never_released(tmp_path, monkeypatch):
     host.slots.activate(slot)  # the user opened this session
     await release_private_slot(host, slot, keep_warm_s=0)
     assert slot.key in host.slots
+
+
+async def test_sweep_skips_slot_with_running_subagent_and_sweeps_after_finish(
+    tmp_path, monkeypatch
+):
+    from zenagent.subagent.registry import close_subagent_manager, get_subagent_manager
+
+    host, _writes = await make_host(tmp_path, monkeypatch)
+    project = tmp_path / "alpha"
+    session = _session_file(project / "sessions")
+    slot = await spawn_private_slot(host, project, session)
+    if not hasattr(slot.runtime.agent, "_wake_owner"):
+        slot.runtime.agent._wake_owner = lambda: "slot-owner"
+    owner_id = slot.runtime.agent._wake_owner()
+
+    manager = get_subagent_manager()
+    gate = asyncio.Event()
+
+    def factory(_run):
+        async def _coro():
+            await gate.wait()
+            return "done", {"status": "ok"}
+
+        return _coro()
+
+    run = manager.start("call-slot", "worker", "m", factory, owner_id=owner_id)
+    try:
+        t0 = 4000.0
+        assert await sweep_idle_slots(host, now=t0) == 0
+        assert await sweep_idle_slots(host, now=t0 + WARM_S + 10) == 0
+        assert slot.key in host.slots
+
+        gate.set()
+        await manager.wait(run.subagent_id, timeout_s=2.0)
+
+        # Idle clock starts fresh after the subagent finishes.
+        assert await sweep_idle_slots(host, now=t0 + WARM_S + 20) == 0
+        assert await sweep_idle_slots(host, now=t0 + WARM_S * 2 + 21) == 1
+        assert slot.key not in host.slots
+    finally:
+        gate.set()
+        await close_subagent_manager()

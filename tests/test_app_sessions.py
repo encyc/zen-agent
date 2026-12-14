@@ -427,7 +427,7 @@ async def test_pinned_sessions_sort_first(session_runtime):
 
 
 async def test_fork_carries_subagent_transcripts(session_runtime):
-    from zenagent.agent.subagents import SubagentStore, task_dir
+    from zenagent.subagent.store import SubagentStore, subagent_dir
 
     runtime = session_runtime
     manager = SessionManager(runtime)
@@ -438,12 +438,12 @@ async def test_fork_carries_subagent_transcripts(session_runtime):
 
     forked = await manager.fork()
 
-    assert (task_dir(forked) / "c1.jsonl").is_file()
+    assert (subagent_dir(forked) / "c1.jsonl").is_file()
     assert store.load("c1") is not None
 
 
 async def test_undo_carries_subagent_transcripts(session_runtime):
-    from zenagent.agent.subagents import SubagentStore, task_dir
+    from zenagent.subagent.store import SubagentStore, subagent_dir
 
     runtime = session_runtime
     manager = SessionManager(runtime)
@@ -456,11 +456,11 @@ async def test_undo_carries_subagent_transcripts(session_runtime):
 
     assert result is not None
     _dropped, new_path = result
-    assert (task_dir(new_path) / "c1.jsonl").is_file()
+    assert (subagent_dir(new_path) / "c1.jsonl").is_file()
 
 
 async def test_delete_trashes_subagent_transcripts(session_runtime):
-    from zenagent.agent.subagents import SubagentStore, task_dir
+    from zenagent.subagent.store import SubagentStore, subagent_dir
 
     runtime = session_runtime
     manager = SessionManager(runtime)
@@ -472,8 +472,8 @@ async def test_delete_trashes_subagent_transcripts(session_runtime):
 
     manager.delete(path)
 
-    assert not task_dir(path).exists()
-    assert (path.parent / ".trash" / f"{path.stem}.tasks").is_dir()
+    assert not subagent_dir(path).exists()
+    assert (path.parent / ".trash" / f"{path.stem}.subagents").is_dir()
 
 
 async def test_fork_carries_tool_end_records_for_copied_calls(session_runtime):

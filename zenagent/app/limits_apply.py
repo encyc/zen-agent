@@ -20,19 +20,23 @@ def copy_onto(runtime: Runtime, fresh) -> None:
 
     The field list is the whole adopt contract shared by the wire ``limits``
     op and the TUI ``/limits`` panel, so every settings surface lands a saved
-    file identically. ``[task]`` budgets are read when a subagent starts —
-    copying them onto ``user_config`` only fixes what a *new* one sees;
-    :func:`apply` carries the immediate knobs.
+    file identically. ``[subagent]`` budgets are read when a subagent starts
+    or runs — copying them onto ``user_config`` ensures both immediate and
+    session-scoped knobs reflect the saved file; :func:`apply` carries the
+    agent-level immediate knobs.
     Callers own the load (and its error mapping): the wire resolves it through
     its own module so a mangled file reports ``config_failed``.
     """
     live = runtime.user_config
     live.limits = fresh.limits
     for name in (
-        "task_timeout_s",
-        "task_keep_transcripts",
-        "task_max_transcript_bytes",
-        "task_max_transcript_file_bytes",
+        "subagent_idle_timeout_s",
+        "subagent_timeout_s",
+        "subagent_wind_down_grace_s",
+        "subagent_retries",
+        "subagent_keep_transcripts",
+        "subagent_max_transcript_bytes",
+        "subagent_max_transcript_file_bytes",
     ):
         setattr(live, name, getattr(fresh, name))
 

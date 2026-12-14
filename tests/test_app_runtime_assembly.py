@@ -148,7 +148,7 @@ async def test_broker_and_downstream_hook_chain_revalidate_and_coding_scaffoldin
     try:
         rt = prepared.runtime
         # Important 4: RuntimeOptions.coding_scaffolding=None falls back to app.coding_scaffolding_default
-        assert rt.task_tool is None
+        assert rt.subagent_tools is None
 
         ok_out = await execute_tool(
             ToolCall(id="t1", name="write_note", arguments={"count": 5, "path": "ok.txt"}),
@@ -182,6 +182,53 @@ async def test_broker_and_downstream_hook_chain_revalidate_and_coding_scaffoldin
         assert blk_out.result.is_error
         assert "blocked by app policy" in blk_out.result.content[0].text
         assert len(executed_calls) == 1
+    finally:
+        await prepared.runtime.close()
+        project.reset_app_dirs()
+
+
+async def test_subagent_compactor_factory_passes_compact_threshold(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from zenagent.app import runtime_assembly
+    from zenagent.subagent import tools as subagent_tools_mod
+    from zenagent.types import TextContent, UserMessage
+
+    captured: dict[str, object] = {}
+
+    async def fake_compact_in_memory(messages, usage, **kwargs):
+        captured["threshold"] = kwargs.get("threshold")
+
+    monkeypatch.setattr(runtime_assembly, "compact_messages_in_memory", fake_compact_in_memory)
+
+    prepared = await prepare(
+        RuntimeOptions(root=tmp_path),
+        stream_fn=lambda *a, **kw: None,
+        allow_missing_key=True,
+    )
+    try:
+        rt = prepared.runtime
+        custom_limits = replace(rt.limits, compact_threshold=0.42)
+        monkeypatch.setattr(type(rt), "limits", property(lambda _self: custom_limits))
+
+        orig_build = subagent_tools_mod.build_subagent_tools
+        factory_holder: dict[str, object] = {}
+
+        def spy_build(**kwargs):
+            factory_holder["compactor_factory"] = kwargs["compactor_factory"]
+            return orig_build(**kwargs)
+
+        monkeypatch.setattr(runtime_assembly, "build_subagent_tools", spy_build)
+        runtime_assembly._build_subagent_tools(
+            rt,
+            lambda *a, **kw: None,
+            prepared.broker.gate,
+        )
+        cf = factory_holder["compactor_factory"]
+        compact_fn = cf(rt.agent.model, "k")
+        assert compact_fn is not None
+        await compact_fn([UserMessage(content=[TextContent(text="hi")], timestamp=1)], None)
+        assert captured["threshold"] == 0.42
     finally:
         await prepared.runtime.close()
         project.reset_app_dirs()

@@ -64,7 +64,7 @@ async def test_get_lists_every_knob_with_defaults(runtime_factory, config_file):
     ]
     knobs = knobs_by_key(result)
     # The retired turn/spend and orchestration knobs are gone from the registry.
-    assert len(knobs) == 14
+    assert len(knobs) == 17
     index = knobs["limits.skills.max_index_bytes"]
     assert index["value"] == 16384
     assert index["default"] == 16384
@@ -76,10 +76,10 @@ async def test_get_lists_every_knob_with_defaults(runtime_factory, config_file):
     assert hint["value"] == 90
     assert hint["unit"] == "characters per routing hint"
     # The already-shipped subagent budgets are part of the same page.
-    assert knobs["task.timeout_s"]["section"] == "subagents"
+    assert knobs["subagent.timeout_s"]["section"] == "subagents"
     # Off by default: the parent observes and kills, the clock is optional.
-    assert knobs["task.timeout_s"]["value"] == 0
-    assert knobs["task.timeout_s"]["nullable"] is False
+    assert knobs["subagent.timeout_s"]["value"] == 0
+    assert knobs["subagent.timeout_s"]["nullable"] is False
 
 
 async def test_set_writes_the_file_and_adopts_the_value(runtime_factory, config_file):
@@ -183,13 +183,13 @@ async def test_subagent_knob_writes_into_task_table(runtime_factory, config_file
     result = await call(
         server,
         writes,
-        {"type": "limits", "op": "set", "key": "task.timeout_s", "value": 60},
+        {"type": "limits", "op": "set", "key": "subagent.timeout_s", "value": 60},
     )
 
     assert result["ok"] is True
-    assert "[task]" in config_file.read_text(encoding="utf-8")
-    assert load_user_config(config_file).task_timeout_s == 60
-    assert runtime.user_config.task_timeout_s == 60
+    assert "[subagent]" in config_file.read_text(encoding="utf-8")
+    assert load_user_config(config_file).subagent_timeout_s == 60
+    assert runtime.user_config.subagent_timeout_s == 60
 
 
 async def test_a_retired_knob_cannot_be_set_through_the_wire(runtime_factory, config_file):
@@ -220,7 +220,7 @@ async def test_removed_switches_report_no_override(runtime_factory, config_file)
 async def test_write_refuses_unknown_managed_keys(runtime_factory, config_file):
     """A key from a future build must not be silently deleted by a rewrite."""
     config_file.write_text(
-        config_file.read_text(encoding="utf-8") + "\n[task]\nfuture_budget = 1\n",
+        config_file.read_text(encoding="utf-8") + "\n[subagent]\nfuture_budget = 1\n",
         encoding="utf-8",
     )
     runtime = await runtime_factory()
@@ -248,18 +248,18 @@ async def test_reading_task_values_from_the_file(runtime_factory, config_file):
     file's value as the source of truth for the next session.
     """
     tables = read_managed(config_file)
-    tables["task"] = {"timeout_s": 123, "keep_transcripts": 7}
+    tables["subagent"] = {"timeout_s": 123, "keep_transcripts": 7}
     write_managed(config_file, tables)
     runtime = await runtime_factory()
     # Pretend the session booted before that edit: the runtime copy is stale.
-    runtime.user_config.task_timeout_s = 300
+    runtime.user_config.subagent_timeout_s = 300
     writes: list[str] = []
     server = build_server(runtime, writes)
 
     result = await call(server, writes, {"type": "limits", "op": "get"})
 
     knobs = knobs_by_key(result)
-    assert knobs["task.timeout_s"]["value"] == 123
-    assert knobs["task.timeout_s"]["explicit"] is True
-    assert knobs["task.keep_transcripts"]["value"] == 7
+    assert knobs["subagent.timeout_s"]["value"] == 123
+    assert knobs["subagent.timeout_s"]["explicit"] is True
+    assert knobs["subagent.keep_transcripts"]["value"] == 7
     assert Limits().loop_guard_threshold == 5

@@ -17,7 +17,7 @@ def test_moves_transcripts_and_their_task_dirs_into_the_project_trash(tmp_path):
     sessions = _seed(root)
     first = sessions / "20260101-000000.jsonl"
     first.write_text('{"type": "meta"}\n')
-    tasks = sessions / "tasks" / first.stem
+    tasks = sessions / "subagents" / first.stem
     tasks.mkdir(parents=True)
     (tasks / "call-1.jsonl").write_text("{}\n")
     archived = sessions / "20260102-000000.jsonl"
@@ -28,7 +28,7 @@ def test_moves_transcripts_and_their_task_dirs_into_the_project_trash(tmp_path):
     trash = sessions / ".trash"
     assert (trash / first.name).is_file()
     assert (trash / archived.name).is_file()
-    assert (trash / f"{first.stem}.tasks" / "call-1.jsonl").is_file()
+    assert (trash / f"{first.stem}.subagents" / "call-1.jsonl").is_file()
     assert not first.exists() and not archived.exists()
 
 

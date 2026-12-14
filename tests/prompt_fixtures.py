@@ -70,19 +70,19 @@ class Config:
 CONFIGS: dict[str, Config] = {
     "default-11": Config(tool_names=ALL_TOOL_NAMES),
     "tui-14": Config(
-        tool_names=ALL_TOOL_NAMES + ("todo", "task", "read_skill"),
+        tool_names=ALL_TOOL_NAMES + ("todo", "subagent", "subagent_control", "read_skill"),
         context_text=AGENTS_TEXT,
         skills=SKILLS,
         extension_fragments=(EXTENSION,),
     ),
     "headless-14": Config(
-        tool_names=ALL_TOOL_NAMES + ("read_skill", "todo", "task"),
+        tool_names=ALL_TOOL_NAMES + ("read_skill", "todo", "subagent", "subagent_control"),
         context_text=AGENTS_TEXT,
         skills=SKILLS,
         extension_fragments=(EXTENSION,),
     ),
     "plan": Config(
-        tool_names=ALL_TOOL_NAMES + ("todo", "task", "read_skill"),
+        tool_names=ALL_TOOL_NAMES + ("todo", "subagent", "subagent_control", "read_skill"),
         context_text=AGENTS_TEXT,
         skills=SKILLS,
         extension_fragments=(EXTENSION,),
@@ -94,7 +94,7 @@ CONFIGS: dict[str, Config] = {
         tool_names=ALL_TOOL_NAMES, extension_fragments=(EXTENSION,)
     ),
     "rpc-13": Config(
-        tool_names=ALL_TOOL_NAMES + ("todo", "task"), context_text=AGENTS_TEXT
+        tool_names=ALL_TOOL_NAMES + ("todo", "subagent", "subagent_control"), context_text=AGENTS_TEXT
     ),
     "eval-11": Config(
         tool_names=ALL_TOOL_NAMES,
@@ -114,7 +114,7 @@ CONFIGS: dict[str, Config] = {
 #: descriptions are under golden and budget test, which is what this roster is.
 TOOL_GOLDEN_NAMES = (
     ALL_TOOL_NAMES
-    + ("todo", "task", "read_skill")
+    + ("todo", "subagent", "subagent_control", "read_skill")
     + ("list_sessions", "search_sessions", "read_session")
     + ("automations", "automation_edit", "desktop")
     + ("render_chart",)

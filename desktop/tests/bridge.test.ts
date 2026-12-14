@@ -69,7 +69,13 @@ test('limits get carries the registry tables with their choices', async () => {
 
   assert.equal(byKey.get('limits.skills.max_index_bytes')?.default, 16384)
   assert.equal(byKey.get('limits.skills.description_chars')?.default, 90)
-  assert.equal(byKey.get('task.timeout_s')?.table, 'task')
+  assert.equal(byKey.get('subagent.idle_timeout_s')?.table, 'subagent')
+  assert.equal(byKey.get('subagent.idle_timeout_s')?.default, 300)
+  assert.equal(byKey.get('subagent.timeout_s')?.table, 'subagent')
   // Off by default since 0.16.8: kill replaced the wall-clock fuse.
-  assert.equal(byKey.get('task.timeout_s')?.value, 0)
+  assert.equal(byKey.get('subagent.timeout_s')?.value, 0)
+  assert.equal(byKey.get('subagent.wind_down_grace_s')?.table, 'subagent')
+  assert.equal(byKey.get('subagent.wind_down_grace_s')?.default, 60)
+  assert.equal(byKey.get('subagent.retries')?.table, 'subagent')
+  assert.equal(byKey.get('subagent.retries')?.default, 2)
 })

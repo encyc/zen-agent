@@ -140,17 +140,20 @@ const handleLimits: BridgeHandler = (ctx, payload) => {
     ['limits.agent', 'loop_guard_threshold', 5, 'int', 'immediate', 2, 100, []],
     ['limits.agent', 'max_result_bytes', 40000, 'int', 'session', 4096, 1048576, []],
     ['limits.tools', 'shell_max_output_bytes', 30000, 'int', 'immediate', 1024, 1048576, []],
-    ['task', 'timeout_s', 0, 'int', 'session', 0, 86400, []],
-    ['task', 'keep_transcripts', 64, 'int', 'session', 1, 10000, []],
-    ['task', 'max_transcript_bytes', 33554432, 'int', 'session', 1048576, 2147483648, []],
-    ['task', 'max_transcript_file_bytes', 8388608, 'int', 'session', 1048576, 2147483648, []],
+    ['subagent', 'idle_timeout_s', 300, 'int', 'immediate', 0, 86400, []],
+    ['subagent', 'timeout_s', 0, 'int', 'immediate', 0, 86400, []],
+    ['subagent', 'wind_down_grace_s', 60, 'int', 'immediate', 0, 600, []],
+    ['subagent', 'retries', 2, 'int', 'immediate', 0, 10, []],
+    ['subagent', 'keep_transcripts', 64, 'int', 'session', 1, 10000, []],
+    ['subagent', 'max_transcript_bytes', 33554432, 'int', 'session', 1048576, 2147483648, []],
+    ['subagent', 'max_transcript_file_bytes', 8388608, 'int', 'session', 1048576, 2147483648, []],
   ] as const
   const sections: Record<string, string> = {
     'limits.skills': 'skills',
     'limits.context': 'context',
     'limits.agent': 'agent',
     'limits.tools': 'tools',
-    task: 'subagents',
+    subagent: 'subagents',
   }
   const valueOf = (table: string, name: string, fallback: number | string | null) => {
     const values = state.limitValues ?? {}

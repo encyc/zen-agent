@@ -11,7 +11,7 @@ project layer winning; list-shaped keys append (``tools.allow``) or union
 (``tools.deny``, so a project can never widen permissions). Relative
 ``extensions`` paths (and ``safety.allow_outside`` entries) resolve against the
 directory of the file that names them. ``[safety]``, ``[backup]`` and
-``[task]`` are global-only: a project layer that defines any of them is
+``[subagent]`` are global-only: a project layer that defines any of them is
 rejected, so a checked-out repository can never grant itself permissions,
 switch off backups, or raise its own subagent budget and transcript retention.
 
@@ -38,15 +38,24 @@ from zenagent.config_fields import (
 from zenagent.config_fields import (
     unknown_section_keys as _unknown_section_keys,
 )
-from zenagent.limits import Limits, parse_limits
+from zenagent.limits import (
+    KNOB_BY_KEY,
+    SUBAGENT_KNOBS,
+    Limits,
+    coerce_value,
+    parse_limits,
+)
 from zenagent.providers.catalog import ProviderConfig, model_from_mapping
 from zenagent.types import AssistantMessage, Message, Usage
 
 __all__ = [
-    "DEFAULT_TASK_KEEP_TRANSCRIPTS",
-    "DEFAULT_TASK_MAX_TRANSCRIPT_BYTES",
-    "DEFAULT_TASK_MAX_TRANSCRIPT_FILE_BYTES",
-    "DEFAULT_TASK_TIMEOUT_S",
+    "DEFAULT_SUBAGENT_IDLE_TIMEOUT_S",
+    "DEFAULT_SUBAGENT_KEEP_TRANSCRIPTS",
+    "DEFAULT_SUBAGENT_MAX_TRANSCRIPT_BYTES",
+    "DEFAULT_SUBAGENT_MAX_TRANSCRIPT_FILE_BYTES",
+    "DEFAULT_SUBAGENT_RETRIES",
+    "DEFAULT_SUBAGENT_TIMEOUT_S",
+    "DEFAULT_SUBAGENT_WIND_DOWN_GRACE_S",
     "ContextGuard",
     "UserConfig",
     "apply_user_config",
@@ -83,28 +92,38 @@ _BACKUP_KEYS = frozenset({"enabled", "max_file_bytes", "keep_runs"})
 _DEFAULT_BACKUP_MAX_FILE_BYTES = 2 * 1024 * 1024
 _DEFAULT_BACKUP_KEEP_RUNS = 50
 
-#: Keys accepted inside ``[task]`` (subagent budgets, global-only).
-_TASK_KEYS = frozenset(
+#: Keys accepted inside ``[subagent]`` (watchdog, retry, retention; global-only).
+_SUBAGENT_KEYS = frozenset(knob.name for knob in SUBAGENT_KNOBS)
+#: Top-level sections that only the global config file may define.
+_GLOBAL_ONLY_SECTIONS = ("safety", "backup", "subagent", "limits")
+#: Known top-level keys/tables in ``config.toml``.
+_TOP_LEVEL_KEYS = frozenset(
     {
-        "timeout_s",
-        "keep_transcripts",
-        "max_transcript_bytes",
-        "max_transcript_file_bytes",
+        "default_model",
+        "providers",
+        "extensions",
+        "tools",
+        "safety",
+        "backup",
+        "subagent",
+        "memory",
+        "limits",
     }
 )
-#: ``[task]`` keys this release retired: accepted, ignored, warned about once.
-_TASK_RETIRED = frozenset({"max_turns", "max_cost"})
-#: Default subagent wall-clock budget, in seconds. Off by default: a run ends
-#: when the model stops, the provider fails, or the parent kills it — a clock
-#: cannot tell "slow" from "stuck", and the timeout it enforces used to discard
-#: work that was still progressing. Set it to a positive number for a fuse.
-DEFAULT_TASK_TIMEOUT_S = 0
+#: Default subagent idle-activity watchdog, in seconds (0 = disabled).
+DEFAULT_SUBAGENT_IDLE_TIMEOUT_S = 300
+#: Default subagent wall-clock budget, in seconds (0 = disabled).
+DEFAULT_SUBAGENT_TIMEOUT_S = 0
+#: Default graceful wind-down window after watchdog trips, in seconds.
+DEFAULT_SUBAGENT_WIND_DOWN_GRACE_S = 60
+#: Default automatic retry count for transient subagent failures.
+DEFAULT_SUBAGENT_RETRIES = 2
 #: Default subagent transcripts retained per session.
-DEFAULT_TASK_KEEP_TRANSCRIPTS = 64
+DEFAULT_SUBAGENT_KEEP_TRANSCRIPTS = 64
 #: Default total bytes of retained subagent transcripts per session.
-DEFAULT_TASK_MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024
+DEFAULT_SUBAGENT_MAX_TRANSCRIPT_BYTES = 32 * 1024 * 1024
 #: Default per-transcript cap; a larger transcript is cut and marked.
-DEFAULT_TASK_MAX_TRANSCRIPT_FILE_BYTES = 8 * 1024 * 1024
+DEFAULT_SUBAGENT_MAX_TRANSCRIPT_FILE_BYTES = 8 * 1024 * 1024
 
 _log = logging.getLogger(__name__)
 
@@ -227,48 +246,26 @@ def _choice(
     return value
 
 
-def _parse_task(table: dict, target: Path) -> tuple[int, int, int, int]:
-    """Parse a ``[task]`` table into the subagent budget fields."""
-    _unknown_section_keys(table, _TASK_KEYS | _TASK_RETIRED, "task", target)
-    for retired in sorted(_TASK_RETIRED & set(table)):
-        from zenagent.limits import warn_retired
-
-        warn_retired("subagents", retired)
-    timeout_s = table.get("timeout_s", DEFAULT_TASK_TIMEOUT_S)
-    if isinstance(timeout_s, bool) or not isinstance(timeout_s, int) or timeout_s < 0:
-        # 0 disables the wall-clock watchdog; anything negative is a typo.
-        raise ValueError(
-            f"config {target}: task.timeout_s must be a non-negative integer"
-        )
-    values = (
-        timeout_s,
-        _positive_int(
-            table, "keep_transcripts", DEFAULT_TASK_KEEP_TRANSCRIPTS, "task", target
-        ),
-        _positive_int(
-            table,
-            "max_transcript_bytes",
-            DEFAULT_TASK_MAX_TRANSCRIPT_BYTES,
-            "task",
-            target,
-        ),
-        _positive_int(
-            table,
-            "max_transcript_file_bytes",
-            DEFAULT_TASK_MAX_TRANSCRIPT_FILE_BYTES,
-            "task",
-            target,
-        ),
+def _parse_subagent(
+    table: dict, target: Path
+) -> tuple[int, int, int, int, int, int, int]:
+    """Parse a ``[subagent]`` table into the subagent budget fields."""
+    _unknown_section_keys(table, _SUBAGENT_KEYS, "subagent", target)
+    values = tuple(
+        int(coerce_value(KNOB_BY_KEY[f"subagent.{knob.name}"], table[knob.name], target))
+        if knob.name in table
+        else int(knob.default)
+        for knob in SUBAGENT_KNOBS
     )
-    if values[3] > values[2]:
+    if values[6] > values[5]:
         # A total budget smaller than one transcript would make retention
         # impossible: the store would either prune the file it just wrote or
         # keep the first file that lands (transcripts then pile up silently).
         raise ValueError(
-            f"config {target}: task.max_transcript_file_bytes "
-            f"({values[3]}) must not exceed task.max_transcript_bytes ({values[2]})"
+            f"config {target}: subagent.max_transcript_file_bytes "
+            f"({values[6]}) must not exceed subagent.max_transcript_bytes ({values[5]})"
         )
-    return values
+    return values  # type: ignore[return-value]
 
 
 def _parse_custom_providers(raw: object, target: Path) -> dict[str, ProviderConfig]:
@@ -362,25 +359,91 @@ class UserConfig:
     backup_max_file_bytes: int = _DEFAULT_BACKUP_MAX_FILE_BYTES
     #: number of backup runs kept per project
     backup_keep_runs: int = _DEFAULT_BACKUP_KEEP_RUNS
-    #: ``[task]``: provider requests a subagent may make before it is cut off
-    #: ``[task]``: wall-clock budget per subagent run, in seconds (0 = no watchdog)
-    task_timeout_s: int = DEFAULT_TASK_TIMEOUT_S
-    #: ``[task]``: spend cap per subagent run (None = uncapped)
-    #: ``[task]``: subagent transcripts retained per session
-    task_keep_transcripts: int = DEFAULT_TASK_KEEP_TRANSCRIPTS
-    #: ``[task]``: total bytes of retained subagent transcripts per session
-    task_max_transcript_bytes: int = DEFAULT_TASK_MAX_TRANSCRIPT_BYTES
-    #: ``[task]``: one transcript past this is cut and marked truncated
-    task_max_transcript_file_bytes: int = DEFAULT_TASK_MAX_TRANSCRIPT_FILE_BYTES
+    #: ``[subagent]``: idle-activity watchdog per subagent run, in seconds (0 = off)
+    subagent_idle_timeout_s: int = DEFAULT_SUBAGENT_IDLE_TIMEOUT_S
+    #: ``[subagent]``: wall-clock budget per subagent run, in seconds (0 = off)
+    subagent_timeout_s: int = DEFAULT_SUBAGENT_TIMEOUT_S
+    #: ``[subagent]``: graceful wind-down window after watchdog trips, in seconds
+    subagent_wind_down_grace_s: int = DEFAULT_SUBAGENT_WIND_DOWN_GRACE_S
+    #: ``[subagent]``: automatic retry attempts for transient subagent failures
+    subagent_retries: int = DEFAULT_SUBAGENT_RETRIES
+    #: ``[subagent]``: subagent transcripts retained per session
+    subagent_keep_transcripts: int = DEFAULT_SUBAGENT_KEEP_TRANSCRIPTS
+    #: ``[subagent]``: total bytes of retained subagent transcripts per session
+    subagent_max_transcript_bytes: int = DEFAULT_SUBAGENT_MAX_TRANSCRIPT_BYTES
+    #: ``[subagent]``: one transcript past this is cut and marked truncated
+    subagent_max_transcript_file_bytes: int = DEFAULT_SUBAGENT_MAX_TRANSCRIPT_FILE_BYTES
     #: ``[limits]``: prompt/loop budgets (global-only; see zenagent.limits)
     limits: Limits = field(default_factory=Limits)
+
+
+def _parse_tools_section(data: dict, target: Path) -> tuple[list[str], list[str]]:
+    tools_table = data.get("tools") or {}
+    if not isinstance(tools_table, dict):
+        raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
+            f"config {target}: [tools] must be a table"
+        )
+    unknown_tool_keys = set(tools_table) - {"allow", "deny"}
+    if unknown_tool_keys:
+        raise UnknownConfigField.keys(
+            target=target,
+            prefix="[tools]",
+            unknown=unknown_tool_keys,
+            allowed=("allow", "deny"),
+        )
+    tool_allow: list[str] = []
+    tool_deny: list[str] = []
+    for label, destination in (("allow", tool_allow), ("deny", tool_deny)):
+        value = tools_table.get(label) or []
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise ValueError(
+                f"config {target}: tools.{label} must be an array of strings"
+            )
+        destination.extend(value)
+    return tool_allow, tool_deny
+
+
+def _parse_providers_section(
+    data: dict, target: Path
+) -> tuple[dict[str, dict], dict[str, ProviderConfig]]:
+    providers = data.get("providers") or {}
+    if not isinstance(providers, dict):
+        raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
+            f"config {target}: [providers] must be a table"
+        )
+    overrides: dict[str, dict] = {}
+    custom_providers = (
+        _parse_custom_providers(providers["custom"], target)
+        if "custom" in providers
+        else {}
+    )
+    allowed = {"base_url", "api_key_env"}
+    for provider_id, values in providers.items():
+        if provider_id == "custom":
+            continue  # reserved for full provider definitions
+        if not isinstance(values, dict):
+            raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
+                f"config {target}: providers.{provider_id} must be a table"
+            )
+        unknown = set(values) - allowed
+        if unknown:
+            raise UnknownConfigField.keys(
+                target=target,
+                prefix=f"providers.{provider_id}",
+                unknown=unknown,
+                allowed=allowed,
+            )
+        overrides[provider_id] = {
+            key: str(value) for key, value in values.items() if value is not None
+        }
+    return overrides, custom_providers
 
 
 def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfig:
     """Read one config file; a missing file means "use the defaults".
 
     ``project_layer=True`` marks the committable ``<root>/.zenagent/config.toml``
-    layer: it may not set the global-only ``[safety]``/``[backup]``/``[task]``/
+    layer: it may not set the global-only ``[safety]``/``[backup]``/``[subagent]``/
     ``[limits]`` sections, so a repository can never grant itself permissions,
     raise its own subagent budgets, or resize the prompt budgets of the machine
     it was cloned onto.
@@ -395,9 +458,19 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
     for name in sorted(_RETIRED_SECTIONS & set(data)):
         _warn_retired_section(name)
 
-    global_only = [
-        name for name in ("safety", "backup", "task", "limits") if name in data
-    ]
+    unknown_top = set(data) - _TOP_LEVEL_KEYS - _RETIRED_SECTIONS
+    if unknown_top:
+        names = sorted(unknown_top)
+        field_names = ", ".join(
+            f"[{name}]" if isinstance(data[name], dict) else name for name in names
+        )
+        raise UnknownConfigField(
+            target=target,
+            field=field_names,
+            detail=f"unknown top-level entries {names}",
+        )
+
+    global_only = [name for name in _GLOBAL_ONLY_SECTIONS if name in data]
     if project_layer and global_only:
         listed = ", ".join(f"[{name}]" for name in global_only)
         raise ValueError(
@@ -408,13 +481,6 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
     if default_model is not None and not isinstance(default_model, str):
         raise ValueError(f"config {target}: default_model must be a string")
 
-    overrides: dict[str, dict] = {}
-    custom_providers: dict[str, ProviderConfig] = {}
-    providers = data.get("providers") or {}
-    if not isinstance(providers, dict):
-        raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
-            f"config {target}: [providers] must be a table"
-        )
     extensions_raw = data.get("extensions") or []
     if not isinstance(extensions_raw, list) or not all(
         isinstance(item, str) for item in extensions_raw
@@ -422,48 +488,8 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         raise ValueError(f"config {target}: extensions must be an array of strings")
     extensions = [_absolute_path(item, target) for item in extensions_raw]
 
-    tools_table = data.get("tools") or {}
-    if not isinstance(tools_table, dict):
-        raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
-            f"config {target}: [tools] must be a table"
-        )
-    unknown_tool_keys = set(tools_table) - {"allow", "deny"}
-    if unknown_tool_keys:
-        raise UnknownConfigField.keys(
-            target=target, prefix="[tools]", unknown=unknown_tool_keys,
-            allowed=("allow", "deny"),
-        )
-    tool_allow: list[str] = []
-    tool_deny: list[str] = []
-    for label, destination in (("allow", tool_allow), ("deny", tool_deny)):
-        value = tools_table.get(label) or []
-        if not isinstance(value, list) or not all(
-            isinstance(item, str) for item in value
-        ):
-            raise ValueError(
-                f"config {target}: tools.{label} must be an array of strings"
-            )
-        destination.extend(value)
-
-    if "custom" in providers:
-        custom_providers = _parse_custom_providers(providers["custom"], target)
-    for provider_id, values in providers.items():
-        if provider_id == "custom":
-            continue  # reserved for full provider definitions
-        if not isinstance(values, dict):
-            raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
-                f"config {target}: providers.{provider_id} must be a table"
-            )
-        allowed = {"base_url", "api_key_env"}
-        unknown = set(values) - allowed
-        if unknown:
-            raise UnknownConfigField.keys(
-                target=target, prefix=f"providers.{provider_id}",
-                unknown=unknown, allowed=allowed,
-            )
-        overrides[provider_id] = {
-            key: str(value) for key, value in values.items() if value is not None
-        }
+    tool_allow, tool_deny = _parse_tools_section(data, target)
+    overrides, custom_providers = _parse_providers_section(data, target)
 
     safety_allow_outside, safety_allow_destructive, safety_allow_protected = (
         _parse_safety(_section_table(data, "safety", target), target)
@@ -472,11 +498,14 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         _section_table(data, "backup", target), target
     )
     (
-        task_timeout_s,
-        task_keep_transcripts,
-        task_max_transcript_bytes,
-        task_max_transcript_file_bytes,
-    ) = _parse_task(_section_table(data, "task", target), target)
+        subagent_idle_timeout_s,
+        subagent_timeout_s,
+        subagent_wind_down_grace_s,
+        subagent_retries,
+        subagent_keep_transcripts,
+        subagent_max_transcript_bytes,
+        subagent_max_transcript_file_bytes,
+    ) = _parse_subagent(_section_table(data, "subagent", target), target)
     memory_enabled = _parse_memory(_section_table(data, "memory", target), target)
     limits = parse_limits(data.get("limits"), target)
     return UserConfig(
@@ -493,10 +522,13 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         backup_enabled=backup_enabled,
         backup_max_file_bytes=backup_max_file_bytes,
         backup_keep_runs=backup_keep_runs,
-        task_timeout_s=task_timeout_s,
-        task_keep_transcripts=task_keep_transcripts,
-        task_max_transcript_bytes=task_max_transcript_bytes,
-        task_max_transcript_file_bytes=task_max_transcript_file_bytes,
+        subagent_idle_timeout_s=subagent_idle_timeout_s,
+        subagent_timeout_s=subagent_timeout_s,
+        subagent_wind_down_grace_s=subagent_wind_down_grace_s,
+        subagent_retries=subagent_retries,
+        subagent_keep_transcripts=subagent_keep_transcripts,
+        subagent_max_transcript_bytes=subagent_max_transcript_bytes,
+        subagent_max_transcript_file_bytes=subagent_max_transcript_file_bytes,
         limits=limits,
     )
 
@@ -543,10 +575,13 @@ def _merge_user_configs(base: UserConfig, override: UserConfig) -> UserConfig:
         backup_enabled=base.backup_enabled,
         backup_max_file_bytes=base.backup_max_file_bytes,
         backup_keep_runs=base.backup_keep_runs,
-        task_timeout_s=base.task_timeout_s,
-        task_keep_transcripts=base.task_keep_transcripts,
-        task_max_transcript_bytes=base.task_max_transcript_bytes,
-        task_max_transcript_file_bytes=base.task_max_transcript_file_bytes,
+        subagent_idle_timeout_s=base.subagent_idle_timeout_s,
+        subagent_timeout_s=base.subagent_timeout_s,
+        subagent_wind_down_grace_s=base.subagent_wind_down_grace_s,
+        subagent_retries=base.subagent_retries,
+        subagent_keep_transcripts=base.subagent_keep_transcripts,
+        subagent_max_transcript_bytes=base.subagent_max_transcript_bytes,
+        subagent_max_transcript_file_bytes=base.subagent_max_transcript_file_bytes,
         limits=base.limits,
     )
 
@@ -641,6 +676,38 @@ def _split_turns(messages: list[Message]) -> tuple[list[Message], list[list[Mess
     return leading, turns
 
 
+def _split_turn_steps(
+    turn: list[Message],
+) -> tuple[Message | None, list[list[Message]]]:
+    """Separate an optional leading UserMessage anchor from atomic steps.
+
+    Each AssistantMessage is grouped with all contiguous following
+    ToolResultMessages so tool calls and their results are never split. Any
+    other message forms a 1-item step.
+    """
+    if turn and type(turn[0]).__name__ == "UserMessage":
+        anchor: Message | None = turn[0]
+        rest = turn[1:]
+    else:
+        anchor = None
+        rest = turn
+
+    steps: list[list[Message]] = []
+    for message in rest:
+        name = type(message).__name__
+        if name == "AssistantMessage":
+            steps.append([message])
+        elif (
+            name == "ToolResultMessage"
+            and steps
+            and type(steps[-1][0]).__name__ == "AssistantMessage"
+        ):
+            steps[-1].append(message)
+        else:
+            steps.append([message])
+    return anchor, steps
+
+
 async def naive_overflow_prune(
     messages: list[Message],
     context_window: int,
@@ -650,7 +717,9 @@ async def naive_overflow_prune(
 
     Never drops the leading system message or the newest turn; a turn that
     requested tools is dropped together with its tool results, so no
-    ``tool_call`` is left without a result.
+    ``tool_call`` is left without a result. When only a single turn remains and
+    it still overflows, drop the oldest atomic steps inside that turn while
+    preserving its anchor ``UserMessage`` and newest step.
     """
     if context_window <= 0 or not messages:
         return messages
@@ -665,6 +734,18 @@ async def naive_overflow_prune(
     while len(turns) > 1 and remaining > target:
         dropped = turns.pop(0)
         remaining -= _estimate_chars(dropped)
+
+    if len(turns) == 1 and remaining > target:
+        anchor, steps = _split_turn_steps(turns[0])
+        while len(steps) > 1 and remaining > target:
+            dropped = steps.pop(0)
+            remaining -= _estimate_chars(dropped)
+        rebuilt: list[Message] = []
+        if anchor is not None:
+            rebuilt.append(anchor)
+        for step in steps:
+            rebuilt.extend(step)
+        turns = [rebuilt]
 
     pruned = [*leading, *(message for turn in turns for message in turn)]
     return pruned if len(pruned) < len(messages) else messages
@@ -681,6 +762,8 @@ class ContextGuard:
         """Remember the last real usage (subscribe this to Agent events)."""
         if event.type == "message_end" and isinstance(event.message, AssistantMessage):
             self.last_usage = event.message.usage
+        elif event.type == "context_compacted":
+            self.last_usage = None
 
     async def transform(self, messages: list[Message]) -> list[Message]:
         return await naive_overflow_prune(

@@ -186,3 +186,14 @@ def test_app_never_imports_cli():
         mods = _imported_modules(path.read_text())
         bad = sorted(m for m in mods if m.startswith("zenagent.cli"))
         assert not bad, f"{path.relative_to(REPO)} imports cli layer: {bad}"
+
+
+def test_subagent_never_imports_app_or_cli():
+    subagent_dir = APP_DIR.parent / "subagent"
+    assert subagent_dir.is_dir(), "zenagent/subagent package must exist"
+    for path in sorted(subagent_dir.rglob("*.py")):
+        mods = _imported_modules(path.read_text())
+        bad = sorted(m for m in mods if m.startswith(("zenagent.app", "zenagent.cli")))
+        assert not bad, (
+            f"{path.relative_to(REPO)} violates subagent-only-downward invariant: {bad}"
+        )

@@ -78,11 +78,11 @@ def test_unknown_provider_key_is_rejected(tmp_path):
 def test_unknown_key_error_names_field_version_and_way_out(tmp_path):
     # A config written by a newer zen must produce a message the user can act
     # on (and quote in an issue), not just a parser complaint.
-    path = write_config(tmp_path, "[task]\nfuture_knob = 1\n")
+    path = write_config(tmp_path, "[subagent]\nfuture_knob = 1\n")
     with pytest.raises(ValueError) as excinfo:
         load_user_config(path)
     message = str(excinfo.value)
-    assert "[task].future_knob" in message
+    assert "[subagent].future_knob" in message
     assert str(path) in message
     assert __version__ in message
     assert "upgrade zen" in message
@@ -680,48 +680,65 @@ def test_bad_safety_and_backup_values_are_rejected(tmp_path, snippet, message):
         load_user_config(path)
 
 
-def test_task_section_defaults(tmp_path):
+def test_subagent_section_defaults(tmp_path):
     config = load_user_config(write_config(tmp_path, ""))
-    # No wall-clock fuse by default: the parent observes and kills, a clock
-    # would cut a child that is still making progress.
-    assert config.task_timeout_s == 0
-    assert not hasattr(config, "task_max_turns")
-    assert not hasattr(config, "task_max_cost")
-    assert config.task_keep_transcripts == 64
-    assert config.task_max_transcript_bytes == 32 * 1024 * 1024
-    assert config.task_max_transcript_file_bytes == 8 * 1024 * 1024
+    assert config.subagent_idle_timeout_s == 300
+    assert config.subagent_timeout_s == 0
+    assert config.subagent_wind_down_grace_s == 60
+    assert config.subagent_retries == 2
+    assert config.subagent_keep_transcripts == 64
+    assert config.subagent_max_transcript_bytes == 32 * 1024 * 1024
+    assert config.subagent_max_transcript_file_bytes == 8 * 1024 * 1024
 
 
-def test_task_section_parses_overrides_and_keeps_the_rest(tmp_path):
+def test_subagent_section_parses_overrides_and_keeps_the_rest(tmp_path):
     config = load_user_config(
         write_config(
             tmp_path,
-            "[task]\ntimeout_s = 0\nkeep_transcripts = 3\n",
+            "[subagent]\nidle_timeout_s = 120\ntimeout_s = 0\n"
+            "wind_down_grace_s = 30\nretries = 4\nkeep_transcripts = 3\n",
         )
     )
-    assert config.task_timeout_s == 0  # 0 disables the wall-clock watchdog
-    assert config.task_keep_transcripts == 3
-    assert config.task_max_transcript_bytes == 32 * 1024 * 1024
+    assert config.subagent_idle_timeout_s == 120
+    assert config.subagent_timeout_s == 0
+    assert config.subagent_wind_down_grace_s == 30
+    assert config.subagent_retries == 4
+    assert config.subagent_keep_transcripts == 3
+    assert config.subagent_max_transcript_bytes == 32 * 1024 * 1024
+    assert config.subagent_max_transcript_file_bytes == 8 * 1024 * 1024
 
 
 @pytest.mark.parametrize(
     "snippet, message",
     [
-        ("[task]\ntimeout_s = -1\n", "task.timeout_s"),
-        ("[task]\ntimeout_s = 1.5\n", "task.timeout_s"),
-        ("[task]\nkeep_transcripts = -1\n", "task.keep_transcripts"),
-        ("[task]\nmax_transcript_bytes = true\n", "task.max_transcript_bytes"),
-        ("[task]\nmax_transcript_file_bytes = 1.5\n", "task.max_transcript_file_bytes"),
-        ("[task]\nsurprise = 1\n", "unknown keys"),
-        ("task = 1\n", r"\[task\] must be a table"),
+        ("[subagent]\nidle_timeout_s = -1\n", "subagent.idle_timeout_s"),
+        ("[subagent]\nidle_timeout_s = 86401\n", "subagent.idle_timeout_s"),
+        ("[subagent]\ntimeout_s = -1\n", "subagent.timeout_s"),
+        ("[subagent]\ntimeout_s = 1.5\n", "subagent.timeout_s"),
+        ("[subagent]\nwind_down_grace_s = -1\n", "subagent.wind_down_grace_s"),
+        ("[subagent]\nwind_down_grace_s = 601\n", "subagent.wind_down_grace_s"),
+        ("[subagent]\nretries = -1\n", "subagent.retries"),
+        ("[subagent]\nretries = 11\n", "subagent.retries"),
+        ("[subagent]\nkeep_transcripts = 0\n", "subagent.keep_transcripts"),
+        ("[subagent]\nmax_transcript_bytes = true\n", "subagent.max_transcript_bytes"),
+        ("[subagent]\nmax_transcript_file_bytes = 1.5\n", "subagent.max_transcript_file_bytes"),
+        ("[subagent]\nsurprise = 1\n", "unknown keys"),
+        ("subagent = 1\n", r"\[subagent\] must be a table"),
     ],
 )
-def test_bad_task_values_are_rejected(tmp_path, snippet, message):
+def test_bad_subagent_values_are_rejected(tmp_path, snippet, message):
     with pytest.raises(ValueError, match=message):
         load_user_config(write_config(tmp_path, snippet))
 
 
-def test_project_layer_may_not_set_task(tmp_path, monkeypatch):
+def test_legacy_task_section_raises_unknown_config_field(tmp_path):
+    from zenagent.config_errors import UnknownConfigField
+
+    with pytest.raises(UnknownConfigField, match=r"\[task\]"):
+        load_user_config(write_config(tmp_path, "[task]\ntimeout_s = 5\n"))
+
+
+def test_project_layer_may_not_set_subagent(tmp_path, monkeypatch):
     # the global path derives from HOME: never fall through to the developer's
     # real config, and never accept the section from a checked-out repository
     home = tmp_path / "home"
@@ -729,34 +746,38 @@ def test_project_layer_may_not_set_task(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     project_cfg = tmp_path / "proj" / ".zenagent" / "config.toml"
     project_cfg.parent.mkdir(parents=True)
-    project_cfg.write_text("[task]\nmax_turns = 99\n", encoding="utf-8")
+    project_cfg.write_text("[subagent]\nretries = 5\n", encoding="utf-8")
 
-    with pytest.raises(ValueError, match=r"\[task\].*global-only"):
+    with pytest.raises(ValueError, match=r"\[subagent\].*global-only"):
         load_user_config(cwd=tmp_path / "proj")
 
 
-def test_project_layer_inherits_global_task_values(tmp_path, monkeypatch):
+def test_project_layer_inherits_global_subagent_values(tmp_path, monkeypatch):
     repo, _ = stacked_config(
         tmp_path,
         monkeypatch,
-        global_text="[task]\ntimeout_s = 5\nkeep_transcripts = 2\n",
+        global_text="[subagent]\nidle_timeout_s = 90\ntimeout_s = 5\nkeep_transcripts = 2\n",
         project_text="default_model = 'project-model'\n",
     )
 
     config = load_user_config(cwd=repo)
 
-    assert (config.task_timeout_s, config.task_keep_transcripts) == (5, 2)
-    assert config.task_max_transcript_bytes == 32 * 1024 * 1024
+    assert (
+        config.subagent_idle_timeout_s,
+        config.subagent_timeout_s,
+        config.subagent_keep_transcripts,
+    ) == (90, 5, 2)
+    assert config.subagent_max_transcript_bytes == 32 * 1024 * 1024
 
 
-def test_task_total_budget_must_cover_one_transcript(tmp_path):
+def test_subagent_total_budget_must_cover_one_transcript(tmp_path):
     # a total cap below the per-file cap can never retain the transcript the
     # store just wrote; reject the pair instead of silently pruning it away
-    with pytest.raises(ValueError, match="task.max_transcript_file_bytes"):
+    with pytest.raises(ValueError, match="subagent.max_transcript_file_bytes"):
         load_user_config(
             write_config(
                 tmp_path,
-                "[task]\nmax_transcript_bytes = 1024\nmax_transcript_file_bytes = 8192\n",
+                "[subagent]\nmax_transcript_bytes = 2097152\nmax_transcript_file_bytes = 4194304\n",
             )
         )
 

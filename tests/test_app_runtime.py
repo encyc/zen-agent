@@ -232,33 +232,37 @@ async def test_assigning_the_session_directly_retargets_the_sink(runtime_factory
 async def test_runtime_exposes_a_read_only_task_tool(runtime_factory):
     runtime = await runtime_factory()
     tools = {tool.name: tool for tool in runtime._base_tools}
-    assert "task" in tools and "todo" in tools
-    task = tools["task"]
-    assert task.approval == "read"
-    assert task.execution_mode == "sequential"
+    assert "subagent" in tools and "todo" in tools
+    subagent = tools["subagent"]
+    assert subagent.approval == "read"
+    assert subagent.execution_mode == "parallel"
     # Outside auto the child tool set is the parent's read tools minus the
     # denylist; time travel and session state never reach the child.
-    from zenagent.agent.subagents_runtime import child_tool_names
+    from zenagent.subagent.policy import child_tool_names
 
     child = child_tool_names(list(runtime._base_tools))
     assert child <= {name for name, tool in tools.items() if tool.approval == "read"}
-    assert not child & {"task", "ask", "wait", "todo", "rewind"}
+    assert not child & {"subagent", "subagent_control", "ask", "todo", "rewind"}
     assert "write_file" not in child and "bash" not in child
     assert "memory" not in child and "checkpoint" not in child
     # In auto the child mirrors the parent's active set (minus the denylist).
     auto_child = child_tool_names(list(runtime._base_tools), auto=True)
     assert "write_file" in auto_child and "bash" in auto_child
-    assert not auto_child & {"task", "ask", "wait", "todo", "rewind"}
+    assert not auto_child & {"subagent", "subagent_control", "ask", "todo", "rewind"}
     assert "memory" not in auto_child and "checkpoint" not in auto_child
 
 
 async def test_switching_sessions_rebinds_the_task_tool(runtime_factory):
     runtime = await runtime_factory()
-    task_tool = runtime.task_tool
-    assert task_tool is not None
+    subagent_tools = runtime.subagent_tools
+    assert subagent_tools is not None
     bound: list = []
-    original = task_tool.bind_session
-    task_tool.bind_session = lambda path: (bound.append(path), original(path))[1]
+    original = subagent_tools.bind_session
+    object.__setattr__(
+        subagent_tools,
+        "bind_session",
+        lambda path: (bound.append(path), original(path))[1],
+    )
 
     new_path = runtime.session.path.parent / "rebound.jsonl"
     await runtime.switch_session(new_path)
@@ -392,35 +396,38 @@ async def test_mcp_manager_receives_the_retry_interval(runtime_factory, monkeypa
 async def test_bootstrap_wires_the_task_budget_from_config(
     runtime_factory, app_env, monkeypatch
 ):
-    """Runtime-based frontends (TUI, REPL, RPC) all get ``[task]`` for free."""
-    from zenagent.agent.subagents import SubagentLimits
-    from zenagent.app.runtime_assembly import build_task_tool as real_build_task_tool
+    """Runtime-based frontends (TUI, REPL, RPC) all get ``[subagent]`` for free."""
+    from zenagent.app.runtime_assembly import (
+        build_subagent_tools as real_build_subagent_tools,
+    )
     from zenagent.config import UserConfig
+    from zenagent.subagent.config import SubagentLimits
 
     captured: dict = {}
 
     def capture(**kwargs):
         captured.update(kwargs)
-        return real_build_task_tool(**kwargs)
+        return real_build_subagent_tools(**kwargs)
 
     monkeypatch.setattr(
         "zenagent.app.runtime_assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(
             default_model="deepseek/deepseek-flash",
-            task_timeout_s=120,
-            task_max_transcript_bytes=4096,
-            task_max_transcript_file_bytes=2048,
+            subagent_timeout_s=120,
+            subagent_max_transcript_bytes=4096,
+            subagent_max_transcript_file_bytes=2048,
         ),
     )
-    monkeypatch.setattr("zenagent.app.runtime_assembly.build_task_tool", capture)
+    monkeypatch.setattr("zenagent.app.runtime_assembly.build_subagent_tools", capture)
 
     await runtime_factory()
 
     assert "max_turns" not in captured and "max_cost" not in captured
-    assert captured["timeout_s"] == 120
+    cfg = captured["get_config"]()
+    assert cfg.timeout_s == 120
     assert callable(captured["live_tools"]) and callable(captured["mode"])
     assert callable(captured["resolve_model"])
-    assert captured["limits"] == SubagentLimits(
+    assert cfg.limits == SubagentLimits(
         keep_transcripts=64, max_total_bytes=4096, max_file_bytes=2048
     )
 
@@ -471,9 +478,9 @@ async def test_subagent_follows_the_switched_provider(runtime_factory, monkeypat
     switched = ModelManager(runtime).switch("opencode-go/deepseek-v4-pro")
     assert switched.ok, switched.reason
 
-    result = await runtime.task_tool.execute("c1", {"prompt": "probe", "name": "Probe"})
+    result = await runtime.subagent_tools.subagent.execute("c1", {"prompt": "probe", "name": "Probe"})
 
-    assert result.details["model"] == "deepseek-v4-pro"
+    assert result.details["model"] == "opencode-go/deepseek-v4-pro"
     assert seen[-1] == ("opencode-go", "deepseek-v4-pro")
 
 
@@ -484,15 +491,17 @@ async def test_bootstrap_hands_the_permission_gate_to_the_task_tool(
     from zenagent.app.agent_profile import AgentProfile
     from zenagent.app.permissions import PermissionBroker
     from zenagent.app.runtime import Runtime, RuntimeOptions
-    from zenagent.app.runtime_assembly import build_task_tool as real_build_task_tool
+    from zenagent.app.runtime_assembly import (
+        build_subagent_tools as real_build_subagent_tools,
+    )
 
     captured: dict = {}
 
     def capture(**kwargs):
         captured.update(kwargs)
-        return real_build_task_tool(**kwargs)
+        return real_build_subagent_tools(**kwargs)
 
-    monkeypatch.setattr("zenagent.app.runtime_assembly.build_task_tool", capture)
+    monkeypatch.setattr("zenagent.app.runtime_assembly.build_subagent_tools", capture)
 
     runtime = await runtime_factory()
     assert captured["before_tool_call"] == runtime.gate.before_tool_call

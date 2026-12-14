@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from zenagent import project
 from zenagent.agent import Agent
-from zenagent.agent.subagents import SubagentLimits
 from zenagent.app import (
     automation_run as _automation_run,  # noqa: F401 - register automation trash/headless hooks
 )
@@ -27,7 +27,7 @@ from zenagent.app import (
     subagent_runs,
 )
 from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.compact import compact_in_run
+from zenagent.app.compact import compact_in_run, compact_messages_in_memory
 from zenagent.app.embedding import attach_session
 from zenagent.app.goal import GoalLimits
 from zenagent.app.goal_verifier import CheckVerifier, ModelVerifier
@@ -67,9 +67,10 @@ from zenagent.i18n import t
 from zenagent.llm_hints import HintCache
 from zenagent.providers.catalog import Model, ProviderConfig, load_catalog
 from zenagent.skills import default_skill_roots, discover_skills
+from zenagent.subagent import CompactorFactory, build_subagent_tools
+from zenagent.subagent.config import SubagentRuntimeConfig
 from zenagent.templates import default_template_roots, discover_templates
 from zenagent.tools import base_tools
-from zenagent.tools.task import build_task_tool
 from zenagent.tools.todo import build_todo_tool
 from zenagent.trace import TraceRecorder
 
@@ -151,17 +152,57 @@ def _rebind_cwd_tools(runtime: RuntimeLike, active_tools, wt_cwd: Path):
     return [bound_map.get(tool.name, tool) for tool in active_tools]
 
 
-def _build_task_tool(
-    runtime: RuntimeLike, stream_fn, gate: PermissionGate | PermissionBroker
+def _build_subagent_tools(
+    runtime: RuntimeLike,
+    stream_fn,
+    gate: PermissionGate | PermissionBroker,
+    options: RuntimeOptions | None = None,
 ):
-    options = getattr(runtime, "_options", None)
-    app = getattr(options, "app", None)
+    app = getattr(options, "app", None) if options is not None else None
+    if app is None:
+        runtime_options = getattr(runtime, "_options", None)
+        app = getattr(runtime_options, "app", None)
     sub_profiles = app.subagent_profile_map if app is not None else None
-    return build_task_tool(
+    option_retries = getattr(options, "retries", 0) if options is not None else 0
+
+    def _get_config() -> SubagentRuntimeConfig:
+        base = SubagentRuntimeConfig.from_user_config(
+            runtime.user_config,
+            loop_guard_threshold=runtime.limits.loop_guard_threshold,
+            max_result_bytes=runtime.limits.max_result_bytes,
+        )
+        retries = max(base.retries, option_retries)
+        return base if retries == base.retries else replace(base, retries=retries)
+
+    def _compactor_factory(live_model: Model, live_key: str) -> CompactorFactory | None:
+        if not runtime.auto_compact:
+            return None
+
+        async def _compact(messages, usage):
+            res = await compact_messages_in_memory(
+                messages,
+                usage,
+                model=live_model,
+                api_key=live_key,
+                session_id=session_id_for(live_model),
+                stream_fn=stream_fn,
+                threshold=runtime.limits.compact_threshold,
+                usage_source="subagent",
+                preserve_goal_anchor=True,
+            )
+            if res is None:
+                return None
+            summary_msg, tail = res
+            return [summary_msg, *tail]
+
+        return _compact
+
+    return build_subagent_tools(
         model=lambda: runtime.agent.model,
         base_tools=base_tools(
             runtime.ask_tool, cwd=runtime.cwd, session_root=runtime.root
         ),
+        get_config=_get_config,
         get_observer=lambda: runtime.subagent_observer,
         run_sink=subagent_runs.SubagentRunSink(runtime),
         api_key=lambda: runtime.agent.api_key,
@@ -171,8 +212,6 @@ def _build_task_tool(
         mode=lambda: runtime.mode,
         resolve_model=lambda raw: resolve_task_model(runtime.catalog, raw),
         session_id_for=session_id_for,
-        timeout_s=runtime.user_config.task_timeout_s,
-        limits=SubagentLimits.from_user_config(runtime.user_config),
         session_path=runtime.session.path,
         artifact_sink=lambda tool_name, text: (
             runtime.artifact_sink(tool_name, text)
@@ -189,6 +228,7 @@ def _build_task_tool(
         main_before_tool_call=runtime.profile.before_tool_call,
         root=lambda: runtime.root,
         max_skill_body_bytes=runtime.limits.max_body_bytes,
+        compactor_factory=_compactor_factory,
     )
 
 
@@ -367,7 +407,9 @@ async def _load_contributions(
     )
     runtime.guard = ContextGuard(model_window_of(model))
     if scaffold or bool(options.app and options.app.subagent_profiles):
-        runtime.task_tool = _build_task_tool(runtime, stream_fn, gate)
+        runtime.subagent_tools = _build_subagent_tools(
+            runtime, stream_fn, gate, options
+        )
     runtime._recompose()
 
 

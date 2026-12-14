@@ -10,11 +10,12 @@ import json
 import time
 from pathlib import Path
 
-from zenagent.agent.subagents import SubagentStore, task_dir
-from zenagent.agent.subagents_runtime import (
+from zenagent.subagent.runtime import (
+    SubagentRuntimeConfig,
     _delegation_depth,
     run_child,
 )
+from zenagent.subagent.store import SubagentStore, subagent_dir
 from zenagent.types import AssistantMessage, TextContent, Usage
 
 
@@ -26,7 +27,7 @@ def begin_and_read(tmp_path, **kwargs) -> dict:
     path = session_file(tmp_path)
     store = SubagentStore(path)
     store.begin("c1", "research", "deepseek-flash", **kwargs)
-    return json.loads((task_dir(path) / "c1.jsonl").read_text().splitlines()[0])
+    return json.loads((subagent_dir(path) / "c1.jsonl").read_text().splitlines()[0])
 
 
 def test_begin_stamps_depth_into_meta(tmp_path):
@@ -87,6 +88,9 @@ class FakeChild:
     def abort(self) -> None:
         pass
 
+    def steer(self, message) -> None:
+        pass
+
     async def prompt(self, body) -> None:
         if self._on_prompt is not None:
             await self._on_prompt(self)
@@ -104,7 +108,7 @@ async def dispatch(tmp_path, call_id, on_prompt=None):
         call_id=call_id,
         store=make_store(tmp_path),
         started=time.time(),
-        timeout_s=0,
+        config=SubagentRuntimeConfig(idle_timeout_s=0, timeout_s=0),
         on_update=None,
     )
 
@@ -120,7 +124,7 @@ async def test_run_child_stamps_and_scopes_depth(tmp_path):
     assert details["status"] == "ok"
     assert seen == [1], "the child body must see depth 1"
     assert _delegation_depth.get() == 0, "the set must not leak to the caller"
-    lines = (task_dir(session_file(tmp_path)) / "c1.jsonl").read_text().splitlines()
+    lines = (subagent_dir(session_file(tmp_path)) / "c1.jsonl").read_text().splitlines()
     assert json.loads(lines[0])["delegationDepth"] == 1
 
 
@@ -131,8 +135,8 @@ async def test_nested_spawn_compounds_depth(tmp_path):
     _, details = await dispatch(tmp_path, "c-outer", outer_prompt)
 
     assert details["status"] == "ok"
-    lines = (task_dir(session_file(tmp_path)) / "c-outer.jsonl").read_text().splitlines()
-    inner = (task_dir(session_file(tmp_path)) / "c-inner.jsonl").read_text().splitlines()
+    lines = (subagent_dir(session_file(tmp_path)) / "c-outer.jsonl").read_text().splitlines()
+    inner = (subagent_dir(session_file(tmp_path)) / "c-inner.jsonl").read_text().splitlines()
     assert json.loads(lines[0])["delegationDepth"] == 1
     assert json.loads(inner[0])["delegationDepth"] == 2
     assert _delegation_depth.get() == 0

@@ -25,7 +25,6 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from zenagent.agent.subagents import trash_task_dir
 from zenagent.app.automation_due import due_tasks, effective_anchor, expired_once_tasks
 from zenagent.app.automation_store import (
     RunLog,
@@ -46,6 +45,7 @@ from zenagent.cli.rpc.automation_exec import (
     warm_window,
 )
 from zenagent.cli.rpc.errors import Refusal
+from zenagent.subagent.store import trash_subagent_dir
 
 __all__ = [
     "MAX_CONCURRENT_RUNS",
@@ -674,6 +674,6 @@ class AutomationScheduler:
             if destination.exists():
                 destination = trash / f"{path.stem}-{time.strftime('%H%M%S')}.jsonl"
             path.replace(destination)
-            trash_task_dir(path, trash)
+            trash_subagent_dir(path, trash)
         except OSError:
             pass

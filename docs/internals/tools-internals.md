@@ -95,23 +95,23 @@ class ToolResultAgent:
 - 启用面：TUI/REPL/RPC 都走 `Runtime.bootstrap` 注入并绑定 JSONL 会话（RPC 也有
   `<session>.todo.json` sidecar）；headless 绑定自己打开的会话。
 
-### 子代理（`task`）
+### 子代理（`subagent` / `subagent_control`）
 
-- `task(prompt, name?, async?, model?)`：child = 新 `Agent`（默认同 model/stream，可用 `model`
-  逐次覆盖；独立 `ContextGuard`；转录落在 `<sessions>/tasks/<stem>/<call_id>.jsonl`），
-  父上下文收到 `<task-result name status duration_ms cost tokens>…</task-result>` envelope。
-- 工具集：zen 父代理把**整个 active 集**（减去 denylist：`task`/`ask`/`wait`/`todo`/`rewind`/
+- `subagent(prompt, name?, async?, model?, resume?, worktree?, profile?)`：child = 新 `Agent`（默认同 model/stream，可用 `model`
+  逐次覆盖；独立 `ContextGuard`；转录落在 `<sessions>/subagents/<stem>/<call_id>.jsonl`），
+  父上下文收到 `<subagent-result id call_id name status duration_ms cost tokens>…</subagent-result>` envelope。
+- 工具集：`auto` 模式下父代理把**整个 active 集**（减去 denylist：`subagent`/`subagent_control`/`ask`/`todo`/`rewind`/
   `memory*`/`checkpoint*`）交给 child；其他模式只给 read 档工具。child 的工具调用经过
-  **父会话的 permission gate**（`Runtime` 把 `gate.before_tool_call` 传进 `build_task_tool`），
+  **父会话的 permission gate**（`Runtime` 把 `gate.before_tool_call` 传进 `build_subagent_tools`），
   所以 deny 模式与灾难命令策略在子代理里同样生效。
-- `async: true` 直接把 run 交给进程级 `TaskManager`（`task_N` id，登记在
-  `agent/task_registry.py`），用 `wait` 收集、用 `wait action="kill"` 停：先 `child.abort()`
-  让 child 收尾并写完整转录，5 秒宽限后硬取消，两条路径都留下终态记录（转录末行、账本行、
-  `<task-result status="aborted" reason="killed">`）。child 的 spend 单独记账，父 run 没有
+- `async: true` 直接把 run 交给进程级 `SubagentManager`（`sub_N` id，登记在
+  `zenagent/subagent/registry.py`），用 `subagent_control(action="wait"|"steer"|"kill"|"list")` 收集/插话/停止：
+  先 `child.abort()` 让 child 收尾并写完整转录，宽限后硬取消，两条路径都留下终态记录（转录末行、账本行、
+  `<subagent-result status="aborted" reason="killed">`）。child 的 spend 单独记账，父 run 没有
   花费上限可超。
-- 默认**没有**墙钟上限（`[task].timeout_s = 0`）；设正整数才是看门狗，超时信封
-  `status="truncated" reason="timeout"`，与 kill 共用同一条收尾路径。
-- 递归深度 1（child 看不到 `task`）；`execution_mode="sequential"`。
+- 活动看门狗（`[subagent].idle_timeout_s` 默认 300s）与墙钟上限（`[subagent].timeout_s = 0` 默认关闭），
+  先温和 steer 催收尾（`wind_down_grace_s = 60`），到期后硬中止并返回 `status="truncated"`。
+- 递归深度 1（child 看不到 `subagent`）；`execution_mode="parallel"`。
 - child 失败/abort 不产生 is_error：envelope 的 `status=error|aborted|truncated` 描述原因；
   `details` 带 `subagent_cost/subagent_tokens`，父的状态带与 telemetry 单独累计。
 

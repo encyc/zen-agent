@@ -26,7 +26,7 @@ export const BackgroundRow = ({ node }: { node: ToolNode }) => {
     (typeof details.background_job === 'string' && details.background_job) ||
     (typeof node.args.job === 'string' && node.args.job) ||
     (typeof details.job_id === 'string' && details.job_id) ||
-    (typeof details.task_id === 'string' && details.task_id) ||
+    (typeof details.subagent_id === 'string' && details.subagent_id) ||
     ''
   const meta =
     (typeof details.background_meta === 'string' && details.background_meta) ||

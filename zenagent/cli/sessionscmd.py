@@ -135,7 +135,7 @@ def _archive(target: str, *, archived: bool) -> int:
 def _delete(target: str, *, assume_yes: bool) -> int:
     import time
 
-    from zenagent.agent.subagents import trash_task_dir
+    from zenagent.subagent.store import trash_subagent_dir
 
     if not assume_yes:
         print(
@@ -153,7 +153,7 @@ def _delete(target: str, *, assume_yes: bool) -> int:
     if dest.exists():
         dest = trash / f"{path.stem}-{time.strftime('%H%M%S')}.jsonl"
     path.replace(dest)
-    trash_task_dir(path, trash)
+    trash_subagent_dir(path, trash)
     print(f"trashed: {path} -> {dest}")
     return 0
 

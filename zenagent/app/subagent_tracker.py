@@ -1,7 +1,7 @@
 """Subagent view-model state: live transcripts, sidebar rows, spend totals.
 
 Split out of ``ChatController`` — everything keyed by a ``task`` call id lives
-here; the controller keeps only one-line delegates so the ``tools.task``
+here; the controller keeps only one-line delegates so the ``subagent.tools``
 observer contract and the tests keep addressing it the same way.
 """
 
@@ -12,9 +12,10 @@ from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from zenagent.agent.subagents import SubagentStore
 from zenagent.app.views import SubagentView, ToolCallView, TranscriptBuilder
 from zenagent.clock import now_ms
+from zenagent.subagent.registry import get_subagent_manager
+from zenagent.subagent.store import SubagentStore
 
 __all__ = ["SubagentTracker"]
 
@@ -29,7 +30,7 @@ _PATCH_INTERVAL = 0.1
 def _subagent_view(card: ToolCallView, *, meta=None, has_transcript=False) -> SubagentView:
     """One ``task`` card as a sidebar row (live card, sidecar meta, envelope)."""
     details = card.details or {}
-    name = str(card.args.get("name") or "task")
+    name = str(card.args.get("name") or "subagent")
     if card.status == "running":
         # started_at is an absolute epoch-ms clock (it has to survive a resume),
         # so the live elapsed is a subtraction in the same unit.
@@ -78,7 +79,7 @@ class SubagentTracker:
         self.tokens = 0
 
     def on_event(self, call_id: str, kind: str, payload: dict) -> dict | None:
-        """Live hook from ``tools.task``: apply the event, return its row patch.
+        """Live hook from ``subagent.tools``: apply the event, return its row patch.
 
         The patch is what a watching frontend needs to paint the change without
         re-reading the transcript: ``reset``/``append``/``replace``/``delta``/
@@ -88,7 +89,7 @@ class SubagentTracker:
         if kind == "start":
             self._builders[call_id] = TranscriptBuilder()
             self._meta[call_id] = {
-                "name": str(payload.get("name") or "task"),
+                "name": str(payload.get("name") or "subagent"),
                 "status": "running",
                 "duration_ms": 0,
                 "cost": 0.0,
@@ -109,9 +110,11 @@ class SubagentTracker:
             self._disk_metas = None
             self._notify()
             return self._patch_for(call_id, builder, event, before, current_id)
+        if kind == "steer":
+            return None
         if kind == "end":
             meta = self._meta.setdefault(
-                call_id, {"name": str(payload.get("name") or "task")}
+                call_id, {"name": str(payload.get("name") or "subagent")}
             )
             meta.update(
                 status=str(payload.get("status") or "ok"),
@@ -214,14 +217,12 @@ class SubagentTracker:
         # its transcript has a header but no end line, which reads as
         # "interrupted". The TaskManager's in-flight set is the truth. No
         # running loop means no manager and no background children.
-        from zenagent.agent.subagents_runtime import get_task_manager
-
         try:
-            inflight = get_task_manager().running_call_ids()
+            inflight = get_subagent_manager().running_call_ids()
         except RuntimeError:  # pragma: no cover - sync callers, no loop
             inflight = set()
         for card in reversed(cards):
-            if card.name != "task":
+            if card.name != "subagent":
                 continue
             meta = persisted.get(card.call_id)
             view = _subagent_view(

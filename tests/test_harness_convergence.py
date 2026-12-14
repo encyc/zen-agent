@@ -14,16 +14,17 @@ from zenagent.agent.guard import RunawayDetector
 from zenagent.agent.loop import AgentConfig, AgentState, agent_loop
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.agent.session import Session
-from zenagent.agent.worktree_iso import (
-    create_isolated_worktree,
-    finalize_isolated_worktree,
-)
 from zenagent.app.compact import _render_transcript, compact_in_run
 from zenagent.app.goal import GoalController, GoalLimits, GoalTurnContext, GoalVerdict
 from zenagent.events import AssistantEvent
 from zenagent.providers.catalog import CompatFlags, Cost, Model
+from zenagent.subagent.config import SubagentRuntimeConfig
+from zenagent.subagent.tools import build_subagent_tools
+from zenagent.subagent.worktree import (
+    create_isolated_worktree,
+    finalize_isolated_worktree,
+)
 from zenagent.tools import base_tools
-from zenagent.tools.task import build_task_tool
 from zenagent.types import (
     AssistantMessage,
     TextContent,
@@ -360,15 +361,16 @@ async def test_task_tool_worktree_isolates_child_edits_from_parent_repo(tmp_path
         ),
         _assistant([TextContent(text="wrote new_feature.py")]),
     ]
-    task_tool = build_task_tool(
+    subagent_tool = build_subagent_tools(
         model=_dummy_model(),
         base_tools=base_tools(ask_stub, cwd=repo),
         stream_fn=_stream_sequence(replies),
+        get_config=lambda: SubagentRuntimeConfig(),
         mode="auto",
         cwd=repo,
         rebind_tools=lambda active, wt_cwd: base_tools(ask_stub, cwd=wt_cwd),
-    )
-    res = await task_tool.execute(
+    ).subagent
+    res = await subagent_tool.execute(
         "call_wt",
         {"prompt": "add feature", "name": "FeatChild", "worktree": True},
         None,
@@ -477,15 +479,16 @@ async def test_task_tool_worktree_blocks_absolute_write_to_parent_repo(tmp_path)
         ),
         _assistant([TextContent(text="blocked")]),
     ]
-    task_tool = build_task_tool(
+    subagent_tool = build_subagent_tools(
         model=_dummy_model(),
         base_tools=base_tools(ask_stub, cwd=repo),
         stream_fn=_stream_sequence(replies),
+        get_config=lambda: SubagentRuntimeConfig(),
         mode="auto",
         cwd=repo,
         rebind_tools=lambda active, wt_cwd: base_tools(ask_stub, cwd=wt_cwd),
-    )
-    res = await task_tool.execute(
+    ).subagent
+    res = await subagent_tool.execute(
         "call_escape",
         {"prompt": "try parent write", "name": "EscapeChild", "worktree": True},
         None,
