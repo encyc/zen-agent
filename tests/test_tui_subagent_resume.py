@@ -21,7 +21,7 @@ from zenagent.types import (
 
 
 class TaskCallingStream:
-    """Parent asks for one ``task`` call; the child answers with plain text."""
+    """Parent asks for one ``subagent`` call; the child answers with plain text."""
 
     async def __call__(self, model, messages, tools, options):
         names = {tool.name for tool in tools}
@@ -34,9 +34,9 @@ class TaskCallingStream:
             timestamp=0,
         )
         yield AssistantEvent(type="start", partial=partial)
-        if "task" in names and not isinstance(messages[-1], ToolResultMessage):
+        if "subagent" in names and not isinstance(messages[-1], ToolResultMessage):
             call = ToolCall(
-                id="tc_task", name="task", arguments={"prompt": "go", "name": "research"}
+                id="tc_task", name="subagent", arguments={"prompt": "go", "name": "research"}
             )
             partial.content = [call]
             yield AssistantEvent(
@@ -101,7 +101,7 @@ async def test_resumed_session_can_open_the_subagent_transcript(runtime_factory)
 
 
 async def test_interrupted_transcript_is_still_readable(runtime_factory):
-    from zenagent.agent.subagents import task_dir
+    from zenagent.subagent.store import subagent_dir
 
     runtime = await runtime_factory(stream_fn=TaskCallingStream())
     app = ZenAgentApp(runtime)
@@ -113,7 +113,7 @@ async def test_interrupted_transcript_is_still_readable(runtime_factory):
 
     await runtime.close()
     # Simulate a crash mid-run: the file has messages but no `end` line.
-    sidecar = task_dir(session_path) / "tc_task.jsonl"
+    sidecar = subagent_dir(session_path) / "tc_task.jsonl"
     lines = [
         line for line in sidecar.read_text().splitlines() if '"type": "end"' not in line
     ]
@@ -133,8 +133,8 @@ async def test_interrupted_transcript_is_still_readable(runtime_factory):
 
 
 async def test_truncated_sidecar_is_marked_in_the_row_and_banner(runtime_factory):
-    from zenagent.agent.subagents import task_dir
     from zenagent.i18n import t
+    from zenagent.subagent.store import subagent_dir
 
     runtime = await runtime_factory(stream_fn=TaskCallingStream())
     app = ZenAgentApp(runtime)
@@ -146,7 +146,7 @@ async def test_truncated_sidecar_is_marked_in_the_row_and_banner(runtime_factory
 
     await runtime.close()
     # Simulate the per-file cap: the sidecar was cut and marked, the run is ok.
-    sidecar = task_dir(session_path) / "tc_task.jsonl"
+    sidecar = subagent_dir(session_path) / "tc_task.jsonl"
     with sidecar.open("a", encoding="utf-8") as handle:
         handle.write('{"type": "truncated"}\n')
 

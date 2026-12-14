@@ -47,7 +47,7 @@ def _show(block_id: str) -> int:
 
 
 def _estimate(plan: bool) -> int:
-    tool_names = tuple(tool.name for tool in ALL_TOOLS) + ("todo", "task")
+    tool_names = tuple(tool.name for tool in ALL_TOOLS) + ("todo", "subagent", "subagent_control")
     rendered = compose_system(
         PromptContext(
             cwd=Path.cwd(),

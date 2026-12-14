@@ -210,7 +210,7 @@ def test_worktree_tool_card_and_goal_hard_budget_display():
     card = ToolCard(
         ToolCallView(
             call_id="t1",
-            name="task",
+            name="subagent",
             args_preview="",
             args={},
             status="done",

@@ -50,7 +50,8 @@ const FAMILY_ICONS: Record<string, (props: { size?: number }) => React.ReactNode
   edit_file: FileIcon,
   web_search: ActivityIcon,
   fetch: ActivityIcon,
-  task: BotIcon,
+  subagent: BotIcon,
+  subagent_control: BotIcon,
   todo: ListTodoIcon,
 }
 
@@ -72,7 +73,8 @@ const TOOL_FAMILIES: Record<string, ToolFamily> = {
   wait: 'exec',
   write_file: 'write',
   edit_file: 'edit',
-  task: 'task',
+  subagent: 'task',
+  subagent_control: 'task',
   todo: 'think',
 }
 
@@ -106,8 +108,10 @@ function summaryFor(node: ToolNode): string {
       return get('query') || node.argsPreview
     case 'fetch':
       return get('url') || node.argsPreview
-    case 'task':
+    case 'subagent':
       return get('name') || get('description') || node.argsPreview
+    case 'subagent_control':
+      return [get('action'), get('subagent_id')].filter(Boolean).join(' ') || node.argsPreview
     case 'todo':
       return String(args.op ?? '') || node.argsPreview
     default:
@@ -132,14 +136,14 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
   const running = node.state === 'running'
   const cue = toolCue(node.state)
   const summary = running && node.progress ? node.progress : summaryFor(node)
-  const isTask = node.name === 'task'
-  const taskName =
+  const isSubagent = node.name === 'subagent'
+  const subagentName =
     typeof node.args.name === 'string' && node.args.name.trim() !== ''
       ? node.args.name
-      : 'task'
-  // A task row is a door to the work panel, not an inline IN/OUT card: the
+      : 'subagent'
+  // A subagent row is a door to the work panel, not an inline IN/OUT card: the
   // child's conversation is too wide for the folded process body.
-  const expandable = !running && !isTask
+  const expandable = !running && !isSubagent
   const hasDiff = node.diff !== null
   const diff = useMemo(() => (hasDiff ? diffStat(node.diff ?? '') : null), [hasDiff, node.diff])
   // The tail matters (a failure's cause is the last line), so the cut is at
@@ -217,18 +221,18 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
       <button
         type="button"
         className={css.row}
-        title={isTask ? t('panel.openSubagent') : undefined}
+        title={isSubagent ? t('panel.openSubagent') : undefined}
         onClick={() => {
-          if (isTask) {
+          if (isSubagent) {
             useWorkPanelStore.getState().openSubagent({
               callId: node.callId,
-              name: taskName,
+              name: subagentName,
             })
             return
           }
           if (expandable) setOpen((value) => !value)
         }}
-        aria-expanded={isTask ? undefined : open}
+        aria-expanded={isSubagent ? undefined : open}
       >
         <span className={css.chevron}>
           {expandable ? <ChevronRightIcon size={10} /> : null}
@@ -246,7 +250,7 @@ export const ToolRowView = memo(function ToolRowView({ node }: { node: ToolNode 
             <span className={css.removed}>-{diff.removed}</span>
           </span>
         )}
-        {isTask && (
+        {isSubagent && (
           <span className={css.panelHint} aria-hidden>
             <PanelRightIcon size={12} />
           </span>

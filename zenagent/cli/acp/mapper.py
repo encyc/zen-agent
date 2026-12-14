@@ -23,7 +23,8 @@ _KINDS = {
     "web_search": "fetch",
     "fetch": "fetch",
     "todo": "think",
-    "task": "other",
+    "subagent": "other",
+    "subagent_control": "other",
 }
 
 _PATH_KEYS = ("path", "file")

@@ -198,7 +198,7 @@ def serialize_event(event: AgentEvent) -> dict:
             payload["result_images"] = images
         details = getattr(result, "details", None)
         if details:
-            # Structured tool data (diff, exit_code, task_id, todo phases,
+            # Structured tool data (diff, exit_code, subagent_id, todo phases,
             # subagent cost/tokens, ...) the TUI cards and HUD render. Bounded
             # field by field, never by cutting the serialized text: a sliced
             # blob is invalid JSON, the client's parse drops every field, and

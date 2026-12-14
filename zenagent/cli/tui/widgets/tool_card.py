@@ -108,7 +108,7 @@ def _diff_preview_lines(lines: list[str]) -> list[str]:
     ]
 
 
-def _format_task_detail(details: dict) -> str:
+def _format_subagent_detail(details: dict) -> str:
     parts = [
         str(details.get("name") or ""),
         str(details.get("status") or ""),
@@ -273,8 +273,8 @@ class ToolCard(Static):
                 part for part in (path, f"{count} entries" if count else "") if part
             )
 
-        if name == "task":
-            return _format_task_detail(details)
+        if name == "subagent":
+            return _format_subagent_detail(details)
 
         if name == "todo":
             op = details.get("op")

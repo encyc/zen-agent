@@ -56,7 +56,7 @@ export function LimitSettings() {
     // This page edits the kernel budgets; an unknown table stays out.
     setKnobs(
       frame.knobs.filter(
-        (knob) => knob.table.startsWith('limits') || knob.table === 'task',
+        (knob) => knob.table.startsWith('limits') || knob.table === 'subagent',
       ),
     )
     setPath(frame.path)

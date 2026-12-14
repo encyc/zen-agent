@@ -18,8 +18,8 @@ def card(name: str, args: dict | None = None, details: dict | None = None) -> To
     )
 
 
-def test_task_card_shows_name_status_and_cost():
-    detail = card("task", {"prompt": "x"}, {"name": "scan", "status": "ok", "cost": 0.0123})._family_detail()
+def test_subagent_card_shows_name_status_and_cost():
+    detail = card("subagent", {"prompt": "x"}, {"name": "scan", "status": "ok", "cost": 0.0123})._family_detail()
     assert "scan" in detail and "ok" in detail and "$0.0123" in detail
 
 

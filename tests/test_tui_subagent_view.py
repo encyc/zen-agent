@@ -53,7 +53,7 @@ async def _finish_task(app: ZenAgentApp, call_id: str = "c1", name: str = "resea
         AgentEvent(
             type="tool_execution_start",
             tool_call_id=call_id,
-            tool_name="task",
+            tool_name="subagent",
             args={"prompt": "go", "name": name},
         )
     )
@@ -69,10 +69,10 @@ async def _finish_task(app: ZenAgentApp, call_id: str = "c1", name: str = "resea
         AgentEvent(
             type="tool_execution_end",
             tool_call_id=call_id,
-            tool_name="task",
+            tool_name="subagent",
             args={"prompt": "go", "name": name},
             result=ToolResultAgent(
-                content=[TextContent(text="<task-result …>")],
+                content=[TextContent(text="<subagent-result …>")],
                 details={
                     "status": "ok",
                     "duration_ms": 1000,
@@ -175,7 +175,7 @@ async def test_rows_without_a_transcript_are_not_clickable(fake_runtime):
             AgentEvent(
                 type="tool_execution_start",
                 tool_call_id="ghost",
-                tool_name="task",
+                tool_name="subagent",
                 args={"prompt": "go", "name": "ghost"},
             )
         )
@@ -183,9 +183,9 @@ async def test_rows_without_a_transcript_are_not_clickable(fake_runtime):
             AgentEvent(
                 type="tool_execution_end",
                 tool_call_id="ghost",
-                tool_name="task",
+                tool_name="subagent",
                 args={"prompt": "go", "name": "ghost"},
-                result=ToolResultAgent(content=[TextContent(text="<task-result …>")]),
+                result=ToolResultAgent(content=[TextContent(text="<subagent-result …>")]),
                 is_error=False,
                 duration_ms=1000,
             )
@@ -215,7 +215,7 @@ async def test_banner_flips_to_done_when_the_viewed_subagent_finishes(fake_runti
             AgentEvent(
                 type="tool_execution_start",
                 tool_call_id="c1",
-                tool_name="task",
+                tool_name="subagent",
                 args={"prompt": "go", "name": "research"},
             )
         )
@@ -237,10 +237,10 @@ async def test_banner_flips_to_done_when_the_viewed_subagent_finishes(fake_runti
             AgentEvent(
                 type="tool_execution_end",
                 tool_call_id="c1",
-                tool_name="task",
+                tool_name="subagent",
                 args={"prompt": "go", "name": "research"},
                 result=ToolResultAgent(
-                    content=[TextContent(text="<task-result …>")],
+                    content=[TextContent(text="<subagent-result …>")],
                     details={
                         "status": "ok",
                         "duration_ms": 1000,

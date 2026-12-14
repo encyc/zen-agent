@@ -563,7 +563,7 @@ class ZenAgentApp(
                     for view in status.subagents
                     if view.call_id == status.active_subagent
                 ),
-                "task",
+                "subagent",
             )
         for strip in self.query(WorkStrip):
             strip.set_work(running, task, sidebar_hidden=not visible)

@@ -22,7 +22,8 @@ def test_kind_table():
     assert tool_kind("web_search") == "fetch"
     assert tool_kind("fetch") == "fetch"
     assert tool_kind("todo") == "think"
-    assert tool_kind("task") == "other"
+    assert tool_kind("subagent") == "other"
+    assert tool_kind("subagent_control") == "other"
     assert tool_kind("unknown") == "other"
 
 
