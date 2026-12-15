@@ -11,6 +11,9 @@ import type {
   ErrorFrame,
   LimitsResult,
   McpServerRow,
+  ProviderItem,
+  ProviderPreset,
+  ProvidersFetchModelsResult,
   SecretProviderRow,
   SessionSummary,
   SkillRow,
@@ -21,6 +24,7 @@ import {
   useArchivedStore,
   useCatalogStore,
   useMcpStore,
+  useProvidersStore,
   useSecretsStore,
   useSessionStore,
   useSkillsStore,
@@ -35,6 +39,11 @@ type CatalogSlice = Pick<
   | 'saveSecret'
   | 'clearSecret'
   | 'testSecret'
+  | 'refreshProviders'
+  | 'saveProvider'
+  | 'deleteProvider'
+  | 'resetProvider'
+  | 'fetchProviderModels'
   | 'refreshSkills'
   | 'fetchLimits'
   | 'setLimit'
@@ -156,6 +165,79 @@ export const catalogSlice: StateCreator<AppState, [], [], CatalogSlice> = (_set,
 
   testSecret(scope, target) {
     return get().client().send({ type: 'secrets', op: 'test', scope, target })
+  },
+
+  refreshProviders() {
+    return get()
+      .client()
+      .send({ type: 'providers', op: 'list' })
+      .then((frame) => {
+        if (frame.type === 'result' && frame.ok) {
+          useProvidersStore
+            .getState()
+            .setProviders(
+              (frame.configured ?? []) as ProviderItem[],
+              (frame.available_builtins ?? []) as ProviderPreset[],
+            )
+        }
+      })
+      .catch((error) => reportRefreshFailure('providers', error))
+  },
+
+  async saveProvider(input) {
+    const frame = await get()
+      .client()
+      .send({ type: 'providers', op: 'save', ...input })
+    if (frame.type === 'result' && frame.ok) {
+      useProvidersStore
+        .getState()
+        .setProviders(
+          (frame.configured ?? []) as ProviderItem[],
+          (frame.available_builtins ?? []) as ProviderPreset[],
+        )
+      void get().refreshCatalog()
+    }
+    return frame
+  },
+
+  async deleteProvider(providerId) {
+    const frame = await get()
+      .client()
+      .send({ type: 'providers', op: 'delete', provider_id: providerId })
+    if (frame.type === 'result' && frame.ok) {
+      useProvidersStore
+        .getState()
+        .setProviders(
+          (frame.configured ?? []) as ProviderItem[],
+          (frame.available_builtins ?? []) as ProviderPreset[],
+        )
+      void get().refreshCatalog()
+    }
+    return frame
+  },
+
+  async resetProvider(providerId, clearKey = false) {
+    const frame = await get()
+      .client()
+      .send({ type: 'providers', op: 'reset', provider_id: providerId, clear_key: clearKey })
+    if (frame.type === 'result' && frame.ok) {
+      useProvidersStore
+        .getState()
+        .setProviders(
+          (frame.configured ?? []) as ProviderItem[],
+          (frame.available_builtins ?? []) as ProviderPreset[],
+        )
+      void get().refreshCatalog()
+    }
+    return frame
+  },
+
+  fetchProviderModels(input) {
+    return get()
+      .client()
+      .send({ type: 'providers', op: 'fetch_models', ...input }) as Promise<
+      ProvidersFetchModelsResult | Record<string, unknown>
+    >
   },
 
   refreshSkills() {

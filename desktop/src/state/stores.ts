@@ -13,6 +13,8 @@ import type {
   PluginCatalogRow,
   PluginRow,
   PendingMessage,
+  ProviderItem,
+  ProviderPreset,
   SecretProviderRow,
   SessionSummary,
   SkillRow,
@@ -396,6 +398,21 @@ export const useSecretsStore = create<SecretsState>((set) => ({
   searchProviders: [],
   setProviders: (modelProviders, searchProviders) =>
     set({ modelProviders, searchProviders }),
+}))
+
+// ---- model providers --------------------------------------------------------
+
+interface ProvidersState {
+  configured: ProviderItem[]
+  availableBuiltins: ProviderPreset[]
+  setProviders(configured: ProviderItem[], availableBuiltins: ProviderPreset[]): void
+}
+
+export const useProvidersStore = create<ProvidersState>((set) => ({
+  configured: [],
+  availableBuiltins: [],
+  setProviders: (configured, availableBuiltins) =>
+    set({ configured, availableBuiltins }),
 }))
 
 // ---- skills -----------------------------------------------------------------
