@@ -210,6 +210,41 @@ class SecretsTestRequest(WireRequest):
     }
 
 
+class ProvidersSaveRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "kind": Field(one_of("builtin", "custom"), required=True),
+        "provider_id": Field(STRING),
+        "name": Field(STRING),
+        "base_url": Field(STRING, required=True),
+        "adapter": Field(STRING),
+        "api_key": Field(STRING),
+        "clear_api_key": Field(BOOL),
+        "models": Field(list_of(ref("ProviderModelInput")), required=True),
+    }
+
+
+class ProvidersDeleteRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "provider_id": Field(STRING, required=True),
+    }
+
+
+class ProvidersResetRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "provider_id": Field(STRING, required=True),
+        "clear_key": Field(BOOL),
+    }
+
+
+class ProvidersFetchModelsRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "base_url": Field(STRING, required=True),
+        "adapter": Field(STRING),
+        "provider_id": Field(STRING),
+        "api_key": Field(STRING),
+    }
+
+
 class SkillsNameRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"name": Field(STRING, required=True)}
 
@@ -565,6 +600,32 @@ OPS: dict[str, OpSpec] = {
 "clear": OpSpec("secrets", SecretsClearRequest, {}),
 "test": OpSpec("secrets", SecretsTestRequest, {
     "connected": Field(BOOL),
+    "message": Field(STRING),
+}),
+    }),
+    "providers": OpSpec("providers", NoFields, {}, subs={
+"list": OpSpec("providers", NoFields, {
+    "configured": Field(list_of(ref("ProviderItem"))),
+    "available_builtins": Field(list_of(ref("ProviderPreset"))),
+}),
+"save": OpSpec("providers", ProvidersSaveRequest, {
+    "configured": Field(list_of(ref("ProviderItem"))),
+    "available_builtins": Field(list_of(ref("ProviderPreset"))),
+    "model_ref": Field(STRING),
+}),
+"delete": OpSpec("providers", ProvidersDeleteRequest, {
+    "configured": Field(list_of(ref("ProviderItem"))),
+    "available_builtins": Field(list_of(ref("ProviderPreset"))),
+    "model_ref": Field(STRING),
+}),
+"reset": OpSpec("providers", ProvidersResetRequest, {
+    "configured": Field(list_of(ref("ProviderItem"))),
+    "available_builtins": Field(list_of(ref("ProviderPreset"))),
+    "model_ref": Field(STRING),
+}),
+"fetch_models": OpSpec("providers", ProvidersFetchModelsRequest, {
+    "supported": Field(BOOL),
+    "models": Field(list_of(STRING)),
     "message": Field(STRING),
 }),
     }),

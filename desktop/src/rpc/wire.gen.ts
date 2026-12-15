@@ -427,6 +427,56 @@ export interface SecretProviderRow {
   current?: boolean
 }
 
+/** Model entry submitted when saving a provider. */
+export interface ProviderModelInput {
+  id: string
+  adapter?: string
+  base_url?: string
+  context_window?: number
+  max_tokens?: number
+  reasoning?: boolean
+  supports_vision?: boolean
+}
+
+/** Resolved model entry for a provider in the settings UI. */
+export interface ProviderModelItem {
+  id: string
+  adapter: string
+  base_url: string
+  context_window: number
+  max_tokens: number
+  reasoning: boolean
+  supports_vision: boolean
+}
+
+/** One configured or customized model provider in Settings. */
+export interface ProviderItem {
+  id: string
+  name: string
+  kind: 'builtin' | 'custom'
+  base_url: string
+  default_base_url?: string
+  adapter: string
+  api_key_env: string
+  configured: boolean
+  source: 'stored' | 'env' | 'none'
+  current: boolean
+  customized: boolean
+  source_layer: 'builtin' | 'global' | 'project'
+  project_overridden: boolean
+  models: Array<ProviderModelItem>
+}
+
+/** An unconfigured built-in provider preset available to add. */
+export interface ProviderPreset {
+  id: string
+  name: string
+  base_url: string
+  adapter: string
+  api_key_env: string
+  models: Array<ProviderModelItem>
+}
+
 /** One discovered skill; `source` names its root (tier x layout). */
 export interface SkillRow {
   name: string
@@ -1181,6 +1231,96 @@ export type SecretsRequest =
   | SecretsSetRequest
   | SecretsClearRequest
   | SecretsTestRequest
+
+
+// ---- providers (sub-op family) ---------------------------------------------
+
+
+export interface ProvidersListRequest {
+  op: string
+}
+
+export interface ProvidersListResult {
+  type: 'result'
+  id: string
+  ok: true
+  configured: Array<ProviderItem>
+  available_builtins: Array<ProviderPreset>
+}
+
+export interface ProvidersSaveRequest {
+  op: string
+  kind: 'builtin' | 'custom'
+  provider_id?: string
+  name?: string
+  base_url: string
+  adapter?: string
+  api_key?: string
+  clear_api_key?: boolean
+  models: Array<ProviderModelInput>
+}
+
+export interface ProvidersSaveResult {
+  type: 'result'
+  id: string
+  ok: true
+  configured: Array<ProviderItem>
+  available_builtins: Array<ProviderPreset>
+  model_ref: string
+}
+
+export interface ProvidersDeleteRequest {
+  op: string
+  provider_id: string
+}
+
+export interface ProvidersDeleteResult {
+  type: 'result'
+  id: string
+  ok: true
+  configured: Array<ProviderItem>
+  available_builtins: Array<ProviderPreset>
+  model_ref: string
+}
+
+export interface ProvidersResetRequest {
+  op: string
+  provider_id: string
+  clear_key?: boolean
+}
+
+export interface ProvidersResetResult {
+  type: 'result'
+  id: string
+  ok: true
+  configured: Array<ProviderItem>
+  available_builtins: Array<ProviderPreset>
+  model_ref: string
+}
+
+export interface ProvidersFetchModelsRequest {
+  op: string
+  base_url: string
+  adapter?: string
+  provider_id?: string
+  api_key?: string
+}
+
+export interface ProvidersFetchModelsResult {
+  type: 'result'
+  id: string
+  ok: true
+  supported: boolean
+  models: Array<string>
+  message: string
+}
+
+export type ProvidersRequest =
+  | ProvidersListRequest
+  | ProvidersSaveRequest
+  | ProvidersDeleteRequest
+  | ProvidersResetRequest
+  | ProvidersFetchModelsRequest
 
 
 // ---- limits (sub-op family) ---------------------------------------------

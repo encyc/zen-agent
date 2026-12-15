@@ -31,6 +31,7 @@ from zenagent.cli.rpc.ops_ext import hello_app_extra
 from zenagent.cli.rpc.ops_files import FilesOps
 from zenagent.cli.rpc.ops_git import GitOps, dispatch_git_op
 from zenagent.cli.rpc.ops_plugins import PluginsOps
+from zenagent.cli.rpc.ops_providers import ProvidersOps
 from zenagent.cli.rpc.ops_secrets import SecretsOps
 from zenagent.cli.rpc.ops_session import SessionOps, dispatch_session_snapshot
 from zenagent.cli.rpc.ops_skills import SkillsOps
@@ -165,6 +166,7 @@ class RpcServer(
     SessionOps,
     PluginsOps,
     ConfigOps,
+    ProvidersOps,
     SecretsOps,
     SkillsOps,
     GitOps,
@@ -581,6 +583,9 @@ class RpcServer(
             return await dispatch_server_ext_op(self, kind, request, request_id)
         if kind == "secrets":
             await self._secrets(request, request_id)
+            return True
+        if kind == "providers":
+            await self._providers(request, request_id)
             return True
         if kind == "skills":
             await self._skills(request, request_id)
