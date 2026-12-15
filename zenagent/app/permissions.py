@@ -662,7 +662,9 @@ class PermissionGate:
         policy = self._emit_decision(
             tool_name, decision, risk=verdict.risk, rule=verdict.rule, reason=reason
         )
-        return {"block": True, "reason": reason, "policy": policy}
+        if self.on_decision is not None:
+            return {"block": True, "reason": reason, "policy": policy}
+        return {"block": True, "reason": reason}
 
 
 def build_permission_gate(

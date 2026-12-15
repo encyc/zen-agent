@@ -217,17 +217,18 @@ async def start_mcp(
     strict = bool(
         getattr(getattr(runtime, "user_config", None), "policy_mcp_strict", False)
     )
+    extra_kwargs: dict[str, Any] = {"strict": True} if strict else {}
     if browser_host is not None:
         manager = McpManager(
             effective_configs,
             retry_interval_s=retry_interval_s,
             before_call=browser_host.before_call,
             after_call=browser_host.after_call,
-            strict=strict,
+            **extra_kwargs,
         )
     else:
         manager = McpManager(
-            effective_configs, retry_interval_s=retry_interval_s, strict=strict
+            effective_configs, retry_interval_s=retry_interval_s, **extra_kwargs
         )
     if runtime is not None:
         runtime.begin_mcp_start(manager)
