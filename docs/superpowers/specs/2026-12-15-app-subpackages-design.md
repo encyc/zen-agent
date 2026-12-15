@@ -1,12 +1,12 @@
 # `zenagent/app/` 子包整理设计文档
 
 - **日期**：2026-12-15
-- **状态**：已实现（2026-12-15）
+- **状态**：待审批
 - **范围**：纯结构重构（零运行时行为变更）
 
 ## 1. 背景与动机
 
-目前 `zenagent/app/` 目录下平铺了 **74 个 `.py` 文件（约 18,000 行）**，外加一个仅剩 `__pycache__` 的空目录 `zenagent/app/swarm/` 残留。随着功能持续演进，在 `app/` 下定位模块、判断归属、新增文件时的浏览成本越来越高。
+目前 `zenagent/app/` 目录下平铺了 **75 个 `.py` 文件（约 18,800 行，含刚合并进 `main` 的安全加固模块 `shell_parse.py`）**，外加一个仅剩 `__pycache__` 的空目录 `zenagent/app/swarm/` 残留。随着功能持续演进，在 `app/` 下定位模块、判断归属、新增文件时的浏览成本越来越高。
 
 前一天 `zenagent/subagent/` 已提级为顶层子系统，本次整理**不以提级为目标**，而是将 `app/` 内天然成组的模块收拢为清晰的子包，降低日常导航成本，并顺手清理早期 `automations` 提级后遗留的 4 个 re-export 垫片文件。
 
@@ -18,10 +18,10 @@
 
 ### 目标（Goals）
 1. 在 `zenagent/app/` 下建立 **5 个内聚子包**：`commands/`、`goal/`、`automation/`、`runtime/`、`sessions/`。
-2. 将 `zenagent/app/` 根目录的 `.py` 文件从 **74 个精简到 27 个**（含 `__init__.py`），保留高频独立模块与杂项。
+2. 将 `zenagent/app/` 根目录的 `.py` 文件从 **75 个精简到 28 个**（含 `__init__.py`），保留高频独立模块与杂项。
 3. 删除 4 个历史 re-export 垫片（`automation_due.py`、`automation_schedule.py`、`automation_store.py`、`file_lock.py`），将调用方改为直接 import `zenagent.automations.*`。
 4. 清理空目录残留 `zenagent/app/swarm/`（本地仅含未跟踪的 `__pycache__`）。
-5. 保持 `zenagent.app` 顶层懒加载门面（`zenagent/app/__init__.py` 的 `__all__` 14 个公开符号）100% 向后兼容。
+5. 保持 `zenagent.app` 顶层懒加载门面（`zenagent/app/__init__.py` 原 14 个公开符号）100% 向后兼容，并将下游 App SDK 常用公开符号（`ZenAppSpec`、`AppCommandSpec`、`ExtRpcError`、`AgentProfile`、`CommandResult`、`prepare`）一并补入顶层懒加载门面；下游旧模块路径直接切换（不留过渡垫片），同步更新文档与 `examples/`。
 6. 保持架构门禁全绿：0 个模块级循环依赖、`tests/test_layering.py` 扩展覆盖所有新子包、`scripts/check_shape.py` 与 `scripts/check_dist.py` 通过。
 
 ### 非目标（Non-Goals）
@@ -33,7 +33,7 @@
 ### 反目标（Anti-Goals）
 - 在任何新建子包的 `__init__.py` 中引入 eager re-export，导致模块级循环依赖或拉起无关子系统。
 - 遗漏字符串字面量形式的模块路径（如 `sys.modules.get(...)`、`monkeypatch.setattr("zenagent.app....")`、`scripts/check_dist.py`、`docs/architecture/budget.json`）。
-- 改变 `zenagent/app/__init__.py` 的 `__all__` 导出集合或打破外部宿主通过 `from zenagent.app import Runtime, ...` 的用法。
+- 破坏 `zenagent/app/__init__.py` 原有 14 个 `__all__` 导出符号或打破外部宿主通过 `from zenagent.app import Runtime, ...` 的用法。
 
 ## 3. 方案对比与选型
 
@@ -47,7 +47,7 @@
 
 **选定方案 A**：一次解决目录导航痛点，同时避免过度归类。
 
-## 4. 精确文件映射（全量 74 个 `.py` 文件闭合清单）
+## 4. 精确文件映射（全量 75 个 `.py` 文件闭合清单）
 
 > 命名原则（设计决策）：沿用 `zenagent/subagent/`、`zenagent/automations/`、`zenagent/cli/rpc/` 的惯例——进入子包后去掉与包名重复的前缀，并避免 `pkg.pkg` 叠词（如 `runtime/core.py`、`commands/registry.py`、`goal/state.py`、`sessions/manager.py`）。
 
@@ -128,14 +128,14 @@ Runtime 核心装配、宿主集成、槽位管理与子系统接线：
 | `title.py` | `title.py` | 会话自动标题生成 |
 | `metrics.py` | `metrics.py` | 单次运行指标记录 |
 
-### 4.6 留在 `zenagent/app/` 根目录的文件（27 个文件）
+### 4.6 留在 `zenagent/app/` 根目录的文件（28 个文件）
 - 包门面：`__init__.py`
 - 对话与视图：`chat.py`、`compaction_chat.py`、`pending.py`、`retry.py`、`views.py`、`attachments_state.py`、`error_notice.py`、`appearance.py`、`context.py`
 - 子代理视图与账本胶水：`subagent_tracker.py`、`subagent_runs.py`
-- 权限与安全：`permissions.py`、`safety.py`、`modes.py`、`approval_router.py`、`diff_preview.py`
+- 权限与安全：`permissions.py`、`safety.py`、`shell_parse.py`、`modes.py`、`approval_router.py`、`diff_preview.py`
 - 工作区与环境集成：`git.py`、`git_review.py`、`workspace.py`、`models.py`、`clipboard.py`、`power.py`、`probes.py`、`links.py`、`projects.py`、`support.py`
 
-> 合计：`14 + 4 + (2 + 4 删) + 14 + 9 + 27 = 74`，覆盖全部现有文件，无遗漏。
+> 合计：`14 + 4 + (2 + 4 删) + 14 + 9 + 28 = 75`，覆盖全部现有文件，无遗漏。
 
 ## 5. 架构约束与已知联动点
 
@@ -144,22 +144,29 @@ Runtime 核心装配、宿主集成、槽位管理与子系统接线：
    - 外部和内部模块均直接 import 具体子模块（如 `from zenagent.app.runtime.bootstrap import prepare`）。
    - `tests/test_layering.py::test_app_pkg_has_no_eager_reexport` 需扩展为扫描 `zenagent/app/**/__init__.py`，永久钉住此不变量。
 
-2. **顶层公共门面保持兼容**
-   - `zenagent/app/__init__.py` 的 `__all__`（14 个符号）**保持不变**，仅更新 `_LAZY` 映射目标：
+2. **顶层公共门面与下游 App SDK 切换策略（已确认：直接切换）**
+   - `zenagent/app/__init__.py` 原有 14 个 `__all__` 符号**保持兼容**，更新 `_LAZY` 映射目标：
      - `CommandRegistry` → `"zenagent.app.commands.registry"`
      - `Runtime` / `RuntimeOptions` → `"zenagent.app.runtime.core"`
      - `SessionManager` → `"zenagent.app.sessions.manager"`
      - 其余 10 个符号仍在 `chat`/`models`/`permissions`/`views`，路径不变。
+   - 同时将下游 App SDK 常用的 6 个公开符号一并加入 `zenagent/app/__init__.py` 的 `_LAZY` 与 `__all__`（总计 20 个，全懒加载）：
+     - `AgentProfile` → `"zenagent.app.runtime.agent_profile"`
+     - `AppCommandSpec` / `ExtRpcError` / `ZenAppSpec` → `"zenagent.app.runtime.app_spec"`
+     - `CommandResult` → `"zenagent.app.commands.types"`
+     - `prepare` → `"zenagent.app.runtime.bootstrap"`
+   - 下游旧子模块路径（如 `zenagent.app.app_spec`、`zenagent.app.bootstrap`、`zenagent.app.runtime` 直接导入 `Runtime`）**直接切换、不留垫片**；同步更新 `docs/guide/downstream-apps.md`、`docs/guide/rpc-sdk.md`、`examples/embed.py`、`examples/unattended_bot.py` 等文档与示例。
 
-3. **必须同步更新的非 import 硬编码引用**
+3. **必须同步更新的非 import 硬编码引用与配置**
    - `zenagent/app/runtime/skills_recompose.py`（原 `skills_recompose.py:89`）：`sys.modules.get("zenagent.app.runtime_assembly")` → `"zenagent.app.runtime.assembly"`。
    - `docs/architecture/budget.json`：`"zenagent.app.runtime.Runtime"` → `"zenagent.app.runtime.core.Runtime"`（含 `_notes` 对应键，数值阈值不放宽）。
+   - `pyproject.toml`：`[[tool.mypy.overrides]]` 中的 3 条旧模块路径（`zenagent.app.btw`、`zenagent.app.journal`、`zenagent.app.skills_recompose`）同步更新为新子包路径。
    - `scripts/check_dist.py:31`：`"zenagent/app/runtime.py"` → `"zenagent/app/runtime/core.py"`。
    - `tests/test_layering.py`：
      - `test_from_app_import_still_works` 中的子模块抽查路径更新（如 `runtime.plugin_wiring`、`sessions.records`）。
      - `test_runtime_does_not_import_zen` 的读取路径从 `APP_DIR / "runtime.py"` 更新为 `APP_DIR / "runtime" / "core.py"`。
-   - 约 31 个测试文件中的字符串路径（`monkeypatch.setattr("zenagent.app.xxx...")`、`patch("zenagent.app.xxx...")`、`importlib.import_module(...)` 等）需逐一同步。
-   - `docs/architecture.md` 等架构文档中引用到的旧路径同步更新。
+   - `tests/test_release_artifacts.py`、`tests/test_docs_commands.py`、`tests/test_prompts_sources.py` 以及约 31 个测试文件中的字符串路径（`monkeypatch.setattr("zenagent.app.xxx...")`、`patch("zenagent.app.xxx...")`、`importlib.import_module(...)` 等）需逐一同步。
+   - `docs/architecture.md`、`docs/guide/downstream-apps.md`、`docs/guide/rpc-sdk.md`、`examples/*.py` 中引用到的旧路径同步更新。
 
 4. **空目录清理**
    - 移除本地残留的 `zenagent/app/swarm/` 目录（如存在）。
@@ -171,9 +178,3 @@ Runtime 核心装配、宿主集成、槽位管理与子系统接线：
 - 批量改写 import 与字符串路径所用的脚本/工具方式（AST / 正则 + 人工复核）。
 - 是否同步更新 `docs/architecture/` 下的架构图元数据（若 `check.sh` 或 `arch-gov` 门禁涉及，应一并保持一致）。
 - 分段验证命令组合（至少涵盖：`pytest` 全量单测、`tests/test_layering.py`、`scripts/check_shape.py`、`scripts/import_graph.py --runtime`、`scripts/check_dist.py`）。
-
-## 7. 实施记录（2026-12-15）
-
-- 实测 `zenagent/app/` 有 **75** 个 `.py`（不是 74 个）：`shell_parse.py` 未在 §4 的映射表中。它只被 `permissions.py` / `safety.py` 使用、是纯 stdlib 叶子，按「权限与安全留根目录」的原则留在 app 根。最终根目录 **28** 个 `.py`（含 `__init__.py`），新增 5 个子包 `__init__.py` 后全树 **76** 个（75 − 4 垫片 + 5 `__init__.py`）。
-- 实施时用一次性 AST/正则 codemod 完成改写：dotted 模块路径、`from zenagent.app import <module>`（保留 alias）、路径字符串、`pyproject.toml` mypy overrides、`docs/architecture/budget.json`、`scripts/check_dist.py`；living docs 同步，`CHANGELOG.md` 与 `docs/superpowers/**`、`docs/arch-gov/**`、`docs/reviews/**`、`docs/research/**`、`docs/public/**` 等历史快照保留当年路径。
-- 验证：`pytest -q` → 3973 passed；`ruff check .` → clean；`mypy zenagent` → Success（342 source files）；`scripts/check_shape.py` → ok；`scripts/import_graph.py --runtime` → cycles []。
