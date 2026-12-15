@@ -3,6 +3,23 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.21.3 — 2026-12-15
+
+**AGT 启发的 Runtime 治理加固（零新增第三方依赖）：quote-aware shell 解析、fail-closed hook 与策略审计、MCP 投毒/漂移防护、声明式参数策略。同版把 `zenagent/app/` 整理成 5 个子包，并补全 App SDK 顶层懒加载门面。**
+
+### Runtime 治理加固（AGT-inspired）
+
+- **P0 — 引号感知的 shell 命令解析（`zenagent/app/shell_parse.py`）**：新增纯 stdlib 的 tokenizer / wrapper stripper / rm analyzer；`permissions.py` 与 `safety.py` 的破坏性 rm 判定统一改用它，正确处理引号、注释、`--`、重定向、`$(...)` 命令替换与 `env`/`sudo`/`timeout` 等 wrapper 链，消除 `echo "rm -rf /"` 一类误报与 `env rm -rf /` 一类绕过。
+- **P0 — Fail-closed 工具 hook 与策略审计**：`before_tool_call` / `after_tool_call` 抛错时工具调用明确拒绝（fail-closed）；`PermissionGate` / `PermissionBroker` 输出结构化 `policy` 决策（decision / risk / rule / reason），工具结果和 `TraceRecorder`（`record_policy` 及 `policy_*` 字段）留下可追溯审计，允许/确认/拒绝全覆盖。
+- **P1 — MCP 安全护栏（`zenagent/mcp/guard.py`）**：静态工具投毒扫描（不可见 Unicode、prompt injection、凭据诱导）、按会话的 description/schema/readOnlyHint 指纹漂移检测、响应侧密钥外泄提示；风险工具默认降到确认，`[policy] mcp_strict = true` 直接隔离高危工具，schema 漂移令既有 `always` 授权失效。
+- **P2 — 声明式参数策略与离线 lint**：`[policy]` / `[[policy.rules]]` 支持 tool + arg 的 `pattern`/`regex` 匹配与 `refuse` / `confirm` / `allow` 三种 action（confirm 可 `enforce_in_auto`）；项目配置只能收紧、不能放宽（禁止项目 `allow`、不能关掉全局 `mcp_strict`）；`zen doctor` 增加离线策略检查与影子规则告警；新增 4 个对抗性回归测试模块（shell parser、policy audit、MCP guard、policy rules）。
+
+### `zenagent/app/` 子包整理
+
+- 新建 `commands/`、`goal/`、`automation/`、`runtime/`、`sessions/` 五个子包（`__init__.py` 只含 docstring），根目录 28 个 `.py`，删除 4 个旧 re-export 垫片。
+- 原 14 个顶层懒加载符号保持兼容，并新增 6 个 App SDK 公开入口（`ZenAppSpec`、`AppCommandSpec`、`ExtRpcError`、`AgentProfile`、`CommandResult`、`prepare`），共 20 个，全部懒加载。
+- `docs/guide/*`、`docs/internals/*` 与 `examples/*` 同步新路径；`tests/test_layering.py` 锁定 76 文件布局，`tests/test_docs_paths.py` 的路径门禁覆盖 `docs/guide` 与无 `.py` 后缀的 `path.symbol` 引用。
+
 ## v0.21.2 — 2026-12-14
 
 **Subagent 升级为一等独立子系统，解决长任务 900s 误杀与上下文溢出，并开放 `resume` / `steer` 控制面。**
