@@ -15,8 +15,8 @@ from pathlib import Path
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.document import Document
 
-from zenagent.app.skill_commands import SKILL_SLASH_PREFIX, slash_token_at
-from zenagent.app.slash_args import argument_values
+from zenagent.app.commands.skill import SKILL_SLASH_PREFIX, slash_token_at
+from zenagent.app.commands.slash_args import argument_values
 from zenagent.i18n import t
 
 __all__ = [

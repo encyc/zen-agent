@@ -94,7 +94,7 @@ def _list(all_projects: bool, as_json: bool, archived_only: bool = False) -> int
 
 
 def _adopt(target: str) -> int:
-    from zenagent.app.sessions import adopt_legacy_session
+    from zenagent.app.sessions.manager import adopt_legacy_session
 
     path = Path(target).expanduser()
     try:

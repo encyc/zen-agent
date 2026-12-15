@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = (
-    ROOT / "zenagent/app/commands.py",
+    ROOT / "zenagent/app/commands/registry.py",
     ROOT / "zenagent/cli/tui/app.py",
     ROOT / "zenagent/extensions.py",
 )

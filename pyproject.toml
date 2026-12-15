@@ -95,11 +95,11 @@ ignore_missing_imports = true
 # its entry instead.
 module = [
     "zenagent.agent.subagents",
-    "zenagent.app.btw",
-    "zenagent.app.journal",
+    "zenagent.app.commands.btw",
+    "zenagent.app.sessions.journal",
     "zenagent.app.probes",
     "zenagent.app.retry",
-    "zenagent.app.skills_recompose",
+    "zenagent.app.runtime.skills_recompose",
     "zenagent.app.subagent_tracker",
     "zenagent.cli.completion",
     "zenagent.cli.interaction",

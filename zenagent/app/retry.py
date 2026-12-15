@@ -11,7 +11,7 @@ from pathlib import Path
 
 from zenagent.agent import Agent
 from zenagent.agent.session import Session, truncate_last_turn
-from zenagent.app import records
+from zenagent.app.sessions import records
 from zenagent.types import ImageContent, TextContent, UserMessage
 
 __all__ = ["prepare_retry", "user_text"]

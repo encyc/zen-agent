@@ -75,7 +75,7 @@ async def test_startup_language_flag_applies(fake_runtime, monkeypatch):
 
 
 def test_language_slash_values():
-    from zenagent.app.slash_args import argument_values
+    from zenagent.app.commands.slash_args import argument_values
 
     values = [value for value, _ in argument_values("/lang")]
     assert values == ["auto", "en", "zh"]

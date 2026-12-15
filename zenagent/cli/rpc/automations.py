@@ -25,8 +25,10 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from zenagent.app.automation_due import due_tasks, effective_anchor, expired_once_tasks
-from zenagent.app.automation_store import (
+from zenagent.app.sessions.records import session_origin
+from zenagent.automations.due import due_tasks, effective_anchor, expired_once_tasks
+from zenagent.automations.file_lock import try_lock, unlock
+from zenagent.automations.store import (
     RunLog,
     RunRecord,
     Task,
@@ -35,8 +37,6 @@ from zenagent.app.automation_store import (
     new_run_id,
     scheduler_lock_path,
 )
-from zenagent.app.file_lock import try_lock, unlock
-from zenagent.app.records import session_origin
 from zenagent.cli.rpc.automation_exec import (
     LiveRun,
     begin,
@@ -106,7 +106,7 @@ async def attach(host, *, enabled: bool) -> None:
     """
     import time as _time
 
-    from zenagent.app.automation_migrate import (
+    from zenagent.app.automation.migrate import (
         legacy_units,
         migrate_v1,
         needs_migration,
@@ -122,7 +122,7 @@ async def attach(host, *, enabled: bool) -> None:
     set_scheduler(scheduler)
     if enabled:
         await scheduler.start()
-        from zenagent.app.automation_run import set_live_runner
+        from zenagent.app.automation.run import set_live_runner
 
         set_live_runner(_scheduler_live_runner)
 
@@ -143,7 +143,7 @@ async def detach() -> None:
     The live-runner hook goes with it: after detach this process must fall
     back to headless rounds instead of asking a dead scheduler.
     """
-    from zenagent.app.automation_run import set_live_runner
+    from zenagent.app.automation.run import set_live_runner
 
     scheduler = active_scheduler()
     set_scheduler(None)

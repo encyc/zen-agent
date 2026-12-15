@@ -13,8 +13,9 @@ from tests.automation_helpers import (
     make_host,
     real_prepare,
 )
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import (
+from zenagent.automations.file_lock import try_lock, unlock
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import (
     RunLog,
     RunRecord,
     Task,
@@ -22,7 +23,6 @@ from zenagent.app.automation_store import (
     new_task_id,
     scheduler_lock_path,
 )
-from zenagent.app.file_lock import try_lock, unlock
 from zenagent.cli.rpc.automations import (
     AutomationScheduler,
     active_scheduler,

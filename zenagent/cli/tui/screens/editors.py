@@ -401,7 +401,7 @@ class SettingsPanel(ModalScreen[None]):
         if row_value == "language":
             return [(c, "", c) for c in ("auto", "en", "zh")]
         if row_value == "thinking":
-            from zenagent.app.commands import THINKING_LEVELS
+            from zenagent.app.commands.registry import THINKING_LEVELS
 
             return [(c, "", c) for c in THINKING_LEVELS]
         if row_value == "model":
@@ -474,7 +474,7 @@ class SettingsPanel(ModalScreen[None]):
             )
             app.notify(t("tui.settings.goal_pause_set", state=state), timeout=3)
         elif row_value == "memory":
-            from zenagent.app import memory_switch
+            from zenagent.app.runtime import memory_switch
 
             on = token == "on"
             memory_switch.set_project_enabled(app.runtime.root, on)

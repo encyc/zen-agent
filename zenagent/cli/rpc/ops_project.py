@@ -9,7 +9,7 @@ from zenagent.cli.rpc.errors import Refusal
 from zenagent.project import find_project_root, project_key
 
 if TYPE_CHECKING:
-    from zenagent.app.slot_registry import SlotRegistry
+    from zenagent.app.runtime.slot_registry import SlotRegistry
 
 
 class _ProjectHost(Protocol):

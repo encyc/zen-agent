@@ -125,8 +125,8 @@ workspace 判定；workspace = 项目根（最近 `.git`，否则 cwd，与 proj
 
 ## 权限判定顺序
 
-`PermissionGate.check(tool_name, args, tool=None)`（`zenagent/app/permissions.py`，
-`zenagent/cli/permissions.py` 是兼容导入）。`tool` 为解析后的 `AgentTool`
+`PermissionGate.check(tool_name, args, tool=None)`（`zenagent/app/permissions.py`）。
+`tool` 为解析后的 `AgentTool`
 时，其 `approval` 声明优先；`tool=None`（直接按名字调用）时退回
 `READ_ONLY_TOOLS` 名表。
 
@@ -217,7 +217,7 @@ ask 模式弹确认；auto 直接放行；非交互 ask 拒绝并提示 `--allow
   `zenagent/app/modes.py`（`resolve_mode`/`mode_prompt_note`）、`READ_ONLY_TOOLS`、`dangerous_command_reason`
 - 风险模型：`zenagent/app/safety.py`（`GuardPolicy`、`Verdict`、`classify_write_path`、
   `destructive_command_reason`）
-- 快照与恢复：`zenagent/app/journal.py`（`SnapshotJournal`）、`zenagent/app/restore.py`
+- 快照与恢复：`zenagent/app/sessions/journal.py`（`SnapshotJournal`）、`zenagent/app/commands/restore.py`
   （`/restore` 命令核心）、`zenagent/project.py::project_backups_dir`
 - 对应测试：`tests/test_safety.py`、`test_journal.py`、`test_restore.py`
 - 校验：`zenagent/agent/validate.py::validate_arguments`

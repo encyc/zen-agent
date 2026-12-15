@@ -12,10 +12,10 @@ import json
 
 from zenagent.agent.session import Session
 from zenagent.app.chat import ChatController
-from zenagent.app.commands import AppServices, build_default_commands
+from zenagent.app.commands.registry import AppServices, build_default_commands
 from zenagent.app.models import ModelManager
-from zenagent.app.runtime import RuntimeOptions
-from zenagent.app.sessions import SessionManager
+from zenagent.app.runtime.core import RuntimeOptions
+from zenagent.app.sessions.manager import SessionManager
 from zenagent.cli.rpc.server import RpcServer
 from zenagent.events import Aborted, AssistantEvent
 from zenagent.i18n import t
@@ -224,8 +224,8 @@ async def test_a_compaction_in_one_session_does_not_block_viewing_another(
     a transcript request for a session no slot holds is answered from disk
     while the first session is still summarizing.
     """
-    from zenagent.app.bootstrap import PreparedFrontend
     from zenagent.app.permissions import PermissionBroker
+    from zenagent.app.runtime.bootstrap import PreparedFrontend
     from zenagent.cli.rpc.host import RpcHost
     from zenagent.cli.rpc.slot import RuntimeSlot
 

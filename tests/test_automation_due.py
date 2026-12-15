@@ -2,13 +2,13 @@ import time
 
 import pytest
 
-from zenagent.app.automation_due import (
+from zenagent.automations.due import (
     due_tasks,
     effective_anchor,
     expired_once_tasks,
 )
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import RunRecord, Task, new_task_id
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import RunRecord, Task, new_task_id
 
 
 def _local(y, mo, d, h, mi):

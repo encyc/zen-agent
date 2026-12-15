@@ -1,6 +1,6 @@
 """Execution and cleanup dispatch hooks for automation tasks.
 
-``zenagent.app.automation_run`` registers the headless runner and session
+``zenagent.app.automation.run`` registers the headless runner and session
 trash handler here so ``zenagent.tools.automations`` can dispatch runs without
 importing the ``app`` layer.
 """

@@ -1,7 +1,7 @@
 import asyncio
 
 from zenagent.app.chat import ChatController
-from zenagent.app.goal import GoalController, GoalLimits, GoalVerdict
+from zenagent.app.goal.state import GoalController, GoalLimits, GoalVerdict
 
 
 class FakeVerifier:

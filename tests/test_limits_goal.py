@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from zenagent.app.goal import GoalLimits
+from zenagent.app.goal.state import GoalLimits
 from zenagent.limits import Limits, parse_limits
 
 

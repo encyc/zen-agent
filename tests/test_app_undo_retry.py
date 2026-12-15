@@ -1,9 +1,9 @@
 """undo / retry: session truncation that stays recoverable."""
 
 from zenagent.app.chat import ChatController
-from zenagent.app.commands import AppServices, build_default_commands
+from zenagent.app.commands.registry import AppServices, build_default_commands
 from zenagent.app.models import ModelManager
-from zenagent.app.sessions import SessionManager
+from zenagent.app.sessions.manager import SessionManager
 
 
 def services(runtime) -> AppServices:

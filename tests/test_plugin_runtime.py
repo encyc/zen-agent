@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from zenagent.app import plugin_wiring
+from zenagent.app.runtime import plugin_wiring
 from zenagent.plugins import discovery
 from zenagent.plugins.state import set_credentials, set_enabled
 

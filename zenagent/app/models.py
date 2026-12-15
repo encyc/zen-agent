@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from zenagent.app.runtime import Runtime
+from zenagent.app.runtime.core import Runtime
 from zenagent.app.support import api_key_for, session_id_for
 from zenagent.providers.catalog import ModelRefError, model_ref, resolve_model_ref
 

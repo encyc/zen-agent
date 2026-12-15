@@ -1,6 +1,6 @@
 import pytest
 
-from zenagent.app.goal import (
+from zenagent.app.goal.state import (
     GoalLimits,
     GoalState,
     goal_tokens,

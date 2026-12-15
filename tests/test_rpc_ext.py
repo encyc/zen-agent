@@ -5,8 +5,8 @@ from datetime import datetime
 from pathlib import Path
 
 from zenagent import project
-from zenagent.app.app_spec import ExtRpcError, ZenAppSpec
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.app_spec import ExtRpcError, ZenAppSpec
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.rpc.host import RpcHost
 from zenagent.cli.rpc.ops_ext import _HostContext
 from zenagent.providers.catalog import Model, ProviderConfig

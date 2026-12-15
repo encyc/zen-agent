@@ -105,7 +105,7 @@ class SlowCommandOps:
             )
             return True
         if self.busy:
-            from zenagent.app.browser_wiring import clear_takeover
+            from zenagent.app.runtime.browser_wiring import clear_takeover
 
             clear_takeover(getattr(self, "runtime", None))
             self.agent.abort()

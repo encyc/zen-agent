@@ -13,7 +13,7 @@ from pathlib import Path
 from textual.widgets import OptionList
 
 from zenagent.app.models import ModelEntry
-from zenagent.app.sessions import SessionEntry
+from zenagent.app.sessions.manager import SessionEntry
 from zenagent.cli.tui.screens.palette import PaletteItem, PaletteScreen
 from zenagent.i18n import t
 

@@ -4,7 +4,7 @@ refusals a stale or unknown session gets."""
 import json
 import time
 
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.rpc.host import RpcHost
 
 

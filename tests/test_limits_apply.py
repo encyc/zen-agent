@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import inspect
 
-from zenagent.app import limits_apply
-from zenagent.app.runtime import Runtime
+from zenagent.app.runtime import limits_apply
+from zenagent.app.runtime.core import Runtime
 
 
 def test_module_functions_exist():

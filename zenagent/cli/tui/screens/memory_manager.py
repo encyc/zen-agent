@@ -131,7 +131,7 @@ class MemoryManager(DialogScreen[None]):
     def action_toggle_memory(self) -> None:
         if self.runtime is None:
             return
-        from zenagent.app import memory_switch
+        from zenagent.app.runtime import memory_switch
 
         enabled = not bool(getattr(self.runtime, "memory_enabled", False))
         memory_switch.set_project_enabled(self.runtime.root, enabled)

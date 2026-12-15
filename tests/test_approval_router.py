@@ -6,7 +6,7 @@ import asyncio
 import json
 
 from zenagent.app.approval_router import ApprovalEntry, ApprovalRouter
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.rpc.host import RpcHost
 
 

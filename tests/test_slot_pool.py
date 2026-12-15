@@ -5,9 +5,9 @@ import asyncio
 import pytest
 
 from tests.automation_helpers import make_host
-from zenagent.app.bootstrap import PreparedFrontend
 from zenagent.app.modes import resolve_mode
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.bootstrap import PreparedFrontend
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.rpc.errors import Refusal
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.cli.rpc.slot_pool import (

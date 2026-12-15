@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from zenagent.app.skill_commands import build_skill_submission
+from zenagent.app.commands.skill import build_skill_submission
 from zenagent.cli.tui.widgets.prompt_input import PromptInput
 from zenagent.cli.tui.widgets.transcript import TranscriptView
 from zenagent.i18n import t

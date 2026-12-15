@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from textual.widgets import Input, OptionList
 
-from zenagent.app.commands import CommandResult
+from zenagent.app.commands.registry import CommandResult
 from zenagent.cli.render import render_command_result
 from zenagent.cli.tui.app import ZenAgentApp
 

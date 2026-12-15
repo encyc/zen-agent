@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zenagent.app import records
+from zenagent.app.sessions import records
 
 
 def test_tool_end_shape_is_exactly_todays():
@@ -139,7 +139,7 @@ def test_rewrite_keeps_unknown_record_kinds():
     v0.13 rewrite used to be silently deleted (audit P2). Unknown kinds are
     inert on replay, so carrying them verbatim is safe.
     """
-    from zenagent.app import records
+    from zenagent.app.sessions import records
 
     keep = records.keep_for_rewrite()
     assert keep({"type": records.COMPACTION}) is True
@@ -274,7 +274,7 @@ def test_open_session_replays_the_branch_window(tmp_path):
 
 
 def test_tool_start_record_shape():
-    from zenagent.app import records
+    from zenagent.app.sessions import records
 
     record = records.tool_start("c1", "bash", 1_764_300_000_123)
     assert record["type"] == "tool_start"
@@ -284,7 +284,7 @@ def test_tool_start_record_shape():
 
 
 def test_tool_start_is_known_and_survives_rewrite():
-    from zenagent.app import records
+    from zenagent.app.sessions import records
 
     assert records.TOOL_START in records.KINDS
     keep = records.keep_for_rewrite()

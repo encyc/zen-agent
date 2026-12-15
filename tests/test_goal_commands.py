@@ -1,4 +1,4 @@
-from zenagent.app.commands import build_default_commands
+from zenagent.app.commands.registry import build_default_commands
 
 
 async def test_goal_set_status_pause_resume_clear(services, monkeypatch):

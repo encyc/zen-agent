@@ -1,7 +1,7 @@
 """Argument-value hints: one vocabulary shared by the REPL and the TUI."""
 
+from zenagent.app.commands.slash_args import ARG_VALUES, argument_values
 from zenagent.app.modes import MODES
-from zenagent.app.slash_args import ARG_VALUES, argument_values
 
 
 def values(command: str, prefix: str = "") -> list[str]:
@@ -15,7 +15,7 @@ def test_mode_values_are_all_modes_in_order():
 
 
 def test_thinking_values_match_the_command_levels():
-    from zenagent.app.commands import THINKING_LEVELS
+    from zenagent.app.commands.registry import THINKING_LEVELS
 
     assert values("/thinking") == list(THINKING_LEVELS)
     assert values("/thinking", "h") == ["high"]

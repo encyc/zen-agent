@@ -8,8 +8,8 @@ but silently not for the TUI.
 
 from types import SimpleNamespace
 
-from zenagent.app.bootstrap import PreparedFrontend
 from zenagent.app.chat import ChatController
+from zenagent.app.runtime.bootstrap import PreparedFrontend
 from zenagent.cli.tui import run as tui_run
 from zenagent.cli.tui.app import ZenAgentApp
 

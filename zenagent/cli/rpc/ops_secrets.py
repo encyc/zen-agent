@@ -10,7 +10,7 @@ fresh file into the running session.
 from __future__ import annotations
 
 from zenagent import settings
-from zenagent.app import limits_apply
+from zenagent.app.runtime import limits_apply
 from zenagent.cli.rpc.errors import failure_frame
 from zenagent.config import config_path as global_config_path
 from zenagent.config import load_user_config

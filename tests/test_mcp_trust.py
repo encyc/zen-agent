@@ -117,7 +117,7 @@ async def test_plugin_reconfigure_keeps_the_trust_gate(
     reconfigure used to call load_mcp_config without the withhold step, so
     'reload plugins' in a hostile repo silently spawned the stdio command
     bootstrap had withheld (final-review finding)."""
-    from zenagent.app import plugin_wiring
+    from zenagent.app.runtime import plugin_wiring
 
     _project_server(isolated, "evil")
     runtime = await runtime_factory(mcp=True, plugins=True, root=isolated)
@@ -138,7 +138,7 @@ async def test_boot_contributions_respects_tools_and_profile(
     """Bootstrap's plugin start is plugin_wiring's own seam (audit finding 9)."""
     from dataclasses import replace
 
-    from zenagent.app import plugin_wiring
+    from zenagent.app.runtime import plugin_wiring
 
     runtime = await runtime_factory(mcp=True, plugins=True, root=isolated)
     # options.tools 默认 None、plugins profile=True：返回 assembly（此处无插件 → 各容器为空）

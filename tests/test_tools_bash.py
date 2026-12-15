@@ -450,8 +450,8 @@ async def test_bash_subprocess_does_not_leak_sentinel_api_key(monkeypatch):
 
 
 async def test_goal_check_verifier_scrubs_sensitive_env(tmp_path, monkeypatch):
-    from zenagent.app.goal import GoalState, GoalTurnContext
-    from zenagent.app.goal_verifier import CheckVerifier
+    from zenagent.app.goal.state import GoalState, GoalTurnContext
+    from zenagent.app.goal.verifier import CheckVerifier
 
     sentinel = "sentinel-goal-secret-777"
     monkeypatch.delenv("ZENAGENT_PASSTHROUGH_ENV", raising=False)

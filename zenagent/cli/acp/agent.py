@@ -12,9 +12,9 @@ from zenagent import __version__
 from zenagent.acp.connection import method_not_found
 from zenagent.acp.jsonrpc import INVALID_PARAMS, RESOURCE_NOT_FOUND, RpcError
 from zenagent.agent import session as session_store
-from zenagent.app import records
-from zenagent.app.bootstrap import PreparedFrontend
-from zenagent.app.sessions import fork_saved_session
+from zenagent.app.runtime.bootstrap import PreparedFrontend
+from zenagent.app.sessions import records
+from zenagent.app.sessions.manager import fork_saved_session
 from zenagent.cli.acp.mcp_bridge import attach_session_mcp
 from zenagent.cli.acp.replay import replay_updates
 from zenagent.cli.acp.session import AcpSession

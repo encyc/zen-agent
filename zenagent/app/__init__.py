@@ -14,12 +14,12 @@ import importlib
 #: Re-exported API surface: public name -> the module that defines it.
 _LAZY = {
     "ChatController": "zenagent.app.chat",
-    "CommandRegistry": "zenagent.app.commands",
+    "CommandRegistry": "zenagent.app.commands.registry",
     "ModelManager": "zenagent.app.models",
     "PermissionBroker": "zenagent.app.permissions",
-    "Runtime": "zenagent.app.runtime",
-    "RuntimeOptions": "zenagent.app.runtime",
-    "SessionManager": "zenagent.app.sessions",
+    "Runtime": "zenagent.app.runtime.core",
+    "RuntimeOptions": "zenagent.app.runtime.core",
+    "SessionManager": "zenagent.app.sessions.manager",
     "DividerView": "zenagent.app.views",
     "MessageView": "zenagent.app.views",
     "RunStatus": "zenagent.app.views",
@@ -27,12 +27,22 @@ _LAZY = {
     "TranscriptView": "zenagent.app.views",
     "messages_to_views": "zenagent.app.views",
     "usage_total": "zenagent.app.views",
+    "AgentProfile": "zenagent.app.runtime.agent_profile",
+    "AppCommandSpec": "zenagent.app.runtime.app_spec",
+    "ExtRpcError": "zenagent.app.runtime.app_spec",
+    "ZenAppSpec": "zenagent.app.runtime.app_spec",
+    "CommandResult": "zenagent.app.commands.types",
+    "prepare": "zenagent.app.runtime.bootstrap",
 }
 
 __all__ = [
+    "AgentProfile",
+    "AppCommandSpec",
     "ChatController",
     "CommandRegistry",
+    "CommandResult",
     "DividerView",
+    "ExtRpcError",
     "MessageView",
     "ModelManager",
     "PermissionBroker",
@@ -42,7 +52,9 @@ __all__ = [
     "SessionManager",
     "ToolCallView",
     "TranscriptView",
+    "ZenAppSpec",
     "messages_to_views",
+    "prepare",
     "usage_total",
 ]
 assert set(__all__) == set(_LAZY), "the lazy map and __all__ must stay in sync"

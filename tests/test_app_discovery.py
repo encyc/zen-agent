@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from zenagent.app.commands import build_default_commands
+from zenagent.app.commands.registry import build_default_commands
 
 EXTENSION = """
 from zenagent.agent.loop import AgentTool
@@ -51,18 +51,18 @@ def skill_root(tmp_path, monkeypatch):
     """Isolate discovery so the developer's ~/.zenagent/skills never leaks in."""
     root = tmp_path / "skills"
     root.mkdir()
-    monkeypatch.setattr("zenagent.app.runtime_assembly.default_skill_roots", lambda cwd: [root])
+    monkeypatch.setattr("zenagent.app.runtime.assembly.default_skill_roots", lambda cwd: [root])
     monkeypatch.setattr(
-        "zenagent.app.skills_recompose.default_skill_roots", lambda cwd: [root]
+        "zenagent.app.runtime.skills_recompose.default_skill_roots", lambda cwd: [root]
     )
     return root
 
 
 def make_services(runtime):
     from zenagent.app.chat import ChatController
-    from zenagent.app.commands import AppServices
+    from zenagent.app.commands.registry import AppServices
     from zenagent.app.models import ModelManager
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     return AppServices(
         runtime=runtime,
@@ -186,9 +186,9 @@ async def test_reload_reports_an_edited_template(runtime_factory, tmp_path, monk
     template.write_text(
         "---\ndescription: review a file\n---\nold body {{args}}\n", encoding="utf-8"
     )
-    monkeypatch.setattr("zenagent.app.runtime_assembly.default_template_roots", lambda cwd: [root])
+    monkeypatch.setattr("zenagent.app.runtime.assembly.default_template_roots", lambda cwd: [root])
     monkeypatch.setattr(
-        "zenagent.app.skills_recompose.default_template_roots", lambda cwd: [root]
+        "zenagent.app.runtime.skills_recompose.default_template_roots", lambda cwd: [root]
     )
     runtime = await runtime_factory(templates=True)
 
@@ -446,7 +446,7 @@ async def test_a_cached_hint_reaches_the_prompt(runtime_factory, skill_root, tmp
     cache = HintCache(tmp_path / "hints.json")
     cache.store("Ship the app. Use when releasing to prod.", 90, "prod releases")
     runtime.hint_cache = cache
-    from zenagent.app import skills_recompose
+    from zenagent.app.runtime import skills_recompose
 
     skills_recompose.recompose(runtime)
 

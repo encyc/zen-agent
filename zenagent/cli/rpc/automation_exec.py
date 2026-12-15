@@ -22,16 +22,16 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from zenagent.app.automation_run import (
+from zenagent.app.automation.run import (
     RunSetupError,
     classify_outcome,
     prepare_run_session,
     wrap_prompt,
 )
-from zenagent.app.automation_store import RunRecord, Task, TaskStore, new_run_id
 from zenagent.app.models import apply_model_switch
-from zenagent.app.records import automation_start
-from zenagent.app.run_wiring import update_run_scope
+from zenagent.app.runtime.run_wiring import update_run_scope
+from zenagent.app.sessions.records import automation_start
+from zenagent.automations.store import RunRecord, Task, TaskStore, new_run_id
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.cli.rpc.slot_pool import (
     WARM_S,

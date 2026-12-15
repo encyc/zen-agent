@@ -11,12 +11,12 @@ from conftest import scripted_stream
 from zenagent.agent.loop import AgentConfig, AgentState, agent_loop
 from zenagent.agent.protocol import ToolResultAgent
 from zenagent.app.chat import ChatController
-from zenagent.app.commands import AppServices, build_default_commands
-from zenagent.app.goal import GoalController, GoalLimits
-from zenagent.app.goal_commands import _goal_status
+from zenagent.app.commands.goal import _goal_status
+from zenagent.app.commands.registry import AppServices, build_default_commands
+from zenagent.app.commands.slash_args import argument_values
+from zenagent.app.goal.state import GoalController, GoalLimits
 from zenagent.app.models import ModelManager
-from zenagent.app.sessions import SessionManager
-from zenagent.app.slash_args import argument_values
+from zenagent.app.sessions.manager import SessionManager
 from zenagent.app.views import GoalView, ToolCallView
 from zenagent.cli.acp.session import AcpSession
 from zenagent.cli.main import _PlainOutput

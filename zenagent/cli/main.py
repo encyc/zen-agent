@@ -24,11 +24,11 @@ from pathlib import Path
 
 from zenagent import __version__
 from zenagent.agent.session import list_sessions
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.bootstrap import prepare
-from zenagent.app.compact import maybe_auto_compact
+from zenagent.app.commands.compact import maybe_auto_compact
 from zenagent.app.modes import resolve_mode
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.app.support import resolve_model
 from zenagent.app.views import usage_total
 from zenagent.attachments import read_image_argument
@@ -312,7 +312,7 @@ async def run_headless(
     goal_view = None
     try:
         if goal_mode:
-            from zenagent.app.goal_runner import DEFAULT_HEADLESS_MAX_TURNS, GoalRunner
+            from zenagent.app.goal.runner import DEFAULT_HEADLESS_MAX_TURNS, GoalRunner
 
             runner = GoalRunner(runtime)
             goal_view = await runner.run_to_completion(
@@ -679,7 +679,7 @@ def _dispatch_early_subcommand(raw: list[str], *, app=None) -> int | None:
 
 def _resolve_cli_app(args, explicit_app):
     from zenagent import project
-    from zenagent.app.app_spec import resolve_app_spec
+    from zenagent.app.runtime.app_spec import resolve_app_spec
 
     try:
         resolved = resolve_app_spec(explicit=explicit_app, cli_app=getattr(args, "app", None))

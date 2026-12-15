@@ -2,7 +2,7 @@
 
 The same registry-driven surface as the desktop's budget page: every knob in
 :data:`zenagent.limits.ALL_KNOBS`, edited through the managed config tables
-and adopted live through :func:`zenagent.app.limits_apply.reload_into` — the
+and adopted live through :func:`zenagent.app.runtime.limits_apply.reload_into` — the
 identical write path the wire ``limits`` op uses, so TUI and GUI cannot
 drift. Rows marked ``*`` are beaten by this session's CLI switches (the file
 change still lands for future sessions).
@@ -93,7 +93,7 @@ class LimitsManager(DialogScreen[None]):
 
     def _collect(self) -> list[LimitRow]:
         """Effective values, exactly as the wire ``limits get`` reports them."""
-        from zenagent.app.limits_apply import overrides
+        from zenagent.app.runtime.limits_apply import overrides
         from zenagent.config import config_path
         from zenagent.limits import ALL_KNOBS, read_managed
 
@@ -292,7 +292,7 @@ class LimitsManager(DialogScreen[None]):
         except LimitsWriteError as exc:
             self.notify(t("tui.limits.invalid", error=exc), timeout=6)
             return
-        from zenagent.app.limits_apply import reload_into
+        from zenagent.app.runtime.limits_apply import reload_into
 
         reload_into(self.runtime)
         self.runtime.apply_limits()

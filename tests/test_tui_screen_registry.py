@@ -1,7 +1,7 @@
 """Every ``CommandResult.screen`` literal the app layer can emit has an opener.
 
 The TUI routes command results through ``SCREEN_OPENERS``; a screen name added
-to ``app/commands.py`` without a registry entry would silently do nothing, so
+to ``app/commands/registry.py`` without a registry entry would silently do nothing, so
 both sides are pinned: the registry covers exactly the literals in the source,
 and the known key set survives refactors of either file.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 from zenagent.cli.tui.app import ZenAgentApp
 
 COMMANDS_SRC = (
-    Path(__file__).parents[1] / "zenagent" / "app" / "commands.py"
+    Path(__file__).parents[1] / "zenagent" / "app" / "commands" / "registry.py"
 ).read_text(encoding="utf-8")
 
 

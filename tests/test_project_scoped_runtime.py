@@ -5,8 +5,8 @@ import json
 import pytest
 
 from zenagent import project
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.runtime import Runtime, RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.core import Runtime, RuntimeOptions
 from zenagent.config import UserConfig
 
 
@@ -20,7 +20,7 @@ def _repo(tmp_path, name, note):
 async def _bootstrap(monkeypatch, root):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     return await Runtime.bootstrap(

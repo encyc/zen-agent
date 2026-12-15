@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import (
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import (
     RunLog,
     RunRecord,
     Task,
@@ -178,7 +178,7 @@ def _worker_main():
     import sys
 
     label, root, count = sys.argv[1], sys.argv[2], int(sys.argv[3])
-    from zenagent.app.automation_store import TaskStore, new_task_id
+    from zenagent.automations.store import TaskStore, new_task_id
 
     store = TaskStore(path=Path(root) / "tasks.json")
     for i in range(count):

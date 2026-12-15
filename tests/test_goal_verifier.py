@@ -2,8 +2,8 @@ import sys
 
 import pytest
 
-from zenagent.app.goal import GoalLimits, GoalState, GoalTurnContext
-from zenagent.app.goal_verifier import CheckVerifier, GoalVerifierError, ModelVerifier
+from zenagent.app.goal.state import GoalLimits, GoalState, GoalTurnContext
+from zenagent.app.goal.verifier import CheckVerifier, GoalVerifierError, ModelVerifier
 from zenagent.types import Usage
 
 
@@ -128,7 +128,7 @@ async def test_model_verifier_resolves_stream_per_call_when_unpinned(
         yield AssistantEvent(type="done", partial=partial, reason="stop")
 
     monkeypatch.setattr(
-        "zenagent.app.goal_verifier.stream_fn_for", lambda model: fake_stream
+        "zenagent.app.goal.verifier.stream_fn_for", lambda model: fake_stream
     )
     verifier = ModelVerifier(
         stream_fn=None,

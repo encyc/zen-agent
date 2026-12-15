@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from zenagent import project
-from zenagent.app.session_lease import (
+from zenagent.app.sessions.lease import (
     SessionLeaseBusy,
     acquire_session,
     release_session,
@@ -112,7 +112,7 @@ async def test_another_process_cannot_take_the_lock_async(
     code = (
         "import sys\n"
         "from pathlib import Path\n"
-        "from zenagent.app.session_lease import SessionLeaseBusy, acquire_session\n"
+        "from zenagent.app.sessions.lease import SessionLeaseBusy, acquire_session\n"
         "try:\n"
         "    acquire_session(Path(sys.argv[1]), object())\n"
         "except SessionLeaseBusy:\n"
@@ -145,7 +145,7 @@ async def test_another_process_cannot_take_the_lock_async(
 
 
 async def test_host_translates_a_busy_session_to_a_refusal(runtime_factory):
-    from zenagent.app.runtime import RuntimeOptions
+    from zenagent.app.runtime.core import RuntimeOptions
     from zenagent.cli.rpc.errors import Refusal
     from zenagent.cli.rpc.host import RpcHost
     from zenagent.types import UserMessage
@@ -183,7 +183,7 @@ def test_is_live_is_conservative_without_a_lock_primitive(tmp_path, monkeypatch)
     one attach sweep marked another process's running rows interrupted
     (audit P2). Degradation now reads as live.
     """
-    import zenagent.app.session_lease as lease_mod
+    import zenagent.app.sessions.lease as lease_mod
 
     monkeypatch.setattr(lease_mod, "_acquire_file_lock", lambda path: None)
     assert lease_mod.session_is_live(tmp_path / "s.jsonl") is True

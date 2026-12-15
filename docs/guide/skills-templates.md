@@ -144,7 +144,7 @@ skills/templates/extensions 一次打包的，就地采纳等于在展示命令�
 - frontmatter：`zenagent/frontmatter.py::parse_frontmatter`
 - Templates：`zenagent/templates.py`（`discover_templates`、`expand`、`default_template_roots`）
 - REPL 展开与 `/reload`：`zenagent/cli/repl.py`（`discover_runtime`、`reload_runtime`）
-- TUI/app 层：`zenagent/app/runtime.py`（`_recompose`、`refresh_skills`、`rediscover`）、
-  `zenagent/app/commands.py`（`_skills`、`_reload`）
+- TUI/app 层：`zenagent/app/runtime/core.py`（`_recompose`、`refresh_skills`、`rediscover`）、
+  `zenagent/app/commands/registry.py`（`_skills`、`_reload`）
 - 对应测试：`tests/test_skills.py`、`tests/test_templates.py`、`tests/test_repl_logic.py`、
   `tests/test_app_discovery.py`

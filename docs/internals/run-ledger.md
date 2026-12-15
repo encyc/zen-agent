@@ -45,7 +45,7 @@ work item）和终态（termination / turns / cost / error）。
 
 ## 写入点
 
-`app/run_wiring.py::attach_run_recorder(runtime)` 在 `runtime.agent` 上订阅一个
+`app/runtime/run_wiring.py::attach_run_recorder(runtime)` 在 `runtime.agent` 上订阅一个
 `RunRecorder`：
 
 - `agent_start`：读 `runtime.run_scope` 与当前 `runtime.session.path`，写 `running`；
@@ -57,7 +57,7 @@ work item）和终态（termination / turns / cost / error）。
 
 接线点：
 
-- `app/bootstrap.py::prepare`：coding、REPL、TUI、RPC slot 都走这里；
+- `app/runtime/bootstrap.py::prepare`：coding、REPL、TUI、RPC slot 都走这里；
 - `app/subagent_runs.py::SubagentRunSink`：`task` 工具的每次 child dispatch 由
   `build_task_tool(run_sink=...)` 观察，记 `kind=subagent`。
 
@@ -71,7 +71,7 @@ work item）和终态（termination / turns / cost / error）。
 | 历史值 | `zen_router` / `zen_worker` / `swarm` | — | 0.15 起不再产生，旧账本仍可读 |
 | subagent | `subagent` | task name | `session` = 父 session，`parentRunId` = 派发时的父 run |
 
-`app/run_wiring.py` 的 recorder 填这些字段；历史 kind 只作读取兼容。
+`app/runtime/run_wiring.py` 的 recorder 填这些字段；历史 kind 只作读取兼容。
 
 ## 查询
 
@@ -111,9 +111,9 @@ Python 侧可直接用 `RunLedger(path).list(...)` / `.get(...)`；`RunLedger.lo
 
 | 关注点 | 文件 |
 |---|---|
-| record / ledger / 重放 / 过滤 | `zenagent/app/runs.py` |
-| Runtime 接线 / scope 更新 / 成本汇总 / 崩溃对账 | `zenagent/app/run_wiring.py` |
-| writer lease / liveness 探针 | `zenagent/app/session_lease.py` |
-| coding 接线 | `zenagent/app/bootstrap.py::prepare` |
+| record / ledger / 重放 / 过滤 | `zenagent/app/sessions/runs.py` |
+| Runtime 接线 / scope 更新 / 成本汇总 / 崩溃对账 | `zenagent/app/runtime/run_wiring.py` |
+| writer lease / liveness 探针 | `zenagent/app/sessions/lease.py` |
+| coding 接线 | `zenagent/app/runtime/bootstrap.py::prepare` |
 | RPC | `zenagent/cli/rpc/ops_runs.py`、`zenagent/cli/rpc/host.py` |
 | 测试 | `tests/test_run_ledger.py`、`tests/test_subagent_runs.py`、`tests/test_run_scopes.py`、`tests/test_rpc_runs.py` |

@@ -3,8 +3,8 @@
 import pytest
 
 from zenagent.agent import Agent
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.runtime import Runtime, RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.core import Runtime, RuntimeOptions
 
 
 def _options() -> RuntimeOptions:
@@ -280,7 +280,7 @@ async def test_bootstrap_respects_disabled_backups(monkeypatch, app_env):
     from zenagent.config import UserConfig
 
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash", backup_enabled=False),
     )
     runtime = await Runtime.bootstrap(_options(), stream_fn=None)
@@ -383,9 +383,9 @@ async def test_mcp_manager_receives_the_retry_interval(runtime_factory, monkeypa
         async def close(self):
             return None
 
-    monkeypatch.setattr("zenagent.app.plugin_wiring.McpManager", FakeManager)
+    monkeypatch.setattr("zenagent.app.runtime.plugin_wiring.McpManager", FakeManager)
     monkeypatch.setattr(
-        "zenagent.app.plugin_wiring.load_mcp_config", lambda *a, **k: {"srv": object()}
+        "zenagent.app.runtime.plugin_wiring.load_mcp_config", lambda *a, **k: {"srv": object()}
     )
 
     await runtime_factory(mcp=True, mcp_retry_interval_s=0.25)
@@ -397,7 +397,7 @@ async def test_bootstrap_wires_the_task_budget_from_config(
     runtime_factory, app_env, monkeypatch
 ):
     """Runtime-based frontends (TUI, REPL, RPC) all get ``[subagent]`` for free."""
-    from zenagent.app.runtime_assembly import (
+    from zenagent.app.runtime.assembly import (
         build_subagent_tools as real_build_subagent_tools,
     )
     from zenagent.config import UserConfig
@@ -410,7 +410,7 @@ async def test_bootstrap_wires_the_task_budget_from_config(
         return real_build_subagent_tools(**kwargs)
 
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(
             default_model="deepseek/deepseek-flash",
             subagent_timeout_s=120,
@@ -418,7 +418,7 @@ async def test_bootstrap_wires_the_task_budget_from_config(
             subagent_max_transcript_file_bytes=2048,
         ),
     )
-    monkeypatch.setattr("zenagent.app.runtime_assembly.build_subagent_tools", capture)
+    monkeypatch.setattr("zenagent.app.runtime.assembly.build_subagent_tools", capture)
 
     await runtime_factory()
 
@@ -439,7 +439,7 @@ async def test_legacy_default_model_boots_with_a_warning(
     from zenagent.config import UserConfig
 
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek-flash"),
     )
 
@@ -488,12 +488,12 @@ async def test_bootstrap_hands_the_permission_gate_to_the_task_tool(
     runtime_factory, app_env, monkeypatch
 ):
     """A child agent consults the same gate as its parent (no policy bypass)."""
-    from zenagent.app.agent_profile import AgentProfile
     from zenagent.app.permissions import PermissionBroker
-    from zenagent.app.runtime import Runtime, RuntimeOptions
-    from zenagent.app.runtime_assembly import (
+    from zenagent.app.runtime.agent_profile import AgentProfile
+    from zenagent.app.runtime.assembly import (
         build_subagent_tools as real_build_subagent_tools,
     )
+    from zenagent.app.runtime.core import Runtime, RuntimeOptions
 
     captured: dict = {}
 
@@ -501,7 +501,7 @@ async def test_bootstrap_hands_the_permission_gate_to_the_task_tool(
         captured.update(kwargs)
         return real_build_subagent_tools(**kwargs)
 
-    monkeypatch.setattr("zenagent.app.runtime_assembly.build_subagent_tools", capture)
+    monkeypatch.setattr("zenagent.app.runtime.assembly.build_subagent_tools", capture)
 
     runtime = await runtime_factory()
     assert captured["before_tool_call"] == runtime.gate.before_tool_call
@@ -599,7 +599,7 @@ async def test_a_resumed_empty_session_is_not_deleted(runtime_factory):
 
 async def test_deleting_the_current_session_starts_a_droppable_one(runtime_factory):
     """/delete attaches a fresh session; quitting right after must not add a file."""
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     runtime = await runtime_factory()
     manager = SessionManager(runtime)
@@ -704,7 +704,7 @@ async def test_switch_refuses_before_aborting_current_run(runtime_factory, tmp_p
     import subprocess
     import sys
 
-    from zenagent.app import session_lease as lease_mod
+    from zenagent.app.sessions import lease as lease_mod
     from zenagent.types import TextContent, UserMessage
 
     runtime = await runtime_factory(stream_fn=_echo_stream())
@@ -750,7 +750,7 @@ async def test_switch_refuses_before_aborting_current_run(runtime_factory, tmp_p
 
 async def test_armed_rewind_persists_a_branch_the_resume_replays(runtime_factory):
     """A durable rewind: the projection and the resumed view never drift."""
-    from zenagent.app import records
+    from zenagent.app.sessions import records
     from zenagent.types import UserMessage
 
     runtime = await runtime_factory()
@@ -780,7 +780,7 @@ async def test_armed_rewind_persists_a_branch_the_resume_replays(runtime_factory
 
 async def test_rewind_persist_failure_never_breaks_the_request(runtime_factory):
     """A failing disk must not kill the run (the persist-subscriber discipline)."""
-    from zenagent.app import records
+    from zenagent.app.sessions import records
     from zenagent.types import UserMessage
 
     runtime = await runtime_factory()
@@ -864,7 +864,7 @@ async def test_transform_context_projects_in_transcript_space(runtime_factory):
         "b",
         "[rewind] goal: goal\n\nlearnings",
     ]
-    from zenagent.app import records
+    from zenagent.app.sessions import records
 
     resumed = records.open_session(runtime.session.path).load()
     assert [m.content for m in resumed] == ["a", "b", "[rewind] goal: goal\n\nlearnings"]
@@ -877,7 +877,7 @@ async def test_durable_rewind_matches_the_live_transcript(runtime_factory):
     """Checkpoint and rewind inside one run, persisted through the real loop."""
     from conftest import scripted_stream
 
-    from zenagent.app import records
+    from zenagent.app.sessions import records
 
     stream = scripted_stream(
         [("tool", ("k1", "checkpoint", {"goal": "find the bug"})), ("end", "tool_use")],

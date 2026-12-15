@@ -75,7 +75,7 @@ def test_session_append_survives_a_torn_tail(tmp_path):
 
 
 def test_run_ledger_append_survives_a_torn_tail(tmp_path):
-    from zenagent.app.runs import RunLedger, RunRecord
+    from zenagent.app.sessions.runs import RunLedger, RunRecord
 
     path = tmp_path / "runs.jsonl"
     ledger = RunLedger(path)

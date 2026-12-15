@@ -14,7 +14,7 @@ export const MODE_KEY = 'zen.pref.mode'
 export const MODEL_KEY = 'zen.pref.model'
 export const THINKING_KEY = 'zen.pref.thinking'
 
-/** THINKING_LEVELS in `zenagent/app/commands.py`. */
+/** THINKING_LEVELS in `zenagent/app/commands/registry.py`. */
 export const THINKING_LEVELS = ['off', 'low', 'medium', 'high', 'max'] as const
 
 export interface SessionPrefs {

@@ -23,8 +23,8 @@ import time
 from pathlib import Path
 
 from zenagent import project
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import (
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import (
     RunLog,
     Task,
     TaskStore,
@@ -180,7 +180,7 @@ def _row(task: Task, now: float) -> dict:
     """One task as the CLI's JSON view (the ops layer's shape, minus current)."""
     runs = RunLog()
     history = runs.history(task.id)
-    from zenagent.app.automation_due import effective_anchor
+    from zenagent.automations.due import effective_anchor
 
     return {
         "id": task.id,
@@ -265,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.action == "rm":
             task = _resolve(store, args.task)
-            from zenagent.app.automation_run import trash_run_sessions
+            from zenagent.app.automation.run import trash_run_sessions
 
             trashed = trash_run_sessions(task.id)
             store.remove(task.id)
@@ -297,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _migrate_once() -> None:
-    from zenagent.app.automation_migrate import migrate_v1, needs_migration
+    from zenagent.app.automation.migrate import migrate_v1, needs_migration
 
     if needs_migration():
         migrate_v1(time.time())
@@ -420,7 +420,7 @@ def _edit(store: TaskStore, args, now: float) -> int:
 
 
 def _due_text(task: Task, now: float) -> str:
-    from zenagent.app.automation_due import effective_anchor
+    from zenagent.automations.due import effective_anchor
 
     slot = task.schedule.next_slot(effective_anchor(task, RunLog().load()))
     return (
@@ -439,12 +439,12 @@ def _run_now(store: TaskStore, args) -> int:
         return 1
 
     async def _go():
-        from zenagent.app import bootstrap as _bootstrap  # noqa: F401
-        from zenagent.app.automation_run import dispatch_run
+        from zenagent.app.automation.run import dispatch_run
+        from zenagent.app.runtime import bootstrap as _bootstrap  # noqa: F401
 
         return await dispatch_run(task)
 
-    from zenagent.app.automation_run import RunSetupError
+    from zenagent.app.automation.run import RunSetupError
 
     try:
         row = asyncio.run(_go())

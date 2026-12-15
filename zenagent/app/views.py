@@ -8,9 +8,9 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from typing import Literal, Protocol
 
+from zenagent.app.commands.skill import parse_skill_display
 from zenagent.app.context import ContextReport
-from zenagent.app.records import is_compaction, is_tool_end
-from zenagent.app.skill_commands import parse_skill_display
+from zenagent.app.sessions.records import is_compaction, is_tool_end
 from zenagent.attachments import images_to_wire
 from zenagent.clock import now_ms
 from zenagent.events import AgentEvent

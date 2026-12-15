@@ -14,7 +14,7 @@ from pathlib import Path
 
 from zenagent import settings
 from zenagent.acp.jsonrpc import INVALID_PARAMS, RpcError
-from zenagent.app.bootstrap import PreparedFrontend
+from zenagent.app.runtime.bootstrap import PreparedFrontend
 from zenagent.app.views import usage_total
 from zenagent.cli.acp.commands import available_commands, handle_slash_prompt
 from zenagent.cli.acp.elicitation import (

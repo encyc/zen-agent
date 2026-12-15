@@ -12,8 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from zenagent.app.bootstrap import PreparedFrontend
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.bootstrap import PreparedFrontend
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.rpc.host import RpcHost
 from zenagent.cli.rpc.slot import RuntimeSlot
 
@@ -175,7 +175,7 @@ def real_prepare(stream_fn):
     """
 
     async def prepare(options, **kwargs):
-        from zenagent.app.bootstrap import prepare as bootstrap_prepare
+        from zenagent.app.runtime.bootstrap import prepare as bootstrap_prepare
 
         # Force, not setdefault: the host's _spawn passes its own
         # stream_fn=None, and the whole point of this wrapper is that every

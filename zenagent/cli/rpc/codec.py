@@ -8,10 +8,10 @@ from __future__ import annotations
 import json
 
 from zenagent.agent import Agent
-from zenagent.app.records import bound_details
-from zenagent.app.skill_commands import (
+from zenagent.app.commands.skill import (
     parse_skill_display,
 )
+from zenagent.app.sessions.records import bound_details
 from zenagent.app.views import parse_background_block, usage_total
 from zenagent.attachments import images_to_wire
 from zenagent.events import AgentEvent

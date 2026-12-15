@@ -11,8 +11,8 @@ from types import SimpleNamespace
 
 from textual.widgets import OptionList
 
-from zenagent.app.commands import CommandResult
-from zenagent.app.runs import RunLedger
+from zenagent.app.commands.registry import CommandResult
+from zenagent.app.sessions.runs import RunLedger
 from zenagent.cli.render import render_command_result
 from zenagent.cli.tui.app import ZenAgentApp
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from zenagent.app.desktop_commands import desktop_command, desktop_mcp_line
+from zenagent.app.commands.desktop import desktop_command, desktop_mcp_line
 from zenagent.mcp import builtin
 
 

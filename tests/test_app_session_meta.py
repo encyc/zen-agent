@@ -10,7 +10,7 @@ from pathlib import Path
 from conftest import text_stream
 
 from zenagent.agent.session import Session
-from zenagent.app.session_meta import (
+from zenagent.app.sessions.meta import (
     TOOL_DETAILS_LIMIT,
     TOOL_DIFF_MAX_LINES,
     SessionMetaRecorder,
@@ -281,7 +281,7 @@ async def test_fork_records_derived_from(services):
 async def test_compact_appends_the_boundary_to_the_same_file(
     runtime_factory, app_env, monkeypatch
 ):
-    from zenagent.app.compact import compact
+    from zenagent.app.commands.compact import compact
 
     runtime = await runtime_factory(stream_fn=text_stream())
     await runtime.agent.prompt("long conversation incoming")

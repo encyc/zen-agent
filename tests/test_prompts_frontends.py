@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from prompt_fixtures import CONFIGS, CWD
 
-from zenagent.app.agent_profile import AgentProfile
+from zenagent.app.runtime.agent_profile import AgentProfile
 from zenagent.prompts import PromptContext, compose_system
 from zenagent.skills import format_skill_entries
 

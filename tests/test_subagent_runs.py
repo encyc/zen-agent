@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from zenagent.app.runs import RunLedger
+from zenagent.app.sessions.runs import RunLedger
 from zenagent.app.subagent_runs import SubagentRunSink
 
 

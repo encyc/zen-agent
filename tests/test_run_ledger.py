@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from zenagent.app.runs import RunLedger, status_for_termination
+from zenagent.app.sessions.runs import RunLedger, status_for_termination
 
 
 def _ledger(tmp_path: Path) -> RunLedger:
@@ -129,14 +129,14 @@ def test_status_mapping():
 async def test_prepare_records_a_coding_run(app_env, monkeypatch):
     from conftest import text_stream
 
-    from zenagent.app.agent_profile import AgentProfile
-    from zenagent.app.bootstrap import prepare
-    from zenagent.app.runtime import RuntimeOptions
+    from zenagent.app.runtime.agent_profile import AgentProfile
+    from zenagent.app.runtime.bootstrap import prepare
+    from zenagent.app.runtime.core import RuntimeOptions
     from zenagent.config import UserConfig
     from zenagent.project import project_dir
 
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     prepared = await prepare(
@@ -220,7 +220,7 @@ def test_a_failing_liveness_probe_never_closes_a_run(tmp_path):
 def test_attach_run_recorder_reconciles_crash_debris(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from zenagent.app.run_wiring import attach_run_recorder
+    from zenagent.app.runtime.run_wiring import attach_run_recorder
     from zenagent.project import project_dir
 
     monkeypatch.setattr("zenagent.project.zenagent_home", lambda: tmp_path / "home")
@@ -255,8 +255,8 @@ def test_sweep_failure_is_retryable(tmp_path, monkeypatch):
     """
     from types import SimpleNamespace
 
-    from zenagent.app import run_wiring
-    from zenagent.app.run_wiring import attach_run_recorder
+    from zenagent.app.runtime import run_wiring
+    from zenagent.app.runtime.run_wiring import attach_run_recorder
 
     monkeypatch.setattr("zenagent.project.zenagent_home", lambda: tmp_path / "home")
     run_wiring._SWEPT.clear()
@@ -295,7 +295,7 @@ def test_append_failure_counts_and_warns(tmp_path, monkeypatch):
     def broken(path, line):
         raise OSError("disk full")
 
-    monkeypatch.setattr("zenagent.app.runs.append_line", broken)
+    monkeypatch.setattr("zenagent.app.sessions.runs.append_line", broken)
     ledger.start(kind="coding", session=str(tmp_path / "s.jsonl"))
     assert ledger.write_failures == 1
     assert any("write failed" in w for w in ledger.warnings)
@@ -321,15 +321,15 @@ async def test_relabel_rewrites_the_terminal_row(app_env, monkeypatch):
     """
     from conftest import text_stream
 
-    from zenagent.app.agent_profile import AgentProfile
-    from zenagent.app.bootstrap import prepare
-    from zenagent.app.run_wiring import RunRecorder
-    from zenagent.app.runtime import RuntimeOptions
+    from zenagent.app.runtime.agent_profile import AgentProfile
+    from zenagent.app.runtime.bootstrap import prepare
+    from zenagent.app.runtime.core import RuntimeOptions
+    from zenagent.app.runtime.run_wiring import RunRecorder
     from zenagent.config import UserConfig
     from zenagent.project import project_dir
 
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     prepared = await prepare(
@@ -361,7 +361,7 @@ async def test_relabel_rewrites_the_terminal_row(app_env, monkeypatch):
 def test_relabel_of_an_unknown_run_is_a_no_op(tmp_path):
     from types import SimpleNamespace
 
-    from zenagent.app.run_wiring import RunRecorder
+    from zenagent.app.runtime.run_wiring import RunRecorder
 
     runtime = SimpleNamespace(
         root=tmp_path,
@@ -381,15 +381,15 @@ async def test_relabel_preserves_cost_and_turns(app_env, monkeypatch):
     """
     from conftest import text_stream
 
-    from zenagent.app.agent_profile import AgentProfile
-    from zenagent.app.bootstrap import prepare
-    from zenagent.app.run_wiring import RunRecorder
-    from zenagent.app.runtime import RuntimeOptions
+    from zenagent.app.runtime.agent_profile import AgentProfile
+    from zenagent.app.runtime.bootstrap import prepare
+    from zenagent.app.runtime.core import RuntimeOptions
+    from zenagent.app.runtime.run_wiring import RunRecorder
     from zenagent.config import UserConfig
     from zenagent.project import project_dir
 
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     prepared = await prepare(
@@ -428,15 +428,15 @@ async def test_relabel_preserves_the_error_message(app_env, monkeypatch):
     """
     from conftest import text_stream
 
-    from zenagent.app.agent_profile import AgentProfile
-    from zenagent.app.bootstrap import prepare
-    from zenagent.app.run_wiring import RunRecorder
-    from zenagent.app.runtime import RuntimeOptions
+    from zenagent.app.runtime.agent_profile import AgentProfile
+    from zenagent.app.runtime.bootstrap import prepare
+    from zenagent.app.runtime.core import RuntimeOptions
+    from zenagent.app.runtime.run_wiring import RunRecorder
     from zenagent.config import UserConfig
     from zenagent.project import project_dir
 
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     prepared = await prepare(

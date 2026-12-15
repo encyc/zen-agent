@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 
-from zenagent.app.skill_commands import SKILL_COMMAND_PREFIX, build_skill_submission
+from zenagent.app.commands.skill import SKILL_COMMAND_PREFIX, build_skill_submission
 from zenagent.app.support import model_id_of, model_ref_of
 from zenagent.cli.rpc import protocol
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
@@ -130,7 +130,7 @@ class ConfigOps:
 
     def _commands_result(self, request_id) -> dict:
         """The built-in slash-command catalog (name + description + arg hints)."""
-        from zenagent.app.slash_args import argument_values
+        from zenagent.app.commands.slash_args import argument_values
 
         catalog = []
         if self.commands is not None:

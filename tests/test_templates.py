@@ -83,7 +83,7 @@ def test_repl_slash_command_expands_a_template(tmp_path, monkeypatch):
         session_module, "sessions_dir", lambda *, root=None: tmp_path / "sessions"
     )
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime.assembly.load_user_config", lambda *a, **k: UserConfig()
     )
     monkeypatch.chdir(tmp_path)
     write(tmp_path / ".zenagent" / "commands", "review", "Review {{args}} with care.")
@@ -124,7 +124,7 @@ def test_repl_slash_command_expands_a_template(tmp_path, monkeypatch):
 
 
 async def test_repl_help_lists_templates(services):
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
     from zenagent.cli.repl import render_help
 
     lines: list[str] = []

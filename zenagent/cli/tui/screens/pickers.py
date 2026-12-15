@@ -11,7 +11,7 @@ from pathlib import Path
 
 from textual.app import App
 
-from zenagent.app.slash_args import argument_values
+from zenagent.app.commands.slash_args import argument_values
 from zenagent.cli.tui.screens.modals import (
     ChoicePicker,
     HotkeysSheet,

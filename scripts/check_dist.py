@@ -28,7 +28,7 @@ def check_wheel(zf: zipfile.ZipFile, version: str) -> tuple[list[str], list[str]
         "zenagent/__init__.py",
         "zenagent/cli/main.py",
         "zenagent/cli/tui/app.py",
-        "zenagent/app/runtime.py",
+        "zenagent/app/runtime/core.py",
         "zenagent/agent/agent.py",
         "zenagent/tools/web/providers.py",
         "zenagent/settings.py",

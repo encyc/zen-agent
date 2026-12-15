@@ -72,7 +72,7 @@ provider 失败、用户中止、工具要求结束、截断一直不收敛、�
 | `--retries` | retry | 只对瞬时错误重试，不对确定性错误重试 |
 | bash 超时 | 工具 | 默认 120s，可传 `timeout_s`；超时杀进程组 |
 | 子代理停止 | `task_registry` / `task` 工具 | 默认**没有**墙钟上限（`[task].timeout_s = 0`）；设正整数才是看门狗，到点温和中止、信封 `status="truncated" reason="timeout"`；跑着的 child 用 `wait action="kill"` 停（先 abort 收尾，5 秒后硬取消） |
-| goal 检查超时 | `app/goal.py` | `check_timeout_s=300` 只约束 verifier 调用，不约束 agent 的轮数 |
+| goal 检查超时 | `app/goal/state.py` | `check_timeout_s=300` 只约束 verifier 调用，不约束 agent 的轮数 |
 
 不设上限是有意的：一个任务的合理轮数事先不可知，砍掉一个还没做完的 run 比多跑几轮更糟。
 真正需要停的时候，守卫给的是“这次 run 原地打转”的证据（重复的同一批调用），而不是
@@ -95,7 +95,7 @@ stop_reason，策略终止（含守卫打断）记录在 `AgentState.termination
 
 `--yes` **不能**放行；只有显式 `--allow-dangerous` 才行。这是「用户明确知道自己在做什么」的通道。
 
-## 6. 写入快照与 `/restore`（`app/journal.py`、`app/restore.py`）
+## 6. 写入快照与 `/restore`（`app/sessions/journal.py`、`app/commands/restore.py`）
 
 每次成功的 `write_file` / `edit_file` 在写入前把旧内容存进项目级日志：
 
@@ -124,8 +124,8 @@ stop_reason，策略终止（含守卫打断）记录在 `AgentState.termination
 - 校验：`zenagent/agent/validate.py`
 - 权限：`zenagent/app/permissions.py::PermissionGate`（`assess`/`check`）、`PermissionBroker`、
   `READ_ONLY_TOOLS`、`dangerous_command_reason`
-- 风险与快照：`zenagent/app/safety.py`、`zenagent/app/journal.py::SnapshotJournal`、
-  `zenagent/app/restore.py::run_restore_command`
+- 风险与快照：`zenagent/app/safety.py`、`zenagent/app/sessions/journal.py::SnapshotJournal`、
+  `zenagent/app/commands/restore.py::run_restore_command`
 - 循环边界：`zenagent/agent/loop.py`（终止分支、`_MAX_LENGTH_FAILURES`）、
   `zenagent/agent/guard.py::RunawayDetector`
 - 测试：`tests/test_validate.py`、`tests/test_permissions.py`、`tests/test_loop.py`、

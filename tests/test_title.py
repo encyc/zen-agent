@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from zenagent.app.title import AUTO_TITLE_LIMIT, clean_title
+from zenagent.app.sessions.title import AUTO_TITLE_LIMIT, clean_title
 
 
 @pytest.mark.parametrize(
@@ -43,7 +43,7 @@ from zenagent.agent.session import (
     session_title,
     set_session_title,
 )
-from zenagent.app.title import TITLE_MAX_TOKENS, AutoTitler, title_source
+from zenagent.app.sessions.title import TITLE_MAX_TOKENS, AutoTitler, title_source
 from zenagent.types import ImageContent, TextContent, UserMessage
 
 
@@ -196,9 +196,9 @@ async def test_finish_gives_up_on_a_hung_call(runtime_factory) -> None:
     assert read_session_titles(runtime.session.path.parent) == {}
 
 
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.bootstrap import prepare
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.core import RuntimeOptions
 
 
 def _offline_options(root) -> RuntimeOptions:

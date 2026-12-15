@@ -28,7 +28,7 @@ def empty_config(app_env, monkeypatch):
     """``app_env`` without the pinned ``default_model``: nothing selects a
     model, which is exactly a brand-new machine's state."""
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(),
     )
     return app_env
@@ -107,9 +107,9 @@ async def test_picking_a_model_from_no_model_heals_everything(
 async def test_reset_settings_restores_no_model_on_a_modelless_slot(
     runtime_factory, empty_config
 ):
-    from zenagent.app.bootstrap import PreparedFrontend
     from zenagent.app.permissions import PermissionBroker
-    from zenagent.app.runtime import RuntimeOptions
+    from zenagent.app.runtime.bootstrap import PreparedFrontend
+    from zenagent.app.runtime.core import RuntimeOptions
     from zenagent.cli.rpc.slot import RuntimeSlot
 
     runtime = await runtime_factory(no_default_model=True, stream_fn=text_stream())

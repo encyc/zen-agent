@@ -29,11 +29,11 @@ async def _run(args, *, app=None, stream_fn=None) -> int:
     from dataclasses import replace
 
     from zenagent import project
-    from zenagent.app.agent_profile import AgentProfile
-    from zenagent.app.app_spec import resolve_app_spec
-    from zenagent.app.bootstrap import prepare
     from zenagent.app.modes import resolve_mode
-    from zenagent.app.runtime import RuntimeOptions
+    from zenagent.app.runtime.agent_profile import AgentProfile
+    from zenagent.app.runtime.app_spec import resolve_app_spec
+    from zenagent.app.runtime.bootstrap import prepare
+    from zenagent.app.runtime.core import RuntimeOptions
     from zenagent.cli.rpc.host import RpcHost, note_missing_key
     from zenagent.cli.rpc.ops_ext import (
         run_host_close,

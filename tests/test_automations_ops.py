@@ -9,8 +9,8 @@ from types import SimpleNamespace
 from conftest import sequenced_stream
 
 from tests.automation_helpers import make_host, real_prepare
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import (
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import (
     RunLog,
     RunRecord,
     Task,

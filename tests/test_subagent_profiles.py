@@ -1,8 +1,8 @@
 from zenagent import project
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.app_spec import ZenAppSpec
-from zenagent.app.runtime import Runtime, RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.app_spec import ZenAppSpec
+from zenagent.app.runtime.core import Runtime, RuntimeOptions
 from zenagent.types import TextContent
 
 

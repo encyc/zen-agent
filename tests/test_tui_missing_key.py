@@ -7,8 +7,8 @@ see the setup screen.
 
 import pytest
 
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.runtime import Runtime, RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.core import Runtime, RuntimeOptions
 from zenagent.cli.tui.app import ZenAgentApp
 from zenagent.cli.tui.widgets.error_banner import ErrorBanner
 

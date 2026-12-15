@@ -152,7 +152,7 @@ async def test_theme_command_without_argument_opens_the_picker(fake_runtime):
 
 
 def test_theme_slash_values_are_the_new_vocabulary():
-    from zenagent.app.slash_args import argument_values
+    from zenagent.app.commands.slash_args import argument_values
 
     values = [value for value, _ in argument_values("/theme")]
     assert values == ["auto", "dark", "light"]

@@ -1,5 +1,5 @@
 from zenagent.agent.session import Session
-from zenagent.app.goal import GoalController, GoalLimits
+from zenagent.app.goal.state import GoalController, GoalLimits
 
 
 def _session(tmp_path):

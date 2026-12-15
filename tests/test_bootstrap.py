@@ -12,8 +12,8 @@ from typing import ClassVar
 
 import pytest
 
-import zenagent.app.bootstrap as bootstrap_mod
-from zenagent.app.runtime import RuntimeOptions
+import zenagent.app.runtime.bootstrap as bootstrap_mod
+from zenagent.app.runtime.core import RuntimeOptions
 
 MODES = ["repl", "tui", "rpc", "headless"]
 
@@ -105,16 +105,16 @@ async def test_bootstrap_failure_releases_lease_and_refs(monkeypatch, tmp_path):
     worker session could never be rebuilt in-process (audit P1-3).
     """
     import zenagent.tools.jobs as jobs_mod
-    from zenagent.app import session_lease as leases
-    from zenagent.app.agent_profile import AgentProfile
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime.agent_profile import AgentProfile
+    from zenagent.app.runtime.core import Runtime
+    from zenagent.app.sessions import lease as leases
     from zenagent.config import UserConfig
 
     root = tmp_path / "proj"
     (root / ".git").mkdir(parents=True)
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     refs_before = jobs_mod._refs
@@ -135,7 +135,7 @@ async def test_bootstrap_failure_releases_lease_and_refs(monkeypatch, tmp_path):
     # build_task_tool is the first unconditional call after the session
     # (and therefore the lease) is bound; extension loading is skipped when
     # no extension files exist, so it is not a reliable injection point.
-    monkeypatch.setattr("zenagent.app.runtime_assembly.build_subagent_tools", boom)
+    monkeypatch.setattr("zenagent.app.runtime.assembly.build_subagent_tools", boom)
 
     with pytest.raises(RuntimeError, match="plugin wiring exploded"):
         await Runtime.bootstrap(

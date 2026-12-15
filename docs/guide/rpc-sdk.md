@@ -194,7 +194,9 @@ builder.finalize()                    # run 中途死掉时收尾最后一行
 
 - **注解就是契约**：仓库不发布 `.pyi` 存根，改注解等于改契约。
 - **公开面**：`zenagent/__init__.py` 的 `__all__`，加上本文出现的 `Agent`、
-  `Runtime` / `RuntimeOptions`、`ChatController`，以及 `zenagent.app.views` 的视图类型
+  `Runtime` / `RuntimeOptions`、`ChatController`，`zenagent.app` 顶层懒加载门面的
+  App SDK 入口（`ZenAppSpec`、`AppCommandSpec`、`ExtRpcError`、`AgentProfile`、
+  `CommandResult`、`prepare`），以及 `zenagent.app.views` 的视图类型
   （`TranscriptView`、`MessageView`、`ToolCallView`、`JobView` 等），还有把
   `AgentEvent` 映射成视图的 `TranscriptBuilder`。
 - **是检查，不是兼容承诺**：不提供向后兼容垫片，破坏性更新可能随 minor 版本发布，
@@ -211,9 +213,7 @@ builder.finalize()                    # run 中途死掉时收尾最后一行
 ```python
 import sys
 
-from zenagent.app.chat import ChatController
-from zenagent.app.runtime import Runtime, RuntimeOptions
-from zenagent.app.views import MessageView, ToolCallView
+from zenagent.app import ChatController, MessageView, Runtime, RuntimeOptions, ToolCallView
 
 
 async def main() -> None:
@@ -232,6 +232,6 @@ async def main() -> None:
 ## 源码对照
 
 - RPC：`zenagent/cli/rpc/`（`RpcHost`、`RpcServer`、`serialize_event`、`ops_*`、审批往返）
-- SDK：`zenagent/agent/agent.py::Agent`；app 层：`zenagent/app/{runtime,chat}.py`
+- SDK：`zenagent/agent/agent.py::Agent`；app 层：`zenagent/app/runtime/core.py`、`zenagent/app/chat.py`
 - 示例：`examples/`
 - 对应测试：`tests/test_rpc.py`、`tests/test_rpc_v2.py`、`tests/test_examples.py`

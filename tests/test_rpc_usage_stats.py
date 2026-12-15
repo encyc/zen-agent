@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.rpc.host import RpcHost
 from zenagent.usage_hook import UsageRecord
 from zenagent.usage_ledger import JsonlUsageLedger

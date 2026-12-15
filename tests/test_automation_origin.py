@@ -3,7 +3,7 @@
 import json
 
 from zenagent.agent.session import Session
-from zenagent.app import records
+from zenagent.app.sessions import records
 
 
 def _write_session(path, lines):
@@ -84,7 +84,11 @@ def test_the_run_session_reports_its_origin(tmp_path):
 def test_a_listing_carries_origin(tmp_path, monkeypatch):
     """list_sessions → SessionEntry.as_wire() exposes the origin."""
     from zenagent import project as project_module
-    from zenagent.app.sessions import SessionEntry, SessionManager, _cached_origin
+    from zenagent.app.sessions.manager import (
+        SessionEntry,
+        SessionManager,
+        _cached_origin,
+    )
 
     sessions_dir = tmp_path / "sessions"
     run_path = sessions_dir / "run.jsonl"

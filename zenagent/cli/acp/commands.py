@@ -17,12 +17,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from zenagent.app.bootstrap import PreparedFrontend
-from zenagent.app.goal import parse_goal_args
-from zenagent.app.goal_commands import run_goal_command
-from zenagent.app.goal_runner import GoalRunner
-from zenagent.app.skill_commands import SKILL_COMMAND_PREFIX, build_skill_submission
-from zenagent.app.slash_args import ARG_VALUES
+from zenagent.app.commands.goal import run_goal_command
+from zenagent.app.commands.skill import SKILL_COMMAND_PREFIX, build_skill_submission
+from zenagent.app.commands.slash_args import ARG_VALUES
+from zenagent.app.goal.runner import GoalRunner
+from zenagent.app.goal.state import parse_goal_args
+from zenagent.app.runtime.bootstrap import PreparedFrontend
 from zenagent.cli.acp.mapper import stop_reason
 
 __all__ = [

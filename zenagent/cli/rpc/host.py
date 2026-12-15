@@ -23,9 +23,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from zenagent.app.approval_router import ApprovalRouter
-from zenagent.app.bootstrap import prepare
-from zenagent.app.session_lease import SessionLeaseBusy
-from zenagent.app.slot_registry import SlotRegistry
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.slot_registry import SlotRegistry
+from zenagent.app.sessions.lease import SessionLeaseBusy
 from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.codec import PROTOCOL_VERSION
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
@@ -54,7 +54,7 @@ from zenagent.cli.rpc.terminal import TerminalError, TerminalSession, clamp_dim
 from zenagent.project import all_session_dirs, find_project_root, project_key
 
 if TYPE_CHECKING:
-    from zenagent.app.runtime import RuntimeOptions
+    from zenagent.app.runtime.core import RuntimeOptions
 
 #: Kinds whose ``session`` tag *addresses* one live session. A tag naming no
 #: resident slot is refused for these — serving the active session instead
@@ -296,7 +296,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         it directly instead of refusing for want of a slot: read resolves the
         project the same way a cold boot would, write stores the local pref.
         """
-        from zenagent.app import memory_switch
+        from zenagent.app.runtime import memory_switch
 
         raw = request.get("project")
         target = (

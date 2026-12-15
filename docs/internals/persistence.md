@@ -18,7 +18,7 @@ class Session:
     def rewrite(self, messages) -> Path  # 写新文件
 ```
 
-侧信道记录（词汇表在 `app/records.py`，由 `Session.append_meta` 写入，写失败被吞掉，
+侧信道记录（词汇表在 `app/sessions/records.py`，由 `Session.append_meta` 写入，写失败被吞掉，
 观测性永不打断 run）：
 
 | 记录 | 谁写 | 谁读 | 用途 |
@@ -27,7 +27,7 @@ class Session:
 | `retry` | `make_retry_recorder`（`on_retry`） | 同上 | 被吞掉的瞬时失败与退避 |
 | `mode` | `Runtime.bootstrap` / `/mode` | 同上 | 会话运行过的权限模式 |
 | `tool_end` | `SessionMetaRecorder`（**Runtime**，不是 UI 控制器） | `app/views.py`、`zenagent/cli/rpc/` 快照 | 工具卡片重放：耗时、错误、有界 details（16 384 字符 / diff 400 行） |
-| `compaction` | `app/compact.py` | `app/views.py`、`zenagent/cli/rpc/` 快照 | 恢复后重画分隔线一次 |
+| `compaction` | `app/commands/compact.py` | `app/views.py`、`zenagent/cli/rpc/` 快照 | 恢复后重画分隔线一次 |
 
 重写（`/undo`、`/fork`、`/compact`、`/shake`、重试）会写新文件，并按
 `records.keep_for_rewrite()` 决定哪些记录跟随：`compaction` 总是跟随，`tool_end` 跟随仍存在的
@@ -44,7 +44,7 @@ class Session:
 
 ## Session writer lease
 
-一个 session 文件同一时间只允许一个 writer Runtime。`app/session_lease.py` 分两层：
+一个 session 文件同一时间只允许一个 writer Runtime。`app/sessions/lease.py` 分两层：
 
 - **进程内**：registry 以 resolved path 为键，owner 是 Runtime 对象；第二个 Runtime
   在 `Runtime.session` setter 处抛 `SessionLeaseBusy`，不会先 abort 当前 run。
@@ -59,7 +59,7 @@ class Session:
 - `switch_session` 在 abort 之前 `ensure_session_free`，目标 busy 时当前 run 不受影响。
 - `close` 末尾释放租约；只读 `Session` / transcript 快照不参与。
 
-锁文件不删除（避免 unlink 后第三方重建的竞态），只保留很小的空文件；`runtime.py`
+锁文件不删除（避免 unlink 后第三方重建的竞态），只保留很小的空文件；`zenagent/app/runtime/core.py`
 仍不超过 1061 行 allowlist。
 
 辅助函数：
@@ -119,7 +119,7 @@ class Session:
 ## 源码对照
 
 - 会话：`zenagent/agent/session.py`（`Session`、`truncate_last_turn`、`latest_session`、`list_sessions`）
-- 压缩：`zenagent/app/compact.py::compact`
+- 压缩：`zenagent/app/commands/compact.py::compact`
 - 传输重试：`zenagent/providers/transport.py::post_stream`
 - 消息重试：`zenagent/retry.py`
 - 崩溃/诊断：`zenagent/crash.py`

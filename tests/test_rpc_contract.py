@@ -81,9 +81,9 @@ def _ok_stream():
 
 async def test_hello_reports_protocol_version(runtime_factory):
     from zenagent.app.chat import ChatController
-    from zenagent.app.commands import AppServices, build_default_commands
+    from zenagent.app.commands.registry import AppServices, build_default_commands
     from zenagent.app.models import ModelManager
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
     from zenagent.cli.rpc import PROTOCOL_VERSION, RpcServer
 
     runtime = await runtime_factory(stream_fn=_ok_stream())
@@ -244,9 +244,9 @@ def test_approval_event_truncation_flag_matches_the_ts_contract():
 async def _git_rpc_pair(runtime_factory, **runtime_kwargs):
     """A minimal RpcServer over a scripted runtime; returns (server, writes)."""
     from zenagent.app.chat import ChatController
-    from zenagent.app.commands import AppServices, build_default_commands
+    from zenagent.app.commands.registry import AppServices, build_default_commands
     from zenagent.app.models import ModelManager
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
     from zenagent.cli.rpc import RpcServer
 
     runtime = await runtime_factory(stream_fn=_ok_stream(), **runtime_kwargs)
@@ -694,9 +694,9 @@ async def test_rpc_slash_model_command_clears_missing_key_banner(
     runtime_factory, monkeypatch
 ):
     from zenagent.app.chat import ChatController
-    from zenagent.app.commands import AppServices, build_default_commands
+    from zenagent.app.commands.registry import AppServices, build_default_commands
     from zenagent.app.models import ModelManager
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
     from zenagent.cli.rpc import RpcServer
 
     runtime = await runtime_factory(stream_fn=_ok_stream())

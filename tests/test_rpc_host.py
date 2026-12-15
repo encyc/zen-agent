@@ -10,8 +10,8 @@ from types import SimpleNamespace
 import pytest
 
 from zenagent import project
-from zenagent.app.bootstrap import PreparedFrontend
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.bootstrap import PreparedFrontend
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.rpc.host import RpcHost
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.project import project_key
@@ -609,7 +609,7 @@ async def test_session_list_keeps_a_sibling_slots_live_session(host_env):
     # A run streaming in a background slot has no transcript yet, so the
     # active slot's own listing cannot see it: switching away from it used to
     # drop the conversation from the sidebar until the turn ended.
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     host = host_env.build()
     alpha_live = _live_session(host_env.slot.runtime, "alpha-live.jsonl")
@@ -744,7 +744,7 @@ async def test_rename_and_pin_ops_address_the_row_not_the_slot(host_env):
     """A row the desktop only lists renames/pins on the sidecar; the slot keeps
     the conversation it holds, so acting on a row never navigates."""
     from zenagent.agent.session import read_session_pins, read_session_titles
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     host = host_env.build()
     host_env.slot.server.sessions = SessionManager(host_env.slot.runtime)
@@ -787,7 +787,7 @@ async def test_rename_and_pin_ops_address_the_row_not_the_slot(host_env):
 async def test_fork_op_with_a_path_forks_beside_it_and_stays_on_the_slot(host_env):
     """Forking another row writes the new session where that row lives; the
     open conversation is not switched away from."""
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     host = host_env.build()
     host_env.slot.server.sessions = SessionManager(host_env.slot.runtime)
@@ -815,7 +815,7 @@ async def test_fork_op_with_a_path_forks_beside_it_and_stays_on_the_slot(host_en
 
 async def test_session_list_honors_the_archived_filter(host_env):
     from zenagent.agent.session import set_session_archived
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     host = host_env.build()
     host_env.slot.server.sessions = SessionManager(host_env.slot.runtime)

@@ -79,7 +79,7 @@ zen -p "analyze" --read-only --trace run.jsonl --cwd /path/to/project
 
 REPL 里命令参数也能补全（`Tab`）：`/mode ` → `plan` / `ask` / `auto`，`/thinking ` →
 `off` / `low` / `medium` / `high` / `max`，`/theme ` → `auto` / `dark` / `light`，`/lang ` → `auto` / `en` / `zh`，`/model ` → 当前 catalog
-里的模型 id（带 ready / no key 标记）。值表在 `zenagent/app/slash_args.py`，TUI 与 REPL 共用。
+里的模型 id（带 ready / no key 标记）。值表在 `zenagent/app/commands/slash_args.py`，TUI 与 REPL 共用。
 
 ## 运行模式（plan / ask / auto）
 
@@ -121,7 +121,7 @@ zen evals [--model ...] [--filter ...] [--report ...] [--baseline ...]
 - `acp` 是编辑器接入面：ACP v1 over stdio，只覆盖会话/流式/工具/权限/取消/模式；
   项目管理、automations、secrets、plugins、runs 仍走 `zen rpc`。详见 [ACP（Zed）](acp.md)。
 
-会话内的斜杠命令由 TUI 与 REPL **共用同一个 `CommandRegistry`**（`app/commands.py`）：
+会话内的斜杠命令由 TUI 与 REPL **共用同一个 `CommandRegistry`**（`app/commands/registry.py`）：
 `/help` 列出全部；`/tools` 打印模型当前可调用的工具清单（含 MCP、skill 与扩展注册的工具）；
 `/retry` 重跑上一轮（截断结果写入新会话文件）。TUI 把命令结果渲染成选择器/浮层，REPL 渲染成
 文本（例如裸 `/sessions` 打印会话列表、裸 `/model` 打印当前模型）。`/usage` `/context`

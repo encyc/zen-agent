@@ -1,5 +1,5 @@
 from zenagent.agent.session import Session
-from zenagent.app import records
+from zenagent.app.sessions import records
 
 
 def _goal_record() -> dict:

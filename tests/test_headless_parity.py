@@ -1,6 +1,6 @@
 """Frontend parity: the headless one-shot run must match the Runtime fronts.
 
-``zen -p`` is assembled by :class:`zenagent.app.runtime.Runtime` like every
+``zen -p`` is assembled by :class:`zenagent.app.runtime.core.Runtime` like every
 other frontend; what is headless-specific is the option set it hands bootstrap
 and the output contract around it. Four behaviours used to drift and are pinned
 here:
@@ -38,7 +38,7 @@ ROSTER_PLACEHOLDER = "Available tools: <roster>"
 def isolate_user_config(monkeypatch):
     """Tests must not read the developer's real ~/.zenagent/config.toml."""
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime.assembly.load_user_config", lambda *a, **k: UserConfig()
     )
 
 
@@ -77,7 +77,7 @@ def fake_stream(text: str = "ok"):
 def _record_real_runtime(monkeypatch, captured: dict) -> None:
     """Wrap the real assembly seam and keep the Runtime the run built."""
 
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime.core import Runtime
 
     real_bootstrap = Runtime.bootstrap.__func__
 
@@ -250,7 +250,7 @@ async def test_teardown_releases_lsp_clients_and_background_jobs(
         # would leave the manager acquired for every later test.
         await real_release_job_manager()
 
-    monkeypatch.setattr("zenagent.app.runtime.release_clients", fake_release_clients)
+    monkeypatch.setattr("zenagent.app.runtime.core.release_clients", fake_release_clients)
     monkeypatch.setattr(
         "zenagent.tools.jobs.release_job_manager", fake_release_job_manager
     )
@@ -282,7 +282,7 @@ async def test_teardown_failure_does_not_fail_the_run(
     monkeypatch.setattr("zenagent.tools.jobs.acquire_job_manager", no_acquire)
     monkeypatch.setattr("zenagent.tools.lsp.acquire_clients", no_acquire)
     monkeypatch.setattr(
-        "zenagent.app.runtime.release_clients", broken_release_clients
+        "zenagent.app.runtime.core.release_clients", broken_release_clients
     )
     monkeypatch.setattr(
         "zenagent.tools.jobs.release_job_manager", broken_release_job_manager

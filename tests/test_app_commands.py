@@ -1,6 +1,6 @@
 """Command registry: dispatch to UI intents and unknown-command handling."""
 
-from zenagent.app.commands import build_default_commands
+from zenagent.app.commands.registry import build_default_commands
 from zenagent.i18n import t
 
 
@@ -29,7 +29,7 @@ async def test_unknown_command_returns_a_message(services):
 
 
 async def test_mode_command_switches_the_runtime(services):
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     registry = build_default_commands(services)
     result = await registry.dispatch("mode", "plan")
@@ -38,7 +38,7 @@ async def test_mode_command_switches_the_runtime(services):
 
 
 async def test_mode_command_without_argument_opens_the_selector(services):
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     registry = build_default_commands(services)
     result = await registry.dispatch("mode", "")
@@ -46,7 +46,7 @@ async def test_mode_command_without_argument_opens_the_selector(services):
 
 
 async def test_mode_command_rejects_an_unknown_mode(services):
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     registry = build_default_commands(services)
     result = await registry.dispatch("mode", "yolo")
@@ -56,7 +56,7 @@ async def test_mode_command_rejects_an_unknown_mode(services):
 
 async def test_rename_command_sets_the_current_session_name(services):
     from zenagent.agent.session import session_title
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     registry = build_default_commands(services)
     result = await registry.dispatch("rename", "fix the login bug")
@@ -65,7 +65,7 @@ async def test_rename_command_sets_the_current_session_name(services):
 
 
 async def test_rename_command_without_argument_reports_the_current_name(services):
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     registry = build_default_commands(services)
     result = await registry.dispatch("rename", "")
@@ -73,7 +73,7 @@ async def test_rename_command_without_argument_reports_the_current_name(services
 
 
 async def test_thinking_command_without_argument_opens_the_selector(services):
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     registry = build_default_commands(services)
     result = await registry.dispatch("thinking", "")
@@ -81,7 +81,7 @@ async def test_thinking_command_without_argument_opens_the_selector(services):
 
 
 async def test_tools_lists_names_and_descriptions(services):
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     registry = build_default_commands(services)
     result = await registry.dispatch("tools", "")
@@ -92,7 +92,7 @@ async def test_tools_lists_names_and_descriptions(services):
 
 async def test_pin_command_toggles_the_current_session(services):
     from zenagent.agent.session import read_session_pins
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     registry = build_default_commands(services)
     current = services.sessions.current()
@@ -106,7 +106,7 @@ async def test_pin_command_toggles_the_current_session(services):
 
 
 async def test_image_command_attaches_and_images_lists(services, tmp_path):
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     png = tmp_path / "pic.png"
     png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 8)
@@ -124,7 +124,7 @@ async def test_image_command_attaches_and_images_lists(services, tmp_path):
 
 
 async def test_image_command_rejects_non_vision_models(services, monkeypatch, tmp_path):
-    from zenagent.app.commands import build_default_commands
+    from zenagent.app.commands.registry import build_default_commands
 
     png = tmp_path / "pic.png"
     png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 8)
@@ -337,9 +337,9 @@ async def services_with_answer(runtime_factory, answer):
     from conftest import sequenced_stream
 
     from zenagent.app.chat import ChatController
-    from zenagent.app.commands import AppServices
+    from zenagent.app.commands.registry import AppServices
     from zenagent.app.models import ModelManager
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     runtime = await runtime_factory(stream_fn=sequenced_stream([answer]))
     chat = ChatController(runtime)
@@ -453,9 +453,9 @@ async def memory_services(runtime_factory, tmp_path):
     """AppServices whose memory store points at an empty tmp library."""
     from zenagent.agent.memory_store import MemoryStore
     from zenagent.app.chat import ChatController
-    from zenagent.app.commands import AppServices
+    from zenagent.app.commands.registry import AppServices
     from zenagent.app.models import ModelManager
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     runtime = await runtime_factory()
     runtime.memory_store = MemoryStore(tmp_path)
@@ -558,9 +558,9 @@ async def test_shake_tools_does_not_carry_tool_end_records(services):
 
 async def test_dirs_lists_the_runtime_cwd(runtime_factory, tmp_path):
     from zenagent.app.chat import ChatController
-    from zenagent.app.commands import AppServices, build_default_commands
+    from zenagent.app.commands.registry import AppServices, build_default_commands
     from zenagent.app.models import ModelManager
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     runtime = await runtime_factory(root=tmp_path)
     services = AppServices(

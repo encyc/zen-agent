@@ -198,7 +198,7 @@ async def test_memory_row_reflects_and_toggles_the_switch(
 ):
     """The settings row is the app-writable switch; project config is the other."""
     from zenagent import settings
-    from zenagent.app import memory_switch
+    from zenagent.app.runtime import memory_switch
     from zenagent.i18n import t
 
     monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))

@@ -178,7 +178,7 @@ class FilesOps:
         runtime only when it is the project being changed — a switch flipped on
         a background project must not reshape the running agent.
         """
-        from zenagent.app import memory_switch
+        from zenagent.app.runtime import memory_switch
 
         target = self._memory_target(request)
         if kind == "memory_set":
@@ -233,7 +233,7 @@ class FilesOps:
         else is resolved the same way a boot would resolve it.
         """
         from zenagent.agent.memory_store import MemoryStore
-        from zenagent.app import memory_switch
+        from zenagent.app.runtime import memory_switch
 
         runtime = self.runtime
         if runtime is not None and runtime.root.resolve() == target.resolve():

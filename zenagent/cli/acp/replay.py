@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from zenagent.app import records
+from zenagent.app.sessions import records
 from zenagent.cli.acp.mapper import (
     content_blocks,
     tool_kind,

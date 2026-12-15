@@ -2,7 +2,7 @@
 
 `zen acp` 启动一个 **Agent Client Protocol v1** 服务，走 stdio JSON-RPC，供 Zed
 等 ACP 客户端拉起。它和 TUI / REPL / Headless / 桌面壳一样，底层是同一个
-`app/bootstrap.prepare()` + `Runtime` + `ChatController` + `GoalRunner`。
+`app/runtime/bootstrap.prepare()` + `Runtime` + `ChatController` + `GoalRunner`。
 
 ```bash
 zen acp [--model ...] [--mode plan|ask|auto] [--sandbox auto|on|off]

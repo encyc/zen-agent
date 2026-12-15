@@ -1,13 +1,13 @@
 import asyncio
 
 from zenagent import project
-from zenagent.app.agent_profile import AgentProfile, PromptBuildContext
-from zenagent.app.app_spec import AppCommandSpec, ZenAppSpec
-from zenagent.app.bootstrap import prepare
-from zenagent.app.command_types import CommandResult
+from zenagent.app.commands.types import CommandResult
 from zenagent.app.permissions import compose_before_tool_call
-from zenagent.app.runtime import RuntimeOptions
-from zenagent.app.skills_recompose import all_session_skills
+from zenagent.app.runtime.agent_profile import AgentProfile, PromptBuildContext
+from zenagent.app.runtime.app_spec import AppCommandSpec, ZenAppSpec
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.core import RuntimeOptions
+from zenagent.app.runtime.skills_recompose import all_session_skills
 from zenagent.types import ToolCall
 
 
@@ -190,7 +190,7 @@ async def test_broker_and_downstream_hook_chain_revalidate_and_coding_scaffoldin
 async def test_subagent_compactor_factory_passes_compact_threshold(tmp_path, monkeypatch):
     from dataclasses import replace
 
-    from zenagent.app import runtime_assembly
+    from zenagent.app.runtime import assembly as runtime_assembly
     from zenagent.subagent import tools as subagent_tools_mod
     from zenagent.types import TextContent, UserMessage
 

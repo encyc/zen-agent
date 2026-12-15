@@ -15,7 +15,7 @@ from conftest import text_stream
 
 from zenagent.app import chat as chat_module
 from zenagent.app.chat import ChatController
-from zenagent.app.runtime import Runtime
+from zenagent.app.runtime.core import Runtime
 
 
 class SlowManager:

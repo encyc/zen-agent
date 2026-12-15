@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from zenagent.app.bootstrap import PreparedFrontend
-from zenagent.app.runtime import RuntimeOptions
-from zenagent.app.session_lease import SessionLeaseBusy
+from zenagent.app.runtime.bootstrap import PreparedFrontend
+from zenagent.app.runtime.core import RuntimeOptions
+from zenagent.app.sessions.lease import SessionLeaseBusy
 from zenagent.cli.rpc.host import RpcHost
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.project import project_key
@@ -423,7 +423,7 @@ async def test_idle_tagged_new_session_still_switches_in_place(host_env):
 
 def test_trace_payload_collects_runs_retries_and_branches():
     """The ledger's skeleton comes straight from the session's own records."""
-    from zenagent.app import records
+    from zenagent.app.sessions import records
     from zenagent.cli.rpc.ops_session import trace_payload
 
     rows = [
@@ -454,7 +454,7 @@ def test_trace_payload_collects_runs_retries_and_branches():
 
 def test_trace_payload_normalizes_second_precision_records():
     """Old sessions wrote whole seconds; the payload speaks milliseconds."""
-    from zenagent.app import records
+    from zenagent.app.sessions import records
     from zenagent.cli.rpc.ops_session import trace_payload
 
     rows = [

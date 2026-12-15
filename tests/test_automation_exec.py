@@ -8,10 +8,10 @@ import pytest
 from conftest import sequenced_stream
 
 from tests.automation_helpers import make_host, real_prepare
-from zenagent.app.automation_run import RunSetupError
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import Task, TaskStore, new_task_id
-from zenagent.app.records import session_origin
+from zenagent.app.automation.run import RunSetupError
+from zenagent.app.sessions.records import session_origin
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import Task, TaskStore, new_task_id
 from zenagent.cli.rpc.automation_exec import (
     begin,
     request_stop,

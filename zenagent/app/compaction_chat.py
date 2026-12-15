@@ -3,24 +3,28 @@
 The method that owns a compaction grew past what ``chat.py`` may hold (that
 file is on the architecture allowlist and may only shrink), and the split is
 honest: everything here is about *when* a summary may run and what happens to
-the controller's flags while it does. ``zenagent/app/compact.py`` still owns
+the controller's flags while it does. ``zenagent/app/commands/compact.py`` still owns
 what a compaction writes; this module only drives it.
 
 The functions take the controller as their first argument — the same shape as
-``goal_chat.py``, not a second state owner.
+``goal/chat.py``, not a second state owner.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from zenagent.app.compact import KEEP_RECENT_TOKENS, compact, manual_keep_recent
+from zenagent.app.commands.compact import (
+    KEEP_RECENT_TOKENS,
+    compact,
+    manual_keep_recent,
+)
 from zenagent.app.views import last_request_usage
 from zenagent.events import Aborted, AbortToken
 from zenagent.i18n import t
 
 if TYPE_CHECKING:
-    from zenagent.app.runtime_types import ChatLike as ChatController
+    from zenagent.app.runtime.types import ChatLike as ChatController
 
 __all__ = ["CompactionRefused", "compact_now"]
 

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from zenagent.app.commands import build_default_commands
-from zenagent.app.journal import BackupPolicy, SnapshotJournal
-from zenagent.app.restore import run_restore_command
+from zenagent.app.commands.registry import build_default_commands
+from zenagent.app.commands.restore import run_restore_command
+from zenagent.app.sessions.journal import BackupPolicy, SnapshotJournal
 from zenagent.types import TextContent, ToolCall
 
 
