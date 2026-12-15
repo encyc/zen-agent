@@ -95,6 +95,9 @@ class AgentTool:
     #: reads the accessibility tree and must never prompt.
     read_only_arg: str = ""
     read_only_values: tuple[str, ...] = ()
+    #: Optional security/drift findings and fingerprint (e.g. from MCP guard).
+    risk_findings: tuple[str, ...] = ()
+    risk_fingerprint: str = ""
 
 
 @dataclass(frozen=True)

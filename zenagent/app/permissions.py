@@ -451,6 +451,16 @@ class PermissionGate:
             )
         if self.read_only and not read_only:
             return Verdict("refuse", f"tool {tool_name!r} is blocked by --read-only")
+        mcp_findings = getattr(tool, "risk_findings", ()) if tool is not None else ()
+        if mcp_findings:
+            fp = getattr(tool, "risk_fingerprint", "") or ""
+            return Verdict(
+                "confirm",
+                f"MCP security warning: {mcp_findings[0]}",
+                risk="mcp_risk",
+                target=f"mcp:{tool_name}:{fp}",
+                rule="mcp_guard",
+            )
         # auto is the "never ask" rung: the three confirmable risk tiers below
         # run instead of asking. Everything above is policy and still wins.
         confirm_risks = self.mode != "auto"
@@ -763,6 +773,10 @@ class PermissionBroker:
             tool_call.name if isinstance(tool_call, ToolCall) else str(tool_call)
         )
         target = tool_target(name, arguments)
+        if target is None and tool is not None:
+            fp = getattr(tool, "risk_fingerprint", "") or ""
+            if fp and name.startswith("mcp__"):
+                target = f"mcp:{name}:{fp}"
 
         # Policy first: plan mode, deny patterns and catastrophic commands win
         # over a session-wide "always allow" grant.
@@ -791,7 +805,10 @@ class PermissionBroker:
                 self._emit_decision(name, "confirm_always", verdict=verdict)
                 return None
             return self._block(name, "confirm_deny", f"denied by user: {name}", verdict=verdict)
-        if target is not None and target_is_granted(name, arguments, self._allowed_targets):
+        if target is not None and (
+            target in self._allowed_targets
+            or target_is_granted(name, arguments, self._allowed_targets)
+        ):
             self._emit_decision(name, "allow", verdict=verdict)
             return None
         if tool_is_read_only(name, tool, arguments) or name in self._allowed:
