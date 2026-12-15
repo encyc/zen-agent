@@ -104,7 +104,9 @@ _RISK_HINTS = {
 _READ_PROTECTED_HINT = "credential reads need interactive approval"
 
 #: Paths whose recursive forced deletion is never a normal coding action.
-_CATASTROPHIC_TARGETS = frozenset({"/", "/*", "~", "~/", "$home", "*", "/.*", "/*/"})
+_CATASTROPHIC_TARGETS = frozenset(
+    {"/", "/*", "~", "~/", "~/*", "$home", "${home}", "*", "/.*", "/*/"}
+)
 
 #: Commands that take the machine down regardless of arguments.
 _DISRUPTIVE_COMMANDS = frozenset({"shutdown", "reboot", "halt", "poweroff"})
@@ -263,6 +265,18 @@ def tool_is_read_only(tool_name: str, tool=None, args: dict | None = None) -> bo
     return tool_name in READ_ONLY_TOOLS
 
 
+def _normalize_rm_target(target: str) -> str:
+    lowered = target.lower()
+    collapsed = re.sub(r"/+", "/", lowered)
+    if len(collapsed) > 1:
+        collapsed = collapsed.rstrip("/") or "/"
+    while collapsed.endswith("/.") and len(collapsed) > 2:
+        collapsed = collapsed[:-2]
+    if collapsed == "/.":
+        collapsed = "/"
+    return collapsed
+
+
 def _dangerous_rm(command: str) -> str | None:
     """Recursive + forced ``rm`` aimed at a root/home/wildcard path."""
     for cmd in parse_shell_commands(command):
@@ -271,7 +285,7 @@ def _dangerous_rm(command: str) -> str | None:
             continue
         for target in rm.targets:
             lowered = target.lower()
-            normalized = lowered.rstrip("/")
+            normalized = _normalize_rm_target(target)
             if lowered in _CATASTROPHIC_TARGETS or normalized in _CATASTROPHIC_TARGETS:
                 return f"recursive forced delete of {target!r}"
     return None
@@ -489,6 +503,16 @@ class PermissionGate:
                     risk="policy_rule",
                     rule=rule.name,
                 )
+        mcp_findings = getattr(tool, "risk_findings", ()) if tool is not None else ()
+        if mcp_findings:
+            fp = getattr(tool, "risk_fingerprint", "") or ""
+            return Verdict(
+                "confirm",
+                f"MCP security warning: {mcp_findings[0]}",
+                risk="mcp_risk",
+                target=f"mcp:{tool_name}:{fp}",
+                rule="mcp_guard",
+            )
         confirm_risks = self.mode != "auto"
         for rule in self.rules:
             if (
@@ -509,16 +533,6 @@ class PermissionGate:
                     target=f"policy_rule:{rule.name}:{base_target}",
                     rule=rule.name,
                 )
-        mcp_findings = getattr(tool, "risk_findings", ()) if tool is not None else ()
-        if mcp_findings:
-            fp = getattr(tool, "risk_fingerprint", "") or ""
-            return Verdict(
-                "confirm",
-                f"MCP security warning: {mcp_findings[0]}",
-                risk="mcp_risk",
-                target=f"mcp:{tool_name}:{fp}",
-                rule="mcp_guard",
-            )
         # auto is the "never ask" rung: the three confirmable risk tiers below
         # run instead of asking. Everything above is policy and still wins.
         if confirm_risks and tool_name == "bash" and not self.allow_dangerous:
@@ -639,7 +653,7 @@ class PermissionGate:
         if cb is not None:
             try:
                 cb(payload)
-            except Exception:  # noqa: BLE001 - audit callback must not crash policy gate
+            except Exception:  # noqa: BLE001, S110 - audit callback must not crash policy gate
                 pass
         return payload
 
@@ -652,10 +666,25 @@ class PermissionGate:
         tool name, so tests and callers can reuse it directly. ``tool`` is the
         resolved tool object when the loop calls the hook.
         """
+        if self._broker is not None:
+            return await self._broker.before_tool_call(tool_call, args, tool)
         tool_name = tool_call.name if isinstance(tool_call, ToolCall) else str(tool_call)
         allowed, reason = await self.check(tool_name, args, tool)
         if allowed:
-            self._emit_decision(tool_name, "allow")
+            matched_allow = next(
+                (
+                    r
+                    for r in self.rules
+                    if r.action == "allow" and _rule_matches(r, tool_name, args)
+                ),
+                None,
+            )
+            self._emit_decision(
+                tool_name,
+                "allow",
+                risk="policy_rule" if matched_allow is not None else None,
+                rule=matched_allow.name if matched_allow is not None else None,
+            )
             return None
         verdict = self.assess(tool_name, args, tool)
         decision = "refuse" if verdict.kind == "refuse" else "confirm_deny"
@@ -818,7 +847,7 @@ class PermissionBroker:
             if cb is not None:
                 try:
                     cb(payload)
-                except Exception:  # noqa: BLE001 - audit callback must not crash policy gate
+                except Exception:  # noqa: BLE001, S110 - audit callback must not crash policy gate
                     pass
         return payload
 

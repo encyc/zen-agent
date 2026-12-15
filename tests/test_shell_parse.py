@@ -124,3 +124,28 @@ def test_destructive_rm_and_git_false_positives(tmp_path) -> None:
     assert destructive_command_reason('rm -r "$(pwd)/src" -f', policy) is not None
     assert destructive_command_reason('rm -rf "/unclosed', policy) is not None
     assert destructive_command_reason("rm -rf ./node_modules", policy) is None
+
+
+def test_review_help_after_double_dash_does_not_bypass() -> None:
+    from zenagent.app.permissions import dangerous_command_reason
+    from zenagent.app.safety import GuardPolicy, destructive_command_reason
+
+    assert dangerous_command_reason("rm -rf -- / --help") is not None
+    assert dangerous_command_reason("dd if=/dev/zero of=/dev/sda -- --help") is not None
+    policy = GuardPolicy(workspace=__import__("pathlib").Path("/tmp/ws"))
+    assert destructive_command_reason("git reset --hard -- --help", policy) is not None
+
+
+def test_review_nested_subst_inside_double_quotes_does_not_swallow_following_cmd() -> None:
+    from zenagent.app.permissions import dangerous_command_reason
+
+    cmd = 'echo "$(echo "$(echo hi)")" && rm -rf /'
+    assert dangerous_command_reason(cmd) is not None
+
+
+def test_review_sudo_inline_env_assignment_and_catastrophic_path_variants() -> None:
+    from zenagent.app.permissions import dangerous_command_reason
+
+    assert dangerous_command_reason("sudo FOO=1 rm -rf /") is not None
+    for variant in ("rm -rf //", "rm -rf /./", "rm -rf /.", 'rm -rf "${HOME}"', "rm -rf ~/*"):
+        assert dangerous_command_reason(variant) is not None, f"expected block for {variant!r}"

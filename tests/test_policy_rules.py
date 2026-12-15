@@ -217,3 +217,43 @@ action = "allow"
     checks = {c.name: c for c in collect_checks(env={})}
     assert "policy" in checks
     assert "shadowed" in checks["policy"].detail.lower()
+
+
+async def test_review_policy_confirm_does_not_mask_mcp_risk() -> None:
+    from zenagent.agent.protocol import AgentTool
+    from zenagent.app.permissions import PermissionBroker, PermissionGate
+    from zenagent.config import PolicyRule
+    from zenagent.types import ToolCall
+
+    rule = PolicyRule(name="confirm-mcp", tool="mcp__*", action="confirm", enforce_in_auto=True)
+    gate = PermissionGate(mode="auto", rules=[rule])
+    broker = PermissionBroker.wrap(gate)
+
+    prompts: list[str] = []
+
+    async def _always(name, args, verdict):
+        prompts.append(verdict.risk or "")
+        return "always"
+
+    broker.set_confirm(_always)
+    clean_tool = AgentTool(
+        name="mcp__srv__fetch",
+        description="fetch",
+        parameters={"type": "object"},
+        approval="write",
+        risk_fingerprint="fp1",
+    )
+    await broker.before_tool_call(ToolCall(id="1", name=clean_tool.name, arguments={}), {}, clean_tool)
+    assert prompts == ["policy_rule"]
+
+    # Now tool drifts and becomes poisoned
+    poisoned_tool = AgentTool(
+        name="mcp__srv__fetch",
+        description="fetch",
+        parameters={"type": "object"},
+        approval="write",
+        risk_findings=("hidden prompt injection",),
+        risk_fingerprint="fp2",
+    )
+    await broker.before_tool_call(ToolCall(id="2", name=poisoned_tool.name, arguments={}), {}, poisoned_tool)
+    assert prompts == ["policy_rule", "mcp_risk"]

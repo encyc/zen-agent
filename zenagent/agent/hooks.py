@@ -61,6 +61,8 @@ def compose_before_tool_call(*hooks: Callable[..., Any] | None) -> Callable[...,
             if policy_meta is not None:
                 out["policy"] = policy_meta
             return out
+        if policy_meta is not None:
+            return {"policy": policy_meta}
         return None
 
     return _chained

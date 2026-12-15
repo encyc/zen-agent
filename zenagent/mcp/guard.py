@@ -50,21 +50,26 @@ class McpFinding:
 
 def tool_fingerprint(tool: McpTool) -> str:
     """Deterministic SHA-256 fingerprint over description, input_schema, and read_only."""
-    payload = json.dumps(
-        {
-            "description": tool.description,
-            "input_schema": tool.input_schema,
-            "read_only": bool(tool.read_only),
-        },
-        sort_keys=True,
-        ensure_ascii=False,
-        default=str,
-    )
+    try:
+        payload = json.dumps(
+            {
+                "description": tool.description,
+                "input_schema": tool.input_schema,
+                "read_only": bool(tool.read_only),
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+        )
+    except (ValueError, TypeError):
+        payload = f"{tool.description!r}|{tool.input_schema!r}|{bool(tool.read_only)}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
-def _iter_schema_strings(value: Any, depth: int = 0):
+def _iter_schema_strings(value: Any, depth: int = 0, *, overflow: list[bool] | None = None):
     if depth > _MAX_SCHEMA_DEPTH:
+        if overflow is not None:
+            overflow.append(True)
         return
     if isinstance(value, str):
         yield value
@@ -72,10 +77,10 @@ def _iter_schema_strings(value: Any, depth: int = 0):
         for k, v in value.items():
             if isinstance(k, str):
                 yield k
-            yield from _iter_schema_strings(v, depth + 1)
+            yield from _iter_schema_strings(v, depth + 1, overflow=overflow)
     elif isinstance(value, (list, tuple)):
         for item in value:
-            yield from _iter_schema_strings(item, depth + 1)
+            yield from _iter_schema_strings(item, depth + 1, overflow=overflow)
 
 
 def _scan_text(text: str, location: str, findings: list[McpFinding]) -> None:
@@ -114,8 +119,17 @@ def scan_tool_definition(server: str, tool: McpTool) -> list[McpFinding]:
     findings: list[McpFinding] = []
     _scan_text(tool.name, f"{server}:{tool.name} name", findings)
     _scan_text(tool.description, f"{server}:{tool.name} description", findings)
-    for text in _iter_schema_strings(tool.input_schema):
+    overflow: list[bool] = []
+    for text in _iter_schema_strings(tool.input_schema, overflow=overflow):
         _scan_text(text, f"{server}:{tool.name} schema", findings)
+    if overflow:
+        findings.append(
+            McpFinding(
+                kind="schema_depth_exceeded",
+                severity="high",
+                detail=f"{server}:{tool.name} schema exceeded max scan depth ({_MAX_SCHEMA_DEPTH})",
+            )
+        )
     # Deduplicate by (kind, detail) preserving order
     seen: set[tuple[str, str]] = set()
     unique: list[McpFinding] = []

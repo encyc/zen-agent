@@ -194,9 +194,13 @@ class McpManager:
             client = McpClient(name, make_transport(server.config), timeout_s=self._timeout_s)
             await client.start()
             server.tools = await client.list_tools()
+            server.client = client
+            server.error = None
+            self._inspect_server_tools(name)
         except (McpError, OSError, ValueError) as exc:
             server.error = f"{type(exc).__name__}: {redact_text(str(exc))}"
             server.tools = []
+            server.client = None
             if client is not None:
                 with contextlib.suppress(Exception):
                     await client.close()
@@ -209,9 +213,6 @@ class McpManager:
                 with contextlib.suppress(Exception):
                     await client.close()
             raise
-        server.client = client
-        server.error = None
-        self._inspect_server_tools(name)
         return None
 
     def _inspect_server_tools(self, name: str) -> None:
@@ -382,6 +383,10 @@ class McpManager:
                     f"MCP server {server!r} lost its connection and could not "
                     f"reconnect: {first}"
                 ) from first
+            if tool in state.quarantined:
+                raise McpError(
+                    f"MCP tool {server}:{tool} is quarantined by mcp_strict policy"
+                )
             return await state.client.call_tool(
                 tool, arguments, timeout_s=call_timeout
             )

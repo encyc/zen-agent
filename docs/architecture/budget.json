@@ -60,8 +60,8 @@
       "lines": 128
     },
     "zenagent/config.py::_load_config_file": {
-      "cx": 18,
-      "lines": 92
+      "cx": 11,
+      "lines": 39
     },
     "zenagent/providers/anthropic_messages.py::_events_from_chunks": {
       "cx": 49,

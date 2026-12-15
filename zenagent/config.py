@@ -394,13 +394,13 @@ def _parse_policy(
     if raw_rules is None:
         return mcp_strict, []
     if not isinstance(raw_rules, list):
-        raise ValueError(f"config {target}: [policy].rules must be an array of tables")
+        raise ValueError(f"config {target}: [policy].rules must be an array of tables")  # noqa: TRY004
 
     rules: list[PolicyRule] = []
     seen_names: set[str] = set()
     for idx, entry in enumerate(raw_rules):
         if not isinstance(entry, dict):
-            raise ValueError(f"config {target}: policy.rules[{idx}] must be a table")
+            raise ValueError(f"config {target}: policy.rules[{idx}] must be a table")  # noqa: TRY004
         unknown_rule = set(entry) - _POLICY_RULE_KEYS
         if unknown_rule:
             raise UnknownConfigField(
@@ -437,7 +437,7 @@ def _parse_policy(
             raise ValueError(f"config {target}: policy.rules[{idx}].regex must be a string")
         reason = entry.get("reason", "")
         if not isinstance(reason, str):
-            raise ValueError(f"config {target}: policy.rules[{idx}].reason must be a string")
+            raise ValueError(f"config {target}: policy.rules[{idx}].reason must be a string")  # noqa: TRY004
         enforce_in_auto = _bool_value(
             entry, "enforce_in_auto", False, f"policy.rules[{idx}]", target
         )
@@ -610,6 +610,12 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
             f"config {target}: {listed} are global-only; move them to {config_path()}"
         )
 
+    return _parse_user_config_data(data, target, project_layer=project_layer)
+
+
+def _parse_user_config_data(
+    data: dict, target: Path, *, project_layer: bool = False
+) -> UserConfig:
     default_model = data.get("default_model")
     if default_model is not None and not isinstance(default_model, str):
         raise ValueError(f"config {target}: default_model must be a string")

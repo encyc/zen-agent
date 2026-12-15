@@ -68,9 +68,10 @@ class _Token:
     incomplete: bool = False
 
 
-def _find_matching_paren(src: str, start: int) -> tuple[int, bool]:
+def _find_matching_paren(src: str, start: int, *, _depth: int = 0) -> tuple[int, bool]:
     """Return ``(end_index, complete)`` for ``$(...)`` starting at ``start`` (after ``$(``)."""
-    depth = 1
+    if _depth > _MAX_SUBST_DEPTH * 2:
+        return len(src), False
     i = start
     n = len(src)
     in_sq = False
@@ -89,8 +90,10 @@ def _find_matching_paren(src: str, start: int) -> tuple[int, bool]:
             if ch == '"':
                 in_dq = False
             elif ch == "$" and i + 1 < n and src[i + 1] == "(":
-                depth += 1
-                i += 2
+                end, ok = _find_matching_paren(src, i + 2, _depth=_depth + 1)
+                if not ok:
+                    return len(src), False
+                i = end + 1
                 continue
             i += 1
             continue
@@ -102,15 +105,19 @@ def _find_matching_paren(src: str, start: int) -> tuple[int, bool]:
         elif ch == '"':
             in_dq = True
         elif ch == "$" and i + 1 < n and src[i + 1] == "(":
-            depth += 1
-            i += 2
+            end, ok = _find_matching_paren(src, i + 2, _depth=_depth + 1)
+            if not ok:
+                return len(src), False
+            i = end + 1
             continue
         elif ch == "(":
-            depth += 1
+            end, ok = _find_matching_paren(src, i + 1, _depth=_depth + 1)
+            if not ok:
+                return len(src), False
+            i = end + 1
+            continue
         elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return i, True
+            return i, True
         i += 1
     return n, False
 
@@ -349,7 +356,7 @@ def _build_command(segment: list[_Token]) -> ParsedCommand | None:
                 if opt in arg_flags and idx < len(words):
                     idx += 1
                 continue
-            if base == "env" and _is_env_assignment(words[idx]):
+            if _is_env_assignment(words[idx]):
                 idx += 1
                 continue
             break
@@ -377,7 +384,12 @@ def _build_command(segment: list[_Token]) -> ParsedCommand | None:
     args = tuple(t.text for t in arg_tokens)
     raw_args = tuple(t.raw for t in arg_tokens)
 
-    if executable in _LOOKUP_BUILTINS or any(a in ("--help", "--version") for a in args):
+    before_eoo: list[str] = []
+    for a in args:
+        if a == "--":
+            break
+        before_eoo.append(a)
+    if executable in _LOOKUP_BUILTINS or any(a in ("--help", "--version") for a in before_eoo):
         is_lookup_only = True
 
     return ParsedCommand(

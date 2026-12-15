@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -161,3 +161,40 @@ async def test_trace_recorder_records_policy_fields(tmp_path: Path) -> None:
     assert lines[1]["policy_decision"] == "refuse"
     assert lines[1]["policy_rule"] == "block-bash"
     assert lines[1]["policy_risk"] == "policy_rule"
+
+
+async def test_review_interactive_gate_does_not_double_emit_on_decision() -> None:
+    from zenagent.app.permissions import PermissionGate
+    from zenagent.types import ToolCall
+
+    decisions: list[dict] = []
+    gate = PermissionGate(interactive=True, mode="ask")
+    gate.on_decision = decisions.append
+    assert gate._broker is not None
+
+    async def _allow(name, args, verdict):
+        return "allow"
+
+    gate._broker.set_confirm(_allow)
+    res = await gate.before_tool_call(
+        ToolCall(id="c1", name="write_file", arguments={"path": "a.txt"}),
+        {"path": "a.txt"},
+    )
+    assert res is None
+    assert len(decisions) == 1
+    assert decisions[0]["decision"] == "confirm_allow"
+
+
+def test_review_i18n_has_mcp_risk_and_policy_rule_keys() -> None:
+    from zenagent.i18n import set_locale, t
+
+    for locale in ("en", "zh"):
+        set_locale(locale)
+        for key in (
+            "perm.risk_mcp_risk",
+            "perm.risk_policy_rule",
+            "tui.dialog.risk_mcp_risk",
+            "tui.dialog.risk_policy_rule",
+        ):
+            rendered = t(key, target="x", reason="x")
+            assert rendered != key, f"missing {key} in {locale}"
