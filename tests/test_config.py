@@ -424,9 +424,12 @@ def test_project_config_overrides_scalars_and_merges_tables(tmp_path, monkeypatc
 
     # scalar: the project layer wins
     assert config.default_model == "project-model"
-    # provider overrides merge by id: same id replaced, other ids kept
+    # provider overrides merge per field by id: project keys override global keys
     assert config.provider_overrides == {
-        "deepseek": {"base_url": "https://project.example/v1"},
+        "deepseek": {
+            "base_url": "https://project.example/v1",
+            "api_key_env": "GLOBAL_KEY",
+        },
         "shadow": {"base_url": "https://shadow.example/v1"},
         "projectonly": {"base_url": "https://projectonly.example/v1"},
     }
