@@ -263,6 +263,7 @@ def _resolve_model_and_gate(
         config_value=runtime.user_config.memory_enabled,
         root=runtime.root,
     )
+    runtime._provider_overrides = dict(provider_overrides or {})
     base_catalog = apply_app_providers(
         load_catalog(), options.app, runtime_overrides=provider_overrides
     )
