@@ -3,35 +3,72 @@
 
 import type { BridgeHandler } from './bridgeTypes.ts'
 
-const handleProviders: BridgeHandler = (_ctx, payload) => {
-  if (payload.op === 'list' || payload.op === 'save' || payload.op === 'delete' || payload.op === 'reset') {
+/** The one builtin the scripted catalog knows. Its key is `DEEPSEEK_API_KEY`,
+ * the same env the fake secrets panel writes; `providers list` derives
+ * `configured` from `state.secretsStored`, mirroring the server's snapshot. */
+const DEEPSEEK = {
+  id: 'deepseek',
+  name: 'DeepSeek',
+  base_url: 'https://api.deepseek.com',
+  adapter: 'openai-completions',
+  api_key_env: 'DEEPSEEK_API_KEY',
+  models: [
+    {
+      id: 'deepseek-v4-pro',
+      adapter: 'openai-completions',
+      base_url: 'https://api.deepseek.com',
+      context_window: 1048576,
+      max_tokens: 393216,
+      reasoning: true,
+      supports_vision: false,
+    },
+  ],
+}
+
+const handleProviders: BridgeHandler = (ctx, payload) => {
+  const state = ctx.state
+  const stored = () => state.secretsStored ?? []
+  const keyed = () => stored().includes(DEEPSEEK.api_key_env)
+  // The current provider is the one default model (`deepseek-flash`): the
+  // server lists it as configured/customised even before a key is stored.
+  const snapshot = () => {
+    const configured = keyed()
     return {
-      type: 'result',
-      id: payload.id,
-      ok: true,
-      configured: [],
-      available_builtins: [
+      configured: [
         {
-          id: 'deepseek',
-          name: 'DeepSeek',
-          base_url: 'https://api.deepseek.com',
-          adapter: 'openai-completions',
-          api_key_env: 'DEEPSEEK_API_KEY',
-          models: [
-            {
-              id: 'deepseek-v4-pro',
-              adapter: 'openai-completions',
-              base_url: 'https://api.deepseek.com',
-              context_window: 1048576,
-              max_tokens: 393216,
-              reasoning: true,
-              supports_vision: false,
-            },
-          ],
+          ...DEEPSEEK,
+          kind: 'builtin',
+          default_base_url: DEEPSEEK.base_url,
+          configured,
+          source: configured ? 'stored' : 'none',
+          current: true,
+          customized: false,
+          source_layer: 'builtin',
+          project_overridden: false,
         },
       ],
-      model_ref: '',
+      available_builtins: [],
     }
+  }
+  if (payload.op === 'list') {
+    return { type: 'result', id: payload.id, ok: true, ...snapshot(), model_ref: '' }
+  }
+  if (payload.op === 'save') {
+    if (payload.clear_api_key) {
+      state.secretsStored = stored().filter((name) => name !== DEEPSEEK.api_key_env)
+    } else if (typeof payload.api_key === 'string' && payload.api_key.trim()) {
+      state.secretsStored = [...new Set([...stored(), DEEPSEEK.api_key_env])]
+    }
+    return { type: 'result', id: payload.id, ok: true, ...snapshot(), model_ref: '' }
+  }
+  if (payload.op === 'reset') {
+    if (payload.clear_key) {
+      state.secretsStored = stored().filter((name) => name !== DEEPSEEK.api_key_env)
+    }
+    return { type: 'result', id: payload.id, ok: true, ...snapshot(), model_ref: '' }
+  }
+  if (payload.op === 'delete') {
+    return { type: 'result', id: payload.id, ok: true, ...snapshot(), model_ref: '' }
   }
   if (payload.op === 'fetch_models') {
     return {

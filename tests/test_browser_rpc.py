@@ -257,11 +257,15 @@ for line in sys.stdin:
     bound = _bind_stdio_cwd(raw, SimpleNamespace(cwd=proj_dir))  # type: ignore[arg-type]
     assert bound["pw"].cwd == str(proj_dir)
 
-    # Manager default timeout (0.1s) is shorter than tool sleep (0.25s),
-    # but server config timeout_s (2.0s) must win.
-    mgr = McpManager(bound, timeout_s=0.1)
+    # Manager default timeout (0.1s) is shorter than the tool sleep (0.25s),
+    # but the server's own timeout_s (2.0s) must win. The server override is a
+    # *tool-call* timeout, so start on the generous manager default first —
+    # tightening it before start() would race the child interpreter's startup
+    # (macOS CI once spent >0.1s just importing the server script).
+    mgr = McpManager(bound, timeout_s=5.0)
     try:
         assert await mgr.start() == []
+        mgr._timeout_s = 0.1
         res = await mgr.call("pw", "check", {})
         assert Path(res.content[0]["text"]).resolve() == proj_dir.resolve()
     finally:

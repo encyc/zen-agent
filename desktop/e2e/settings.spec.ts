@@ -89,24 +89,24 @@ test('model settings saves a provider key without echoing it', async ({ page }) 
   const deepseek = page.locator('[data-provider="deepseek"]')
   await expect(deepseek).toContainText('未配置')
 
-  await deepseek.getByRole('button', { name: '设置' }).click()
-  const input = deepseek.getByLabel('设置')
-  await expect(input).toHaveAttribute('type', 'password')
+  await deepseek.getByRole('button', { name: '配置' }).click()
+  const input = deepseek.locator('input[type="password"]')
+  await expect(input).toBeVisible()
   await input.fill('sk-e2e-secret')
   await deepseek.getByRole('button', { name: '保存' }).click()
 
   await expect(deepseek).toContainText('已配置')
-  await expect(deepseek.getByLabel('设置')).toHaveCount(0)
+  await expect(deepseek.locator('input[type="password"]')).toHaveCount(0)
   await expect(page.locator('[data-page="settings"]')).not.toContainText('sk-e2e-secret')
 
   const calls = await page.evaluate(() => window.__ZEN_E2E__.calls)
-  const saved = calls.find((call) => call.type === 'secrets' && call.op === 'set')
-  assert.equal(saved?.name, 'DEEPSEEK_API_KEY')
-  assert.equal(saved?.value, 'sk-e2e-secret')
+  const saved = calls.find((call) => call.type === 'providers' && call.op === 'save')
+  assert.equal(saved?.provider_id, 'deepseek')
+  assert.equal(saved?.api_key, 'sk-e2e-secret')
 
   // Reopening starts blank: the server never returns key material.
-  await deepseek.getByRole('button', { name: '更换' }).click()
-  await expect(deepseek.getByLabel('设置')).toHaveValue('')
+  await deepseek.getByRole('button', { name: '配置' }).click()
+  await expect(deepseek.locator('input[type="password"]')).toHaveValue('')
 })
 test('model settings clears a stored key', async ({ page }) => {
   await boot(
@@ -118,12 +118,14 @@ test('model settings clears a stored key', async ({ page }) => {
 
   const deepseek = page.locator('[data-provider="deepseek"]')
   await expect(deepseek).toContainText('已配置')
+  await deepseek.getByRole('button', { name: '配置' }).click()
   await deepseek.getByRole('button', { name: '清除' }).click()
+  await deepseek.getByRole('button', { name: '保存' }).click()
   await expect(deepseek).toContainText('未配置')
 
   const calls = await page.evaluate(() => window.__ZEN_E2E__.calls)
-  const cleared = calls.find((call) => call.type === 'secrets' && call.op === 'clear')
-  assert.equal(cleared?.name, 'DEEPSEEK_API_KEY')
+  const cleared = calls.find((call) => call.type === 'providers' && call.op === 'save')
+  assert.equal(cleared?.clear_api_key, true)
 })
 test('model settings tests model and search connections inline', async ({ page }) => {
   await boot(
