@@ -49,6 +49,7 @@ APP_SUBPACKAGE_MODULES = {
         "limits_apply.py",
         "memory_switch.py",
         "plugin_wiring.py",
+        "provider_reload.py",
         "run_wiring.py",
         "skills_recompose.py",
         "slot_registry.py",

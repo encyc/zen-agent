@@ -47,7 +47,7 @@ from zenagent.limits import (
     coerce_value,
     parse_limits,
 )
-from zenagent.providers.catalog import ProviderConfig, model_from_mapping
+from zenagent.providers.catalog import Model, ProviderConfig, model_from_mapping
 from zenagent.types import AssistantMessage, Message, Usage
 
 __all__ = [
@@ -800,6 +800,7 @@ def apply_user_config(
                 packaged = packaged_by_id.get(entry.get("id", ""))
                 if packaged is not None:
                     entry.setdefault("adapter", packaged.api)
+                    entry.setdefault("base_url", packaged.base_url)
                     entry.setdefault("context_window", packaged.context_window)
                     entry.setdefault("max_tokens", packaged.max_tokens)
                     entry.setdefault("reasoning", packaged.reasoning)

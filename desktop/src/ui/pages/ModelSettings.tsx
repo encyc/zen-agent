@@ -5,7 +5,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import clsx from 'clsx'
 import { useAppStore } from '../../state/appStore'
-import { useProvidersStore, useSecretsStore } from '../../state/stores'
+import { useProvidersStore } from '../../state/providersStore'
+import { useSecretsStore } from '../../state/stores'
 import { useT } from '../../i18n/locale'
 import type { ProviderItem, SecretProviderRow } from '../../rpc/types'
 import { AddProviderPanel } from './AddProviderPanel'
@@ -35,6 +36,10 @@ function ModelProviderCard({
   const testSecret = useAppStore((state) => state.testSecret)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+
+  useEffect(() => {
+    setFeedback(null)
+  }, [row.configured, row.base_url, row.source])
 
   async function test() {
     if (busy) return
@@ -125,7 +130,7 @@ function ModelProviderCard({
       {expanded ? (
         <div className={css.accordionBody}>
           <ProviderEditor
-            key={`${row.id}-${row.base_url}-${row.models.length}-${row.source}`}
+            key={`${row.id}-${row.base_url}-${row.models.map((m) => m.id).join(',')}-${row.source}`}
             initial={draftFromProvider(row)}
             onDone={onToggle}
             onCancel={onToggle}

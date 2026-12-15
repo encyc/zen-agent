@@ -64,3 +64,26 @@ def test_upsert_builtin_preserves_hand_edited_api_key_env(tmp_path: Path):
 
     delete_builtin_override(cfg, "deepseek")
     assert "deepseek" not in tomllib.loads(cfg.read_text(encoding="utf-8")).get("providers", {})
+
+
+def test_strip_removes_nested_subtables_and_keeps_next_section_comments(tmp_path: Path):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        '[providers.deepseek]\n'
+        'base_url = "https://ds.proxy.com"\n'
+        '[[providers.deepseek.models]]\n'
+        'id = "deepseek-v4-pro"\n'
+        '[providers.deepseek.models.compat]\n'
+        'thinking_format = "deepseek"\n'
+        '\n'
+        '# comment belonging to limits\n'
+        '[limits]\n'
+        'max_turns = 20\n',
+        encoding="utf-8",
+    )
+    delete_builtin_override(cfg, "deepseek")
+    text = cfg.read_text(encoding="utf-8")
+    assert "# comment belonging to limits" in text
+    parsed = tomllib.loads(text)
+    assert "providers" not in parsed
+    assert parsed["limits"]["max_turns"] == 20

@@ -222,11 +222,12 @@ export function ProviderEditor({ initial, isNew = false, onDone, onCancel }: Pro
               {t('settings.providerResetDefault')}
             </button>
           ) : null}
-          {!isNew && !readOnly && draft.kind === 'builtin' && !draft.hasEnvKey ? (
+          {!isNew && !readOnly && draft.kind === 'builtin' ? (
             <button
               type="button"
               className={css.action}
-              disabled={busy}
+              disabled={busy || draft.hasEnvKey}
+              title={draft.hasEnvKey ? t('settings.envSource') : undefined}
               onClick={() => void handleReset(true)}
             >
               {t('settings.providerRemove')}

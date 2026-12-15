@@ -91,6 +91,7 @@ export const REQUEST_KINDS = [
   'prefs',
   'project',
   'prompt',
+  'providers',
   'restore',
   'rewind',
   'secrets',

@@ -55,14 +55,11 @@ from zenagent.app.sessions.title import AutoTitler
 from zenagent.app.sessions.transcript_tail import TranscriptTail
 from zenagent.app.support import (
     api_key_for,
-    model_window_of,
 )
 from zenagent.app.views import last_request_usage
 from zenagent.config import (
     ContextGuard,
     UserConfig,
-    apply_user_config,
-    load_user_config,
 )
 from zenagent.i18n import t
 
@@ -77,7 +74,7 @@ from zenagent.mcp.manager import McpManager
 from zenagent.prompts import (
     RenderedPrompt,
 )
-from zenagent.providers.catalog import Model, ProviderConfig, load_catalog
+from zenagent.providers.catalog import Model, ProviderConfig
 from zenagent.providers.registry import StreamFn
 from zenagent.templates import (
     PromptTemplate,
@@ -125,8 +122,6 @@ class Runtime:
         #: Env var the current model needs when the app started without a key.
         self.missing_api_key: str | None = None
         self.catalog: dict[str, ProviderConfig] = {}
-        self._provider_overrides: dict[str, ProviderConfig] = {}
-        self._pending_provider_rebind: bool = False
         self.user_config = UserConfig()
         self.guard: ContextGuard
         self.mcp: McpManager | None = None
@@ -315,65 +310,6 @@ class Runtime:
         self.agent.api_key = api_key
         self.missing_api_key = None
         return True
-
-    def reload_providers(self) -> Model | None:
-        """Reload ``config.toml`` + catalog and rebind the active model when idle."""
-        from zenagent.app.runtime.assembly import apply_app_providers
-
-        runtime_options = getattr(self, "_options", None)
-        app = getattr(runtime_options, "app", None)
-        self.user_config = load_user_config(cwd=self.root)
-        base_catalog = apply_app_providers(
-            load_catalog(), app, runtime_overrides=self._provider_overrides or None
-        )
-        self.catalog = apply_user_config(base_catalog, self.user_config, self.warnings)
-        if hasattr(self, "agent") and getattr(self.agent, "is_streaming", False):
-            self._pending_provider_rebind = True
-            return self.model
-        self._pending_provider_rebind = False
-        self._reconcile_model_after_reload()
-        return self.model
-
-    def _apply_pending_provider_rebind(self) -> None:
-        if not self._pending_provider_rebind:
-            return
-        self._pending_provider_rebind = False
-        self._reconcile_model_after_reload()
-
-    def _reconcile_model_after_reload(self) -> None:
-        if self.model is not None:
-            provider = self.catalog.get(self.model.provider)
-            matched = (
-                next((m for m in provider.models if m.id == self.model.id), None)
-                if provider is not None
-                else None
-            )
-            if matched is not None:
-                self.model = matched
-            else:
-                fallback: Model | None = None
-                for prov in self.catalog.values():
-                    for candidate in prov.models:
-                        if api_key_for(self.catalog, candidate) is not None:
-                            fallback = candidate
-                            break
-                    if fallback is not None:
-                        break
-                self.model = fallback
-        if hasattr(self, "guard"):
-            self.guard.context_window = model_window_of(self.model)
-        if not hasattr(self, "agent"):
-            return
-        self.agent.model = self.model
-        if self.model is None:
-            self.agent.api_key = ""
-            self.missing_api_key = None
-        elif not self.reload_api_key():
-            provider = self.catalog.get(self.model.provider)
-            self.agent.api_key = ""
-            self.missing_api_key = (
-                provider.api_key_env if provider and provider.api_key_env else None
-            )
 
     # -- construction -------------------------------------------------------
 

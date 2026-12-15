@@ -56,3 +56,24 @@ def test_project_layer_merges_provider_overrides_per_field(tmp_path: Path, monke
     cfg = load_user_config(cwd=tmp_path / "repo")
     assert cfg.provider_overrides["deepseek"]["base_url"] == "https://proj.example.com"
     assert cfg.provider_overrides["deepseek"]["models"] == [{"id": "my-ds"}]
+
+
+def test_builtin_override_preserves_per_model_base_url(tmp_path: Path):
+    base_catalog = load_catalog()
+    opencode = base_catalog.get("opencode-go")
+    assert opencode is not None
+    # Find a model in opencode-go whose base_url differs from provider.base_url (if any),
+    # or simulate by mutating one packaged model's base_url before apply_user_config.
+    opencode.models[0].base_url = "https://special-endpoint.example.com/v1"
+    target_id = opencode.models[0].id
+
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text(
+        "[providers.opencode-go]\n"
+        "[[providers.opencode-go.models]]\n"
+        f'id = "{target_id}"\n',
+        encoding="utf-8",
+    )
+    cfg = load_user_config(path=cfg_file)
+    updated = apply_user_config(base_catalog, cfg)
+    assert updated["opencode-go"].models[0].base_url == "https://special-endpoint.example.com/v1"

@@ -60,7 +60,7 @@ export function draftFromProvider(item: ProviderItem): ProviderDraft {
     hasStoredKey: item.source === 'stored',
     hasEnvKey: item.source === 'env',
     customized: item.customized,
-    readOnly: item.kind === 'custom' && item.source_layer === 'project',
+    readOnly: item.source_layer === 'project',
     projectOverridden: item.project_overridden,
     models: item.models.map((m) => ({
       id: m.id,
@@ -136,6 +136,9 @@ export function validateProviderDraft(
     const id = model.id.trim()
     if (!id) return 'settings.providerValidationModels'
     if (seen.has(id)) return 'settings.providerValidationDuplicateModel'
+    if (!draft.adapter.trim() && !model.adapter.trim()) {
+      return 'settings.providerModelAdapter'
+    }
     seen.add(id)
   }
   return null

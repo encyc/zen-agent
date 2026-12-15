@@ -49,7 +49,8 @@ export function ModelListEditor({
       setNewModelId('')
       return
     }
-    onChange([...models, makeDefaultModel(id, adapter)])
+    const defaultAdapter = adapter ? '' : 'openai-completions'
+    onChange([...models, makeDefaultModel(id, defaultAdapter)])
     setNewModelId('')
   }
 
@@ -59,7 +60,11 @@ export function ModelListEditor({
 
   function removeModel(index: number) {
     onChange(models.filter((_, i) => i !== index))
-    if (expandedIdx === index) setExpandedIdx(null)
+    if (expandedIdx === index) {
+      setExpandedIdx(null)
+    } else if (expandedIdx !== null && expandedIdx > index) {
+      setExpandedIdx(expandedIdx - 1)
+    }
   }
 
   async function handleFetch() {
@@ -111,7 +116,8 @@ export function ModelListEditor({
 
   function applyPicked() {
     if (selected.size === 0) return
-    onChange(mergeFetchedModels(models, [...selected], adapter))
+    const defaultAdapter = adapter ? '' : 'openai-completions'
+    onChange(mergeFetchedModels(models, [...selected], defaultAdapter))
     setFetched(null)
     setSelected(new Set())
     setFetchFilter('')
@@ -150,7 +156,7 @@ export function ModelListEditor({
             className={css.input}
             type="text"
             value={fetchFilter}
-            placeholder={t('settings.providerSearchBuiltin')}
+            placeholder={t('settings.providerModelsLabel')}
             onChange={(e) => setFetchFilter(e.target.value)}
           />
           <div className={css.fetchList}>

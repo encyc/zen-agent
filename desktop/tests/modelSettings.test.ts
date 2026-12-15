@@ -121,3 +121,20 @@ test('filterBuiltinPresets filters by name or id case-insensitively', () => {
   assert.equal(filterBuiltinPresets(presets, 'OPEN').length, 1)
   assert.equal(filterBuiltinPresets(presets, '').length, 2)
 })
+
+test('validateProviderDraft requires per-model adapter for multi-protocol providers and marks project layer read-only', () => {
+  const multiProto = draftFromPreset({ ...DEEPSEEK_PRESET, id: 'opencode-go', adapter: '' })
+  multiProto.models[0].adapter = ''
+  assert.equal(validateProviderDraft(multiProto), 'settings.providerModelAdapter')
+  multiProto.models[0].adapter = 'openai-completions'
+  assert.equal(validateProviderDraft(multiProto), null)
+
+  const projectBuiltin = draftFromProvider({
+    ...CUSTOM_ITEM,
+    id: 'deepseek',
+    kind: 'builtin',
+    source_layer: 'project',
+    project_overridden: true,
+  })
+  assert.equal(projectBuiltin.readOnly, true)
+})

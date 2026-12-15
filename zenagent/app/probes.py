@@ -82,8 +82,8 @@ async def probe_model_provider(
     provider = _provider_of(catalog, provider_id)
     if provider is None:
         return ProbeResult(False, f"unknown provider: {provider_id}")
-    key = settings.get_api_key(provider.api_key_env)
-    if not key:
+    key = "" if provider.api_key_env == "" else settings.get_api_key(provider.api_key_env)
+    if key is None:
         return ProbeResult(False, f"{provider.api_key_env} is not set")
 
     model: Model = provider.models[0]

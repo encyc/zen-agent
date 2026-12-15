@@ -284,17 +284,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             return slot.server._resolve_approval(request)
         if kind == "ask":
             return slot.server._resolve_ask(request)
-        handled = await slot.server._handle_line(line)
-        if kind == "providers" and request.get("op") in ("save", "delete", "reset"):
-            self._broadcast_providers_reload(exclude=slot)
-        return handled
-
-    def _broadcast_providers_reload(self, *, exclude: RuntimeSlot | None = None) -> None:
-        """Keep every resident slot's catalog in sync after a provider change."""
-        for _key, slot in self.slots.items():
-            if slot is exclude:
-                continue
-            slot.runtime.reload_providers()
+        return await slot.server._handle_line(line)
 
     # -- the memory switch --------------------------------------------------
 

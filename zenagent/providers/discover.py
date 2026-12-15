@@ -83,11 +83,16 @@ async def fetch_provider_models(
             message="provider protocol does not support /models discovery",
         )
     url, headers, params = spec
-    http_client = client if client is not None else default_client()
     try:
-        response = await http_client.get(
-            url, headers=headers, params=params, timeout=_DISCOVER_TIMEOUT_S
-        )
+        if client is not None:
+            response = await client.get(
+                url, headers=headers, params=params, timeout=_DISCOVER_TIMEOUT_S
+            )
+        else:
+            async with default_client() as owned_client:
+                response = await owned_client.get(
+                    url, headers=headers, params=params, timeout=_DISCOVER_TIMEOUT_S
+                )
         if response.status_code in (404, 405, 501):
             return FetchModelsResult(
                 supported=False,

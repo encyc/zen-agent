@@ -139,28 +139,41 @@ def _parse_header_line(line: str) -> list[str] | None:
     return None
 
 
+def _matches_prefix(path: tuple[str, ...], prefixes: tuple[tuple[str, ...], ...]) -> bool:
+    return any(path[: len(prefix)] == prefix for prefix in prefixes)
+
+
 def _strip_target_tables(
-    original: str, target_paths: set[tuple[str, ...]]
+    original: str, target_prefixes: tuple[tuple[str, ...], ...]
 ) -> tuple[list[str], int]:
-    """Remove lines belonging to ``target_paths`` and return (kept_lines, insert_at)."""
+    """Remove lines belonging to ``target_prefixes`` and return (kept_lines, insert_at)."""
     lines = original.splitlines(keepends=True)
     drop: set[int] = set()
     first_drop = -1
     dropping = False
+    pending_trivia: list[int] = []
     for idx, line in enumerate(lines):
         header = _parse_header_line(line)
         if header is not None:
             path = tuple(header)
-            if path in target_paths:
+            if _matches_prefix(path, target_prefixes):
+                drop.update(pending_trivia)
+                pending_trivia.clear()
                 dropping = True
                 if first_drop < 0:
                     first_drop = idx
             else:
+                pending_trivia.clear()
                 dropping = False
         if dropping:
-            drop.add(idx)
+            stripped = line.strip()
+            if header is None and (not stripped or stripped.startswith("#")):
+                pending_trivia.append(idx)
+            else:
+                drop.update(pending_trivia)
+                pending_trivia.clear()
+                drop.add(idx)
 
-    # Trim one trailing blank line that belonged to a dropped block if needed
     kept = [line for idx, line in enumerate(lines) if idx not in drop]
     insert_at = (
         sum(1 for idx in range(first_drop) if idx not in drop)
@@ -187,11 +200,20 @@ def _render_model_entries(prefix: str, models: list[dict]) -> list[str]:
         for key in field_order:
             if key in model and model[key] is not None:
                 out.append(f"{key} = {_format_value(model[key])}\n")
+        subtables: list[tuple[str, dict]] = []
         for key, value in model.items():
             if key not in field_order and value is not None:
                 if isinstance(value, dict):
+                    subtables.append((key, value))
                     continue
                 out.append(f"{_format_key(key)} = {_format_value(value)}\n")
+        for sub_key, sub_dict in subtables:
+            if not sub_dict:
+                continue
+            out.append(f"[{prefix}.models.{_format_key(sub_key)}]\n")
+            for k, v in sub_dict.items():
+                if v is not None:
+                    out.append(f"{_format_key(k)} = {_format_value(v)}\n")
     return out
 
 
@@ -250,11 +272,7 @@ def upsert_builtin_override(
         if isinstance(existing, dict) and isinstance(existing.get("api_key_env"), str):
             effective_key_env = existing["api_key_env"]
 
-    target_paths = {
-        ("providers", provider_id),
-        ("providers", provider_id, "models"),
-    }
-    kept, insert_at = _strip_target_tables(original, target_paths)
+    kept, insert_at = _strip_target_tables(original, (("providers", provider_id),))
 
     if base_url is None and effective_key_env is None and models is None:
         _atomic_write_toml(path, _splice_block(kept, insert_at, []))
@@ -278,11 +296,7 @@ def delete_builtin_override(path: Path, provider_id: str) -> None:
     if not path.is_file():
         return
     original = path.read_text(encoding="utf-8")
-    target_paths = {
-        ("providers", provider_id),
-        ("providers", provider_id, "models"),
-    }
-    kept, insert_at = _strip_target_tables(original, target_paths)
+    kept, insert_at = _strip_target_tables(original, (("providers", provider_id),))
     _atomic_write_toml(path, _splice_block(kept, insert_at, []))
 
 
@@ -299,11 +313,7 @@ def upsert_custom_provider(
     """Write or replace ``[providers.custom.<id>]`` and its models."""
     path = Path(path).expanduser()
     original = path.read_text(encoding="utf-8") if path.is_file() else ""
-    target_paths = {
-        ("providers", "custom", provider_id),
-        ("providers", "custom", provider_id, "models"),
-    }
-    kept, insert_at = _strip_target_tables(original, target_paths)
+    kept, insert_at = _strip_target_tables(original, (("providers", "custom", provider_id),))
 
     key_part = _format_key(provider_id)
     block: list[str] = [
@@ -323,9 +333,5 @@ def delete_custom_provider(path: Path, provider_id: str) -> None:
     if not path.is_file():
         return
     original = path.read_text(encoding="utf-8")
-    target_paths = {
-        ("providers", "custom", provider_id),
-        ("providers", "custom", provider_id, "models"),
-    }
-    kept, insert_at = _strip_target_tables(original, target_paths)
+    kept, insert_at = _strip_target_tables(original, (("providers", "custom", provider_id),))
     _atomic_write_toml(path, _splice_block(kept, insert_at, []))

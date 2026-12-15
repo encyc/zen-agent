@@ -24,11 +24,11 @@ import {
   useArchivedStore,
   useCatalogStore,
   useMcpStore,
-  useProvidersStore,
   useSecretsStore,
   useSessionStore,
   useSkillsStore,
 } from './stores.ts'
+import { useProvidersStore } from './providersStore.ts'
 
 type CatalogSlice = Pick<
   AppState,
@@ -196,6 +196,7 @@ export const catalogSlice: StateCreator<AppState, [], [], CatalogSlice> = (_set,
           (frame.available_builtins ?? []) as ProviderPreset[],
         )
       void get().refreshCatalog()
+      void get().refreshStatus()
     }
     return frame
   },
@@ -212,6 +213,7 @@ export const catalogSlice: StateCreator<AppState, [], [], CatalogSlice> = (_set,
           (frame.available_builtins ?? []) as ProviderPreset[],
         )
       void get().refreshCatalog()
+      void get().refreshStatus()
     }
     return frame
   },
@@ -228,6 +230,7 @@ export const catalogSlice: StateCreator<AppState, [], [], CatalogSlice> = (_set,
           (frame.available_builtins ?? []) as ProviderPreset[],
         )
       void get().refreshCatalog()
+      void get().refreshStatus()
     }
     return frame
   },
