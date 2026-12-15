@@ -54,7 +54,7 @@ async def transform(self, messages):
 ### 为什么这样写
 
 文件保持**只追加**的语义（最简单，也最耐崩溃），而**边界感知的重放**
-（`app/records.open_session` 传 boundary 谓词）只返回最后一个有效边界之后的消息。
+（`app/sessions/records.open_session` 传 boundary 谓词）只返回最后一个有效边界之后的消息。
 于是同一份文件有两个视角：
 
 | 读者 | 看到 |

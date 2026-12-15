@@ -125,8 +125,8 @@ workspace 判定；workspace = 项目根（最近 `.git`，否则 cwd，与 proj
 
 ## 权限判定顺序
 
-`PermissionGate.check(tool_name, args, tool=None)`（`zenagent/app/permissions.py`，
-`zenagent/cli/permissions.py` 是兼容导入）。`tool` 为解析后的 `AgentTool`
+`PermissionGate.check(tool_name, args, tool=None)`（`zenagent/app/permissions.py`）。
+`tool` 为解析后的 `AgentTool`
 时，其 `approval` 声明优先；`tool=None`（直接按名字调用）时退回
 `READ_ONLY_TOOLS` 名表。
 

@@ -359,7 +359,7 @@ define: { __APP_NAME__: JSON.stringify('灵器') }
 - Python App SDK 契约：`zenagent/app/runtime/app_spec.py`（`ZenAppSpec`、`ExtHostContext`、`ExtSlotContext`、`ExtRpcError`、`resolve_app_spec`）
 - Profile 与组合钩子：`zenagent/app/runtime/agent_profile.py`（`AgentProfile`）、`zenagent/agent/hooks.py`（`PromptBuildContext`、`compose_before_tool_call`）
 - 目录隔离与安全围栏：`zenagent/project.py`（`configure_app_dirs`、`app_dir_name`、`project_dotdir_name`）、`zenagent/app/safety.py`、`zenagent/tools/sandbox.py`
-- 具名子代理：`zenagent/tools/task.py`（`build_task_tool`）
+- 具名子代理：`zenagent/subagent/registry.py`（`SubagentManager`）、`zenagent/subagent/tools.py`（`build_subagent_tools`）
 - RPC `ext` 路由与上下文：`zenagent/cli/rpc/ops_ext.py`（`dispatch_host_ext`、`dispatch_server_ext`、`_HostContext`、`_SlotContext`、`_StandaloneHostContext`）
 - 前端 Shell 包与客户端：`desktop/src/shell/index.ts`、`desktop/src/shell/types.ts`、`desktop/src/shell/context.tsx`、`desktop/src/shell/filter.ts`、`desktop/src/rpc/client.ts`（`RpcClient.ext`、`RpcClient.onExtEvent`）
 - Rust 壳 crate：`desktop/src-tauri/crates/zenagent-desktop-core/src/lib.rs`（`run`、`ShellOptions`、`tray_labels`）、`desktop/src-tauri/crates/zenagent-desktop-core/src/rpc.rs`（`resolve_bin_with`、`sidecar_exe_name`）、`desktop/src/shell/spawn.ts`（`ShellSpawnConfig`）、`desktop/src/brand.ts`（`APP_NAME`）

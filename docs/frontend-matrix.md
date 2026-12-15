@@ -9,11 +9,11 @@
 
 ## 架构拓扑
 
-**五个面全部经 `app/bootstrap.prepare()` 装配同一套前端栈**（`Runtime` + `ChatController` + `AppServices` + `CommandRegistry`），共享统一的 `--sandbox`、`--allow-outside`、权限门控与项目存储布局：
+**五个面全部经 `app/runtime/bootstrap.prepare()` 装配同一套前端栈**（`Runtime` + `ChatController` + `AppServices` + `CommandRegistry`），共享统一的 `--sandbox`、`--allow-outside`、权限门控与项目存储布局：
 
 ```
 headless ──┐                                    one-shot / --goal / -p - stdin
-REPL ──────┼── app/bootstrap.prepare() ──► app 层（Runtime / ChatController / GoalRunner / CommandRegistry）
+REPL ──────┼── app/runtime/bootstrap.prepare() ──► app 层（Runtime / ChatController / GoalRunner / CommandRegistry）
 TUI ───────┘        （进程内直连）                      │
 GUI(Tauri) ── zen rpc (JSONL, v4) ──► RpcHost (多项目 + runs/terminal/automations) ──► RpcServer (slot)
 ACP(Zed)   ── zen acp (ACP v1 stdio) ──► AcpAgent ──► AcpSession (本地工具 + OS Sandbox + PermissionGate)

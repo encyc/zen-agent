@@ -70,5 +70,5 @@ zen sessions adopt ~/.zenagent/sessions/20260101-000000.jsonl
 - 项目身份/布局：`zenagent/project.py`（`find_project_root`、`project_key`、`project_sessions_dir`、`all_session_dirs`）
 - 会话作用域：`zenagent/agent/session.py`（`sessions_dir`、`list_sessions`、`latest_session`）
 - 项目配置：`zenagent/config.py`、`zenagent/mcp/config.py`
-- 运行态：`zenagent/app/workspace_state.py`、`zenagent/app/sessions/runs.py`、`zenagent/app/sessions/lease.py`
-- 对应测试：`tests/test_project.py`、`tests/test_session.py`、`tests/test_config.py`、`tests/test_project_scoping.py`、`tests/test_workspace_state.py`、`tests/test_run_ledger.py`
+- 运行态：`zenagent/app/sessions/runs.py`、`zenagent/app/sessions/lease.py`
+- 对应测试：`tests/test_project.py`、`tests/test_session.py`、`tests/test_config.py`、`tests/test_project_scoping.py`、`tests/test_run_ledger.py`
