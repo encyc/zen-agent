@@ -214,15 +214,21 @@ async def start_mcp(
         runtime, scoped_configs
     )
     browser_wiring.set_browser(runtime, browser_host)
+    strict = bool(
+        getattr(getattr(runtime, "user_config", None), "policy_mcp_strict", False)
+    )
     if browser_host is not None:
         manager = McpManager(
             effective_configs,
             retry_interval_s=retry_interval_s,
             before_call=browser_host.before_call,
             after_call=browser_host.after_call,
+            strict=strict,
         )
     else:
-        manager = McpManager(effective_configs, retry_interval_s=retry_interval_s)
+        manager = McpManager(
+            effective_configs, retry_interval_s=retry_interval_s, strict=strict
+        )
     if runtime is not None:
         runtime.begin_mcp_start(manager)
         return manager

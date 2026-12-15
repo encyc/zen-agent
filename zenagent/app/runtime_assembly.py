@@ -335,6 +335,7 @@ def _resolve_model_and_gate(
             mode=mode,
             read_only=options.read_only,
             policy=policy,
+            rules=runtime.user_config.policy_rules,
         )
     elif hasattr(gate, "set_mode"):
         gate.set_mode(mode)

@@ -73,6 +73,26 @@ def _check_secrets() -> Check:
     return Check("secrets", True, detail)
 
 
+def _check_policy(user_config: UserConfig) -> Check:
+    """Offline lint of declarative [policy] rules and tool deny interactions."""
+    import fnmatch
+
+    rules = user_config.policy_rules
+    shadowed: list[str] = []
+    for rule in rules:
+        if rule.action == "allow" and any(
+            fnmatch.fnmatchcase(rule.tool, deny_pat) for deny_pat in user_config.tool_deny
+        ):
+            shadowed.append(rule.name)
+    parts = [
+        f"rules={len(rules)}",
+        f"mcp_strict={'on' if user_config.policy_mcp_strict else 'off'}",
+    ]
+    if shadowed:
+        parts.append(f"shadowed allow rules: {', '.join(shadowed)}")
+    return Check("policy", True, " · ".join(parts))
+
+
 def _check_sandbox() -> Check:
     from zenagent.tools.sandbox import sandbox_status
 
@@ -140,6 +160,7 @@ def collect_checks(env: Mapping[str, str] | None = None) -> list[Check]:
     checks.append(_check_secrets())
     checks.append(_check_sessions_writable())
     checks.append(_check_sandbox())
+    checks.append(_check_policy(user_config))
 
     for provider in catalog.values():
         # Settings (set in /settings) win; the environment is the fallback.

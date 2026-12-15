@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import fnmatch
+import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -372,6 +373,33 @@ async def _terminal_confirm(
     return "deny"
 
 
+def _normalize_arg_value(val: object) -> str:
+    if isinstance(val, (dict, list)):
+        return json.dumps(val, sort_keys=True, ensure_ascii=False, default=str)
+    return str(val)
+
+
+def _rule_matches(rule, tool_name: str, args: dict) -> bool:
+    if not fnmatch.fnmatchcase(tool_name, rule.tool):
+        return False
+    if rule.arg is None:
+        return True
+    if not isinstance(args, dict) or rule.arg not in args or args[rule.arg] is None:
+        return False
+    val = args[rule.arg]
+    if rule.pattern is None and rule.regex is None:
+        return val not in ("", [], {})
+    text = _normalize_arg_value(val)
+    if rule.pattern is not None:
+        return fnmatch.fnmatchcase(text, rule.pattern)
+    compiled = getattr(rule, "compiled_regex", None)
+    if compiled is not None:
+        return compiled.search(text) is not None
+    if rule.regex is not None:
+        return re.search(rule.regex, text) is not None
+    return False
+
+
 class PermissionGate:
     """Decide whether a tool call may run, asking the user when needed."""
 
@@ -385,6 +413,7 @@ class PermissionGate:
         read_only: bool = False,
         mode: str = DEFAULT_MODE,
         policy: GuardPolicy | None = None,
+        rules: Sequence = (),
     ) -> None:
         self.assume_yes = assume_yes
         self.allow_dangerous = allow_dangerous
@@ -395,6 +424,7 @@ class PermissionGate:
         self.policy = policy or GuardPolicy(
             workspace=workspace_root(), allow_outside=default_allow_outside()
         )
+        self.rules = list(rules)
         #: Interactive gates delegate prompting and its "always" grants to a
         #: broker around themselves: one implementation, no drifting copies.
         self._broker: PermissionBroker | None = None
@@ -451,6 +481,34 @@ class PermissionGate:
             )
         if self.read_only and not read_only:
             return Verdict("refuse", f"tool {tool_name!r} is blocked by --read-only")
+        for rule in self.rules:
+            if rule.action == "refuse" and _rule_matches(rule, tool_name, args):
+                return Verdict(
+                    "refuse",
+                    rule.reason or f"refused by policy rule {rule.name!r}",
+                    risk="policy_rule",
+                    rule=rule.name,
+                )
+        confirm_risks = self.mode != "auto"
+        for rule in self.rules:
+            if (
+                rule.action == "confirm"
+                and (confirm_risks or rule.enforce_in_auto)
+                and _rule_matches(rule, tool_name, args)
+            ):
+                arg_suffix = (
+                    f"{rule.arg}={_normalize_arg_value(args[rule.arg])}"
+                    if rule.arg and isinstance(args, dict) and rule.arg in args
+                    else tool_name
+                )
+                base_target = tool_target(tool_name, args) or arg_suffix
+                return Verdict(
+                    "confirm",
+                    rule.reason or f"confirmation required by policy rule {rule.name!r}",
+                    risk="policy_rule",
+                    target=f"policy_rule:{rule.name}:{base_target}",
+                    rule=rule.name,
+                )
         mcp_findings = getattr(tool, "risk_findings", ()) if tool is not None else ()
         if mcp_findings:
             fp = getattr(tool, "risk_fingerprint", "") or ""
@@ -463,7 +521,6 @@ class PermissionGate:
             )
         # auto is the "never ask" rung: the three confirmable risk tiers below
         # run instead of asking. Everything above is policy and still wins.
-        confirm_risks = self.mode != "auto"
         if confirm_risks and tool_name == "bash" and not self.allow_dangerous:
             # --allow-dangerous is the single escape hatch for catastrophic
             # *and* destructive shell commands; asking for it twice would be
@@ -547,6 +604,11 @@ class PermissionGate:
             return False, f"{verdict.reason}; {hint}" if hint else verdict.reason
         if matches_any(self.allow, tool_name) is not None:
             return True, ""
+        if any(
+            rule.action == "allow" and _rule_matches(rule, tool_name, args)
+            for rule in self.rules
+        ):
+            return True, ""
         if tool_is_read_only(tool_name, tool, args):
             return True, ""
         if self.mode == "auto" or self.assume_yes:
@@ -613,6 +675,7 @@ def build_permission_gate(
     mode: str = DEFAULT_MODE,
     read_only: bool = False,
     policy: GuardPolicy | None = None,
+    rules: Sequence = (),
 ) -> PermissionGate:
     """Build the gate every frontend uses, so policy wiring never drifts."""
     return PermissionGate(
@@ -624,6 +687,7 @@ def build_permission_gate(
         read_only=read_only,
         mode=mode,
         policy=policy,
+        rules=rules,
     )
 
 
@@ -662,6 +726,7 @@ def build_broker_for(
         mode=mode,
         read_only=read_only,
         policy=policy,
+        rules=getattr(user_config, "policy_rules", ()),
     )
     return PermissionBroker.wrap(gate)
 
@@ -817,6 +882,14 @@ class PermissionBroker:
         if matches_any(self._gate.allow, name) is not None:
             self._emit_decision(name, "allow", verdict=verdict)
             return None
+        for rule in getattr(self._gate, "rules", ()):
+            if rule.action == "allow" and _rule_matches(rule, name, arguments):
+                self._emit_decision(
+                    name,
+                    "allow",
+                    verdict=Verdict("allow", "", risk="policy_rule", rule=rule.name),
+                )
+                return None
         if self._gate.mode == "auto":
             self._emit_decision(name, "allow", verdict=verdict)
             return None
