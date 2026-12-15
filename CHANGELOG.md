@@ -3,7 +3,7 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased — 2026-12-15
+## v0.21.4 — 2026-12-15
 
 **重做 Model Provider 配置体系与桌面端设置页：支持在 UI 中新增/编辑/删除自定义服务商，自由修改内置服务商的 Base URL 与模型列表并支持一键恢复默认，配合局部安全写回与多会话热重载。**
 
