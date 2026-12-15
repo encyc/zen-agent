@@ -3,6 +3,16 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.21.5 — 2026-12-15
+
+**修复桌面端粘贴图片「输入框能显示、发出后却没到 Agent」：只有图片没有文字的消息不再被 RPC 拒绝；回合进行中的 follow_up 现在携带附件。**
+
+### Fixed
+
+- **无文字图片消息被 RPC 拒绝（`zenagent/cli/rpc/server.py`、`zenagent/agent/agent.py`）**：桌面端在「有文字或图片」时都允许发送，而 `prompt` 的处理分支只看 `text.strip()`，空文本直接回 `error: "prompt needs text"` —— 整条消息（含 `data:` 图片）被拒，且桌面端在发送前已清空附件，粘贴的截图就此消失。现仅当文字与图片**都**为空时才拒绝；`Agent.prompt` 对纯图片消息不再拼接空的 `TextContent` 块。prompt 分发抽为模块级 `_prompt_request()`，`RpcServer` 结构预算随之回落（wmc 532→529）。
+- **回合进行中的 follow_up 丢图（`zenagent/cli/rpc/protocol/_chat.py`、`server.py`、`desktop/src/state/turnSlice.ts`）**：busy 时回车走 `follow_up`，payload 只有文本，附件留在输入框里永不发送。`follow_up` 新增可选 `images`（`FollowUpRequest`，`desktop/src/rpc/wire.gen.ts` 同步）；引擎的 continuation 通道是纯文本，因此带图的 follow-up 改入 `queue_follow_up` 的队列车道，作为下一回合整条投递。桌面端被拒时把文字与图片原样放回输入框。
+- **实时气泡与快照一致（`zenagent/cli/rpc/codec.py`）**：事件里的用户消息文本给图片块输出 `[image <mime>]`，与 transcript 快照（`views._text_of`）一致——否则纯图片回合的实时气泡是空的。
+
 ## v0.21.4 — 2026-12-15
 
 **重做 Model Provider 配置体系与桌面端设置页：支持在 UI 中新增/编辑/删除自定义服务商，自由修改内置服务商的 Base URL 与模型列表并支持一键恢复默认，配合局部安全写回与多会话热重载。**
