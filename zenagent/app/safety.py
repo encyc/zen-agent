@@ -206,6 +206,7 @@ class Verdict:
     reason: str
     risk: RiskKind | None = None
     target: str | None = None
+    rule: str | None = None
 
 
 def _resolved(path: Path | str) -> Path:

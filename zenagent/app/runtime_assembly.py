@@ -471,6 +471,8 @@ async def _attach_agent_and_subscribers(
         runtime.trace_path = str(options.trace)
         runtime.tracer = TraceRecorder(options.trace)
         agent.subscribe(runtime.tracer)
+        if hasattr(gate, "on_decision"):
+            gate.on_decision = runtime.tracer.record_policy
     from zenagent.app.metrics import default_metrics_path
 
     metrics_target = (

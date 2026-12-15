@@ -40,6 +40,7 @@ def compose_before_tool_call(*hooks: Callable[..., Any] | None) -> Callable[...,
     ) -> dict[str, Any] | None:
         effective = args
         rewritten = False
+        policy_meta: dict[str, Any] | None = None
         for hook in active:
             if _hook_accepts(hook, 4):
                 verdict = await _maybe_await(hook(tool_call, effective, tool, context))
@@ -48,11 +49,18 @@ def compose_before_tool_call(*hooks: Callable[..., Any] | None) -> Callable[...,
             else:
                 verdict = await _maybe_await(hook(tool_call, effective))
             if isinstance(verdict, dict):
+                if isinstance(verdict.get("policy"), dict):
+                    policy_meta = verdict["policy"]
                 if verdict.get("block"):
                     return verdict
                 if isinstance(verdict.get("args"), dict):
                     effective = verdict["args"]
                     rewritten = True
-        return {"args": effective} if rewritten else None
+        if rewritten:
+            out: dict[str, Any] = {"args": effective}
+            if policy_meta is not None:
+                out["policy"] = policy_meta
+            return out
+        return None
 
     return _chained

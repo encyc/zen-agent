@@ -398,6 +398,8 @@ class PermissionGate:
         #: Interactive gates delegate prompting and its "always" grants to a
         #: broker around themselves: one implementation, no drifting copies.
         self._broker: PermissionBroker | None = None
+        #: Optional audit callback notified on every policy decision.
+        self.on_decision = None
         if interactive:
             self._broker = PermissionBroker.wrap(self)
             self._broker.set_confirm(_terminal_confirm)
@@ -544,6 +546,31 @@ class PermissionGate:
             "non-interactive run without --yes"
         )
 
+    def _emit_decision(
+        self,
+        tool_name: str,
+        decision: str,
+        *,
+        risk: str | None = None,
+        rule: str | None = None,
+        reason: str = "",
+    ) -> dict:
+        payload = {
+            "tool": tool_name,
+            "decision": decision,
+            "risk": risk,
+            "rule": rule,
+            "reason": reason,
+            "mode": self.mode,
+        }
+        cb = self.on_decision
+        if cb is not None:
+            try:
+                cb(payload)
+            except Exception:  # noqa: BLE001 - audit callback must not crash policy gate
+                pass
+        return payload
+
     async def before_tool_call(
         self, tool_call: ToolCall | str, args: dict, tool=None
     ) -> dict | None:
@@ -556,8 +583,14 @@ class PermissionGate:
         tool_name = tool_call.name if isinstance(tool_call, ToolCall) else str(tool_call)
         allowed, reason = await self.check(tool_name, args, tool)
         if allowed:
+            self._emit_decision(tool_name, "allow")
             return None
-        return {"block": True, "reason": reason}
+        verdict = self.assess(tool_name, args, tool)
+        decision = "refuse" if verdict.kind == "refuse" else "confirm_deny"
+        policy = self._emit_decision(
+            tool_name, decision, risk=verdict.risk, rule=verdict.rule, reason=reason
+        )
+        return {"block": True, "reason": reason, "policy": policy}
 
 
 def build_permission_gate(
@@ -638,6 +671,8 @@ class PermissionBroker:
         self._allowed_targets: set[str] = set()
         #: Targets a confirm-level risk was explicitly allowed for this session.
         self._risk_targets: set[str] = set()
+        #: Optional audit callback notified on every policy decision.
+        self.on_decision = None
         # Tool calls run concurrently; approval modals must not stack.
         self._confirm_lock = asyncio.Lock()
         #: The call a running confirm callback is asking about. ACP needs its
@@ -686,6 +721,43 @@ class PermissionBroker:
             finally:
                 self.current_tool_call = None
 
+    def _emit_decision(
+        self,
+        tool_name: str,
+        decision: str,
+        *,
+        verdict: Verdict | None = None,
+        reason: str = "",
+    ) -> dict:
+        payload = {
+            "tool": tool_name,
+            "decision": decision,
+            "risk": verdict.risk if verdict is not None else None,
+            "rule": verdict.rule if verdict is not None else None,
+            "reason": reason,
+            "mode": self._gate.mode,
+        }
+        for cb in (self.on_decision, getattr(self._gate, "on_decision", None)):
+            if cb is not None:
+                try:
+                    cb(payload)
+                except Exception:  # noqa: BLE001 - audit callback must not crash policy gate
+                    pass
+        return payload
+
+    def _block(
+        self,
+        tool_name: str,
+        decision: str,
+        reason: str,
+        *,
+        verdict: Verdict | None = None,
+    ) -> dict:
+        policy = self._emit_decision(
+            tool_name, decision, verdict=verdict, reason=reason
+        )
+        return {"block": True, "reason": reason, "policy": policy}
+
     async def before_tool_call(self, tool_call, arguments: dict, tool=None):
         name = (
             tool_call.name if isinstance(tool_call, ToolCall) else str(tool_call)
@@ -696,52 +768,63 @@ class PermissionBroker:
         # over a session-wide "always allow" grant.
         verdict = self._gate.assess(name, arguments, tool)
         if verdict.kind == "refuse":
-            return {"block": True, "reason": verdict.reason}
+            return self._block(name, "refuse", verdict.reason, verdict=verdict)
         if verdict.kind == "confirm":
             # Ask mode reaches here for every confirmable tier; auto reaches it
             # only for a credential read, which assess() never downgrades (a read
             # is silent and whatever it yields can be fetched out).
             risk_target = verdict.target or target
             if risk_target is not None and risk_target in self._risk_targets:
+                self._emit_decision(name, "allow", verdict=verdict)
                 return None
             if self._confirm is None:
                 hint = _hint_for(verdict, name)
                 reason = f"{verdict.reason}; {hint}" if hint else verdict.reason
-                return {"block": True, "reason": reason}
+                return self._block(name, "confirm_deny", reason, verdict=verdict)
             answer = await self._ask(tool_call, name, arguments, verdict)
             if answer is True or answer == "allow":
+                self._emit_decision(name, "confirm_allow", verdict=verdict)
                 return None
             if answer == "always":
                 if risk_target is not None:
                     self._risk_targets.add(risk_target)
+                self._emit_decision(name, "confirm_always", verdict=verdict)
                 return None
-            return {"block": True, "reason": f"denied by user: {name}"}
+            return self._block(name, "confirm_deny", f"denied by user: {name}", verdict=verdict)
         if target is not None and target_is_granted(name, arguments, self._allowed_targets):
+            self._emit_decision(name, "allow", verdict=verdict)
             return None
         if tool_is_read_only(name, tool, arguments) or name in self._allowed:
+            self._emit_decision(name, "allow", verdict=verdict)
             return None
         if matches_any(self._gate.allow, name) is not None:
+            self._emit_decision(name, "allow", verdict=verdict)
             return None
         if self._gate.mode == "auto":
+            self._emit_decision(name, "allow", verdict=verdict)
             return None
         if self._confirm is None:
-            return {
-                "block": True,
-                "reason": (
+            return self._block(
+                name,
+                "confirm_deny",
+                (
                     f"permission denied for {name!r}: tool requires approval "
                     "(non-interactive run without --yes)"
                 ),
-            }
+                verdict=verdict,
+            )
         answer = await self._ask(tool_call, name, arguments, verdict)
         if answer is True or answer == "allow":
+            self._emit_decision(name, "confirm_allow", verdict=verdict)
             return None
         if answer == "always":
             if target is not None:
                 self._allowed_targets.add(target)
             elif not expects_target(name):
                 self.allow_for_session(name)
+            self._emit_decision(name, "confirm_always", verdict=verdict)
             return None
-        return {"block": True, "reason": f"denied by user: {name}"}
+        return self._block(name, "confirm_deny", f"denied by user: {name}", verdict=verdict)
 
     async def check(self, tool_name: str, args: dict, tool=None) -> tuple[bool, str]:
         """``(allowed, reason)`` for callers that used the gate's old shape."""
