@@ -11,7 +11,7 @@ from typing import cast
 
 from prompt_toolkit.document import Document
 
-from zenagent.app.commands import (
+from zenagent.app.commands.registry import (
     AppServices,
     Command,
     CommandRegistry,

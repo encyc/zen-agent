@@ -14,12 +14,12 @@ import importlib
 #: Re-exported API surface: public name -> the module that defines it.
 _LAZY = {
     "ChatController": "zenagent.app.chat",
-    "CommandRegistry": "zenagent.app.commands",
+    "CommandRegistry": "zenagent.app.commands.registry",
     "ModelManager": "zenagent.app.models",
     "PermissionBroker": "zenagent.app.permissions",
-    "Runtime": "zenagent.app.runtime",
-    "RuntimeOptions": "zenagent.app.runtime",
-    "SessionManager": "zenagent.app.sessions",
+    "Runtime": "zenagent.app.runtime.core",
+    "RuntimeOptions": "zenagent.app.runtime.core",
+    "SessionManager": "zenagent.app.sessions.manager",
     "DividerView": "zenagent.app.views",
     "MessageView": "zenagent.app.views",
     "RunStatus": "zenagent.app.views",

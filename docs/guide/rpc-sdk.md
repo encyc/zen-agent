@@ -212,7 +212,7 @@ builder.finalize()                    # run 中途死掉时收尾最后一行
 import sys
 
 from zenagent.app.chat import ChatController
-from zenagent.app.runtime import Runtime, RuntimeOptions
+from zenagent.app.runtime.core import Runtime, RuntimeOptions
 from zenagent.app.views import MessageView, ToolCallView
 
 
@@ -232,6 +232,6 @@ async def main() -> None:
 ## 源码对照
 
 - RPC：`zenagent/cli/rpc/`（`RpcHost`、`RpcServer`、`serialize_event`、`ops_*`、审批往返）
-- SDK：`zenagent/agent/agent.py::Agent`；app 层：`zenagent/app/{runtime,chat}.py`
+- SDK：`zenagent/agent/agent.py::Agent`；app 层：`zenagent/app/runtime/core.py`、`zenagent/app/chat.py`
 - 示例：`examples/`
 - 对应测试：`tests/test_rpc.py`、`tests/test_rpc_v2.py`、`tests/test_examples.py`

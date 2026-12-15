@@ -4,14 +4,14 @@ import time
 
 import pytest
 
-from zenagent.app.automation_run import (
+from zenagent.app.automation.run import (
     RunSetupError,
     classify_outcome,
     prepare_run_session,
     wrap_prompt,
 )
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import Task, new_task_id
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import Task, new_task_id
 
 
 def _task(tmp_path, **changes):

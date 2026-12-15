@@ -15,7 +15,7 @@ from zenagent.agent.blob_store import (
     blob_root_for,
 )
 from zenagent.agent.session import Session
-from zenagent.app import records
+from zenagent.app.sessions import records
 from zenagent.types import ImageContent, UserMessage
 
 

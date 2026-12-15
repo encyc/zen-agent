@@ -30,7 +30,7 @@ from zenagent.types import (
 def isolate_user_config(monkeypatch):
     """Tests must not read the developer's real ~/.zenagent/config.toml."""
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime.assembly.load_user_config", lambda *a, **k: UserConfig()
     )
 
 
@@ -386,7 +386,7 @@ async def test_reload_discovers_skills_added_mid_session(tmp_path, monkeypatch):
     from zenagent.config import UserConfig
 
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime.assembly.load_user_config", lambda *a, **k: UserConfig()
     )
     # Discovery also reads ~/.zenagent/skills: point HOME at the tmpdir so the
     # developer's own skill library cannot leak into the count below.
@@ -1172,7 +1172,7 @@ async def test_repl_model_tab_completion_uses_provider_qualified_refs(
 async def test_repl_slash_command_exception_does_not_crash_and_desktop_is_deferred(
     monkeypatch, isolated_sessions
 ):
-    from zenagent.app.command_policy import DEFERRED_COMMANDS
+    from zenagent.app.commands.policy import DEFERRED_COMMANDS
 
     assert "desktop" in DEFERRED_COMMANDS
 
@@ -1180,7 +1180,7 @@ async def test_repl_slash_command_exception_does_not_crash_and_desktop_is_deferr
         raise RuntimeError("boom in command")
 
     lines: list[str] = []
-    from zenagent.app import commands as cmd_mod
+    from zenagent.app.commands import registry as cmd_mod
 
     orig_build = cmd_mod.build_default_commands
 
@@ -1196,7 +1196,7 @@ async def test_repl_slash_command_exception_does_not_crash_and_desktop_is_deferr
         reg.dispatch = _dispatch
         return reg
 
-    monkeypatch.setattr("zenagent.app.bootstrap.build_default_commands", patched_build)
+    monkeypatch.setattr("zenagent.app.runtime.bootstrap.build_default_commands", patched_build)
     code = await repl(
         "zai-coding-cn/glm-5.3",
         stream_fn=scripted_stream(0.0, "hi"),
@@ -1212,7 +1212,7 @@ async def test_repl_slash_command_exception_does_not_crash_and_desktop_is_deferr
 def test_render_command_result_handles_secrets_target_and_display_reset():
     from types import SimpleNamespace
 
-    from zenagent.app.command_types import CommandResult
+    from zenagent.app.commands.types import CommandResult
     from zenagent.cli.render import render_command_result
 
     lines: list[str] = []

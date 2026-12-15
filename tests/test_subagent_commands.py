@@ -6,8 +6,8 @@ import asyncio
 
 import pytest
 
-from zenagent.app.background_commands import run_jobs_command
-from zenagent.app.subagent_commands import run_subagents_command
+from zenagent.app.commands.background import run_jobs_command
+from zenagent.app.commands.subagent import run_subagents_command
 from zenagent.subagent.registry import close_subagent_manager, get_subagent_manager
 
 

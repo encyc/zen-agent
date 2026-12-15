@@ -165,9 +165,9 @@ Agent 能自己翻历史会话，不需要用户复制粘贴"上次我们在那�
 ## 源码对照
 
 - 会话：`zenagent/agent/session.py`（`Session`、`latest_session`、`truncate_last_turn`）
-- 写者租约：`zenagent/app/session_lease.py`（`SessionLease`、`SessionLeaseBusy`、`session_is_live`）
-- 旁路记录：`zenagent/app/session_meta.py`（`SessionMetaRecorder`、`make_retry_recorder`）
-- 压缩：`zenagent/app/compact.py`、`zenagent/config.py::ContextGuard`
+- 写者租约：`zenagent/app/sessions/lease.py`（`SessionLease`、`SessionLeaseBusy`、`session_is_live`）
+- 旁路记录：`zenagent/app/sessions/meta.py`（`SessionMetaRecorder`、`make_retry_recorder`）
+- 压缩：`zenagent/app/commands/compact.py`、`zenagent/config.py::ContextGuard`
 - 导出：`zenagent/export.py`、`zenagent/cli/exportcmd.py`
 - 用量：`zenagent/usage.py`、`zenagent/cli/usagecmd.py`
 - trace/metrics/crash：`zenagent/{trace,telemetry,crash}.py`

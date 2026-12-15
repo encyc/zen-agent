@@ -279,7 +279,7 @@ def test_managed_write_keeps_subagent_and_limits_apart(tmp_path):
 def test_limits_apply_copy_onto_copies_all_subagent_fields():
     from types import SimpleNamespace
 
-    from zenagent.app.limits_apply import copy_onto
+    from zenagent.app.runtime.limits_apply import copy_onto
 
     live = UserConfig()
     fresh = UserConfig(

@@ -34,7 +34,7 @@ def test_template_roots_use_the_git_root(tmp_path):
 
 
 def test_runtime_warns_on_a_legacy_session():
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime.core import Runtime
 
     legacy = project.legacy_sessions_dir()
     legacy.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ def test_runtime_warns_on_a_legacy_session():
 
 
 def test_runtime_warns_on_a_cross_project_session(tmp_path, monkeypatch):
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime.core import Runtime
 
     here = repo(tmp_path, "here")
     other = repo(tmp_path, "other")
@@ -63,7 +63,7 @@ def test_runtime_warns_on_a_cross_project_session(tmp_path, monkeypatch):
 
 
 def test_repl_sessions_all_labels_each_project():
-    from zenagent.app.sessions import SessionEntry
+    from zenagent.app.sessions.manager import SessionEntry
     from zenagent.cli.render import _render_sessions
 
     entry = SessionEntry(
@@ -140,7 +140,7 @@ def test_sessions_subcommand_lists_all_projects(monkeypatch, capsys):
 
 
 def test_sessions_subcommand_adopts_a_legacy_file(monkeypatch, capsys, tmp_path):
-    from zenagent.app import sessions as app_sessions
+    from zenagent.app.sessions import manager as app_sessions
     from zenagent.cli import sessionscmd
 
     legacy = tmp_path / "old.jsonl"

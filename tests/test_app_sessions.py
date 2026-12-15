@@ -13,7 +13,7 @@ from zenagent.agent.session import (
     session_title,
     set_session_title,
 )
-from zenagent.app.sessions import SessionManager, adopt_legacy_session
+from zenagent.app.sessions.manager import SessionManager, adopt_legacy_session
 from zenagent.types import AssistantMessage, TextContent, Usage, UserMessage
 
 

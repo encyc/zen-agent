@@ -282,6 +282,6 @@ keep_runs = 50                              # 每个项目保留最近 50 次 ru
   `zenagent/agent/session.py::sessions_dir`、`zenagent/skills.py::default_skill_roots`、
   `zenagent/templates.py::default_template_roots`、`zenagent/mcp/config.py`、`zenagent/cli/keybindings.py::keybindings_path`
 - 安全相关解析：`zenagent/config.py`（`[safety]`/`[backup]` 与项目层限制）、
-  `zenagent/app/journal.py::load_backup_policy`
+  `zenagent/app/sessions/journal.py::load_backup_policy`
 - 对应测试：`tests/test_config.py`、`tests/test_catalog.py`、`tests/test_project.py`、`tests/test_journal.py`、
   `tests/test_skills.py`、`tests/test_templates.py`

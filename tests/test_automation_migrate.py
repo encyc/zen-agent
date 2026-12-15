@@ -7,13 +7,13 @@ from pathlib import Path
 import pytest
 
 from zenagent import project
-from zenagent.app.automation_migrate import (
+from zenagent.app.automation.migrate import (
     legacy_units,
     migrate_v1,
     needs_migration,
     remove_legacy_units,
 )
-from zenagent.app.automation_store import TaskStore
+from zenagent.automations.store import TaskStore
 
 
 def _v1_home(tmp_path: Path, *, jobs: list[dict], root: str) -> Path:
@@ -37,7 +37,7 @@ def _v1_home(tmp_path: Path, *, jobs: list[dict], root: str) -> Path:
 
 
 def monkey_home(home: Path) -> None:
-    import zenagent.app.automation_migrate as module
+    import zenagent.app.automation.migrate as module
 
     module._home_override = home
 
@@ -128,11 +128,11 @@ def test_legacy_units_are_unloaded_and_removed(tmp_path, monkeypatch):
         unit.write_text("stub", encoding="utf-8")
     monkey_home(tmp_path)
     monkeypatch.setattr(
-        "zenagent.app.automation_migrate._PLATFORM", lambda: sys.platform
+        "zenagent.app.automation.migrate._PLATFORM", lambda: sys.platform
     )
 
     calls: list[list[str]] = []
-    monkeypatch.setattr("zenagent.app.automation_migrate._unload_unit", calls.append)
+    monkeypatch.setattr("zenagent.app.automation.migrate._unload_unit", calls.append)
     cleaned = remove_legacy_units(legacy_units())
     assert sorted(cleaned) == sorted([first.name, second.name])
     assert not first.exists() and not second.exists()
@@ -166,7 +166,7 @@ def test_unload_identifies_a_unit_the_way_its_supervisor_does(
     this by running only on the host's platform is what let the linux branch
     ship broken.
     """
-    from zenagent.app.automation_migrate import _unload_command
+    from zenagent.app.automation.migrate import _unload_command
 
     path = Path("/tmp/x") / filename
     assert _unload_command(path, platform)[-1] == tail

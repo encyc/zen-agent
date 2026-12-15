@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import time
 
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import RunRecord, Task, TaskStore, new_task_id
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import RunRecord, Task, TaskStore, new_task_id
 from zenagent.tools.automations import PERMISSION_NOTICE, build_automation_tools
 
 
@@ -105,7 +105,7 @@ async def test_run_uses_the_live_runner_when_present(tmp_path, monkeypatch, app_
             status="done",
         )
 
-    from zenagent.app.automation_run import set_live_runner
+    from zenagent.app.automation.run import set_live_runner
 
     set_live_runner(hook)
     try:

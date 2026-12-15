@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from zenagent.app.automation_schedule import Schedule
+from zenagent.automations.schedule import Schedule
 
 
 def _local(y, mo, d, h, mi):  # 本地时间 → epoch
@@ -97,7 +97,7 @@ def test_rejections(bad):
 def test_the_month_length_is_the_calendar_even_in_dst_zones(monkeypatch):
     """Review I1: a clock-diff month length floors the spring month (31d − 1h)
     to 30 and the walk skips its last day."""
-    from zenagent.app.automation_schedule import _last_day_of, _next_day
+    from zenagent.automations.schedule import _last_day_of, _next_day
 
     monkeypatch.setenv("TZ", "America/New_York")
     time.tzset()

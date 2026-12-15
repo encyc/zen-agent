@@ -14,7 +14,7 @@ import asyncio
 import sys
 
 from zenagent.app.chat import ChatController
-from zenagent.app.runtime import Runtime, RuntimeOptions
+from zenagent.app.runtime.core import Runtime, RuntimeOptions
 from zenagent.app.views import MessageView, ToolCallView
 
 

@@ -35,7 +35,7 @@ async def transform(self, messages):
 
 ## 第二层：总结压缩（原地、只追加）
 
-`zenagent/app/compact.py::compact`。**会话身份不变**——摘要写进同一个 JSONL 文件，
+`zenagent/app/commands/compact.py::compact`。**会话身份不变**——摘要写进同一个 JSONL 文件，
 不新建文件、不切换会话。
 
 ### 写了什么
@@ -129,9 +129,9 @@ loop 同款的字段，否则会出现"正常对话能跑、`/compact` 必挂"�
 
 - 裁剪：`zenagent/config.py::naive_overflow_prune`、`token_estimate`、`_split_turns`、`PRUNE_TRIGGER/PRUNE_TARGET`
 - 钩子：`zenagent/config.py::ContextGuard.transform` + `Agent` 的 `transform_context`
-- 压缩：`zenagent/app/compact.py::compact`、`_choose_cut`、`manual_keep_recent`、
+- 压缩：`zenagent/app/commands/compact.py::compact`、`_choose_cut`、`manual_keep_recent`、
   `_previous_summary`、`should_auto_compact`、`maybe_auto_compact`
-- 边界与重放：`zenagent/app/records.py::compaction` / `open_session`、
+- 边界与重放：`zenagent/app/sessions/records.py::compaction` / `open_session`、
   `zenagent/agent/session.py::Session.load`（`segment_start`）
 - 提示词：`zenagent/prompts/blocks/compact_{system,summary,update,result}.md`
 - TUI/REPL 入口：`zenagent/app/chat.py::ChatController.compact_now` + `take_notices`

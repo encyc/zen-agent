@@ -33,8 +33,8 @@ MARKERS = (
 
 #: (relative file, marker) pairs that are allowed outside the block files.
 ALLOWLIST = {
-    ("zenagent/app/compact.py", "## {role}"),
-    ("zenagent/app/compact.py", "[tool_call"),
+    ("zenagent/app/commands/compact.py", "## {role}"),
+    ("zenagent/app/commands/compact.py", "[tool_call"),
     ("zenagent/skills.py", "- ... more skills omitted"),
     ("scripts/eval.py", "You are zenagent"),
     ("scripts/eval.py", "You are zenagent, a coding agent. Be concise."),

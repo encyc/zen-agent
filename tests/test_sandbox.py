@@ -445,8 +445,8 @@ async def test_job_manager_enforces_sandbox_for_background_jobs(tmp_path, monkey
 
 @pytest.mark.skipif(not HAS_SEATBELT, reason="macOS sandbox-exec unavailable")
 async def test_check_verifier_enforces_sandbox_and_scrubs_env(tmp_path, monkeypatch):
-    from zenagent.app.goal import GoalState, GoalTurnContext
-    from zenagent.app.goal_verifier import CheckVerifier
+    from zenagent.app.goal.state import GoalState, GoalTurnContext
+    from zenagent.app.goal.verifier import CheckVerifier
 
     workspace = tmp_path / "ws"
     outside = tmp_path / "outside"

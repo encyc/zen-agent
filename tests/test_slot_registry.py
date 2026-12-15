@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from zenagent.app.slot_registry import SlotRegistry
+from zenagent.app.runtime.slot_registry import SlotRegistry
 from zenagent.project import project_key
 
 

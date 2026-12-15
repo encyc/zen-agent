@@ -1,6 +1,6 @@
 """Checkpoint/rewind: markers, projection and safe failure modes."""
 
-from zenagent.app.rewind import RewindState, build_checkpoint_tools
+from zenagent.app.commands.rewind import RewindState, build_checkpoint_tools
 from zenagent.types import (
     AssistantMessage,
     TextContent,

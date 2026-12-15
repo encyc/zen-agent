@@ -23,9 +23,9 @@ import tempfile
 from pathlib import Path
 
 from zenagent.agent.loop import AgentTool, ToolResultAgent
-from zenagent.app.agent_profile import AgentProfile
 from zenagent.app.chat import ChatController
-from zenagent.app.runtime import Runtime, RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.core import Runtime, RuntimeOptions
 from zenagent.events import AssistantEvent
 from zenagent.types import (
     AssistantMessage,

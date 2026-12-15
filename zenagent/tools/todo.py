@@ -15,7 +15,7 @@ This is the minimal port of omp's todo tool described in
 * ``content`` is the compact model-facing summary; ``details["phases"]`` and
   ``details["op"]`` are the structured snapshot the TUI HUD renders.
 
-The tool is injected by :meth:`zenagent.app.runtime.Runtime.bootstrap` instead
+The tool is injected by :meth:`zenagent.app.runtime.core.Runtime.bootstrap` instead
 of being listed in ``zenagent.tools.ALL_TOOLS``: it is per-session state, not a
 static built-in.
 """

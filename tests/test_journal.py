@@ -6,7 +6,7 @@ import stat
 
 from zenagent import project
 from zenagent.agent.loop import ToolResultAgent
-from zenagent.app.journal import (
+from zenagent.app.sessions.journal import (
     BackupPolicy,
     SnapshotJournal,
     attach_journal,

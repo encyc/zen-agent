@@ -12,7 +12,7 @@ def _restore_english():
 
 
 def test_slash_argument_descriptions_follow_the_locale():
-    from zenagent.app.slash_args import argument_values
+    from zenagent.app.commands.slash_args import argument_values
 
     assert ("plan", "read-only planning; proposes a plan") in argument_values("/mode")
     i18n.set_locale("zh")
@@ -29,7 +29,7 @@ def test_describe_modes_is_localized():
 
 
 def test_language_command_message_is_localized():
-    from zenagent.app import commands
+    from zenagent.app.commands import registry as commands
 
     i18n.set_locale("zh")
     try:
@@ -72,7 +72,7 @@ def test_misc_messages_are_localized():
 
 
 def test_unknown_skill_error_is_chinese():
-    from zenagent.app.skill_commands import build_skill_submission
+    from zenagent.app.commands.skill import build_skill_submission
 
     i18n.set_locale("zh")
     try:
@@ -98,7 +98,7 @@ def test_repl_command_table_follows_locale():
     from types import SimpleNamespace
     from typing import cast
 
-    from zenagent.app.commands import AppServices, build_default_commands
+    from zenagent.app.commands.registry import AppServices, build_default_commands
     from zenagent.cli.completion import help_text, slash_commands
 
     registry = build_default_commands(cast(AppServices, SimpleNamespace()))
@@ -114,7 +114,7 @@ def test_repl_command_table_follows_locale():
 
 
 async def test_repl_slash_lang_switches_locale(services):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
     from zenagent.cli.repl import render_command_result
 
     calls: list[str] = []

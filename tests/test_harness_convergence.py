@@ -14,8 +14,13 @@ from zenagent.agent.guard import RunawayDetector
 from zenagent.agent.loop import AgentConfig, AgentState, agent_loop
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.agent.session import Session
-from zenagent.app.compact import _render_transcript, compact_in_run
-from zenagent.app.goal import GoalController, GoalLimits, GoalTurnContext, GoalVerdict
+from zenagent.app.commands.compact import _render_transcript, compact_in_run
+from zenagent.app.goal.state import (
+    GoalController,
+    GoalLimits,
+    GoalTurnContext,
+    GoalVerdict,
+)
 from zenagent.events import AssistantEvent
 from zenagent.providers.catalog import CompatFlags, Cost, Model
 from zenagent.subagent.config import SubagentRuntimeConfig

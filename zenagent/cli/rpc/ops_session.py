@@ -10,7 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from zenagent.app.compaction_chat import CompactionRefused
-from zenagent.app.session_lease import SessionLeaseBusy
+from zenagent.app.sessions.lease import SessionLeaseBusy
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 
 #: Session ops that rewrite or replace the live conversation. Refused while a
@@ -139,7 +139,7 @@ def trace_payload(rows: list[dict]) -> dict:
     small. Timestamps are normalized to milliseconds because an older session
     wrote whole seconds.
     """
-    from zenagent.app import records as rec
+    from zenagent.app.sessions import records as rec
     from zenagent.clock import normalize_ms
 
     runs: list[dict] = []
@@ -410,7 +410,7 @@ class SessionOps:
         Optional ``limit``/``before`` page it for long sessions.
         """
 
-        from zenagent.app import records
+        from zenagent.app.sessions import records
 
         views: list = []
         notices: list = []

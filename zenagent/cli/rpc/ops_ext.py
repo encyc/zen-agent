@@ -11,14 +11,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary
 
-from zenagent.app.app_spec import ExtRpcError, ExtSlotContext, ZenAppSpec
+from zenagent.app.runtime.app_spec import ExtRpcError, ExtSlotContext, ZenAppSpec
 from zenagent.cli.rpc.errors import error_frame
 from zenagent.project import find_project_root, project_key
 from zenagent.providers.catalog import ProviderConfig
 
 if TYPE_CHECKING:
     from zenagent.app.chat import ChatController
-    from zenagent.app.runtime_types import RuntimeLike as Runtime
+    from zenagent.app.runtime.types import RuntimeLike as Runtime
 
 __all__ = [
     "dispatch_host_async_op",

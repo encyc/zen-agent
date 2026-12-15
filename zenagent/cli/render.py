@@ -383,7 +383,7 @@ def _render_plugins(services, print_fn: PrintFn) -> None:
 
 def _render_limits(services, print_fn: PrintFn) -> None:
     """The budget knobs with their effective values, grouped by table."""
-    from zenagent.app.limits_apply import overrides
+    from zenagent.app.runtime.limits_apply import overrides
     from zenagent.config import config_path, load_user_config
     from zenagent.limits import ALL_KNOBS, read_managed
 
@@ -424,7 +424,7 @@ def _render_runs(services, print_fn: PrintFn) -> None:
     if not records:
         print_fn(t("tui.runs.empty"))
         return
-    from zenagent.app.runs import clock_text, duration_text, status_marks
+    from zenagent.app.sessions.runs import clock_text, duration_text, status_marks
 
     for record in records:
         print_fn(

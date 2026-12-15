@@ -18,9 +18,9 @@
 ```python
 from pathlib import Path
 from zenagent.agent.hooks import PromptBuildContext
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.app_spec import AppCommandSpec, ExtRpcError, ZenAppSpec
-from zenagent.app.command_types import CommandResult
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.app_spec import AppCommandSpec, ExtRpcError, ZenAppSpec
+from zenagent.app.commands.types import CommandResult
 from zenagent.providers.catalog import Model, ProviderConfig
 from zenagent.providers.compat import CompatFlags
 from zenagent.types import Cost
@@ -356,8 +356,8 @@ define: { __APP_NAME__: JSON.stringify('灵器') }
 
 ## 源码对照
 
-- Python App SDK 契约：`zenagent/app/app_spec.py`（`ZenAppSpec`、`ExtHostContext`、`ExtSlotContext`、`ExtRpcError`、`resolve_app_spec`）
-- Profile 与组合钩子：`zenagent/app/agent_profile.py`（`AgentProfile`）、`zenagent/agent/hooks.py`（`PromptBuildContext`、`compose_before_tool_call`）
+- Python App SDK 契约：`zenagent/app/runtime/app_spec.py`（`ZenAppSpec`、`ExtHostContext`、`ExtSlotContext`、`ExtRpcError`、`resolve_app_spec`）
+- Profile 与组合钩子：`zenagent/app/runtime/agent_profile.py`（`AgentProfile`）、`zenagent/agent/hooks.py`（`PromptBuildContext`、`compose_before_tool_call`）
 - 目录隔离与安全围栏：`zenagent/project.py`（`configure_app_dirs`、`app_dir_name`、`project_dotdir_name`）、`zenagent/app/safety.py`、`zenagent/tools/sandbox.py`
 - 具名子代理：`zenagent/tools/task.py`（`build_task_tool`）
 - RPC `ext` 路由与上下文：`zenagent/cli/rpc/ops_ext.py`（`dispatch_host_ext`、`dispatch_server_ext`、`_HostContext`、`_SlotContext`、`_StandaloneHostContext`）

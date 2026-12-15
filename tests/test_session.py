@@ -21,7 +21,7 @@ from zenagent.agent.session import (
     set_session_title,
     unique_session_path,
 )
-from zenagent.app import records
+from zenagent.app.sessions import records
 from zenagent.types import (
     AssistantMessage,
     TextContent,

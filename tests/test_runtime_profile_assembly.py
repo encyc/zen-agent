@@ -39,7 +39,7 @@ async def test_extra_prompt_reaches_system_prompt(runtime_factory):
 
 @pytest.mark.asyncio
 async def test_plugins_false_skips_global_plugin_assembly(runtime_factory, monkeypatch):
-    from zenagent.app import runtime as runtime_module
+    from zenagent.app.runtime import core as runtime_module
 
     async def forbidden(*_args, **_kwargs):
         raise AssertionError("global plugins must not load into an isolated role")

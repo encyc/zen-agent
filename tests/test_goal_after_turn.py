@@ -1,5 +1,5 @@
 from zenagent.agent.session import Session
-from zenagent.app.goal import (
+from zenagent.app.goal.state import (
     GoalController,
     GoalLimits,
     GoalTurnContext,

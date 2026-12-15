@@ -1,8 +1,8 @@
 import pytest
 
-from zenagent.app.app_spec import ZenAppSpec
 from zenagent.app.models import ModelManager
-from zenagent.app.runtime import Runtime, RuntimeOptions
+from zenagent.app.runtime.app_spec import ZenAppSpec
+from zenagent.app.runtime.core import Runtime, RuntimeOptions
 from zenagent.app.support import api_key_for, resolve_task_model
 from zenagent.config import load_user_config
 from zenagent.providers.catalog import Model, ProviderConfig

@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import inspect
 
-from zenagent.app import runtime as runtime_module
-from zenagent.app import skills_recompose
+from zenagent.app.runtime import core as runtime_module
+from zenagent.app.runtime import skills_recompose
 
 
 def test_recomposition_functions_live_in_the_slice_module():
@@ -52,11 +52,12 @@ def test_signature_and_change_note_helpers_left_runtime():
 def test_bootstrap_assembly_lives_in_the_bootstrap_module():
     import inspect
 
-    from zenagent.app import bootstrap, runtime_assembly
+    from zenagent.app.runtime import assembly as runtime_assembly
+    from zenagent.app.runtime import bootstrap
 
     assert callable(bootstrap.assemble)
     assert bootstrap.assemble is runtime_assembly.assemble
     source = inspect.getsource(runtime_module.Runtime.bootstrap)
-    assert "zenagent.app.runtime_assembly" in source and "assemble" in source
+    assert "zenagent.app.runtime.assembly" in source and "assemble" in source
     # 回滚留在 assemble 里，委托不得吞掉失败语义
     assert "except BaseException" not in source

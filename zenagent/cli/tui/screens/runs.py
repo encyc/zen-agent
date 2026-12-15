@@ -1,6 +1,6 @@
 """Runs ledger modal: the TUI's ``/runs`` panel.
 
-Read-only over :class:`zenagent.app.runs.RunLedger` — the first frontend to
+Read-only over :class:`zenagent.app.sessions.runs.RunLedger` — the first frontend to
 surface the run ledger the wire ``runs`` op already exposes; the desktop can
 adopt the same information architecture later. Enter opens one run's detail;
 nothing here mutates the ledger.
@@ -14,7 +14,12 @@ from textual.containers import Vertical
 from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
-from zenagent.app.runs import RunRecord, clock_text, duration_text, status_marks
+from zenagent.app.sessions.runs import (
+    RunRecord,
+    clock_text,
+    duration_text,
+    status_marks,
+)
 from zenagent.cli.tui.screens.dialogs import DialogScreen
 from zenagent.i18n import t
 

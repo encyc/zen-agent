@@ -472,7 +472,7 @@ class UserConfig:
     #: fnmatch patterns: tools that are always refused
     tool_deny: list[str] = field(default_factory=list)
     #: ``[memory] enabled``: project memory on? ``None`` = not declared
-    #: anywhere, which resolves to off (see ``zenagent.app.memory_switch``).
+    #: anywhere, which resolves to off (see ``zenagent.app.runtime.memory_switch``).
     #: Unlike ``[safety]`` this table is allowed in the project layer: whether
     #: a repository keeps agent memory is the repository's own call.
     memory_enabled: bool | None = None

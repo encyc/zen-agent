@@ -130,7 +130,7 @@ async def test_session_picker_tab_toggles_the_scope(fake_runtime):
 
 
 def test_session_picker_all_scope_labels_the_project():
-    from zenagent.app.sessions import SessionEntry
+    from zenagent.app.sessions.manager import SessionEntry
     from zenagent.cli.tui.screens.modals import SessionPicker
 
     entries = [

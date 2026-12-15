@@ -6,7 +6,7 @@ import asyncio
 import json
 from pathlib import Path
 
-from zenagent.app.bootstrap import PreparedFrontend
+from zenagent.app.runtime.bootstrap import PreparedFrontend
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.project import project_key
 

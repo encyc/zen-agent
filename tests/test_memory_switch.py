@@ -4,7 +4,7 @@
 import pytest
 
 from zenagent import settings
-from zenagent.app import memory_switch
+from zenagent.app.runtime import memory_switch
 from zenagent.project import project_key
 
 

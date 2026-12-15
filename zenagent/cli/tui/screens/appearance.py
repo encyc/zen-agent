@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from textual.app import App
 
-from zenagent.app.slash_args import argument_values
+from zenagent.app.commands.slash_args import argument_values
 from zenagent.cli.tui.screens.modals import ChoicePicker
 from zenagent.i18n import t
 

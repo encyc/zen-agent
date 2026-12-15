@@ -223,7 +223,7 @@ async def test_dequeue_follow_up_takes_the_last_queued_message(runtime_factory):
 async def test_compact_now_stays_in_the_same_session(runtime_factory, capsys):
     from conftest import sequenced_stream
 
-    from zenagent.app import records
+    from zenagent.app.sessions import records
 
     runtime = await runtime_factory(stream_fn=sequenced_stream(["hi", "summary text"]))
     chat = ChatController(runtime)
@@ -1029,7 +1029,7 @@ async def test_manual_compact_keeps_a_recent_tail_and_still_shrinks(runtime_fact
     """The manual budget is a quarter of the transcript, not the 20k auto cap."""
     from conftest import text_stream
 
-    from zenagent.app import records
+    from zenagent.app.sessions import records
 
     runtime = await runtime_factory(stream_fn=text_stream("summary"))
     original = [

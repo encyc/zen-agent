@@ -13,7 +13,7 @@
 
 **调用方向是单向的**：zen → 插件贡献的 MCP server → 外部应用。插件进程拿不到 zen 的宿主 API，
 也不会回调 zen；`zenagent/plugins/` 不 import `mcp` / `app` / `cli` / `agent` / `tools` / `providers`，
-只有 `zenagent/app/plugin_wiring.py` 把插件贡献翻译成 MCP 配置（`tests/test_plugin_layering.py` 钉住）。
+只有 `zenagent/app/runtime/plugin_wiring.py` 把插件贡献翻译成 MCP 配置（`tests/test_plugin_layering.py` 钉住）。
 
 > **Computer Use 不是插件。** 它零凭据、不带 skill、不装卸，版本由 zen 自己锁死，因此是一个
 > **内置 MCP server**（`zenagent/mcp/builtin.py`，开关在 `settings.json`，UI 在 Settings → MCP）。
@@ -104,7 +104,7 @@
 
 - 定义与校验：`zenagent/plugins/manifest.py`、`zenagent/plugins/state.py`（凭据 / 启停 / 贡献解析）
 - 发现与安装：`zenagent/plugins/discovery.py`、`zenagent/plugins/install.py`、`zenagent/plugins/catalog.py`
-- 桥接与装配：`zenagent/app/plugin_wiring.py`（唯一把插件贡献交给 MCP manager 的地方）
+- 桥接与装配：`zenagent/app/runtime/plugin_wiring.py`（唯一把插件贡献交给 MCP manager 的地方）
 - RPC：`zenagent/cli/rpc/ops_plugins.py`；桌面端 `desktop/src/ui/pages/PluginSettings.tsx`、`desktop/src/state/pluginApi.ts`
 - 三个内置 manifest：`zenagent/plugins/data/zen.{dingtalk,feishu,wecom}/manifest.json`（同目录 `setup.md` 为面板内指引）
 - 测试：`tests/test_plugin_manifest.py`、`tests/test_plugin_state.py`、`tests/test_plugin_install.py`、`tests/test_plugin_catalog.py`、`tests/test_plugin_wiring.py`、`tests/test_plugin_runtime.py`、`tests/test_plugin_layering.py`、`tests/test_rpc_plugins.py`

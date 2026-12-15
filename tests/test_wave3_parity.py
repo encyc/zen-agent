@@ -8,12 +8,12 @@ import json
 from conftest import scripted_stream
 
 from zenagent.app.chat import ChatController
-from zenagent.app.commands import AppServices, build_default_commands
-from zenagent.app.goal import GoalLimits, GoalVerdict
-from zenagent.app.goal_runner import GoalRunner
+from zenagent.app.commands.registry import AppServices, build_default_commands
+from zenagent.app.commands.slash_args import argument_values
+from zenagent.app.goal.runner import GoalRunner
+from zenagent.app.goal.state import GoalLimits, GoalVerdict
 from zenagent.app.models import ModelManager
-from zenagent.app.sessions import SessionManager
-from zenagent.app.slash_args import argument_values
+from zenagent.app.sessions.manager import SessionManager
 from zenagent.cli import main as cli_main
 from zenagent.cli.rpc import RpcServer
 

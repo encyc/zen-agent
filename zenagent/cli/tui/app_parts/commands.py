@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 from typing import ClassVar
 
-from zenagent.app.commands import AppServices, build_default_commands
+from zenagent.app.commands.registry import AppServices, build_default_commands
 from zenagent.cli.tui.widgets.transcript import TranscriptView
 from zenagent.i18n import t
 
@@ -14,12 +14,12 @@ class CommandsMixin:
     """Dispatch and registration; ``SCREEN_OPENERS`` maps command screens.
 
     Pinned from both ends by ``tests/test_tui_screen_registry.py``: the keys
-    must equal the ``screen=`` literals in ``zenagent/app/commands.py``.
+    must equal the ``screen=`` literals in ``zenagent/app/commands/registry.py``.
     """
 
     #: ``CommandResult.screen`` → the App method that opens it. Pinned from
     #: both ends by ``tests/test_tui_screen_registry.py``: the keys must equal
-    #: the ``screen=`` literals in ``zenagent/app/commands.py``.
+    #: the ``screen=`` literals in ``zenagent/app/commands/registry.py``.
     SCREEN_OPENERS: ClassVar[dict[str, str]] = {
         "model-picker": "open_model_picker",
         "session-picker": "open_session_picker",

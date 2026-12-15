@@ -23,7 +23,7 @@ from zenagent.types import AssistantMessage, TextContent, ToolCall, Usage
 def isolate_user_config(monkeypatch):
     """Tests must not read the developer's real ~/.zenagent/config.toml."""
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime.assembly.load_user_config", lambda *a, **k: UserConfig()
     )
 
 
@@ -98,7 +98,7 @@ def _patch_bootstrap(monkeypatch, stream, captured: dict, on_built=None):
     and teardown run for real, so a flag that stops reaching the Runtime fails
     here instead of failing against a hand-built Agent.
     """
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime.core import Runtime
 
     real_bootstrap = Runtime.bootstrap.__func__
 
@@ -282,7 +282,7 @@ def test_config_default_model_is_used(monkeypatch):
     from zenagent.config import UserConfig
 
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *a, **k: UserConfig(default_model="deepseek/deepseek-flash"),
     )
     captured: dict = {}
@@ -480,7 +480,7 @@ def test_bare_model_flag_is_refused_before_bootstrap(monkeypatch, capsys):
 
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *a, **k: UserConfig(default_model="deepseek-flash"),
     )
     captured: dict = {}
@@ -589,7 +589,7 @@ def test_no_mcp_flag_never_constructs_a_manager(monkeypatch):
     def explode(*args, **kwargs):
         raise AssertionError("McpManager must not be constructed with --no-mcp")
 
-    monkeypatch.setattr("zenagent.app.plugin_wiring.McpManager", explode)
+    monkeypatch.setattr("zenagent.app.runtime.plugin_wiring.McpManager", explode)
     _patch_bootstrap(monkeypatch, fake_stream("ok"), {})
     assert cli_main.main(["-p", "hi", "--no-mcp"]) == 0
 
@@ -624,7 +624,7 @@ def test_mcp_server_filter_selects_only_named_servers(monkeypatch, tmp_path):
         async def close(self):
             return None
 
-    monkeypatch.setattr("zenagent.app.plugin_wiring.McpManager", FakeManager)
+    monkeypatch.setattr("zenagent.app.runtime.plugin_wiring.McpManager", FakeManager)
     _patch_bootstrap(monkeypatch, fake_stream("ok"), {})
 
     assert cli_main.main(["-p", "hi", "--mcp-file", str(config),
@@ -689,7 +689,7 @@ def test_custom_provider_from_config_is_used(monkeypatch, tmp_path):
     )
     monkeypatch.setenv("LOCAL_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *a, **k: UserConfig(default_model="local/my-model", custom_providers={"local": provider}),
     )
     captured: dict = {}
@@ -705,12 +705,12 @@ def test_policy_flags_reach_the_permission_gate(monkeypatch):
 
     monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *a, **k: UserConfig(tool_allow=["read_*"], tool_deny=["bash"]),
     )
     # prepare() reads the user config for the broker before bootstrap runs.
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *a, **k: UserConfig(tool_allow=["read_*"], tool_deny=["bash"]),
     )
     captured: dict = {}
@@ -756,7 +756,7 @@ def _capture_gate_for(monkeypatch, argv):
 
     monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime.assembly.load_user_config", lambda *a, **k: UserConfig()
     )
     captured: dict = {}
     _patch_bootstrap(monkeypatch, fake_stream(), captured)
@@ -894,7 +894,7 @@ def _tui_stdout(monkeypatch):
 
 
 def test_tui_forwards_thinking_trace_metrics_and_auto_compact(monkeypatch, tmp_path):
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime.core import Runtime
 
     _tui_stdout(monkeypatch)
     monkeypatch.setattr(cli_main, "_missing_extra", lambda *modules: None)
@@ -960,7 +960,7 @@ def test_tui_launch_attaches_image_flags(monkeypatch, tmp_path):
     chat = object()
 
     async def fake_prepare(options, **kwargs):
-        from zenagent.app.bootstrap import PreparedFrontend
+        from zenagent.app.runtime.bootstrap import PreparedFrontend
 
         class FakeBroker:
             def set_confirm(self, confirm):
@@ -1021,7 +1021,7 @@ def test_tui_image_on_a_non_vision_model_fails(monkeypatch, tmp_path, capsys):
             return None
 
     async def fake_prepare(options, **kwargs):
-        from zenagent.app.bootstrap import PreparedFrontend
+        from zenagent.app.runtime.bootstrap import PreparedFrontend
 
         class FakeBroker:
             def set_confirm(self, confirm):
@@ -1073,7 +1073,7 @@ def test_headless_json_emits_structured_error_on_pre_run_failures(
     def bad_config(*a, **k):
         raise ValueError("bad config value")
 
-    monkeypatch.setattr("zenagent.app.runtime_assembly.load_user_config", bad_config)
+    monkeypatch.setattr("zenagent.app.runtime.assembly.load_user_config", bad_config)
     rc = cli_main.main(["-p", "hi", "--json"])
     assert rc == 1
     payload = json.loads(capsys.readouterr().out)
@@ -1087,7 +1087,7 @@ async def test_headless_passes_limits_compact_threshold(monkeypatch):
 
     monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
         lambda *a, **k: UserConfig(limits=Limits(compact_threshold=0.62)),
     )
     captured: dict = {}

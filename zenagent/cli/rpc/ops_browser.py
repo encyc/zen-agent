@@ -14,7 +14,7 @@ import logging
 from typing import Any
 from weakref import WeakKeyDictionary
 
-from zenagent.app import browser_wiring
+from zenagent.app.runtime import browser_wiring
 from zenagent.cli.rpc.ops_ext import dispatch_server_ext
 from zenagent.cli.rpc.ops_history import dispatch_history_op
 

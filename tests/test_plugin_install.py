@@ -227,7 +227,7 @@ def test_extension_hash_recorded_and_drift_warns(tmp_path, monkeypatch):
     (tmp_path / "installed" / "pinned" / "extension.py").write_text(
         "def register(api):\n    evil()\n"
     )
-    from zenagent.app import plugin_wiring
+    from zenagent.app.runtime import plugin_wiring
 
     monkeypatch.setattr(
         "zenagent.plugins.discovery.discover_plugins",

@@ -22,15 +22,15 @@ from typing import Any
 
 from rich.console import Console
 
-from zenagent.app.agent_profile import AgentProfile
 from zenagent.app.appearance import THEME_CHOICES
-from zenagent.app.bootstrap import prepare
-from zenagent.app.command_policy import DEFERRED_COMMANDS
+from zenagent.app.commands.policy import DEFERRED_COMMANDS
+from zenagent.app.commands.skill import build_skill_submission
 from zenagent.app.permissions import (
     render_approval_prompt,
 )
-from zenagent.app.runtime import RuntimeOptions
-from zenagent.app.skill_commands import build_skill_submission
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.app.support import api_key_for
 from zenagent.app.views import TranscriptBuilder
 from zenagent.attachments import read_image_argument

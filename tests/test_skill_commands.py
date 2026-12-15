@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from zenagent.app.skill_commands import (
+from zenagent.app.commands.skill import (
     SKILL_COMMAND_PREFIX,
     build_skill_submission,
     load_skill_body,

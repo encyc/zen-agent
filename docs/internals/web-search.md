@@ -133,5 +133,5 @@ UI 上的单行效果由工具卡自己保证（卡片按行缩进渲染，超�
 - `zenagent/tools/web/registry.py` — `SearchChain.search` / `dedupe` / `configured_order`
 - `zenagent/tools/web/providers.py` — `deepseek` / `tavily` / `brave` / `bing` / `duckduckgo`，`parse_bing` / `parse_duckduckgo`
 - `zenagent/tools/web/tools.py` — `WEB_SEARCH` / `FETCH` / `format_results` / `run_search`
-- `zenagent/app/commands.py` — `/search` 命令
+- `zenagent/app/commands/registry.py` — `/search` 命令
 - `tests/test_tools_web.py` — provider 与链的测试

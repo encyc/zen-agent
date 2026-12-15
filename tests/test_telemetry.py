@@ -115,7 +115,7 @@ def test_metrics_recorder_records_subagent_cost_from_task_results():
 
 
 def test_metrics_session_appends_one_line_per_run_and_re_arms(tmp_path):
-    from zenagent.app.metrics import MetricsSession
+    from zenagent.app.sessions.metrics import MetricsSession
 
     class _StubAgent:
         def __init__(self):
@@ -140,7 +140,7 @@ def test_metrics_session_appends_one_line_per_run_and_re_arms(tmp_path):
 
 
 def test_metrics_session_flush_without_start_is_a_noop(tmp_path):
-    from zenagent.app.metrics import MetricsSession
+    from zenagent.app.sessions.metrics import MetricsSession
 
     path = tmp_path / "metrics.jsonl"
     session = MetricsSession(path)

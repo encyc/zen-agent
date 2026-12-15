@@ -6,9 +6,9 @@ import pytest
 from conftest import scripted_stream
 
 from zenagent.acp.jsonrpc import RpcError
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.bootstrap import prepare
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.acp.session import AcpSession
 from zenagent.events import AssistantEvent
 from zenagent.types import AssistantMessage, TextContent, Usage

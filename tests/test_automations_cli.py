@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from zenagent.app.automation_store import TaskStore
+from zenagent.automations.store import TaskStore
 from zenagent.cli import automationscmd
 
 
@@ -83,7 +83,7 @@ def test_zen_daemon_says_goodbye_and_cleans_up(tmp_path, monkeypatch, capsys):
     unit = unit_dir / "com.zenagent.daemon.old.plist"
     unit.write_text("stub", encoding="utf-8")
 
-    import zenagent.app.automation_migrate as migrate
+    from zenagent.app.automation import migrate
 
     monkeypatch.setattr(migrate, "_home_override", tmp_path)
     monkeypatch.setattr(migrate, "_PLATFORM", lambda: "darwin")

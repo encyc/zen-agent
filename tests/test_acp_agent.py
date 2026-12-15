@@ -4,9 +4,9 @@ import pytest
 from conftest import text_stream
 
 from zenagent.acp.jsonrpc import RpcError
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.bootstrap import prepare
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.acp.agent import AcpAgent
 
 

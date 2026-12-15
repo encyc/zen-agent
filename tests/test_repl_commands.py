@@ -12,7 +12,7 @@ import pytest
 
 import zenagent.agent.session as session_module
 import zenagent.cli.render as render_module
-from zenagent.app.commands import CommandResult, build_default_commands
+from zenagent.app.commands.registry import CommandResult, build_default_commands
 from zenagent.cli.repl import render_command_result, render_help, repl
 from zenagent.config import UserConfig
 from zenagent.events import AssistantEvent
@@ -24,7 +24,7 @@ from zenagent.types import AssistantMessage, Cost, TextContent, Usage
 @pytest.fixture(autouse=True)
 def isolate_config(monkeypatch):
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config", lambda *a, **k: UserConfig()
+        "zenagent.app.runtime.assembly.load_user_config", lambda *a, **k: UserConfig()
     )
 
 
@@ -110,7 +110,7 @@ def test_registry_exposes_the_full_command_surface(services):
 
 
 def test_render_model_picker_prints_the_current_model(services):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     lines: list[str] = []
     _render(services, CommandResult(screen="model-picker"), lines)
@@ -118,7 +118,7 @@ def test_render_model_picker_prints_the_current_model(services):
 
 
 def test_render_mode_and_thinking_pickers_print_current_values(services):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     lines: list[str] = []
     _render(services, CommandResult(screen="mode-picker"), lines)
@@ -128,7 +128,7 @@ def test_render_mode_and_thinking_pickers_print_current_values(services):
 
 
 def test_render_session_picker_lists_sessions(services):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     lines: list[str] = []
     _render(services, CommandResult(screen="session-picker"), lines)
@@ -136,7 +136,7 @@ def test_render_session_picker_lists_sessions(services):
 
 
 def test_render_hotkeys_uses_the_repl_bindings(services):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     lines: list[str] = []
     _render(
@@ -149,7 +149,7 @@ def test_render_hotkeys_uses_the_repl_bindings(services):
 
 
 def test_render_todo_and_settings_screens(services):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     lines: list[str] = []
     _render(services, CommandResult(screen="todo-edit"), lines)
@@ -159,7 +159,7 @@ def test_render_todo_and_settings_screens(services):
 
 
 def test_render_plan_review_prints_the_plan(services, monkeypatch):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     monkeypatch.setattr(
         services.chat, "last_assistant_text", lambda: "1. do the thing"
@@ -170,7 +170,7 @@ def test_render_plan_review_prints_the_plan(services, monkeypatch):
 
 
 def test_render_plan_review_without_a_plan(services):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     lines: list[str] = []
     _render(services, CommandResult(screen="plan-review"), lines)
@@ -178,7 +178,7 @@ def test_render_plan_review_without_a_plan(services):
 
 
 def test_render_applies_model_appearance_and_language(services, monkeypatch):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     switched: list[str] = []
     monkeypatch.setattr(
@@ -199,7 +199,7 @@ def test_render_applies_model_appearance_and_language(services, monkeypatch):
 
 
 def test_render_quit(services):
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     assert _render(services, CommandResult(quit=True), []) == "exit"
 
@@ -279,7 +279,7 @@ async def test_repl_plan_review_prints_the_plan(isolated_sessions):
 
 async def test_repl_compact_continues_in_the_same_session(isolated_sessions):
     from zenagent.agent.session import Session
-    from zenagent.app import records
+    from zenagent.app.sessions import records
 
     lines: list[str] = []
     code = await repl(
@@ -337,8 +337,8 @@ def test_every_command_screen_has_a_text_rendering(services):
     import inspect
     import re
 
-    from zenagent.app import commands as commands_module
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands import registry as commands_module
+    from zenagent.app.commands.registry import CommandResult
 
     screens = set(re.findall(r'screen="([a-z-]+)"', inspect.getsource(commands_module)))
     assert screens

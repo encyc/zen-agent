@@ -17,9 +17,9 @@ import pytest
 from conftest import scripted_stream, text_stream
 
 from zenagent.acp.jsonrpc import RpcError
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.bootstrap import prepare
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.acp.agent import AcpAgent
 from zenagent.cli.acp.commands import (
     BLOCKED_SESSION_COMMANDS,
@@ -149,7 +149,7 @@ async def test_acp_slash_dispatch_and_blocked_guidance(app_env, tmp_path):
 
 
 async def test_acp_single_turn_goal_runs_to_completion(app_env, tmp_path):
-    from zenagent.app.goal import GoalLimits, GoalVerdict
+    from zenagent.app.goal.state import GoalLimits, GoalVerdict
 
     class TwoTurnVerifier:
         def __init__(self) -> None:

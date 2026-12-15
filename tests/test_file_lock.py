@@ -1,6 +1,6 @@
 import pytest
 
-from zenagent.app.file_lock import exclusive_lock, try_lock, unlock
+from zenagent.automations.file_lock import exclusive_lock, try_lock, unlock
 
 
 def test_try_lock_is_exclusive_and_unlock_releases(tmp_path):

@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from zenagent.app.chat import ChatController
-from zenagent.app.commands import AppServices, build_default_commands
+from zenagent.app.commands.registry import AppServices, build_default_commands
 from zenagent.app.models import ModelManager
-from zenagent.app.sessions import SessionManager
+from zenagent.app.sessions.manager import SessionManager
 from zenagent.cli.rpc import RpcServer, serialize_event
 from zenagent.events import AgentEvent, AssistantEvent
 from zenagent.types import (
@@ -494,7 +494,7 @@ async def test_prompt_runs_through_the_chat_controller(runtime_factory):
 
 
 def test_rpc_flags_forward_to_runtime_options(monkeypatch, tmp_path):
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime.core import Runtime
     from zenagent.cli import rpc as rpc_module
 
     captured: dict = {}
@@ -613,7 +613,7 @@ async def test_mutating_session_ops_are_rejected_while_a_run_is_active(
 
 def test_rpc_cli_starts_without_an_explicit_mode(monkeypatch):
     """`zen rpc` (the documented invocation) must build a gate, not crash."""
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime.core import Runtime
     from zenagent.cli import rpc as rpc_module
 
     captured: dict = {}
@@ -636,7 +636,7 @@ def test_rpc_cli_yes_resolves_to_zen_and_builds_the_guard_policy(
     monkeypatch, tmp_path
 ):
     """`--yes` maps to zen, and the guard flags reach the gate's policy."""
-    from zenagent.app.runtime import Runtime
+    from zenagent.app.runtime.core import Runtime
     from zenagent.cli import rpc as rpc_module
 
     captured: dict = {}
@@ -884,7 +884,7 @@ async def test_prompt_text_falls_back_to_the_final_message(runtime_factory):
 
 async def test_command_result_forwards_the_screen_target(runtime_factory):
     """Screen commands carry a payload (memory-edit's entry id) to the client."""
-    from zenagent.app.commands import CommandResult
+    from zenagent.app.commands.registry import CommandResult
 
     _runtime, server, writes, _queue = await build(runtime_factory)
 
@@ -2352,7 +2352,7 @@ async def test_command_request_reports_an_unknown_skill(runtime_factory):
 
 
 def test_serialize_event_marks_a_skill_turn():
-    from zenagent.app.skill_commands import render_skill_prompt
+    from zenagent.app.commands.skill import render_skill_prompt
     from zenagent.skills import Skill
 
     skill = Skill(
@@ -2713,7 +2713,7 @@ async def test_memory_state_answers_for_a_named_project(
     """The settings page lists every project, not just the open one."""
     monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
     from zenagent import settings
-    from zenagent.app import memory_switch
+    from zenagent.app.runtime import memory_switch
 
     settings.clear_cache()
     other = tmp_path / "other-project"

@@ -1,7 +1,7 @@
 # `zenagent/app/` 子包整理设计文档
 
 - **日期**：2026-12-15
-- **状态**：待审批
+- **状态**：已实现（2026-12-15）
 - **范围**：纯结构重构（零运行时行为变更）
 
 ## 1. 背景与动机
@@ -171,3 +171,9 @@ Runtime 核心装配、宿主集成、槽位管理与子系统接线：
 - 批量改写 import 与字符串路径所用的脚本/工具方式（AST / 正则 + 人工复核）。
 - 是否同步更新 `docs/architecture/` 下的架构图元数据（若 `check.sh` 或 `arch-gov` 门禁涉及，应一并保持一致）。
 - 分段验证命令组合（至少涵盖：`pytest` 全量单测、`tests/test_layering.py`、`scripts/check_shape.py`、`scripts/import_graph.py --runtime`、`scripts/check_dist.py`）。
+
+## 7. 实施记录（2026-12-15）
+
+- 实测 `zenagent/app/` 有 **75** 个 `.py`（不是 74 个）：`shell_parse.py` 未在 §4 的映射表中。它只被 `permissions.py` / `safety.py` 使用、是纯 stdlib 叶子，按「权限与安全留根目录」的原则留在 app 根。最终根目录 **28** 个 `.py`（含 `__init__.py`），新增 5 个子包 `__init__.py` 后全树 **76** 个（75 − 4 垫片 + 5 `__init__.py`）。
+- 实施时用一次性 AST/正则 codemod 完成改写：dotted 模块路径、`from zenagent.app import <module>`（保留 alias）、路径字符串、`pyproject.toml` mypy overrides、`docs/architecture/budget.json`、`scripts/check_dist.py`；living docs 同步，`CHANGELOG.md` 与 `docs/superpowers/**`、`docs/arch-gov/**`、`docs/reviews/**`、`docs/research/**`、`docs/public/**` 等历史快照保留当年路径。
+- 验证：`pytest -q` → 3973 passed；`ruff check .` → clean；`mypy zenagent` → Success（342 source files）；`scripts/check_shape.py` → ok；`scripts/import_graph.py --runtime` → cycles []。

@@ -20,10 +20,10 @@ import asyncio
 import time
 from pathlib import Path
 
-from zenagent.app.automation_due import effective_anchor
-from zenagent.app.automation_run import trash_run_sessions
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import (
+from zenagent.app.automation.run import trash_run_sessions
+from zenagent.automations.due import effective_anchor
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import (
     PERMISSIONS,
     THINKING_LEVELS,
     RunLog,

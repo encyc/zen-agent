@@ -107,7 +107,7 @@ _ARCHIVE_MODES = ("exclude", "include", "only")
 RECORD_VERSION = 1
 
 #: The file envelope line every session file opens with (the kernel owns the
-#: format; the side-channel vocabulary belongs to ``zenagent.app.records``).
+#: format; the side-channel vocabulary belongs to ``zenagent.app.sessions.records``).
 HEADER_TYPE = "session"
 
 
@@ -541,7 +541,7 @@ class Session:
 
         The kernel applies one rule it can justify without knowing any record
         kind: a record carrying a ``call_id`` follows the calls that still
-        exist. ``keep`` (:func:`zenagent.app.records.keep_for_rewrite`) is the
+        exist. ``keep`` (:func:`zenagent.app.sessions.records.keep_for_rewrite`) is the
         harness's own filter — which kinds travel is policy, and it lives next
         to the builders. ``None`` keeps every structurally valid record.
         """

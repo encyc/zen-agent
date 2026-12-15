@@ -217,7 +217,7 @@ ask 模式弹确认；auto 直接放行；非交互 ask 拒绝并提示 `--allow
   `zenagent/app/modes.py`（`resolve_mode`/`mode_prompt_note`）、`READ_ONLY_TOOLS`、`dangerous_command_reason`
 - 风险模型：`zenagent/app/safety.py`（`GuardPolicy`、`Verdict`、`classify_write_path`、
   `destructive_command_reason`）
-- 快照与恢复：`zenagent/app/journal.py`（`SnapshotJournal`）、`zenagent/app/restore.py`
+- 快照与恢复：`zenagent/app/sessions/journal.py`（`SnapshotJournal`）、`zenagent/app/commands/restore.py`
   （`/restore` 命令核心）、`zenagent/project.py::project_backups_dir`
 - 对应测试：`tests/test_safety.py`、`test_journal.py`、`test_restore.py`
 - 校验：`zenagent/agent/validate.py::validate_arguments`

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from zenagent import settings
-from zenagent.app.plugin_wiring import assemble_plugins
+from zenagent.app.runtime.plugin_wiring import assemble_plugins
 from zenagent.mcp.config import McpServerConfig
 from zenagent.plugins import discovery
 from zenagent.plugins.state import set_credentials, set_enabled

@@ -58,7 +58,7 @@ re-export 是懒加载（PEP 562），import 一个叶子模块不会拉起整�
 - usage 聚合曾抄了 4 份（`views.usage_total` + rpc/render/main 各一），现在只此一份。
 - slash 命令补全曾有一张与注册表平行的静态表（往注册表加命令，REPL 补全静默缺失），
   现在 `completion.slash_commands(registry)` 直接从活注册表派生。
-- **四个前端（REPL/headless/Textual TUI/JSONL RPC）的装配仪式收敛为 `app/bootstrap.py::prepare`**。
+- **四个前端（REPL/headless/Textual TUI/JSONL RPC）的装配仪式收敛为 `app/runtime/bootstrap.py::prepare`**。
   历史上它复制了 4 份且已漂移过一次（只有 RPC 转发了 `read_only`）；现在 broker 与 runtime
   读同一个 `RuntimeOptions`，参数化测试钉死每个模式都透传。
 - 子代理从 `tools/` 与 `agent/` 中独立为顶层包 `zenagent/subagent/`（策略、看门狗、worktree 隔离、存储、注册表、运行时与工具面），通过 `BackgroundResultSource` 协议与 `agent/` 解耦。
@@ -165,7 +165,7 @@ agent_end 事件
 | `zenagent/agent/validate.py` | 参数 schema 校验 | `validate_arguments` |
 | `zenagent/agent/session.py` | JSONL 会话持久化 | `Session`、`latest_session`、`truncate_last_turn` |
 | `zenagent/tools/` | 内置工具 | `base_tools(ask_tool)` = `read_file`/`write_file`/`edit_file`/`list_dir`/`bash`/`ask`/`glob`/`grep`/`web_search`/`fetch`（ask 每 Runtime 一份，handler 挂在 `runtime.ask_handler`）；`Runtime` 另外注入 `todo`/`subagent`/`subagent_control`/`memory`/`checkpoint`/`lsp`/`github`/skills/MCP，以及按项目根构造的三个跨会话检索工具 `list_sessions`/`search_sessions`/`read_session`（`base_tools(session_root=runtime.root)`） |
-| `zenagent/app/` | UI 无关的应用层 | `Runtime`、`ChatController`、`CommandRegistry`、`SessionManager`、`PermissionGate`/`PermissionBroker`、`RunStatus`、`records`、`RunLedger`/`run_wiring`（运行账本）、`SessionLease`（单 writer 租约）、`AgentProfile`（运行时装配身份）、`ApprovalRouter`（审批关联）、`SlotRegistry`（常驻槽位的容量/LRU/激活路由/回收）、`automation_schedule`/`automation_store`/`automation_due`（定时任务的定义、存储与到期判定）、`automation_run`（单轮执行与会话）、`automation_migrate`（v1 迁移）、`bootstrap.prepare`（四前端唯一装配序列） |
+| `zenagent/app/` | UI 无关的应用层（5 个子包） | `commands/`：`CommandRegistry`、slash 命令与参数补全；`goal/`：`GoalController`、`GoalRunner`、验证器；`automation/`：单轮执行与 v1 迁移；`runtime/`：`Runtime`、`RuntimeOptions`、`bootstrap.prepare`、`AgentProfile`、`SlotRegistry` 与装配接线；`sessions/`：`SessionManager`、`SessionLease`、`SessionMeta`、`records`、`RunLedger`/`run_wiring`、`journal`、`title`。根目录保留 `ChatController`、`views`、`PermissionGate`/`PermissionBroker`、`safety`、`ApprovalRouter` 等。定时任务的定义/存储/到期判定在顶层 `zenagent/automations/`。 |
 | `zenagent/cli/` | 所有交互面 | `main`、`repl`、`rpc`、`tui` |
 | `zenagent/mcp/` | MCP 客户端与生命周期（不 import `agent` 运行时，只用 `agent.protocol` 的工具词汇） | `McpClient`、`StdioTransport`、`HttpTransport`、`McpManager` |
 | `zenagent/skills.py` / `templates.py` | 文件即扩展 | `discover_skills`、`build_skill_tool`、`expand` |
@@ -178,7 +178,7 @@ agent_end 事件
 - 分层与依赖：`pyproject.toml` 无第三方依赖（除 httpx），可 `grep -rn "^from zenagent" zenagent | sort` 查看依赖方向
 - 一次 run：`zenagent/agent/loop.py::agent_loop`
 - 事件定义：`zenagent/events.py`
-- 前端装配：`zenagent/app/bootstrap.py::prepare`（各前端，含 ACP，唯一入口）
+- 前端装配：`zenagent/app/runtime/bootstrap.py::prepare`（各前端，含 ACP，唯一入口）
 - 线协议：`zenagent/cli/rpc/`（权威）↔ `desktop/src/rpc/types.ts`（`REQUEST_KINDS`），契约测试 `tests/test_rpc_contract.py` 双向钉住
 - 结构预算：`scripts/check_shape.py` + `docs/architecture/budget.json`（类/函数/导出/环四把尺子，只许降）
 - 对应测试：`tests/test_loop.py`、`tests/test_agent_class.py`、`tests/test_events.py`
@@ -205,4 +205,3 @@ agent_end 事件
 2. **CHANGELOG 必写架构图小节**：每个版本的条目必须包含对本图的增（新节点/边）、删（移除的节点/边）、改（节点职责、分组、连线语义变化）说明，引用节点 id（图内 `data-node`）。
 3. **节点的 tooltip 是文件的索引**：full 版每个节点合并了若干实现文件；新增文件先归入既有节点，只有形成新的架构职责才升格为新节点。
 4. 边只表达**调用 / 数据流向**；"某模块被谁装配"这类静态事实写在节点 tooltip，不画线，避免 spaghetti。
-

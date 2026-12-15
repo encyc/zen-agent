@@ -13,10 +13,10 @@ from dataclasses import replace
 from pathlib import Path
 
 from zenagent.acp.connection import Connection
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.bootstrap import prepare
 from zenagent.app.modes import resolve_mode
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.acp.agent import AcpAgent
 from zenagent.cli.flags import add_runtime_flags
 

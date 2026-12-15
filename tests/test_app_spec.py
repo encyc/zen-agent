@@ -1,7 +1,7 @@
 import pytest
 
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.app_spec import ZenAppSpec, load_app_spec, resolve_app_spec
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.app_spec import ZenAppSpec, load_app_spec, resolve_app_spec
 
 
 def test_app_spec_validates_invariants():
@@ -44,7 +44,7 @@ def test_resolve_app_spec_never_hijacks_without_explicit_selector(monkeypatch):
         called.append(kwargs)
         return []
 
-    monkeypatch.setattr("zenagent.app.app_spec.entry_points", _boom_eps)
+    monkeypatch.setattr("zenagent.app.runtime.app_spec.entry_points", _boom_eps)
     assert resolve_app_spec(explicit=None, cli_app=None, env={}) is None
     assert called == []
 
@@ -60,7 +60,7 @@ def test_resolve_app_spec_precedence_and_entry_point_factory(monkeypatch):
             return lambda: ep_spec
 
     monkeypatch.setattr(
-        "zenagent.app.app_spec.entry_points", lambda *, group: [_FakeEP()]
+        "zenagent.app.runtime.app_spec.entry_points", lambda *, group: [_FakeEP()]
     )
     assert (
         resolve_app_spec(
@@ -82,7 +82,7 @@ def test_empty_app_selector_is_refused_before_any_entry_point_scan(monkeypatch):
     """
     called = []
     monkeypatch.setattr(
-        "zenagent.app.app_spec.entry_points", lambda **kw: called.append(kw) or []
+        "zenagent.app.runtime.app_spec.entry_points", lambda **kw: called.append(kw) or []
     )
     for empty in ("", "   "):
         with pytest.raises(LookupError, match="non-empty"):

@@ -20,9 +20,9 @@ from zenagent.cli.rpc.server import RpcServer
 from zenagent.project import project_key
 
 if TYPE_CHECKING:
-    from zenagent.app.bootstrap import PreparedFrontend
     from zenagent.app.permissions import PermissionBroker
-    from zenagent.app.runtime import Runtime, RuntimeOptions
+    from zenagent.app.runtime.bootstrap import PreparedFrontend
+    from zenagent.app.runtime.core import Runtime, RuntimeOptions
 
 #: Matches ``RpcServer``'s default approval timeout.
 DEFAULT_APPROVAL_TIMEOUT_S = 120.0

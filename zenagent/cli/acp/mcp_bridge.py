@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import sys
 
-from zenagent.app.plugin_wiring import start_mcp
+from zenagent.app.runtime.plugin_wiring import start_mcp
 from zenagent.mcp.schema import McpServerConfig
 
 __all__ = ["attach_session_mcp", "parse_acp_mcp_servers"]

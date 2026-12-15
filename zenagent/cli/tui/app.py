@@ -20,10 +20,10 @@ from textual.app import App
 from textual.containers import Horizontal, Vertical
 
 from zenagent.app.appearance import APPEARANCES, resolve_theme
-from zenagent.app.bootstrap import adopt_frontend_stack
 from zenagent.app.chat import ChatController
-from zenagent.app.commands import AppServices, CommandRegistry
-from zenagent.app.runtime import Runtime
+from zenagent.app.commands.registry import AppServices, CommandRegistry
+from zenagent.app.runtime.bootstrap import adopt_frontend_stack
+from zenagent.app.runtime.core import Runtime
 from zenagent.app.views import RunStatus
 from zenagent.cli.tui import palette
 from zenagent.cli.tui.app_parts.appearance import AppearanceMixin

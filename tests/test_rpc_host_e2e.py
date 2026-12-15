@@ -11,9 +11,9 @@ import pytest
 
 from zenagent import project
 from zenagent.agent.session import Session
-from zenagent.app.agent_profile import AgentProfile
-from zenagent.app.bootstrap import prepare
-from zenagent.app.runtime import RuntimeOptions
+from zenagent.app.runtime.agent_profile import AgentProfile
+from zenagent.app.runtime.bootstrap import prepare
+from zenagent.app.runtime.core import RuntimeOptions
 from zenagent.cli.rpc.host import RpcHost
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.config import UserConfig
@@ -61,8 +61,8 @@ def _collect(writes: list[dict]):
 async def host(monkeypatch, tmp_path):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
     for target in (
-        "zenagent.app.runtime_assembly.load_user_config",
-        "zenagent.app.runtime_assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
+        "zenagent.app.runtime.assembly.load_user_config",
     ):
         monkeypatch.setattr(
             target,

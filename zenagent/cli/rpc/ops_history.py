@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import asyncio
 
-from zenagent.app.metrics import default_metrics_path, load_metrics_history
-from zenagent.app.rewind import list_branches
+from zenagent.app.commands.rewind import list_branches
+from zenagent.app.sessions.metrics import default_metrics_path, load_metrics_history
 
 __all__ = ["dispatch_history_op"]
 

@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import pytest
 
 from zenagent import settings
-from zenagent.app.runtime_types import RuntimeOptions
-from zenagent.app.skills_recompose import desktop_charts_enabled, recompose
+from zenagent.app.runtime.skills_recompose import desktop_charts_enabled, recompose
+from zenagent.app.runtime.types import RuntimeOptions
 from zenagent.cli.rpc.ops_config import ConfigOps, _handle_prefs
 
 

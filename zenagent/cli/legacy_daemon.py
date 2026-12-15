@@ -15,7 +15,7 @@ __all__ = ["farewell"]
 
 
 def farewell() -> int:
-    from zenagent.app.automation_migrate import (
+    from zenagent.app.automation.migrate import (
         legacy_units,
         migrate_v1,
         needs_migration,

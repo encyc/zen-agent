@@ -10,15 +10,16 @@ from pathlib import Path
 
 from zenagent.agent.background_result import subscribe_all_finish_hooks
 from zenagent.agent.session import Session
-from zenagent.app import compaction_chat, goal_chat
+from zenagent.app import compaction_chat
 from zenagent.app.attachments_state import Attachments
-from zenagent.app.compact import should_auto_compact
+from zenagent.app.commands.compact import should_auto_compact
 from zenagent.app.context import build_context_report
 from zenagent.app.error_notice import bug_notice, run_error_notice
 from zenagent.app.git import git_status
+from zenagent.app.goal import chat as goal_chat
 from zenagent.app.pending import PendingItem, PendingQueue, sync_mirror_lanes
 from zenagent.app.retry import prepare_retry
-from zenagent.app.runtime import Runtime
+from zenagent.app.runtime.core import Runtime
 from zenagent.app.subagent_tracker import SubagentTracker
 from zenagent.app.support import (
     cache_hit_ratio,

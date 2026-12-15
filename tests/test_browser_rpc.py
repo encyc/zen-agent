@@ -11,8 +11,11 @@ from typing import Any
 import pytest
 
 from zenagent import settings
-from zenagent.app.browser_wiring import PLAYWRIGHT_MCP_TIMEOUT_S, prepare_browser_claim
-from zenagent.app.plugin_wiring import _bind_stdio_cwd
+from zenagent.app.runtime.browser_wiring import (
+    PLAYWRIGHT_MCP_TIMEOUT_S,
+    prepare_browser_claim,
+)
+from zenagent.app.runtime.plugin_wiring import _bind_stdio_cwd
 from zenagent.cli.rpc import reqlog
 from zenagent.cli.rpc.host import SESSION_ADDRESSED_KINDS, RpcHost
 from zenagent.cli.rpc.ops_browser import BROWSER_OPS
@@ -45,7 +48,7 @@ def test_claim_respects_flag_pref_and_missing_chrome(
 
     # 3. Desktop flag on, pref on, Chrome missing: do NOT inject endpoint; expose unavailable state.
     settings.set_pref("builtin_browser", True)
-    monkeypatch.setattr("zenagent.app.browser_wiring.find_browser_executable", lambda: None)
+    monkeypatch.setattr("zenagent.app.runtime.browser_wiring.find_browser_executable", lambda: None)
     out_cfg, host = prepare_browser_claim(rt_desk, configs)  # type: ignore[arg-type]
     assert host is not None
     assert host.claimed_server is None
@@ -56,7 +59,7 @@ def test_claim_respects_flag_pref_and_missing_chrome(
     # 4. Chrome found: injects PLAYWRIGHT_MCP_CDP_ENDPOINT on loopback port.
     fake_exe = tmp_path / "chrome"
     fake_exe.write_text("#!/bin/sh\n", encoding="utf-8")
-    monkeypatch.setattr("zenagent.app.browser_wiring.find_browser_executable", lambda: fake_exe)
+    monkeypatch.setattr("zenagent.app.runtime.browser_wiring.find_browser_executable", lambda: fake_exe)
     out_cfg, host = prepare_browser_claim(rt_desk, configs)  # type: ignore[arg-type]
     assert host is not None
     assert host.claimed_server == "playwright"

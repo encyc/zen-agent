@@ -4,16 +4,16 @@ import time
 
 from conftest import sequenced_stream
 
-from zenagent.app.automation_due import due_tasks
-from zenagent.app.automation_run import (
+from zenagent.app.automation.run import (
     RunSetupError,
     dispatch_run,
     run_headless,
     set_live_runner,
 )
-from zenagent.app.automation_schedule import Schedule
-from zenagent.app.automation_store import RunLog, Task, TaskStore, new_task_id
-from zenagent.app.records import session_origin
+from zenagent.app.sessions.records import session_origin
+from zenagent.automations.due import due_tasks
+from zenagent.automations.schedule import Schedule
+from zenagent.automations.store import RunLog, Task, TaskStore, new_task_id
 
 
 def _task(project, **changes) -> Task:
@@ -33,7 +33,7 @@ def _fake_prepare(stream):
     """A prepare seam that drives the real bootstrap off the fake stream."""
 
     async def prepare(options, **kwargs):
-        from zenagent.app.bootstrap import prepare as bootstrap_prepare
+        from zenagent.app.runtime.bootstrap import prepare as bootstrap_prepare
 
         kwargs["stream_fn"] = stream
         return await bootstrap_prepare(options, **kwargs)
@@ -49,7 +49,7 @@ async def test_run_headless_writes_a_session_a_row_and_updates_the_task(
     task = _task(project)
     TaskStore().add(task)
     monkeypatch.setattr(
-        "zenagent.app.automation_run._prepare_headless",
+        "zenagent.app.automation.run._prepare_headless",
         _fake_prepare(sequenced_stream(["无头结论"])),
     )
     row = await run_headless(task)
@@ -80,7 +80,7 @@ async def test_a_live_runner_hook_replaces_the_headless_run(
     TaskStore().add(task)
 
     async def hook(t):
-        from zenagent.app.automation_store import new_run_id
+        from zenagent.automations.store import new_run_id
 
         assert t.id == task.id
         from dataclasses import replace
@@ -95,7 +95,7 @@ async def test_a_live_runner_hook_replaces_the_headless_run(
         calls.append("prepare")
         raise AssertionError("the headless bootstrap must not run")
 
-    monkeypatch.setattr("zenagent.app.automation_run._prepare_headless", _boom)
+    monkeypatch.setattr("zenagent.app.automation.run._prepare_headless", _boom)
     try:
         row = await dispatch_run(task)
         assert row.trigger == "manual"
@@ -112,7 +112,7 @@ async def test_a_live_runner_hook_replaces_the_headless_run(
 
 
 def _task_row(task):
-    from zenagent.app.automation_store import RunRecord
+    from zenagent.automations.store import RunRecord
 
     return RunRecord(
         run_id="r_hook",
@@ -137,7 +137,7 @@ async def test_a_headless_run_moves_the_anchor_so_the_scheduler_waits(
     task = _task(project)
     TaskStore().add(task)
     monkeypatch.setattr(
-        "zenagent.app.automation_run._prepare_headless",
+        "zenagent.app.automation.run._prepare_headless",
         _fake_prepare(sequenced_stream(["无头结论"])),
     )
     await run_headless(task)
@@ -163,7 +163,7 @@ async def test_a_headless_round_starts_on_the_bootstrapped_chat_controller(
     project.mkdir()
     task = _task(project)
     TaskStore().add(task)
-    from zenagent.app import bootstrap
+    from zenagent.app.runtime import bootstrap
 
     real = bootstrap.prepare
     seen: dict = {}
@@ -186,7 +186,7 @@ async def test_read_only_automation_headless_refuses_writes_through_real_prepare
     """A read-only task must keep gate.read_only=True and refuse write_file."""
     from conftest import scripted_stream
 
-    from zenagent.app import bootstrap
+    from zenagent.app.runtime import bootstrap
 
     project = tmp_path / "proj"
     project.mkdir()
@@ -229,7 +229,7 @@ async def test_automation_headless_setup_failure_leaves_no_running_row(
     async def _boom(options, **kwargs):
         raise RuntimeError("missing API key")
 
-    monkeypatch.setattr("zenagent.app.automation_run._prepare_headless", _boom)
+    monkeypatch.setattr("zenagent.app.automation.run._prepare_headless", _boom)
     try:
         await run_headless(task)
         raise AssertionError("expected RuntimeError")
@@ -252,7 +252,7 @@ def test_automations_cli_run_catches_setup_error(tmp_path, monkeypatch, app_env,
     async def _boom(options, **kwargs):
         raise RuntimeError("missing API key")
 
-    monkeypatch.setattr("zenagent.app.automation_run._prepare_headless", _boom)
+    monkeypatch.setattr("zenagent.app.automation.run._prepare_headless", _boom)
     rc = automations_main(["run", task.id])
     assert rc == 1
     captured = capsys.readouterr()

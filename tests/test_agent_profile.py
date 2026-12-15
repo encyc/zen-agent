@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from zenagent.app.agent_profile import AgentProfile
+from zenagent.app.runtime.agent_profile import AgentProfile
 
 
 def test_profile_builds_a_run_scope():

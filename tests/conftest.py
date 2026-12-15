@@ -14,7 +14,7 @@ def app_env(tmp_path, monkeypatch):
     monkeypatch.delenv("ZAI_CODING_CN_API_KEY", raising=False)
     monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     monkeypatch.setattr(
-        "zenagent.app.runtime_assembly.load_user_config", lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash")
+        "zenagent.app.runtime.assembly.load_user_config", lambda *args, **kwargs: UserConfig(default_model="deepseek/deepseek-flash")
     )
     monkeypatch.setattr(
         "zenagent.agent.session.sessions_dir",
@@ -43,7 +43,7 @@ def isolated_mcp_boot_config(monkeypatch):
     semantics (layering, the project trust gate) stay available to tests that
     assert on them, and an explicit ``--mcp-file`` still reads that file.
     """
-    from zenagent.app import plugin_wiring
+    from zenagent.app.runtime import plugin_wiring
     from zenagent.mcp.config import load_mcp_config as real
 
     def boot_config(path=None, *, cwd=None):
@@ -174,8 +174,8 @@ async def runtime_factory(app_env):
     """
     from dataclasses import replace
 
-    from zenagent.app.agent_profile import AgentProfile
-    from zenagent.app.runtime import Runtime, RuntimeOptions
+    from zenagent.app.runtime.agent_profile import AgentProfile
+    from zenagent.app.runtime.core import Runtime, RuntimeOptions
 
     created = []
     profile_keys = {
@@ -253,9 +253,9 @@ async def session_runtime(runtime_factory, app_env):
 async def services(session_runtime):
     """The container build_default_commands expects."""
     from zenagent.app.chat import ChatController
-    from zenagent.app.commands import AppServices
+    from zenagent.app.commands.registry import AppServices
     from zenagent.app.models import ModelManager
-    from zenagent.app.sessions import SessionManager
+    from zenagent.app.sessions.manager import SessionManager
 
     runtime = session_runtime
     return AppServices(
@@ -527,7 +527,7 @@ def prepared_runtime(runtime_factory):
         runtime = await make(hang=hang, fail=fail, root=root)
         # The automation daemon relies on the project run ledger, which the app
         # assembly attaches — `Runtime.bootstrap` alone does not.
-        from zenagent.app.run_wiring import attach_run_recorder
+        from zenagent.app.runtime.run_wiring import attach_run_recorder
 
         attach_run_recorder(runtime)
         return runtime, ChatController(runtime)

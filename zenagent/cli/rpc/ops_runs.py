@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from zenagent.app.runs import RunLedger, RunRecord
+from zenagent.app.sessions.runs import RunLedger, RunRecord
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 from zenagent.project import find_project_root, project_dir
 

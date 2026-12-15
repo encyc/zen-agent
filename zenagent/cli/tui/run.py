@@ -2,12 +2,12 @@
 
 Owns the interactive session: attach the prepared view stack to the app,
 route tool approvals through the broker, and surface the exit summary. The
-frontend-neutral assembly lives in :mod:`zenagent.app.bootstrap`.
+frontend-neutral assembly lives in :mod:`zenagent.app.runtime.bootstrap`.
 """
 
 from __future__ import annotations
 
-from zenagent.app.bootstrap import PreparedFrontend
+from zenagent.app.runtime.bootstrap import PreparedFrontend
 from zenagent.cli.tui.app import ZenAgentApp
 
 __all__ = ["run_tui_session"]

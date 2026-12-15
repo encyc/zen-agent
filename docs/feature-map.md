@@ -31,10 +31,10 @@
 
 | 功能 | 源码 | 测试 | 文档 |
 |---|---|---|---|
-| 11 个内置工具 + `todo`/`task`/`ask`/`wait`/`checkpoint`/`rewind`/`lsp` + `github`（条件） + 工具内核（审批档/结果预算/分页/超时/循环守卫/hidden 注册表） | `tools/{fs,bash,search,todo,task,ask,wait,lsp,github}.py`、`tools/web/`、`app/rewind.py`、`agent/{result_budget,timeouts,registry}.py`、`providers/limits.py` | `test_tools_*.py`、`test_rewind.py`、`test_result_budget.py`、`test_todo.py`、`test_timeouts.py`、`test_provider_limits.py`、`test_tool_registry.py` | [工具与权限](guide/tools-permissions.md) |
+| 11 个内置工具 + `todo`/`task`/`ask`/`wait`/`checkpoint`/`rewind`/`lsp` + `github`（条件） + 工具内核（审批档/结果预算/分页/超时/循环守卫/hidden 注册表） | `tools/{fs,bash,search,todo,task,ask,wait,lsp,github}.py`、`tools/web/`、`app/commands/rewind.py`、`agent/{result_budget,timeouts,registry}.py`、`providers/limits.py` | `test_tools_*.py`、`test_rewind.py`、`test_result_budget.py`、`test_todo.py`、`test_timeouts.py`、`test_provider_limits.py`、`test_tool_registry.py` | [工具与权限](guide/tools-permissions.md) |
 | 权限门（deny/allow/read-only/危险命令） | `app/permissions.py` | `test_permissions.py` | 同上 |
 | 风险判定与路径围栏（workspace / protected / destructive） | `app/safety.py`、`app/permissions.py::assess` | `test_safety.py`、`test_permissions.py` | 同上 |
-| 写入快照与 `/restore` | `app/journal.py`、`app/restore.py`、`project.py::project_backups_dir` | `test_journal.py`、`test_restore.py` | 同上 |
+| 写入快照与 `/restore` | `app/sessions/journal.py`、`app/commands/restore.py`、`project.py::project_backups_dir` | `test_journal.py`、`test_restore.py` | 同上 |
 | 运行模式 plan/ask/auto | `app/modes.py`、`app/permissions.py` | `test_modes.py` | 同上 |
 | 交互审批（TUI 弹窗/超时/会话授权） | `app/permissions.py::PermissionBroker`、`cli/tui/screens/modals.py::ToolApproval` | `test_app_permissions.py`、`test_tui_approval.py` | 同上 |
 | 参数校验 | `agent/validate.py` | `test_validate.py` | [工具内核](internals/tools-internals.md) |
@@ -44,7 +44,7 @@
 | 功能 | 源码 | 测试 | 文档 |
 |---|---|---|---|
 | 请求前整轮裁剪 | `config.py::naive_overflow_prune` + `ContextGuard` | `test_compact.py` | [上下文管理](internals/context-compaction.md) |
-| 轮末总结压缩 | `app/compact.py` | `test_compact.py` | 同上 |
+| 轮末总结压缩 | `app/commands/compact.py` | `test_compact.py` | 同上 |
 | AGENTS.md 上下文文件 | `context_files.py` | `test_context_files.py` | 同上 |
 
 ## 5. 持久化与可观测性
@@ -52,8 +52,8 @@
 | 功能 | 源码 | 测试 | 文档 |
 |---|---|---|---|
 | 会话、恢复、fork/import/undo | `agent/session.py`、`cli/repl.py` | `test_session.py` | [会话](guide/sessions.md) |
-| 项目作用域（根/key/布局/legacy/adopt） | `project.py`、`agent/session.py`、`app/sessions.py` | `test_project.py`、`test_project_scoping.py` | [项目作用域](guide/projects.md) |
-| 会话显示名（brief/rename sidecar） | `agent/session.py`、`app/sessions.py` | `test_session.py`、`test_app_sessions.py` | 同上 |
+| 项目作用域（根/key/布局/legacy/adopt） | `project.py`、`agent/session.py`、`app/sessions/manager.py` | `test_project.py`、`test_project_scoping.py` | [项目作用域](guide/projects.md) |
+| 会话显示名（brief/rename sidecar） | `agent/session.py`、`app/sessions/manager.py` | `test_session.py`、`test_app_sessions.py` | 同上 |
 | trace | `trace.py` | `test_trace.py` | 同上 |
 | run 指标 | `telemetry.py` | `test_telemetry.py` | 同上 |
 | 崩溃日志/诊断 | `crash.py`、`cli/doctor.py` | `test_crash.py`、`test_doctor.py` | 同上 |
@@ -70,11 +70,11 @@
 | 待发区与插话：输入框上方排队/插话 band、点击/Ctrl+S 升格、滞留插话续跑、跨会话丢弃 | `app/{views,chat}.py`、`cli/tui/widgets/pending_band.py`、`cli/tui/app.py`、`agent/agent.py` | `test_app_pending.py`、`test_tui_pending_band.py`、`test_tui_controls.py` | [TUI](guide/tui.md) |
 | 模型/会话选择器、命令面板 | `screens/modals.py` | `test_tui_pickers.py` | 同上 |
 | 工作面板侧栏（Todo/Subagent/Jobs）+ 后台活提示条 | `widgets/{sidebar,work_strip}.py`、`app.py` | `test_tui_sidebar.py`、`test_tui_layout.py` | [TUI](guide/tui.md) |
-| 目标（goal）：`/goal`、自动续跑、check/model verifier、预算/阻塞、GoalHud/侧栏 | `app/{goal,goal_verifier,chat}.py`、`cli/tui/widgets/goal_hud.py` | `test_goal*.py`、`test_tui_goal.py` | [命令](guide/commands.md) · [TUI](guide/tui.md) |
+| 目标（goal）：`/goal`、自动续跑、check/model verifier、预算/阻塞、GoalHud/侧栏 | `app/goal/{state,verifier,chat}.py`、`cli/tui/widgets/goal_hud.py` | `test_goal*.py`、`test_tui_goal.py` | [命令](guide/commands.md) · [TUI](guide/tui.md) |
 | todo 只读浮层（HUD/侧栏点击、命令面板入口） | `screens/todo_list.py`、`widgets/todo_hud.py` | `test_tui_todo.py` | 同上 |
 | 工作面板打磨：拖拽调宽、ctx 组成（条+浮层）、job 日志浮层、todo 全量内联、语义色板 | `widgets/{sidebar,sidebar_resize}.py`、`screens/{context_breakdown,job_log,todo_list}.py`、`palette.py`、`app/context.py` | `test_tui_{sidebar_resize,context,job_log,palette}.py`、`test_app_context.py` | [TUI](guide/tui.md) |
 | 外观与主题：dark/light/auto、统一色彩 token、TUI 双 Textual 主题 + REPL 派生、即时切换 | `app/appearance.py`、`cli/tui/app_theme.py`、`cli/tui/{palette.py,theme.tcss}`、`cli/theme.py` | `test_appearance.py`、`test_tui_{app_theme,theme_css,palette}.py`、`test_theme.py` | [TUI](guide/tui.md) |
-| 界面语言（i18n）：en/zh catalog、`/lang`/`--lang`/设置面板、TUI+REPL+命令描述翻译、CJK 宽度 | `i18n/{__init__,en,zh}.py`、`cli/tui/{app.py,labels.py,textutil.py}`、`app/{commands,slash_args}.py`、`cli/{repl,completion}.py` | `test_i18n.py`、`test_i18n_tui.py`、`test_i18n_app.py`、`test_completion.py` | [i18n](guide/i18n.md) |
+| 界面语言（i18n）：en/zh catalog、`/lang`/`--lang`/设置面板、TUI+REPL+命令描述翻译、CJK 宽度 | `i18n/{__init__,en,zh}.py`、`cli/tui/{app.py,labels.py,textutil.py}`、`app/commands/{registry,slash_args}.py`、`cli/{repl,completion}.py` | `test_i18n.py`、`test_i18n_tui.py`、`test_i18n_app.py`、`test_completion.py` | [i18n](guide/i18n.md) |
 | 子代理转录：sidecar 持久化 + 只读查看 + 实时行推送（桌面）+ resume 回看；后台 run 可被 `subagent_control(action="kill")` / `/subagents kill` 按 id 停止 | `zenagent/subagent/{store,registry,tools,runtime,policy,watchdog,worktree}.py`、`app/chat.py`、`app/subagent_tracker.py`、`cli/tui/{widgets/subagent_banner.py,app.py}`、`cli/rpc/ops_session.py`、`desktop/src/state/{subagentLive.ts,subagentPage.ts}` | `test_subagent_store.py`、`test_subagent_dispatch.py`、`test_subagent_tools.py`、`test_app_chat.py`、`test_subagent_stream.py`、`test_rpc_v2.py`、`test_tui_subagent_view.py`、`test_tui_subagent_resume.py`、`desktop/tests/{subagentLive,subagentPage}.test.ts` | 同上 |
 | 会话操作（new/fork/delete/export/rename） | `screens/modals.py::SessionPicker`、`cli/tui/app.py` | `test_tui_sessions.py` | 同上 |
 | 收尾（窄屏/退出摘要） | `widgets/status_band.py`、`app.py` | `test_tui_polish.py` | 同上 |
@@ -85,16 +85,16 @@
 | 功能 | 源码 | 测试 | 文档 |
 |---|---|---|---|
 | 参数解析 / headless / 子命令 | `cli/main.py` | `test_cli.py` | [CLI](guide/cli.md) |
-| REPL 与斜杠命令（Runtime 装配 + 共享注册表 + 文本降级） | `cli/repl.py`、`app/commands.py` | `test_repl_logic.py`、`test_repl_commands.py` | [CLI](guide/cli.md) |
-| 前端共享运行选项（thinking/trace/metrics/auto-compact/api-key/tools） | `app/runtime.py::RuntimeOptions` | `test_app_runtime.py` | [TUI](guide/tui.md)、[RPC](guide/rpc-sdk.md) |
+| REPL 与斜杠命令（Runtime 装配 + 共享注册表 + 文本降级） | `cli/repl.py`、`app/commands/registry.py` | `test_repl_logic.py`、`test_repl_commands.py` | [CLI](guide/cli.md) |
+| 前端共享运行选项（thinking/trace/metrics/auto-compact/api-key/tools） | `app/runtime/core.py::RuntimeOptions` | `test_app_runtime.py` | [TUI](guide/tui.md)、[RPC](guide/rpc-sdk.md) |
 | 流式渲染 / diff / 状态行 | `cli/render.py` | `test_render.py` | — |
-| 补全（命令 + 参数值） | `cli/completion.py`、`app/slash_args.py` | `test_completion.py`、`test_slash_args.py` | [CLI](guide/cli.md) |
+| 补全（命令 + 参数值） | `cli/completion.py`、`app/commands/slash_args.py` | `test_completion.py`、`test_slash_args.py` | [CLI](guide/cli.md) |
 | TUI 提示/选择器（值补全 + mode/thinking picker） | `cli/tui/app.py`、`widgets/command_hints.py`、`screens/modals.py::ChoicePicker` | `test_tui_usability.py` | [TUI](guide/tui.md) |
 | 图片输入 | `attachments.py` | `test_images.py` | — |
 | 主题 / 键位 | `cli/theme.py`、`cli/keybindings.py` | `test_theme.py` | — |
-| 会话链接（`/urls`、`/copy <n>`、`/open <n>`） | `app/links.py`、`app/commands.py` | `test_app_links.py`、`test_app_commands.py`、`test_tui_links.py` | — |
+| 会话链接（`/urls`、`/copy <n>`、`/open <n>`） | `app/links.py`、`app/commands/registry.py` | `test_app_links.py`、`test_app_commands.py`、`test_tui_links.py` | — |
 
-REPL/TUI 共用同一份命令表（`app/commands.py`，54 条），REPL 额外支持 legacy 主题名：
+REPL/TUI 共用同一份命令表（`app/commands/registry.py`，54 条），REPL 额外支持 legacy 主题名：
 `/help /exit /quit /clear /model /thinking /mode /session /sessions /rename /fork /import /undo /restore /retry /tools /compact /image /images /skills /mcp /reload /theme /lang /hotkeys /pin /new /settings /search /doctor /jobs /copy /urls /open /btw /shake /handoff /add-dir /remove-dir /dirs /fresh /trace /export /usage /context /plan-review /todo /goal /runs /worktrees /limits /secrets /plugins /memory`。
 
 REPL 的 screen 类命令（picker/浮层）由 `render_command_result` 渲染成文本，不再静默无输出。
@@ -143,7 +143,7 @@ TUI 的侧栏（todo/subagent/jobs/context）、job 日志浮层、子代理转�
 | JSON-RPC / stdio / HTTP(JSON+SSE) | `mcp/client.py` | `test_mcp_client.py` | [MCP](guide/mcp.md) |
 | 配置解析 | `mcp/config.py` | `test_mcp_client.py` | 同上 |
 | 生命周期 / 迟到重连 / 热替换 | `mcp/manager.py` | `test_mcp_manager.py` | [MCP 内核](internals/mcp-internals.md) |
-| 内置浏览器（桌面端 Playwright 右侧栏镜像与接管） | `zenagent/browser/`、`app/browser_wiring.py`、`cli/rpc/ops_browser.py`、`desktop/src/ui/rightbar/BrowserPanel.tsx` | `test_browser_{core,host,rpc}.py`、`desktop/tests/browser*.test.ts`、`desktop/e2e/browser-panel.spec.ts` | [MCP](guide/mcp.md) |
+| 内置浏览器（桌面端 Playwright 右侧栏镜像与接管） | `zenagent/browser/`、`app/runtime/browser_wiring.py`、`cli/rpc/ops_browser.py`、`desktop/src/ui/rightbar/BrowserPanel.tsx` | `test_browser_{core,host,rpc}.py`、`desktop/tests/browser*.test.ts`、`desktop/e2e/browser-panel.spec.ts` | [MCP](guide/mcp.md) |
 
 ## 8. 文件即扩展
 
@@ -152,8 +152,8 @@ TUI 的侧栏（todo/subagent/jobs/context）、job 日志浮层、子代理转�
 | Skills（SKILL.md、read_skill、索引） | `skills.py`、`frontmatter.py` | `test_skills.py` | [Skills/模板](guide/skills-templates.md) |
 | 提示词模板（`/name args`） | `templates.py` | `test_templates.py` | 同上 |
 | Prompt 体系（blocks / compose / golden / 预算） | `prompts/`、`app/support.py::system_prompt`（薄封装） | `test_prompts_*.py` | [设计](https://github.com/encyc/zen-agent/blob/main/docs/superpowers/specs/2026-10-31-prompt-system-design.md) |
-| `/reload` 热加载 | `cli/repl.py::reload_runtime`、`app/runtime.py::rediscover` | `test_repl_logic.py`、`test_app_discovery.py` | 同上 |
-| `/skills` 实时重扫 | `app/runtime.py::refresh_skills` | `test_app_discovery.py` | 同上 |
+| `/reload` 热加载 | `cli/repl.py::reload_runtime`、`app/runtime/core.py::rediscover` | `test_repl_logic.py`、`test_app_discovery.py` | 同上 |
+| `/skills` 实时重扫 | `app/runtime/core.py::refresh_skills` | `test_app_discovery.py` | 同上 |
 | Python 扩展（register(api)） | `extensions.py` | `test_extensions.py` | [扩展](guide/extensions.md)、[扩展内核](internals/extensions-internals.md) |
 | 自定义 provider/模型（config.toml） | `config.py`、`providers/catalog.py::model_from_mapping` | `test_config.py` | [配置](guide/config.md) |
 

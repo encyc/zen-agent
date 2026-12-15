@@ -12,8 +12,8 @@ from pathlib import Path
 
 import zenagent.agent.session as session_module
 from zenagent.agent.session import Session
-from zenagent.app import records
-from zenagent.app.records import SYNTHESIZED_RESULT_TEXT
+from zenagent.app.sessions import records
+from zenagent.app.sessions.records import SYNTHESIZED_RESULT_TEXT
 from zenagent.types import (
     AssistantMessage,
     TextContent,

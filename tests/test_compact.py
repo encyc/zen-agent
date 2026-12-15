@@ -9,14 +9,14 @@ import pytest
 import zenagent.agent.session as session_module
 from zenagent.agent import Agent
 from zenagent.agent.session import Session, session_title
-from zenagent.app import records
-from zenagent.app.compact import (
+from zenagent.app.commands.compact import (
     KEEP_RECENT_TOKENS,
     _choose_cut,
     _message_tokens,
     compact,
     manual_keep_recent,
 )
+from zenagent.app.sessions import records
 from zenagent.events import AssistantEvent
 from zenagent.providers.catalog import Model
 from zenagent.providers.compat import CompatFlags
@@ -205,7 +205,7 @@ async def test_compact_pins_the_session_title(isolated_sessions):
 # S1-T10: automatic compaction
 # ---------------------------------------------------------------------------
 
-from zenagent.app.compact import maybe_auto_compact, should_auto_compact
+from zenagent.app.commands.compact import maybe_auto_compact, should_auto_compact
 
 
 def test_should_auto_compact_threshold():
@@ -599,7 +599,7 @@ async def test_compact_sends_no_abort_token_because_no_run_owns_it(
 async def test_compact_messages_in_memory_does_not_require_session_and_preserves_usage_source(
     isolated_sessions,
 ):
-    from zenagent.app.compact import compact_messages_in_memory
+    from zenagent.app.commands.compact import compact_messages_in_memory
     from zenagent.usage_hook import register_usage_sink
 
     seen_requests: list[list] = []
@@ -665,7 +665,7 @@ async def test_compact_messages_in_memory_does_not_require_session_and_preserves
 async def test_compact_messages_in_memory_returns_none_below_threshold_or_aborted(
     isolated_sessions,
 ):
-    from zenagent.app.compact import compact_messages_in_memory
+    from zenagent.app.commands.compact import compact_messages_in_memory
     from zenagent.events import AbortToken
 
     m = model()
@@ -714,7 +714,7 @@ async def test_compact_messages_in_memory_returns_none_below_threshold_or_aborte
 
 
 async def test_compact_messages_in_memory_skips_goal_anchor_when_updating_previous_summary():
-    from zenagent.app.compact import compact_messages_in_memory
+    from zenagent.app.commands.compact import compact_messages_in_memory
 
     stream = recording_stream("更新后的子代理摘要")
     m = model()
@@ -747,7 +747,7 @@ async def test_compact_messages_in_memory_skips_goal_anchor_when_updating_previo
 async def test_compact_in_run_delegates_and_persists_boundary(isolated_sessions):
     import json
 
-    from zenagent.app.compact import compact_in_run
+    from zenagent.app.commands.compact import compact_in_run
 
     agent = Agent(
         model(),
