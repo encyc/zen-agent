@@ -335,6 +335,7 @@ def _resolve_model_and_gate(
             mode=mode,
             read_only=options.read_only,
             policy=policy,
+            rules=runtime.user_config.policy_rules,
         )
     elif hasattr(gate, "set_mode"):
         gate.set_mode(mode)
@@ -471,6 +472,8 @@ async def _attach_agent_and_subscribers(
         runtime.trace_path = str(options.trace)
         runtime.tracer = TraceRecorder(options.trace)
         agent.subscribe(runtime.tracer)
+        if hasattr(gate, "on_decision"):
+            gate.on_decision = runtime.tracer.record_policy
     from zenagent.app.metrics import default_metrics_path
 
     metrics_target = (

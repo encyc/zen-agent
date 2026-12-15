@@ -24,13 +24,17 @@ class TraceRecord:
     """One line of the trace: a turn boundary or one end of a tool call."""
 
     ts: float
-    type: str  # "turn_start" | "tool_start" | "tool_end"
+    type: str  # "turn_start" | "tool_start" | "tool_end" | "policy_decision"
     turn: int = 0
     tool_call_id: str | None = None
     tool: str | None = None
     args: dict | None = None
     ok: bool | None = None
     duration_ms: int | None = None
+    policy_decision: str | None = None
+    policy_risk: str | None = None
+    policy_rule: str | None = None
+    policy_reason: str | None = None
 
 
 class TraceRecorder:
@@ -76,6 +80,9 @@ class TraceRecorder:
             duration = event.duration_ms
             if duration is None and started is not None:
                 duration = round((time.monotonic() - started) * 1000)
+            details = getattr(event.result, "details", None)
+            policy = details.get("policy") if isinstance(details, dict) else None
+            policy_dict = policy if isinstance(policy, dict) else {}
             self._emit(
                 TraceRecord(
                     ts=time.time(),
@@ -85,8 +92,27 @@ class TraceRecorder:
                     tool=event.tool_name,
                     ok=not event.is_error,
                     duration_ms=duration,
+                    policy_decision=policy_dict.get("decision"),
+                    policy_risk=policy_dict.get("risk"),
+                    policy_rule=policy_dict.get("rule"),
+                    policy_reason=policy_dict.get("reason"),
                 )
             )
+
+    def record_policy(self, decision: dict) -> None:
+        """Record a policy decision emitted by a permission gate/broker."""
+        self._emit(
+            TraceRecord(
+                ts=time.time(),
+                type="policy_decision",
+                turn=self._turn,
+                tool=decision.get("tool"),
+                policy_decision=decision.get("decision"),
+                policy_risk=decision.get("risk"),
+                policy_rule=decision.get("rule"),
+                policy_reason=decision.get("reason"),
+            )
+        )
 
     def _emit(self, record: TraceRecord) -> None:
         self.records.append(record)

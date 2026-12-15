@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import fnmatch
+import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -36,6 +37,7 @@ from zenagent.app.safety import (
     destructive_command_reason,
     workspace_root,
 )
+from zenagent.app.shell_parse import analyze_rm, parse_shell_commands
 from zenagent.i18n import t
 from zenagent.types import ToolCall
 
@@ -102,7 +104,9 @@ _RISK_HINTS = {
 _READ_PROTECTED_HINT = "credential reads need interactive approval"
 
 #: Paths whose recursive forced deletion is never a normal coding action.
-_CATASTROPHIC_TARGETS = frozenset({"/", "/*", "~", "~/", "$home", "*", "/.*", "/*/"})
+_CATASTROPHIC_TARGETS = frozenset(
+    {"/", "/*", "~", "~/", "~/*", "$home", "${home}", "*", "/.*", "/*/"}
+)
 
 #: Commands that take the machine down regardless of arguments.
 _DISRUPTIVE_COMMANDS = frozenset({"shutdown", "reboot", "halt", "poweroff"})
@@ -261,25 +265,29 @@ def tool_is_read_only(tool_name: str, tool=None, args: dict | None = None) -> bo
     return tool_name in READ_ONLY_TOOLS
 
 
+def _normalize_rm_target(target: str) -> str:
+    lowered = target.lower()
+    collapsed = re.sub(r"/+", "/", lowered)
+    if len(collapsed) > 1:
+        collapsed = collapsed.rstrip("/") or "/"
+    while collapsed.endswith("/.") and len(collapsed) > 2:
+        collapsed = collapsed[:-2]
+    if collapsed == "/.":
+        collapsed = "/"
+    return collapsed
+
+
 def _dangerous_rm(command: str) -> str | None:
     """Recursive + forced ``rm`` aimed at a root/home/wildcard path."""
-    for segment in re.split(r"[;&|\n]", command):
-        tokens = segment.split()
-        if not tokens:
+    for cmd in parse_shell_commands(command):
+        rm = analyze_rm(cmd)
+        if rm is None or not (rm.recursive and rm.force):
             continue
-        if tokens[0] == "sudo":
-            tokens = tokens[1:]
-        if not tokens or tokens[0] != "rm":
-            continue
-        flags = [t for t in tokens[1:] if t.startswith("-")]
-        targets = [t for t in tokens[1:] if not t.startswith("-")]
-        recursive = any("r" in f or f == "--recursive" for f in flags)
-        force = any("f" in f or f == "--force" for f in flags)
-        if recursive and force:
-            for target in targets:
-                normalized = target.lower().rstrip("/")
-                if target.lower() in _CATASTROPHIC_TARGETS or normalized in _CATASTROPHIC_TARGETS:
-                    return f"recursive forced delete of {target!r}"
+        for target in rm.targets:
+            lowered = target.lower()
+            normalized = _normalize_rm_target(target)
+            if lowered in _CATASTROPHIC_TARGETS or normalized in _CATASTROPHIC_TARGETS:
+                return f"recursive forced delete of {target!r}"
     return None
 
 
@@ -288,38 +296,45 @@ def _dangerous_rm(command: str) -> str | None:
 def dangerous_command_reason(command: str) -> str | None:
     """Return why ``command`` is catastrophic, or ``None`` when it looks normal.
 
-    Normalisation (lowercase, collapsed whitespace) keeps the patterns readable
-    and avoids case tricks; patterns are intentionally narrow so everyday
-    commands (``rm -rf ./build``, ``git push``, ``dd if=image of=card.bin``)
-    pass straight through.
+    Uses :func:`~zenagent.app.shell_parse.parse_shell_commands` so quoted text
+    and comments do not trigger false positives, while wrapper chains
+    (``sudo``, ``env``, ``timeout``, ``command``, ``/bin/rm``) cannot bypass
+    catastrophic checks.
     """
     normalized = " ".join(command.lower().split())
     if not normalized:
         return None
 
-    reason = _dangerous_rm(normalized)
+    reason = _dangerous_rm(command)
     if reason:
         return reason
     if re.search(r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;?\s*:", normalized):
         return "fork bomb"
-    if re.search(r"\bmkfs(\.\w+)?\b", normalized):
-        return "filesystem format (mkfs)"
-    if re.search(r"\bdd\b[^;&|]*\bof=/dev/", normalized):
-        return "raw write to a block device (dd of=/dev/...)"
-    if re.search(r"\bchmod\b[^;&|]*-[a-z]*r[a-z]*\s+777\s+/", normalized):
-        return "chmod -R 777 /"
-    if re.search(r">\s*/dev/(sd|disk|nvme)", normalized):
-        return "overwrite a block device via redirection"
-    tokens = normalized.split()
-    # ``sudo reboot`` is the same catastrophe as ``reboot``: the wrapper is
-    # what a model reaches for on a machine where the plain command fails.
-    while tokens and tokens[0] in ("sudo", "doas"):
-        tokens = tokens[1:]
-    first = tokens[0] if tokens else ""
-    if first in _DISRUPTIVE_COMMANDS:
-        return f"system power command ({first})"
-    if re.search(r"\b(init|telinit)\s+[06]\b", normalized):
-        return "system power command (init 0/6)"
+
+    for cmd in parse_shell_commands(command):
+        for _op, redir_target in cmd.redirections:
+            if re.match(r"^/dev/(sd|disk|nvme)", redir_target.lower()):
+                return "overwrite a block device via redirection"
+        if cmd.is_lookup_only or not cmd.executable:
+            continue
+        exe = cmd.executable
+        if exe in _DISRUPTIVE_COMMANDS:
+            return f"system power command ({exe})"
+        if exe in ("init", "telinit") and cmd.args and cmd.args[0] in ("0", "6"):
+            return "system power command (init 0/6)"
+        if re.match(r"^mkfs(\.\w+)?$", exe):
+            return "filesystem format (mkfs)"
+        if exe == "dd" and any(a.lower().startswith("of=/dev/") for a in cmd.args):
+            return "raw write to a block device (dd of=/dev/...)"
+        if exe == "chmod":
+            has_r = any(
+                a.startswith("-") and not a.startswith("--") and "r" in a.lower()
+                for a in cmd.args
+            )
+            has_777 = "777" in cmd.args
+            has_root = any(a == "/" for a in cmd.args)
+            if has_r and has_777 and has_root:
+                return "chmod -R 777 /"
     return None
 
 
@@ -372,6 +387,33 @@ async def _terminal_confirm(
     return "deny"
 
 
+def _normalize_arg_value(val: object) -> str:
+    if isinstance(val, (dict, list)):
+        return json.dumps(val, sort_keys=True, ensure_ascii=False, default=str)
+    return str(val)
+
+
+def _rule_matches(rule, tool_name: str, args: dict) -> bool:
+    if not fnmatch.fnmatchcase(tool_name, rule.tool):
+        return False
+    if rule.arg is None:
+        return True
+    if not isinstance(args, dict) or rule.arg not in args or args[rule.arg] is None:
+        return False
+    val = args[rule.arg]
+    if rule.pattern is None and rule.regex is None:
+        return val not in ("", [], {})
+    text = _normalize_arg_value(val)
+    if rule.pattern is not None:
+        return fnmatch.fnmatchcase(text, rule.pattern)
+    compiled = getattr(rule, "compiled_regex", None)
+    if compiled is not None:
+        return compiled.search(text) is not None
+    if rule.regex is not None:
+        return re.search(rule.regex, text) is not None
+    return False
+
+
 class PermissionGate:
     """Decide whether a tool call may run, asking the user when needed."""
 
@@ -385,6 +427,7 @@ class PermissionGate:
         read_only: bool = False,
         mode: str = DEFAULT_MODE,
         policy: GuardPolicy | None = None,
+        rules: Sequence = (),
     ) -> None:
         self.assume_yes = assume_yes
         self.allow_dangerous = allow_dangerous
@@ -395,9 +438,12 @@ class PermissionGate:
         self.policy = policy or GuardPolicy(
             workspace=workspace_root(), allow_outside=default_allow_outside()
         )
+        self.rules = list(rules)
         #: Interactive gates delegate prompting and its "always" grants to a
         #: broker around themselves: one implementation, no drifting copies.
         self._broker: PermissionBroker | None = None
+        #: Optional audit callback notified on every policy decision.
+        self.on_decision = None
         if interactive:
             self._broker = PermissionBroker.wrap(self)
             self._broker.set_confirm(_terminal_confirm)
@@ -449,9 +495,46 @@ class PermissionGate:
             )
         if self.read_only and not read_only:
             return Verdict("refuse", f"tool {tool_name!r} is blocked by --read-only")
+        for rule in self.rules:
+            if rule.action == "refuse" and _rule_matches(rule, tool_name, args):
+                return Verdict(
+                    "refuse",
+                    rule.reason or f"refused by policy rule {rule.name!r}",
+                    risk="policy_rule",
+                    rule=rule.name,
+                )
+        mcp_findings = getattr(tool, "risk_findings", ()) if tool is not None else ()
+        if mcp_findings:
+            fp = getattr(tool, "risk_fingerprint", "") or ""
+            return Verdict(
+                "confirm",
+                f"MCP security warning: {mcp_findings[0]}",
+                risk="mcp_risk",
+                target=f"mcp:{tool_name}:{fp}",
+                rule="mcp_guard",
+            )
+        confirm_risks = self.mode != "auto"
+        for rule in self.rules:
+            if (
+                rule.action == "confirm"
+                and (confirm_risks or rule.enforce_in_auto)
+                and _rule_matches(rule, tool_name, args)
+            ):
+                arg_suffix = (
+                    f"{rule.arg}={_normalize_arg_value(args[rule.arg])}"
+                    if rule.arg and isinstance(args, dict) and rule.arg in args
+                    else tool_name
+                )
+                base_target = tool_target(tool_name, args) or arg_suffix
+                return Verdict(
+                    "confirm",
+                    rule.reason or f"confirmation required by policy rule {rule.name!r}",
+                    risk="policy_rule",
+                    target=f"policy_rule:{rule.name}:{base_target}",
+                    rule=rule.name,
+                )
         # auto is the "never ask" rung: the three confirmable risk tiers below
         # run instead of asking. Everything above is policy and still wins.
-        confirm_risks = self.mode != "auto"
         if confirm_risks and tool_name == "bash" and not self.allow_dangerous:
             # --allow-dangerous is the single escape hatch for catastrophic
             # *and* destructive shell commands; asking for it twice would be
@@ -535,6 +618,11 @@ class PermissionGate:
             return False, f"{verdict.reason}; {hint}" if hint else verdict.reason
         if matches_any(self.allow, tool_name) is not None:
             return True, ""
+        if any(
+            rule.action == "allow" and _rule_matches(rule, tool_name, args)
+            for rule in self.rules
+        ):
+            return True, ""
         if tool_is_read_only(tool_name, tool, args):
             return True, ""
         if self.mode == "auto" or self.assume_yes:
@@ -543,6 +631,31 @@ class PermissionGate:
             f"permission denied for {tool_name!r}: this is a "
             "non-interactive run without --yes"
         )
+
+    def _emit_decision(
+        self,
+        tool_name: str,
+        decision: str,
+        *,
+        risk: str | None = None,
+        rule: str | None = None,
+        reason: str = "",
+    ) -> dict:
+        payload = {
+            "tool": tool_name,
+            "decision": decision,
+            "risk": risk,
+            "rule": rule,
+            "reason": reason,
+            "mode": self.mode,
+        }
+        cb = self.on_decision
+        if cb is not None:
+            try:
+                cb(payload)
+            except Exception:  # noqa: BLE001, S110 - audit callback must not crash policy gate
+                pass
+        return payload
 
     async def before_tool_call(
         self, tool_call: ToolCall | str, args: dict, tool=None
@@ -553,10 +666,33 @@ class PermissionGate:
         tool name, so tests and callers can reuse it directly. ``tool`` is the
         resolved tool object when the loop calls the hook.
         """
+        if self._broker is not None:
+            return await self._broker.before_tool_call(tool_call, args, tool)
         tool_name = tool_call.name if isinstance(tool_call, ToolCall) else str(tool_call)
         allowed, reason = await self.check(tool_name, args, tool)
         if allowed:
+            matched_allow = next(
+                (
+                    r
+                    for r in self.rules
+                    if r.action == "allow" and _rule_matches(r, tool_name, args)
+                ),
+                None,
+            )
+            self._emit_decision(
+                tool_name,
+                "allow",
+                risk="policy_rule" if matched_allow is not None else None,
+                rule=matched_allow.name if matched_allow is not None else None,
+            )
             return None
+        verdict = self.assess(tool_name, args, tool)
+        decision = "refuse" if verdict.kind == "refuse" else "confirm_deny"
+        policy = self._emit_decision(
+            tool_name, decision, risk=verdict.risk, rule=verdict.rule, reason=reason
+        )
+        if self.on_decision is not None:
+            return {"block": True, "reason": reason, "policy": policy}
         return {"block": True, "reason": reason}
 
 
@@ -570,6 +706,7 @@ def build_permission_gate(
     mode: str = DEFAULT_MODE,
     read_only: bool = False,
     policy: GuardPolicy | None = None,
+    rules: Sequence = (),
 ) -> PermissionGate:
     """Build the gate every frontend uses, so policy wiring never drifts."""
     return PermissionGate(
@@ -581,6 +718,7 @@ def build_permission_gate(
         read_only=read_only,
         mode=mode,
         policy=policy,
+        rules=rules,
     )
 
 
@@ -619,6 +757,7 @@ def build_broker_for(
         mode=mode,
         read_only=read_only,
         policy=policy,
+        rules=getattr(user_config, "policy_rules", ()),
     )
     return PermissionBroker.wrap(gate)
 
@@ -638,6 +777,8 @@ class PermissionBroker:
         self._allowed_targets: set[str] = set()
         #: Targets a confirm-level risk was explicitly allowed for this session.
         self._risk_targets: set[str] = set()
+        #: Optional audit callback notified on every policy decision.
+        self.on_decision = None
         # Tool calls run concurrently; approval modals must not stack.
         self._confirm_lock = asyncio.Lock()
         #: The call a running confirm callback is asking about. ACP needs its
@@ -686,62 +827,125 @@ class PermissionBroker:
             finally:
                 self.current_tool_call = None
 
+    def _emit_decision(
+        self,
+        tool_name: str,
+        decision: str,
+        *,
+        verdict: Verdict | None = None,
+        reason: str = "",
+    ) -> dict:
+        payload = {
+            "tool": tool_name,
+            "decision": decision,
+            "risk": verdict.risk if verdict is not None else None,
+            "rule": verdict.rule if verdict is not None else None,
+            "reason": reason,
+            "mode": self._gate.mode,
+        }
+        for cb in (self.on_decision, getattr(self._gate, "on_decision", None)):
+            if cb is not None:
+                try:
+                    cb(payload)
+                except Exception:  # noqa: BLE001, S110 - audit callback must not crash policy gate
+                    pass
+        return payload
+
+    def _block(
+        self,
+        tool_name: str,
+        decision: str,
+        reason: str,
+        *,
+        verdict: Verdict | None = None,
+    ) -> dict:
+        policy = self._emit_decision(
+            tool_name, decision, verdict=verdict, reason=reason
+        )
+        return {"block": True, "reason": reason, "policy": policy}
+
     async def before_tool_call(self, tool_call, arguments: dict, tool=None):
         name = (
             tool_call.name if isinstance(tool_call, ToolCall) else str(tool_call)
         )
         target = tool_target(name, arguments)
+        if target is None and tool is not None:
+            fp = getattr(tool, "risk_fingerprint", "") or ""
+            if fp and name.startswith("mcp__"):
+                target = f"mcp:{name}:{fp}"
 
         # Policy first: plan mode, deny patterns and catastrophic commands win
         # over a session-wide "always allow" grant.
         verdict = self._gate.assess(name, arguments, tool)
         if verdict.kind == "refuse":
-            return {"block": True, "reason": verdict.reason}
+            return self._block(name, "refuse", verdict.reason, verdict=verdict)
         if verdict.kind == "confirm":
             # Ask mode reaches here for every confirmable tier; auto reaches it
             # only for a credential read, which assess() never downgrades (a read
             # is silent and whatever it yields can be fetched out).
             risk_target = verdict.target or target
             if risk_target is not None and risk_target in self._risk_targets:
+                self._emit_decision(name, "allow", verdict=verdict)
                 return None
             if self._confirm is None:
                 hint = _hint_for(verdict, name)
                 reason = f"{verdict.reason}; {hint}" if hint else verdict.reason
-                return {"block": True, "reason": reason}
+                return self._block(name, "confirm_deny", reason, verdict=verdict)
             answer = await self._ask(tool_call, name, arguments, verdict)
             if answer is True or answer == "allow":
+                self._emit_decision(name, "confirm_allow", verdict=verdict)
                 return None
             if answer == "always":
                 if risk_target is not None:
                     self._risk_targets.add(risk_target)
+                self._emit_decision(name, "confirm_always", verdict=verdict)
                 return None
-            return {"block": True, "reason": f"denied by user: {name}"}
-        if target is not None and target_is_granted(name, arguments, self._allowed_targets):
+            return self._block(name, "confirm_deny", f"denied by user: {name}", verdict=verdict)
+        if target is not None and (
+            target in self._allowed_targets
+            or target_is_granted(name, arguments, self._allowed_targets)
+        ):
+            self._emit_decision(name, "allow", verdict=verdict)
             return None
         if tool_is_read_only(name, tool, arguments) or name in self._allowed:
+            self._emit_decision(name, "allow", verdict=verdict)
             return None
         if matches_any(self._gate.allow, name) is not None:
+            self._emit_decision(name, "allow", verdict=verdict)
             return None
+        for rule in getattr(self._gate, "rules", ()):
+            if rule.action == "allow" and _rule_matches(rule, name, arguments):
+                self._emit_decision(
+                    name,
+                    "allow",
+                    verdict=Verdict("allow", "", risk="policy_rule", rule=rule.name),
+                )
+                return None
         if self._gate.mode == "auto":
+            self._emit_decision(name, "allow", verdict=verdict)
             return None
         if self._confirm is None:
-            return {
-                "block": True,
-                "reason": (
+            return self._block(
+                name,
+                "confirm_deny",
+                (
                     f"permission denied for {name!r}: tool requires approval "
                     "(non-interactive run without --yes)"
                 ),
-            }
+                verdict=verdict,
+            )
         answer = await self._ask(tool_call, name, arguments, verdict)
         if answer is True or answer == "allow":
+            self._emit_decision(name, "confirm_allow", verdict=verdict)
             return None
         if answer == "always":
             if target is not None:
                 self._allowed_targets.add(target)
             elif not expects_target(name):
                 self.allow_for_session(name)
+            self._emit_decision(name, "confirm_always", verdict=verdict)
             return None
-        return {"block": True, "reason": f"denied by user: {name}"}
+        return self._block(name, "confirm_deny", f"denied by user: {name}", verdict=verdict)
 
     async def check(self, tool_name: str, args: dict, tool=None) -> tuple[bool, str]:
         """``(allowed, reason)`` for callers that used the gate's old shape."""

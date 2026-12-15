@@ -353,6 +353,10 @@ async def _mcp(services: AppServices, argument: str) -> CommandResult:
     builtin_line = desktop_mcp_line(services.runtime)
     if builtin_line is not None:
         lines.append(builtin_line)
+    status_fn = getattr(manager, "status", None)
+    for st in (status_fn() if callable(status_fn) else ()):
+        for warn in getattr(st, "warnings", ()):
+            lines.append(f"  ! {st.name}: {warn}")
     return CommandResult(message="\n".join(lines))
 
 

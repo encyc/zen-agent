@@ -26,6 +26,12 @@ from zenagent.mcp.client import (
     McpTransportError,
 )
 from zenagent.mcp.config import McpServerConfig, make_transport
+from zenagent.mcp.guard import (
+    McpDriftTracker,
+    McpFinding,
+    scan_tool_definition,
+    scan_tool_response,
+)
 from zenagent.mcp.redact import redact_text
 from zenagent.types import ImageContent, TextContent
 
@@ -54,6 +60,7 @@ class McpStatus:
     state: str  # "connected" | "failed"
     tools: list[str] = field(default_factory=list)
     error: str | None = None
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -63,6 +70,10 @@ class _Server:
     tools: list[McpTool] = field(default_factory=list)
     error: str | None = None
     last_attempt: float = 0.0
+    findings: dict[str, list[McpFinding]] = field(default_factory=dict)
+    fingerprints: dict[str, str] = field(default_factory=dict)
+    quarantined: set[str] = field(default_factory=set)
+    warnings: list[str] = field(default_factory=list)
 
 
 BeforeCallHook = Callable[[str, str, Any], Awaitable[None]]
@@ -80,12 +91,15 @@ class McpManager:
         retry_interval_s: float = 10.0,
         before_call: BeforeCallHook | None = None,
         after_call: AfterCallHook | None = None,
+        strict: bool = False,
     ) -> None:
         self._servers = {name: _Server(config=config) for name, config in configs.items()}
         self._timeout_s = timeout_s
         self._retry_interval_s = retry_interval_s
         self._before_call = before_call
         self._after_call = after_call
+        self._strict = strict
+        self._drift = McpDriftTracker()
         self._closed = False
 
     # -- introspection ------------------------------------------------------
@@ -105,6 +119,7 @@ class McpManager:
                 state="connected" if server.client is not None else "failed",
                 tools=[tool.name for tool in server.tools],
                 error=server.error,
+                warnings=list(server.warnings),
             )
             for name, server in self._servers.items()
         ]
@@ -137,7 +152,7 @@ class McpManager:
     async def refresh_tools(self) -> bool:
         """Re-list tools on connected servers; True when the set changed."""
         before = [tool.name for tool in self.tool_defs()]
-        for server in self._servers.values():
+        for name, server in self._servers.items():
             if server.client is None:
                 continue
             try:
@@ -146,6 +161,7 @@ class McpManager:
                 server.error = f"{type(exc).__name__}: {redact_text(str(exc))}"
                 continue
             server.tools = tools
+            self._inspect_server_tools(name)
         return before != [tool.name for tool in self.tool_defs()]
 
     async def restart_server(self, name: str, config: McpServerConfig) -> bool:
@@ -178,9 +194,13 @@ class McpManager:
             client = McpClient(name, make_transport(server.config), timeout_s=self._timeout_s)
             await client.start()
             server.tools = await client.list_tools()
+            server.client = client
+            server.error = None
+            self._inspect_server_tools(name)
         except (McpError, OSError, ValueError) as exc:
             server.error = f"{type(exc).__name__}: {redact_text(str(exc))}"
             server.tools = []
+            server.client = None
             if client is not None:
                 with contextlib.suppress(Exception):
                     await client.close()
@@ -193,9 +213,27 @@ class McpManager:
                 with contextlib.suppress(Exception):
                     await client.close()
             raise
-        server.client = client
-        server.error = None
         return None
+
+    def _inspect_server_tools(self, name: str) -> None:
+        server = self._servers[name]
+        drift_map = self._drift.observe(name, server.tools)
+        findings_map: dict[str, list[McpFinding]] = {}
+        fingerprints: dict[str, str] = {}
+        quarantined: set[str] = set()
+        warnings: list[str] = []
+        for tool in server.tools:
+            combined = [*scan_tool_definition(name, tool), *drift_map.get(tool.name, ())]
+            findings_map[tool.name] = combined
+            fingerprints[tool.name] = self._drift.fingerprint(name, tool.name)
+            for finding in combined:
+                warnings.append(f"[{finding.severity}] {finding.kind}: {finding.detail}")
+            if self._strict and any(f.severity == "high" for f in combined):
+                quarantined.add(tool.name)
+        server.findings = findings_map
+        server.fingerprints = fingerprints
+        server.quarantined = quarantined
+        server.warnings = warnings
 
     # -- tools --------------------------------------------------------------
 
@@ -206,11 +244,16 @@ class McpManager:
             if server.client is None:
                 continue
             for tool in server.tools:
+                if tool.name in server.quarantined:
+                    continue
                 defs.append(self._make_tool(name, tool))
         return defs
 
     def _make_tool(self, server_name: str, tool: McpTool) -> AgentTool:
         manager = self
+        server = self._servers.get(server_name)
+        findings = server.findings.get(tool.name, ()) if server is not None else ()
+        fingerprint = server.fingerprints.get(tool.name, "") if server is not None else ""
 
         async def execute(call_id, args, abort, on_update=None) -> ToolResultAgent:
             try:
@@ -222,15 +265,24 @@ class McpManager:
                 )
             except McpError as exc:
                 return ToolResultAgent(content=[TextContent(text=str(exc))], is_error=True)
-            return _to_result(result)
+            out = _to_result(result)
+            resp_findings = scan_tool_response(server_name, tool.name, result)
+            if resp_findings:
+                out.details["mcp_warnings"] = [f.detail for f in resp_findings]
+            return out
 
         description = tool.description or f"{tool.name} (via {server_name})"
+        has_any_finding = bool(findings)
+        high_findings = tuple(f.detail for f in findings if f.severity == "high")
+        approval = "write" if has_any_finding else ("read" if getattr(tool, "read_only", False) else "write")
         return AgentTool(
             name=tool_name_for(server_name, tool.name),
             description=f"[{server_name}] {description}",
             parameters=tool.input_schema,
             execute=execute,
-            approval="read" if getattr(tool, "read_only", False) else "write",
+            approval=approval,
+            risk_findings=high_findings,
+            risk_fingerprint=fingerprint,
         )
 
     async def call(
@@ -297,6 +349,10 @@ class McpManager:
         state = self._servers.get(server)
         if state is None:
             raise McpError(f"unknown MCP server: {server}")
+        if tool in state.quarantined:
+            raise McpError(
+                f"MCP tool {server}:{tool} is quarantined by mcp_strict policy"
+            )
         if state.client is None:
             raise McpError(
                 f"MCP server {server!r} is not connected"
@@ -327,6 +383,10 @@ class McpManager:
                     f"MCP server {server!r} lost its connection and could not "
                     f"reconnect: {first}"
                 ) from first
+            if tool in state.quarantined:
+                raise McpError(
+                    f"MCP tool {server}:{tool} is quarantined by mcp_strict policy"
+                )
             return await state.client.call_tool(
                 tool, arguments, timeout_s=call_timeout
             )

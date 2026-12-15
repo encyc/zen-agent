@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from zenagent.app import browser_wiring
 from zenagent.i18n import t
@@ -214,15 +214,22 @@ async def start_mcp(
         runtime, scoped_configs
     )
     browser_wiring.set_browser(runtime, browser_host)
+    strict = bool(
+        getattr(getattr(runtime, "user_config", None), "policy_mcp_strict", False)
+    )
+    extra_kwargs: dict[str, Any] = {"strict": True} if strict else {}
     if browser_host is not None:
         manager = McpManager(
             effective_configs,
             retry_interval_s=retry_interval_s,
             before_call=browser_host.before_call,
             after_call=browser_host.after_call,
+            **extra_kwargs,
         )
     else:
-        manager = McpManager(effective_configs, retry_interval_s=retry_interval_s)
+        manager = McpManager(
+            effective_configs, retry_interval_s=retry_interval_s, **extra_kwargs
+        )
     if runtime is not None:
         runtime.begin_mcp_start(manager)
         return manager

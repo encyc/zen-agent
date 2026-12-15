@@ -133,20 +133,36 @@ async def execute_tool(
             timeout_s=timeout,
         )
         verdict = None
+        policy_meta: dict | None = None
         if config.before_tool_call is not None:
             # The resolved tool object accompanies the call so harness hooks can
             # read the tool's own declarations (approval tier, timeout, …)
             # instead of keeping a name list in sync with the tool registry.
             # v0.3-style 2-arg hooks keep working.
             hook = config.before_tool_call
-            if _hook_accepts(hook, 4):
-                verdict = await _maybe_await(hook(call, arguments, tool, context))
-            elif _hook_accepts(hook, 3):
-                verdict = await _maybe_await(hook(call, arguments, tool))
-            else:
-                verdict = await _maybe_await(hook(call, arguments))
-        if isinstance(verdict, dict) and verdict.get("block"):
+            try:
+                if _hook_accepts(hook, 4):
+                    verdict = await _maybe_await(hook(call, arguments, tool, context))
+                elif _hook_accepts(hook, 3):
+                    verdict = await _maybe_await(hook(call, arguments, tool))
+                else:
+                    verdict = await _maybe_await(hook(call, arguments))
+            except Exception as exc:  # noqa: BLE001 - fail-closed on policy hook error
+                reason = f"policy hook failed (fail-closed): {type(exc).__name__}: {exc}"
+                result = _error_result(reason[:_MAX_ERROR_TEXT], kind="policy")
+                result.details["policy"] = {
+                    "decision": "refuse",
+                    "reason": reason[:_MAX_ERROR_TEXT],
+                    "source": "hook_error",
+                }
+        if result is None and isinstance(verdict, dict) and isinstance(verdict.get("policy"), dict):
+            policy_meta = verdict["policy"]
+        if result is not None:
+            pass
+        elif isinstance(verdict, dict) and verdict.get("block"):
             result = _error_result(str(verdict.get("reason", "blocked")), kind="policy")
+            if policy_meta is not None:
+                result.details["policy"] = policy_meta
         elif isinstance(verdict, dict) and isinstance(verdict.get("args"), dict):
             # A hook may normalize arguments (e.g. expand a path). The rewrite is
             # re-validated against the tool schema, and the original ToolCall is
@@ -167,12 +183,16 @@ async def execute_tool(
                 result = await run_tool(
                     tool, call, arguments, abort, on_update, timeout
                 )
+                if policy_meta is not None:
+                    result.details.setdefault("policy", policy_meta)
         elif tool.execute is None:
             result = _error_result(
                 f"tool {call.name} has no execute callable", kind="tool_error"
             )
         else:
             result = await run_tool(tool, call, arguments, abort, on_update, timeout)
+            if policy_meta is not None:
+                result.details.setdefault("policy", policy_meta)
 
     assert result is not None  # every branch above assigns
     if config.after_tool_call is not None:
@@ -184,10 +204,20 @@ async def execute_tool(
             timeout_s=effective_timeout(tool, call.name) if tool is not None else None,
         )
         hook = config.after_tool_call
-        if _hook_accepts(hook, 3):
-            patched = await _maybe_await(hook(call, result, context))
-        else:
-            patched = await _maybe_await(hook(call, result))
+        try:
+            if _hook_accepts(hook, 3):
+                patched = await _maybe_await(hook(call, result, context))
+            else:
+                patched = await _maybe_await(hook(call, result))
+        except Exception as exc:  # noqa: BLE001 - fail-closed on policy hook error
+            reason = f"after_tool_call hook failed (fail-closed): {type(exc).__name__}: {exc}"
+            result = _error_result(reason[:_MAX_ERROR_TEXT], kind="policy")
+            result.details["policy"] = {
+                "decision": "refuse",
+                "reason": reason[:_MAX_ERROR_TEXT],
+                "source": "hook_error",
+            }
+            patched = None
         if isinstance(patched, ToolResultAgent):
             result = patched
         elif isinstance(patched, dict):

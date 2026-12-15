@@ -26,9 +26,11 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from zenagent import project
 from zenagent.config_errors import UnknownConfigField
@@ -86,6 +88,13 @@ _CUSTOM_PROVIDER_KEYS = frozenset(
 _SAFETY_KEYS = frozenset({"allow_outside", "allow_destructive", "allow_protected"})
 #: Keys accepted inside ``[memory]``.
 _MEMORY_KEYS = frozenset({"enabled"})
+#: Keys accepted inside ``[policy]``.
+_POLICY_KEYS = frozenset({"mcp_strict", "rules"})
+#: Keys accepted inside each ``[[policy.rules]]`` entry.
+_POLICY_RULE_KEYS = frozenset(
+    {"name", "tool", "arg", "pattern", "regex", "action", "reason", "enforce_in_auto"}
+)
+_POLICY_ACTIONS = frozenset({"refuse", "confirm", "allow"})
 #: Keys accepted inside ``[backup]``.
 _BACKUP_KEYS = frozenset({"enabled", "max_file_bytes", "keep_runs"})
 #: Defaults for a missing ``[backup]`` key.
@@ -108,6 +117,7 @@ _TOP_LEVEL_KEYS = frozenset(
         "subagent",
         "memory",
         "limits",
+        "policy",
     }
 )
 #: Default subagent idle-activity watchdog, in seconds (0 = disabled).
@@ -327,6 +337,125 @@ def _parse_custom_providers(raw: object, target: Path) -> dict[str, ProviderConf
     return providers
 
 
+@dataclass(frozen=True)
+class PolicyRule:
+    """One declarative parameter-level policy rule from ``[[policy.rules]]``."""
+
+    name: str
+    tool: str
+    action: Literal["refuse", "confirm", "allow"]
+    arg: str | None = None
+    pattern: str | None = None
+    regex: str | None = None
+    reason: str = ""
+    enforce_in_auto: bool = False
+    compiled_regex: re.Pattern[str] | None = field(default=None, init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if not self.name or not isinstance(self.name, str):
+            raise ValueError("policy rule name must be a non-empty string")
+        if not self.tool or not isinstance(self.tool, str):
+            raise ValueError(f"policy rule {self.name!r}: tool must be a non-empty string")
+        if self.action not in _POLICY_ACTIONS:
+            raise ValueError(
+                f"policy rule {self.name!r}: action must be one of {sorted(_POLICY_ACTIONS)}"
+            )
+        if self.pattern is not None and self.regex is not None:
+            raise ValueError(
+                f"policy rule {self.name!r}: 'pattern' and 'regex' are mutually exclusive"
+            )
+        if (self.pattern is not None or self.regex is not None) and not self.arg:
+            raise ValueError(
+                f"policy rule {self.name!r}: 'pattern'/'regex' requires 'arg'"
+            )
+        if self.regex is not None:
+            try:
+                object.__setattr__(self, "compiled_regex", re.compile(self.regex))
+            except re.error as exc:
+                raise ValueError(
+                    f"policy rule {self.name!r}: invalid regex {self.regex!r}: {exc}"
+                ) from exc
+
+
+def _parse_policy(
+    table: dict | None, target: Path, *, project_layer: bool = False
+) -> tuple[bool, list[PolicyRule]]:
+    if not table:
+        return False, []
+    unknown = set(table) - _POLICY_KEYS
+    if unknown:
+        raise UnknownConfigField(
+            target=target,
+            field=", ".join(sorted(unknown)),
+            detail=f"unknown [policy] keys {sorted(unknown)}",
+        )
+    mcp_strict = _bool_value(table, "mcp_strict", False, "policy", target)
+    raw_rules = table.get("rules")
+    if raw_rules is None:
+        return mcp_strict, []
+    if not isinstance(raw_rules, list):
+        raise ValueError(f"config {target}: [policy].rules must be an array of tables")  # noqa: TRY004
+
+    rules: list[PolicyRule] = []
+    seen_names: set[str] = set()
+    for idx, entry in enumerate(raw_rules):
+        if not isinstance(entry, dict):
+            raise ValueError(f"config {target}: policy.rules[{idx}] must be a table")  # noqa: TRY004
+        unknown_rule = set(entry) - _POLICY_RULE_KEYS
+        if unknown_rule:
+            raise UnknownConfigField(
+                target=target,
+                field=", ".join(sorted(unknown_rule)),
+                detail=f"unknown [[policy.rules]] keys {sorted(unknown_rule)}",
+            )
+        name = entry.get("name")
+        tool = entry.get("tool")
+        action = entry.get("action")
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"config {target}: policy.rules[{idx}].name must be a non-empty string")
+        if name in seen_names:
+            raise ValueError(f"config {target}: duplicate policy rule name {name!r}")
+        seen_names.add(name)
+        if not isinstance(tool, str) or not tool:
+            raise ValueError(f"config {target}: policy.rules[{idx}].tool must be a non-empty string")
+        if not isinstance(action, str) or action not in _POLICY_ACTIONS:
+            raise ValueError(
+                f"config {target}: policy.rules[{idx}].action must be refuse, confirm, or allow"
+            )
+        if project_layer and action == "allow":
+            raise ValueError(
+                f"config {target}: project config may not define policy rule {name!r} with action='allow'"
+            )
+        arg = entry.get("arg")
+        if arg is not None and (not isinstance(arg, str) or not arg):
+            raise ValueError(f"config {target}: policy.rules[{idx}].arg must be a non-empty string")
+        pattern = entry.get("pattern")
+        if pattern is not None and not isinstance(pattern, str):
+            raise ValueError(f"config {target}: policy.rules[{idx}].pattern must be a string")
+        regex = entry.get("regex")
+        if regex is not None and not isinstance(regex, str):
+            raise ValueError(f"config {target}: policy.rules[{idx}].regex must be a string")
+        reason = entry.get("reason", "")
+        if not isinstance(reason, str):
+            raise ValueError(f"config {target}: policy.rules[{idx}].reason must be a string")  # noqa: TRY004
+        enforce_in_auto = _bool_value(
+            entry, "enforce_in_auto", False, f"policy.rules[{idx}]", target
+        )
+        rules.append(
+            PolicyRule(
+                name=name,
+                tool=tool,
+                action=action,  # type: ignore[arg-type]
+                arg=arg,
+                pattern=pattern,
+                regex=regex,
+                reason=reason,
+                enforce_in_auto=enforce_in_auto,
+            )
+        )
+    return mcp_strict, rules
+
+
 @dataclass
 class UserConfig:
     """Parsed user configuration."""
@@ -375,6 +504,10 @@ class UserConfig:
     subagent_max_transcript_file_bytes: int = DEFAULT_SUBAGENT_MAX_TRANSCRIPT_FILE_BYTES
     #: ``[limits]``: prompt/loop budgets (global-only; see zenagent.limits)
     limits: Limits = field(default_factory=Limits)
+    #: ``[policy] mcp_strict``: quarantine high-risk MCP tools instead of confirming
+    policy_mcp_strict: bool = False
+    #: ``[[policy.rules]]``: declarative argument-level policy rules
+    policy_rules: list[PolicyRule] = field(default_factory=list)
 
 
 def _parse_tools_section(data: dict, target: Path) -> tuple[list[str], list[str]]:
@@ -477,6 +610,12 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
             f"config {target}: {listed} are global-only; move them to {config_path()}"
         )
 
+    return _parse_user_config_data(data, target, project_layer=project_layer)
+
+
+def _parse_user_config_data(
+    data: dict, target: Path, *, project_layer: bool = False
+) -> UserConfig:
     default_model = data.get("default_model")
     if default_model is not None and not isinstance(default_model, str):
         raise ValueError(f"config {target}: default_model must be a string")
@@ -508,6 +647,9 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
     ) = _parse_subagent(_section_table(data, "subagent", target), target)
     memory_enabled = _parse_memory(_section_table(data, "memory", target), target)
     limits = parse_limits(data.get("limits"), target)
+    policy_mcp_strict, policy_rules = _parse_policy(
+        _section_table(data, "policy", target), target, project_layer=project_layer
+    )
     return UserConfig(
         default_model=default_model,
         provider_overrides=overrides,
@@ -530,6 +672,8 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         subagent_max_transcript_bytes=subagent_max_transcript_bytes,
         subagent_max_transcript_file_bytes=subagent_max_transcript_file_bytes,
         limits=limits,
+        policy_mcp_strict=policy_mcp_strict,
+        policy_rules=policy_rules,
     )
 
 
@@ -583,6 +727,8 @@ def _merge_user_configs(base: UserConfig, override: UserConfig) -> UserConfig:
         subagent_max_transcript_bytes=base.subagent_max_transcript_bytes,
         subagent_max_transcript_file_bytes=base.subagent_max_transcript_file_bytes,
         limits=base.limits,
+        policy_mcp_strict=base.policy_mcp_strict or override.policy_mcp_strict,
+        policy_rules=[*base.policy_rules, *override.policy_rules],
     )
 
 
