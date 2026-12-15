@@ -18,7 +18,7 @@
 - 4 个垫片（`automation_due.py`、`automation_schedule.py`、`automation_store.py`、`file_lock.py`）删除，调用方直达 `zenagent.automations.*`。
 - 不留旧路径兼容模块（`commands.py` 等一律不保留）。
 - 项目指令：无 `AGENTS.md`；commit 前跑基线门禁。
-- **Ruling（与 spec 的偏差）**：spec 写 74 个文件，实测为 75 个；`shell_parse.py` 不在 spec 的清单中。它是仅被 `permissions.py` / `safety.py` 使用的纯 stdlib 叶子，按 spec 的「权限与安全留根目录」原则**留在 app 根**。因此根目录最终是 28 个 `.py`（含 `__init__.py`），全树 71 个（75 − 4 删除），不是 spec 的 27/70。
+- **Ruling（与 spec 的偏差）**：spec 写 74 个文件，实测为 75 个；`shell_parse.py` 不在 spec 的清单中。它是仅被 `permissions.py` / `safety.py` 使用的纯 stdlib 叶子，按 spec 的「权限与安全留根目录」原则**留在 app 根**。因此根目录最终是 28 个 `.py`（含 `__init__.py`）；全树 76 个（75 − 4 删除 + 5 个新子包 `__init__.py`），不是 spec 的 27/70。
 - 不改写历史快照：`CHANGELOG.md`、`docs/superpowers/**`（本计划/spec 除外）、`docs/arch-gov/**`、`docs/reviews/**`、`docs/research/**`、`docs/public/**` 保留当年路径。living docs（architecture/testing/feature-map/frontend-matrix/guide/internals/reference）与 examples 同步。
 - 验证命令：`/Users/mac/zen-agent/.venv/bin/python -m pytest -q`（worktree 无 .venv，借用主 checkout 的 venv；cwd 在 worktree，import 解析为 worktree 源码）。
 
