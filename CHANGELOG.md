@@ -3,6 +3,18 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased — 2026-12-15
+
+**重做 Model Provider 配置体系与桌面端设置页：支持在 UI 中新增/编辑/删除自定义服务商，自由修改内置服务商的 Base URL 与模型列表并支持一键恢复默认，配合局部安全写回与多会话热重载。**
+
+### Model Provider 自定义与热重载
+
+- **配置模型放宽与内置整表覆写（`zenagent/providers/catalog.py`、`zenagent/config.py`）**：`config.toml` 中的模型条目只填 `id` 即可生效（默认 `context_window = 128000`、`max_tokens = 16384`、`reasoning = false`）；`[providers.<id>]` 支持 `models` 列表覆写，且同名内置模型自动继承官方 `compat`、`cost`、`default` 与独立 `base_url`；全局与项目级 `.zenagent/config.toml` 的 `provider_overrides` 改为按字段合并。
+- **局部安全 TOML 持久化（`zenagent/providers/config_store.py`）**：新增原子化读写接口，仅重写目标 `[providers.<id>]` 与 `[providers.custom.<id>]` 及其嵌套子表，完整保留 `config.toml` 中的注释、空行与其他配置段；自动生成 ASCII ID 与 `ZEN_CUSTOM_*_API_KEY` 隔离键名，密钥仍只保存于 `settings.json`。
+- **协议感知的 `/models` 拉取与免 Key 探测（`zenagent/providers/discover.py`、`zenagent/app/probes.py`）**：按 OpenAI / Anthropic / Google 协议查询上游 `/models` 端点（不支持时优雅降级提示手动输入）；`probe_model_provider` 支持免 Key 自定义服务商（如 Ollama / vLLM）的连通性测试。
+- **流式安全热重载与 RPC（`zenagent/app/runtime/provider_reload.py`、`zenagent/cli/rpc/ops_providers.py`）**：新增 `providers` RPC 协议组（`list` / `save` / `delete` / `reset` / `fetch_models`），保存或删除后广播刷新全部常驻 Slot；若会话正在流式输出，则延后至本轮结束后再重绑激活模型并同步 `thinking` 与 `session_id`。
+- **设置页 UI 重做（`desktop/src/ui/pages/ModelSettings.tsx`、`ProviderEditor.tsx`、`ModelListEditor.tsx`、`AddProviderPanel.tsx`）**：主列表只展示已配置/已自定义的 Provider，支持卡片内联展开编辑 URL、Key、模型列表（快速添加、高级参数、拉取勾选）与恢复默认/移除/删除；底部「添加新 Provider」提供「内置服务商 / 自定义服务商」双 Tab 创建面板。
+
 ## v0.21.3 — 2026-12-15
 
 **AGT 启发的 Runtime 治理加固（零新增第三方依赖）：quote-aware shell 解析、fail-closed hook 与策略审计、MCP 投毒/漂移防护、声明式参数策略。同版把 `zenagent/app/` 整理成 5 个子包，并补全 App SDK 顶层懒加载门面。**
