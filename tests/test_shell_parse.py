@@ -81,3 +81,46 @@ def test_lookup_only_and_incomplete_quotes() -> None:
     assert rm.incomplete is True
     assert rm.recursive is True
     assert rm.force is True
+
+
+def test_catastrophic_rm_bypasses_blocked() -> None:
+    from zenagent.app.permissions import dangerous_command_reason
+
+    for cmd in (
+        "env rm -rf /",
+        'timeout 10 /bin/rm "-rf" /',
+        "command rm -r / -f",
+        "echo ok && sudo rm --recursive --force ~/",
+    ):
+        assert dangerous_command_reason(cmd) is not None, f"expected block for {cmd!r}"
+
+
+def test_catastrophic_false_positives_allowed() -> None:
+    from zenagent.app.permissions import dangerous_command_reason
+
+    for cmd in (
+        'echo "rm -rf /"',
+        'git commit -m "fix rm -rf /"',
+        "command -v rm",
+        "rm -r foo > -f",
+    ):
+        assert dangerous_command_reason(cmd) is None, f"unexpected block for {cmd!r}"
+
+
+def test_catastrophic_redirection_and_disruptive_wrappers() -> None:
+    from zenagent.app.permissions import dangerous_command_reason
+
+    assert dangerous_command_reason("env reboot") is not None
+    assert dangerous_command_reason("echo hi > /dev/sda") is not None
+    assert dangerous_command_reason('echo "> /dev/sda"') is None
+
+
+def test_destructive_rm_and_git_false_positives(tmp_path) -> None:
+    from zenagent.app.safety import GuardPolicy, destructive_command_reason
+
+    policy = GuardPolicy(workspace=tmp_path)
+    assert destructive_command_reason('git commit -m "git reset --hard"', policy) is None
+    assert destructive_command_reason('echo "sudo ls"', policy) is None
+    assert destructive_command_reason('rm -r "$(pwd)/src" -f', policy) is not None
+    assert destructive_command_reason('rm -rf "/unclosed', policy) is not None
+    assert destructive_command_reason("rm -rf ./node_modules", policy) is None

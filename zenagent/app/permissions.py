@@ -36,6 +36,7 @@ from zenagent.app.safety import (
     destructive_command_reason,
     workspace_root,
 )
+from zenagent.app.shell_parse import analyze_rm, parse_shell_commands
 from zenagent.i18n import t
 from zenagent.types import ToolCall
 
@@ -263,23 +264,15 @@ def tool_is_read_only(tool_name: str, tool=None, args: dict | None = None) -> bo
 
 def _dangerous_rm(command: str) -> str | None:
     """Recursive + forced ``rm`` aimed at a root/home/wildcard path."""
-    for segment in re.split(r"[;&|\n]", command):
-        tokens = segment.split()
-        if not tokens:
+    for cmd in parse_shell_commands(command):
+        rm = analyze_rm(cmd)
+        if rm is None or not (rm.recursive and rm.force):
             continue
-        if tokens[0] == "sudo":
-            tokens = tokens[1:]
-        if not tokens or tokens[0] != "rm":
-            continue
-        flags = [t for t in tokens[1:] if t.startswith("-")]
-        targets = [t for t in tokens[1:] if not t.startswith("-")]
-        recursive = any("r" in f or f == "--recursive" for f in flags)
-        force = any("f" in f or f == "--force" for f in flags)
-        if recursive and force:
-            for target in targets:
-                normalized = target.lower().rstrip("/")
-                if target.lower() in _CATASTROPHIC_TARGETS or normalized in _CATASTROPHIC_TARGETS:
-                    return f"recursive forced delete of {target!r}"
+        for target in rm.targets:
+            lowered = target.lower()
+            normalized = lowered.rstrip("/")
+            if lowered in _CATASTROPHIC_TARGETS or normalized in _CATASTROPHIC_TARGETS:
+                return f"recursive forced delete of {target!r}"
     return None
 
 
@@ -288,38 +281,45 @@ def _dangerous_rm(command: str) -> str | None:
 def dangerous_command_reason(command: str) -> str | None:
     """Return why ``command`` is catastrophic, or ``None`` when it looks normal.
 
-    Normalisation (lowercase, collapsed whitespace) keeps the patterns readable
-    and avoids case tricks; patterns are intentionally narrow so everyday
-    commands (``rm -rf ./build``, ``git push``, ``dd if=image of=card.bin``)
-    pass straight through.
+    Uses :func:`~zenagent.app.shell_parse.parse_shell_commands` so quoted text
+    and comments do not trigger false positives, while wrapper chains
+    (``sudo``, ``env``, ``timeout``, ``command``, ``/bin/rm``) cannot bypass
+    catastrophic checks.
     """
     normalized = " ".join(command.lower().split())
     if not normalized:
         return None
 
-    reason = _dangerous_rm(normalized)
+    reason = _dangerous_rm(command)
     if reason:
         return reason
     if re.search(r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;?\s*:", normalized):
         return "fork bomb"
-    if re.search(r"\bmkfs(\.\w+)?\b", normalized):
-        return "filesystem format (mkfs)"
-    if re.search(r"\bdd\b[^;&|]*\bof=/dev/", normalized):
-        return "raw write to a block device (dd of=/dev/...)"
-    if re.search(r"\bchmod\b[^;&|]*-[a-z]*r[a-z]*\s+777\s+/", normalized):
-        return "chmod -R 777 /"
-    if re.search(r">\s*/dev/(sd|disk|nvme)", normalized):
-        return "overwrite a block device via redirection"
-    tokens = normalized.split()
-    # ``sudo reboot`` is the same catastrophe as ``reboot``: the wrapper is
-    # what a model reaches for on a machine where the plain command fails.
-    while tokens and tokens[0] in ("sudo", "doas"):
-        tokens = tokens[1:]
-    first = tokens[0] if tokens else ""
-    if first in _DISRUPTIVE_COMMANDS:
-        return f"system power command ({first})"
-    if re.search(r"\b(init|telinit)\s+[06]\b", normalized):
-        return "system power command (init 0/6)"
+
+    for cmd in parse_shell_commands(command):
+        for _op, redir_target in cmd.redirections:
+            if re.match(r"^/dev/(sd|disk|nvme)", redir_target.lower()):
+                return "overwrite a block device via redirection"
+        if cmd.is_lookup_only or not cmd.executable:
+            continue
+        exe = cmd.executable
+        if exe in _DISRUPTIVE_COMMANDS:
+            return f"system power command ({exe})"
+        if exe in ("init", "telinit") and cmd.args and cmd.args[0] in ("0", "6"):
+            return "system power command (init 0/6)"
+        if re.match(r"^mkfs(\.\w+)?$", exe):
+            return "filesystem format (mkfs)"
+        if exe == "dd" and any(a.lower().startswith("of=/dev/") for a in cmd.args):
+            return "raw write to a block device (dd of=/dev/...)"
+        if exe == "chmod":
+            has_r = any(
+                a.startswith("-") and not a.startswith("--") and "r" in a.lower()
+                for a in cmd.args
+            )
+            has_777 = "777" in cmd.args
+            has_root = any(a == "/" for a in cmd.args)
+            if has_r and has_777 and has_root:
+                return "chmod -R 777 /"
     return None
 
 

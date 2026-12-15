@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Literal
 
 from zenagent import project
+from zenagent.app.shell_parse import ParsedCommand, analyze_rm, parse_shell_commands
 
 __all__ = [
     "GuardPolicy",
@@ -52,7 +53,7 @@ __all__ = [
 #: Where a write target sits relative to the workspace fence.
 PathScope = Literal["inside", "outside", "protected"]
 #: Risk classes raised for a *confirmable* action (never the catastrophic tier).
-RiskKind = Literal["outside", "protected", "destructive"]
+RiskKind = Literal["outside", "protected", "destructive", "policy_rule", "mcp_risk"]
 
 #: Credential directories under ``$HOME`` a coding task never needs to write.
 _PROTECTED_HOME_DIRS = (
@@ -330,50 +331,29 @@ def classify_read_path(raw: str | Path, policy: GuardPolicy) -> tuple[PathScope,
     return "outside", target
 
 
-def _rm_is_recursive(flags: Iterable[str]) -> bool:
-    """Whether an ``rm`` flag set asks for a recursive delete."""
-    for flag in flags:
-        if flag.lower() == "--recursive":
-            return True
-        # Short flags combine freely (``-rf``), long ones (``--force``) do not.
-        if not flag.startswith("--") and "r" in flag.lower():
-            return True
-    return False
-
-
-def _recursive_rm_reason(command: str, policy: GuardPolicy) -> str | None:
+def _recursive_rm_reason(
+    commands: Iterable[ParsedCommand], policy: GuardPolicy
+) -> str | None:
     """Why a recursive ``rm`` reaches outside its normal sandbox, or ``None``.
 
     Normal targets are directories *inside* the workspace, the process cwd or
     an ``allow_outside`` entry (``rm -rf ./build``). Everything else — the cwd
     itself, the workspace root or an ancestor of it, a protected path, a glob
-    the shell expands first — is confirmable.
-
-    Token case is preserved here (only the command names are compared
-    case-insensitively): lowercasing the whole command would corrupt absolute
-    paths such as ``/Users/Bob/src`` on a case-sensitive filesystem.
+    or dynamic variable/substitution target, or incomplete shell syntax — is
+    confirmable.
     """
     cwd = Path.cwd()
     workspace = _resolved(policy.workspace)
     allowed = (cwd, workspace, *(_resolved(path) for path in policy.allow_outside))
-    for segment in re.split(r"[;&|\n]", command):
-        tokens = segment.split()
-        # Strip prefixes that do not change which command runs (sudo/time/nice/env)
-        # and leading ``VAR=value`` assignments.
-        while tokens:
-            head = tokens[0].lower()
-            if head in _SHELL_WRAPPERS or (
-                "=" in tokens[0] and not tokens[0].startswith("/")
-            ):
-                tokens = tokens[1:]
-                continue
-            break
-        if not tokens or tokens[0].lower() != "rm":
+    for cmd in commands:
+        rm = analyze_rm(cmd)
+        if rm is None or not rm.recursive:
             continue
-        flags = [token for token in tokens[1:] if token.startswith("-")]
-        if not _rm_is_recursive(flags):
-            continue
-        for target in (token for token in tokens[1:] if not token.startswith("-")):
+        if rm.incomplete:
+            return "recursive delete with incomplete shell syntax"
+        for target, raw in zip(rm.targets, rm.raw_targets, strict=True):
+            if "$(" in raw or "`" in raw or "$" in raw:
+                return f"recursive delete with dynamic target ({raw!r})"
             if any(char in target for char in _GLOB_CHARS):
                 return f"recursive delete with a glob target ({target!r})"
             resolved = _resolved(target)
@@ -388,6 +368,19 @@ def _recursive_rm_reason(command: str, policy: GuardPolicy) -> str | None:
     return None
 
 
+def _command_summary(cmd: ParsedCommand) -> str:
+    """Reconstruct a normalized command line for a single parsed segment.
+
+    Skips message/text payloads for ``echo``/``printf`` and ``git commit -m`` so
+    literal strings never trigger destructive command patterns.
+    """
+    if cmd.executable in ("echo", "printf"):
+        return cmd.executable
+    if cmd.executable == "git" and cmd.args and cmd.args[0] == "commit":
+        return "git commit"
+    return " ".join((cmd.executable, *cmd.args)).lower()
+
+
 def destructive_command_reason(command: str, policy: GuardPolicy) -> str | None:
     """Return why ``command`` is confirmable-destructive, or ``None``.
 
@@ -397,13 +390,29 @@ def destructive_command_reason(command: str, policy: GuardPolicy) -> str | None:
     """
     if policy.allow_destructive:
         return None
-    compacted = " ".join(command.split())
-    normalized = compacted.lower()
-    if not normalized:
+    commands = parse_shell_commands(command)
+    if not commands:
         return None
-    for pattern, reason in _DESTRUCTIVE_PATTERNS:
-        if pattern.search(normalized):
-            return reason
-    if normalized.split()[0] == "sudo":
-        return "privilege escalation with sudo"
-    return _recursive_rm_reason(compacted, policy)
+
+    # Check pipe-to-interpreter across adjacent commands in the raw pipeline text
+    # only when an actual curl/wget command AND an interpreter command exist.
+    exes = {c.executable for c in commands if not c.is_lookup_only}
+    if exes & {"curl", "wget"} and any(
+        re.match(r"^(?:sh|bash|zsh|python[\d.]*|perl|ruby)$", e) for e in exes
+    ):
+        compacted = " ".join(command.lower().split())
+        for pattern, reason in _DESTRUCTIVE_PATTERNS[:1]:
+            if pattern.search(compacted):
+                return reason
+
+    for cmd in commands:
+        if cmd.is_lookup_only:
+            continue
+        if "sudo" in cmd.wrappers or cmd.executable == "sudo":
+            return "privilege escalation with sudo"
+        summary = _command_summary(cmd)
+        for pattern, reason in _DESTRUCTIVE_PATTERNS[1:]:
+            if pattern.search(summary):
+                return reason
+
+    return _recursive_rm_reason(commands, policy)
