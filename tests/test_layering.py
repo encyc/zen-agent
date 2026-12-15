@@ -15,6 +15,91 @@ from pathlib import Path
 APP_DIR = Path(__file__).resolve().parent.parent / "zenagent" / "app"
 REPO = Path(__file__).resolve().parents[1]
 
+#: 2026-12-15 app subpackage layout
+#: (docs/superpowers/specs/2026-12-15-app-subpackages-design.md).
+APP_SUBPACKAGE_MODULES = {
+    "commands": {
+        "__init__.py",
+        "background.py",
+        "btw.py",
+        "compact.py",
+        "desktop.py",
+        "goal.py",
+        "policy.py",
+        "registry.py",
+        "restore.py",
+        "rewind.py",
+        "shake.py",
+        "skill.py",
+        "slash_args.py",
+        "subagent.py",
+        "types.py",
+    },
+    "goal": {"__init__.py", "chat.py", "runner.py", "state.py", "verifier.py"},
+    "automation": {"__init__.py", "migrate.py", "run.py"},
+    "runtime": {
+        "__init__.py",
+        "agent_profile.py",
+        "app_spec.py",
+        "assembly.py",
+        "bootstrap.py",
+        "browser_wiring.py",
+        "core.py",
+        "embedding.py",
+        "limits_apply.py",
+        "memory_switch.py",
+        "plugin_wiring.py",
+        "run_wiring.py",
+        "skills_recompose.py",
+        "slot_registry.py",
+        "types.py",
+    },
+    "sessions": {
+        "__init__.py",
+        "journal.py",
+        "lease.py",
+        "manager.py",
+        "meta.py",
+        "metrics.py",
+        "records.py",
+        "runs.py",
+        "title.py",
+        "transcript_tail.py",
+    },
+}
+
+#: Independent app modules that stay at the package root (28 incl. __init__.py).
+APP_ROOT_MODULES = {
+    "__init__.py",
+    "appearance.py",
+    "approval_router.py",
+    "attachments_state.py",
+    "chat.py",
+    "clipboard.py",
+    "compaction_chat.py",
+    "context.py",
+    "diff_preview.py",
+    "error_notice.py",
+    "git.py",
+    "git_review.py",
+    "links.py",
+    "models.py",
+    "modes.py",
+    "pending.py",
+    "permissions.py",
+    "power.py",
+    "probes.py",
+    "projects.py",
+    "retry.py",
+    "safety.py",
+    "shell_parse.py",
+    "subagent_runs.py",
+    "subagent_tracker.py",
+    "support.py",
+    "views.py",
+    "workspace.py",
+}
+
 
 def _imported_modules(source: str) -> set[str]:
     """Every module any Import/ImportFrom names, at any depth."""
@@ -33,14 +118,37 @@ def _py_sources(directory: Path) -> dict[str, str]:
 
 
 def test_app_pkg_has_no_eager_reexport():
-    """zenagent.app/__init__ must not import its own submodules eagerly.
+    """No app __init__ (root or subpackage) may import app submodules eagerly.
 
     The eager re-exports made six submodules re-enter the package mid-init —
     the anchor of the 15-node app cycle (audit P0-2).
     """
-    source = (APP_DIR / "__init__.py").read_text()
-    eager = [m for m in _imported_modules(source) if m.startswith("zenagent.app.")]
-    assert eager == []
+    for init in sorted(APP_DIR.rglob("__init__.py")):
+        eager = [m for m in _imported_modules(init.read_text()) if m.startswith("zenagent.app.")]
+        assert eager == [], f"{init.relative_to(APP_DIR)} re-exports eagerly: {eager}"
+
+
+def test_app_subpackage_layout_is_exact():
+    """The five focused subpackages plus a tidy 28-file root are the contract."""
+    actual = {p.relative_to(APP_DIR).as_posix() for p in APP_DIR.rglob("*.py")}
+    expected = set(APP_ROOT_MODULES)
+    for pkg, modules in APP_SUBPACKAGE_MODULES.items():
+        expected |= {f"{pkg}/{name}" for name in modules}
+    assert actual == expected
+
+
+def test_app_subpackage_inits_are_docstring_only():
+    """Subpackage __init__.py files are namespace markers: docstring only.
+
+    Any import inside would pull a leaf (or another subpackage) into the
+    parent package's initialization and can recreate the import cycle.
+    """
+    for pkg in APP_SUBPACKAGE_MODULES:
+        init = APP_DIR / pkg / "__init__.py"
+        assert init.is_file(), init
+        tree = ast.parse(init.read_text())
+        assert ast.get_docstring(tree), f"{init}: missing docstring"
+        assert len(tree.body) == 1, f"{init}: subpackage __init__ must be docstring-only"
 
 
 def test_from_app_import_still_works():
@@ -51,8 +159,8 @@ def test_from_app_import_still_works():
         obj = getattr(app, name)
         assert obj is not None
     # Submodule imports bypass __getattr__ entirely and must keep working:
-    # six modules do `from zenagent.app import plugin_wiring` (audit P0-2).
-    for sub in ("plugin_wiring", "records", "subagent_runs", "clipboard"):
+    # callers import the new leaf modules directly (audit P0-2).
+    for sub in ("runtime.plugin_wiring", "sessions.records", "subagent_runs", "clipboard"):
         importlib.import_module(f"zenagent.app.{sub}")
 
 
@@ -63,7 +171,7 @@ def test_runtime_does_not_import_zen():
     -> runtime was the one cross-layer cycle; the router surface now arrives
     via Runtime.tool_providers / prompt_note_providers.
     """
-    source = (APP_DIR / "runtime.py").read_text()
+    source = (APP_DIR / "runtime" / "core.py").read_text()
     zen_imports = sorted(
         m for m in _imported_modules(source) if m.startswith("zenagent.app.zen")
     )

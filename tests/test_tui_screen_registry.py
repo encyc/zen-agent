@@ -14,7 +14,7 @@ from pathlib import Path
 from zenagent.cli.tui.app import ZenAgentApp
 
 COMMANDS_SRC = (
-    Path(__file__).parents[1] / "zenagent" / "app" / "commands.py"
+    Path(__file__).parents[1] / "zenagent" / "app" / "commands" / "registry.py"
 ).read_text(encoding="utf-8")
 
 
