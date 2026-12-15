@@ -166,6 +166,13 @@ async def dispatch_server_ext_op(
     """Dispatch history (``metrics``/``rewind``/``restore``), ``ext``, and ``browser_*`` ops."""
     if kind == "ext":
         return await dispatch_server_ext(server, request, request_id)
+    if kind == "providers":
+        from zenagent.cli.rpc.ops_providers import dispatch_providers_op
+
+        await dispatch_providers_op(
+            server, request, request_id, host=_SERVER_HOSTS.get(server)
+        )
+        return True
     if kind in ("metrics", "rewind", "restore"):
         return await dispatch_history_op(server, kind, request, request_id)
     return dispatch_browser_op(server, kind, request, request_id)

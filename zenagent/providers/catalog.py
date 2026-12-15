@@ -292,25 +292,31 @@ def _model_from(
     provider_adapter: str,
     model_id: str,
     raw: object,
+    *,
+    allow_defaults: bool = False,
 ) -> Model:
     ctx = f"model {provider_id}/{model_id}"
     if not isinstance(raw, dict):
         raise ValueError(f"{ctx} must be a mapping, got {raw!r}")  # noqa: TRY004 - contract
     _reject_unknown_keys(raw, _MODEL_KEYS, ctx)
-    for required in ("context_window", "max_tokens", "reasoning"):
-        if required not in raw:
-            raise ValueError(f"{ctx} is missing required key {required!r}")
+    if not allow_defaults:
+        for required in ("context_window", "max_tokens", "reasoning"):
+            if required not in raw:
+                raise ValueError(f"{ctx} is missing required key {required!r}")
     api = raw.get("adapter", provider_adapter)
     if not api:
         raise ValueError(f"{ctx} has no adapter (neither its own nor the provider's)")
+    context_window = raw.get("context_window", 128000 if allow_defaults else None)
+    max_tokens = raw.get("max_tokens", 16384 if allow_defaults else None)
+    reasoning = raw.get("reasoning", False if allow_defaults else None)
     return Model(
         id=model_id,
         provider=provider_id,
         api=_expect_str(api, f"{ctx} adapter"),
         base_url=_expect_str(raw.get("base_url", provider_base_url), f"{ctx} base_url"),
-        context_window=_expect_int(raw["context_window"], f"{ctx} context_window"),
-        max_tokens=_expect_int(raw["max_tokens"], f"{ctx} max_tokens"),
-        reasoning=_expect_bool(raw["reasoning"], f"{ctx} reasoning"),
+        context_window=_expect_int(context_window, f"{ctx} context_window"),
+        max_tokens=_expect_int(max_tokens, f"{ctx} max_tokens"),
+        reasoning=_expect_bool(reasoning, f"{ctx} reasoning"),
         cost=_cost_from(raw.get("cost", {}), ctx),
         compat=_compat_from(raw.get("compat", {}), ctx),
         default=_expect_bool(raw.get("default", False), f"{ctx} default"),
@@ -325,11 +331,15 @@ def model_from_mapping(
     provider_base_url: str,
     provider_adapter: str,
     raw: dict,
+    *,
+    allow_defaults: bool = True,
 ) -> Model:
     """Build a Model from a mapping (used by config.toml custom providers).
 
-    Applies the same validation as catalog entries: unknown keys, missing
-    required fields and wrong types all raise ``ValueError``.
+    Applies the same validation as catalog entries: unknown keys and wrong
+    types raise ``ValueError``; ``context_window``, ``max_tokens``, and
+    ``reasoning`` default to ``128000`` / ``16384`` / ``False`` when omitted
+    and ``allow_defaults=True``.
     """
     if not isinstance(raw, dict):
         raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
@@ -341,7 +351,14 @@ def model_from_mapping(
         raise ValueError(
             f"model entry for provider {provider_id!r} needs a string 'id'"
         )
-    return _model_from(provider_id, provider_base_url, provider_adapter, model_id, mapping)
+    return _model_from(
+        provider_id,
+        provider_base_url,
+        provider_adapter,
+        model_id,
+        mapping,
+        allow_defaults=allow_defaults,
+    )
 
 
 def _provider_from(provider_id: str, raw: object) -> ProviderConfig:

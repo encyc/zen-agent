@@ -133,6 +133,11 @@ class RunRecorder:
                 self._start(event)
             elif event.type == "agent_end":
                 self._finish(event)
+                from zenagent.app.runtime.provider_reload import (
+                    apply_pending_provider_rebind,
+                )
+
+                apply_pending_provider_rebind(self._runtime)
         except Exception:  # noqa: BLE001 - observability must never break a run
             # A ledger failure is already swallowed by RunLedger._append; this
             # guard covers scope/session shape surprises from embedders.

@@ -3,6 +3,49 @@
 
 import type { BridgeHandler } from './bridgeTypes.ts'
 
+const handleProviders: BridgeHandler = (_ctx, payload) => {
+  if (payload.op === 'list' || payload.op === 'save' || payload.op === 'delete' || payload.op === 'reset') {
+    return {
+      type: 'result',
+      id: payload.id,
+      ok: true,
+      configured: [],
+      available_builtins: [
+        {
+          id: 'deepseek',
+          name: 'DeepSeek',
+          base_url: 'https://api.deepseek.com',
+          adapter: 'openai-completions',
+          api_key_env: 'DEEPSEEK_API_KEY',
+          models: [
+            {
+              id: 'deepseek-v4-pro',
+              adapter: 'openai-completions',
+              base_url: 'https://api.deepseek.com',
+              context_window: 1048576,
+              max_tokens: 393216,
+              reasoning: true,
+              supports_vision: false,
+            },
+          ],
+        },
+      ],
+      model_ref: '',
+    }
+  }
+  if (payload.op === 'fetch_models') {
+    return {
+      type: 'result',
+      id: payload.id,
+      ok: true,
+      supported: true,
+      models: ['deepseek-v4-pro', 'deepseek-flash'],
+      message: '',
+    }
+  }
+  return { type: 'error', id: payload.id, message: 'unknown providers op' }
+}
+
 const handleSecrets: BridgeHandler = (ctx, payload) => {
   const state = ctx.state
   const stored = () => state.secretsStored ?? []
@@ -402,6 +445,7 @@ export const handleUsageStats: BridgeHandler = (_ctx, payload) => {
 }
 
 export const settingsHandlers: Record<string, BridgeHandler> = {
+  providers: handleProviders,
   secrets: handleSecrets,
   skills: handleSkills,
   limits: handleLimits,

@@ -6,7 +6,13 @@
  * no-cycle rule `frameRouter.ts` and `viewSwitch.ts` follow. */
 
 import type { RpcClient } from '../rpc/client.ts'
-import type { ErrorFrame, LimitsResult, Mode } from '../rpc/types.ts'
+import type {
+  ErrorFrame,
+  LimitsResult,
+  Mode,
+  ProviderModelInput,
+  ProvidersFetchModelsResult,
+} from '../rpc/types.ts'
 import type { StartFailure } from './startFailure.ts'
 import type { SwitchHooks, Switching } from './viewSwitch.ts'
 
@@ -24,6 +30,24 @@ export interface McpServerInput {
   env?: Record<string, string>
   headers?: Record<string, string>
   layer: McpLayer
+}
+
+export interface ProviderSaveInput {
+  kind: 'builtin' | 'custom'
+  provider_id?: string
+  name?: string
+  base_url: string
+  adapter?: string
+  api_key?: string
+  clear_api_key?: boolean
+  models: ProviderModelInput[]
+}
+
+export interface FetchProviderModelsInput {
+  base_url: string
+  adapter?: string
+  provider_id?: string
+  api_key?: string
 }
 
 export interface AppState {
@@ -50,6 +74,11 @@ export interface AppState {
   saveSecret(name: string, value: string): Promise<Record<string, unknown>>
   clearSecret(name: string): Promise<Record<string, unknown>>
   testSecret(scope: 'model' | 'search', target: string): Promise<Record<string, unknown>>
+  refreshProviders(): Promise<void>
+  saveProvider(input: ProviderSaveInput): Promise<Record<string, unknown>>
+  deleteProvider(providerId: string): Promise<Record<string, unknown>>
+  resetProvider(providerId: string, clearKey?: boolean): Promise<Record<string, unknown>>
+  fetchProviderModels(input: FetchProviderModelsInput): Promise<ProvidersFetchModelsResult | Record<string, unknown>>
   refreshSkills(): Promise<void>
   fetchLimits(): Promise<LimitsResult | ErrorFrame>
   setLimit(key: string, value: number | string | null): Promise<LimitsResult | ErrorFrame>

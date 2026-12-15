@@ -263,6 +263,9 @@ def _resolve_model_and_gate(
         config_value=runtime.user_config.memory_enabled,
         root=runtime.root,
     )
+    from zenagent.app.runtime.provider_reload import set_provider_overrides
+
+    set_provider_overrides(runtime, provider_overrides)
     base_catalog = apply_app_providers(
         load_catalog(), options.app, runtime_overrides=provider_overrides
     )

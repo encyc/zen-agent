@@ -47,7 +47,7 @@ from zenagent.limits import (
     coerce_value,
     parse_limits,
 )
-from zenagent.providers.catalog import ProviderConfig, model_from_mapping
+from zenagent.providers.catalog import Model, ProviderConfig, model_from_mapping
 from zenagent.types import AssistantMessage, Message, Usage
 
 __all__ = [
@@ -550,7 +550,7 @@ def _parse_providers_section(
         if "custom" in providers
         else {}
     )
-    allowed = {"base_url", "api_key_env"}
+    allowed = {"base_url", "api_key_env", "models"}
     for provider_id, values in providers.items():
         if provider_id == "custom":
             continue  # reserved for full provider definitions
@@ -566,9 +566,22 @@ def _parse_providers_section(
                 unknown=unknown,
                 allowed=allowed,
             )
-        overrides[provider_id] = {
-            key: str(value) for key, value in values.items() if value is not None
-        }
+        entry: dict = {}
+        for key in ("base_url", "api_key_env"):
+            value = values.get(key)
+            if value is not None:
+                entry[key] = str(value)
+        if "models" in values:
+            models_raw = values["models"]
+            if not isinstance(models_raw, list) or not models_raw or not all(
+                isinstance(item, dict) for item in models_raw
+            ):
+                raise ValueError(
+                    f"config {target}: providers.{provider_id}.models "
+                    "must be a non-empty array of tables"
+                )
+            entry["models"] = [dict(item) for item in models_raw]
+        overrides[provider_id] = entry
     return overrides, custom_providers
 
 
@@ -690,8 +703,13 @@ def _dedupe(values: list[str]) -> list[str]:
 
 def _merge_user_configs(base: UserConfig, override: UserConfig) -> UserConfig:
     """Layer ``override`` (project config) on top of ``base`` (global config)."""
-    provider_overrides = dict(base.provider_overrides)
-    provider_overrides.update(override.provider_overrides)
+    provider_overrides = {
+        pid: dict(values) for pid, values in base.provider_overrides.items()
+    }
+    for pid, values in override.provider_overrides.items():
+        merged_entry = dict(provider_overrides.get(pid, {}))
+        merged_entry.update(values)
+        provider_overrides[pid] = merged_entry
     custom_providers = dict(base.custom_providers)
     custom_providers.update(override.custom_providers)
     return UserConfig(
@@ -774,6 +792,30 @@ def apply_user_config(
                 if model.base_url == provider.base_url:
                     model.base_url = override["base_url"]
             provider.base_url = override["base_url"]
+        if "models" in override:
+            packaged_by_id = {model.id: model for model in provider.models}
+            rebuilt: list[Model] = []
+            for raw_entry in override["models"]:
+                entry = dict(raw_entry)
+                packaged = packaged_by_id.get(entry.get("id", ""))
+                if packaged is not None:
+                    entry.setdefault("adapter", packaged.api)
+                    entry.setdefault("base_url", packaged.base_url)
+                    entry.setdefault("context_window", packaged.context_window)
+                    entry.setdefault("max_tokens", packaged.max_tokens)
+                    entry.setdefault("reasoning", packaged.reasoning)
+                    entry.setdefault("supports_vision", packaged.supports_vision)
+                    entry.setdefault("default", packaged.default)
+                built = model_from_mapping(
+                    provider_id, provider.base_url, provider.adapter, entry
+                )
+                if packaged is not None:
+                    if "compat" not in raw_entry:
+                        built.compat = packaged.compat
+                    if "cost" not in raw_entry:
+                        built.cost = packaged.cost
+                rebuilt.append(built)
+            provider.models = rebuilt
     for provider_id, provider in config.custom_providers.items():
         if provider_id in catalog and warnings is not None:
             warnings.append(f"config overrides packaged provider {provider_id!r}")
