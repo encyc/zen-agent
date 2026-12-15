@@ -164,6 +164,45 @@ def test_from_app_import_still_works():
         importlib.import_module(f"zenagent.app.{sub}")
 
 
+def test_app_facade_exposes_app_sdk_entry_points():
+    """The top-level lazy facade is the stable downstream App SDK surface."""
+    from zenagent import app
+    from zenagent.app.commands.types import CommandResult
+    from zenagent.app.runtime.agent_profile import AgentProfile
+    from zenagent.app.runtime.app_spec import AppCommandSpec, ExtRpcError, ZenAppSpec
+    from zenagent.app.runtime.bootstrap import prepare
+
+    expected = {
+        "AgentProfile",
+        "AppCommandSpec",
+        "ChatController",
+        "CommandRegistry",
+        "CommandResult",
+        "DividerView",
+        "ExtRpcError",
+        "MessageView",
+        "ModelManager",
+        "PermissionBroker",
+        "RunStatus",
+        "Runtime",
+        "RuntimeOptions",
+        "SessionManager",
+        "ToolCallView",
+        "TranscriptView",
+        "ZenAppSpec",
+        "messages_to_views",
+        "prepare",
+        "usage_total",
+    }
+    assert set(app.__all__) == expected
+    assert app.AgentProfile is AgentProfile
+    assert app.AppCommandSpec is AppCommandSpec
+    assert app.ExtRpcError is ExtRpcError
+    assert app.ZenAppSpec is ZenAppSpec
+    assert app.CommandResult is CommandResult
+    assert app.prepare is prepare
+
+
 def test_runtime_does_not_import_zen():
     """The kernel must not name the zen orchestrator (audit P0-3).
 

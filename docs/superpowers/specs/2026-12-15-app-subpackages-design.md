@@ -1,7 +1,7 @@
 # `zenagent/app/` 子包整理设计文档
 
 - **日期**：2026-12-15
-- **状态**：待审批
+- **状态**：已实现（2026-12-15）
 - **范围**：纯结构重构（零运行时行为变更）
 
 ## 1. 背景与动机
@@ -178,3 +178,11 @@ Runtime 核心装配、宿主集成、槽位管理与子系统接线：
 - 批量改写 import 与字符串路径所用的脚本/工具方式（AST / 正则 + 人工复核）。
 - 是否同步更新 `docs/architecture/` 下的架构图元数据（若 `check.sh` 或 `arch-gov` 门禁涉及，应一并保持一致）。
 - 分段验证命令组合（至少涵盖：`pytest` 全量单测、`tests/test_layering.py`、`scripts/check_shape.py`、`scripts/import_graph.py --runtime`、`scripts/check_dist.py`）。
+
+
+## 7. 实施记录（2026-12-15）
+
+- 起点 75 个 `.py`（含 `shell_parse.py`）→ 迁移后根目录 28 个（含 `__init__.py`），新增 5 个子包 `__init__.py` 后全树 76 个（75 − 4 垫片 + 5 `__init__.py`）。
+- 顶层 `zenagent/app/__init__.py` 原有 14 个公开符号保持兼容；并按 §5.2 将 `AgentProfile`、`AppCommandSpec`、`ExtRpcError`、`ZenAppSpec`、`CommandResult`、`prepare` 6 个 App SDK 符号加入 `_LAZY` 与 `__all__`（共 20 个，全懒加载）。`docs/guide/downstream-apps.md`、`docs/guide/rpc-sdk.md`、`examples/embed.py`、`examples/unattended_bot.py` 的导入改用顶层门面。
+- 一次性 AST/正则 codemod 完成模块移动与全仓引用更新（dotted 路径、`from zenagent.app import <module>` 别名、路径字符串、`pyproject.toml` mypy overrides、`docs/architecture/budget.json`、`scripts/check_dist.py`）；living docs 同步，`CHANGELOG.md` 与历史快照保留当年路径。另将 `docs/guide`、`docs/frontend-matrix.md` 纳入 `tests/test_docs_paths.py`，并增加无 `.py` 后缀的 `path.symbol` 文档引用门禁。
+- 验证：`pytest -q` → 3975 passed；`ruff check .` → clean；`mypy zenagent` → Success（342 source files）；`scripts/check_shape.py` → ok；`scripts/import_graph.py --runtime` → cycle groups 0。

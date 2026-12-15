@@ -18,7 +18,7 @@
 - 4 个垫片（`automation_due.py`、`automation_schedule.py`、`automation_store.py`、`file_lock.py`）删除，调用方直达 `zenagent.automations.*`。
 - 不留旧路径兼容模块（`commands.py` 等一律不保留）。
 - 项目指令：无 `AGENTS.md`；commit 前跑基线门禁。
-- **Ruling（与 spec 的偏差）**：spec 写 74 个文件，实测为 75 个；`shell_parse.py` 不在 spec 的清单中。它是仅被 `permissions.py` / `safety.py` 使用的纯 stdlib 叶子，按 spec 的「权限与安全留根目录」原则**留在 app 根**。因此根目录最终是 28 个 `.py`（含 `__init__.py`）；全树 76 个（75 − 4 删除 + 5 个新子包 `__init__.py`），不是 spec 的 27/70。
+- **Spec 更新（main 0ffc07d3）**：起点 75 个 `.py`（含 `shell_parse.py`）；迁移后根目录 28 个（含 `__init__.py`），全树 76 个（75 − 4 删除 + 5 个新子包 `__init__.py`）。更新后的 §5.2 还要求把 6 个 App SDK 公开符号（`AgentProfile`、`AppCommandSpec`、`ExtRpcError`、`ZenAppSpec`、`CommandResult`、`prepare`）加入顶层 `_LAZY`/`__all__`（共 20 个）。
 - 不改写历史快照：`CHANGELOG.md`、`docs/superpowers/**`（本计划/spec 除外）、`docs/arch-gov/**`、`docs/reviews/**`、`docs/research/**`、`docs/public/**` 保留当年路径。living docs（architecture/testing/feature-map/frontend-matrix/guide/internals/reference）与 examples 同步。
 - 验证命令：`/Users/mac/zen-agent/.venv/bin/python -m pytest -q`（worktree 无 .venv，借用主 checkout 的 venv；cwd 在 worktree，import 解析为 worktree 源码）。
 
@@ -98,3 +98,11 @@
 
 - Baseline: `pytest -q` 的基线日志在 `.superpowers/sdd/2026-12-15-app-subpackages/baseline-tests.log`；最终日志 `final-tests.log`。
 - 结论写入 `.superpowers/sdd/2026-12-15-app-subpackages/progress.md`（ledger，不入库）。
+
+
+### Task 4: 合入 main 更新后的 App SDK 门面要求（2026-12-15 追加）
+
+- [x] 新增 `tests/test_layering.py::test_app_facade_exposes_app_sdk_entry_points`：断言 `__all__` 恰好为原 14 + 新 6 = 20 个符号，且 6 个懒加载符号与叶子定义同一对象（RED：`Extra items` 6 个）。
+- [x] `zenagent/app/__init__.py` 的 `_LAZY`/`__all__` 追加 6 个 SDK 符号，原 14 个不变；`docs/guide/downstream-apps.md`、`docs/guide/rpc-sdk.md`、`examples/embed.py`、`examples/unattended_bot.py` 改用 `from zenagent.app import ...` 顶层门面。
+- [x] 全绿：`pytest -q` → 3975 passed；`ruff check .` clean；`mypy zenagent` Success；`check_shape.py` ok；`import_graph.py --runtime` cycles 0。
+- [x] 合并方式：`git merge --no-ff app-subpackages` 合入 main。

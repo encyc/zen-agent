@@ -18,9 +18,7 @@
 ```python
 from pathlib import Path
 from zenagent.agent.hooks import PromptBuildContext
-from zenagent.app.runtime.agent_profile import AgentProfile
-from zenagent.app.runtime.app_spec import AppCommandSpec, ExtRpcError, ZenAppSpec
-from zenagent.app.commands.types import CommandResult
+from zenagent.app import AgentProfile, AppCommandSpec, CommandResult, ExtRpcError, ZenAppSpec
 from zenagent.providers.catalog import Model, ProviderConfig
 from zenagent.providers.compat import CompatFlags
 from zenagent.types import Cost
