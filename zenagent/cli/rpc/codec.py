@@ -17,6 +17,7 @@ from zenagent.attachments import images_to_wire
 from zenagent.events import AgentEvent
 from zenagent.types import (
     AssistantMessage,
+    ImageContent,
     TextContent,
     ToolResultMessage,
     UserMessage,
@@ -42,7 +43,17 @@ def _message_text(message) -> str:
     content = getattr(message, "content", None)
     if isinstance(content, str):
         return content
-    return _text_of(message)
+    # A message may carry image blocks (a pasted screenshot, with or without a
+    # caption). The transcript snapshot names them ``[image <mime>]``; the
+    # live projection must say the same, or an image-only turn paints an
+    # empty user bubble until the snapshot reloads.
+    parts: list[str] = []
+    for block in content or []:
+        if isinstance(block, TextContent):
+            parts.append(block.text)
+        elif isinstance(block, ImageContent):
+            parts.append(f"[image {block.mime_type}]")
+    return "\n".join(part for part in parts if part)
 
 
 def _message_projection(message) -> dict:

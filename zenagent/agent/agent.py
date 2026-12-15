@@ -261,7 +261,12 @@ class Agent:
     ) -> None:
         """Start a run with a new user message and return when it settles."""
         if images:
-            await self._drive([*images, TextContent(text=text)], goal=goal)
+            # An image-only message (a pasted screenshot with no caption) has
+            # no text: do not append an empty TextContent block for it.
+            blocks: list[TextContent | ImageContent] = (
+                [*images, TextContent(text=text)] if text.strip() else list(images)
+            )
+            await self._drive(blocks, goal=goal)
         else:
             await self._drive(text, goal=goal)
 

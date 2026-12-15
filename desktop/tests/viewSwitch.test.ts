@@ -682,3 +682,32 @@ test('a fast command gets no pending card', async () => {
   assert.equal(cards.length, 1)
   assert.notEqual(cards[0].pending, true)
 })
+
+// ---- the follow-up lane carries attached images ---------------------------
+
+test('a follow-up carries the attached images and clears the composer', async () => {
+  const host = scripted({ held: [A], files: {} })
+  reset(host, A)
+  const dataUrl = 'data:image/png;base64,iVBORw0KGgo='
+  useComposerStore.getState().addImages([dataUrl])
+  useComposerStore.getState().setDraft('看这张图')
+  await useAppStore.getState().followUp('看这张图')
+  const frame = host.log.requests.find((request) => request.type === 'follow_up')
+  assert.ok(frame, 'the follow-up reached the wire')
+  assert.deepEqual(frame.images, [dataUrl])
+  assert.equal(useComposerStore.getState().images.length, 0)
+  assert.equal(useComposerStore.getState().draft, '')
+})
+
+test('a refused follow-up hands the attachments and the text back', async () => {
+  const host = scripted({ held: [A], files: { [B]: [] }, refuseResume: true })
+  reset(host, B)
+  const dataUrl = 'data:image/png;base64,iVBORw0KGgo='
+  useComposerStore.getState().addImages([dataUrl])
+  useComposerStore.getState().setDraft('看这张图')
+  await useAppStore.getState().followUp('看这张图')
+  assert.equal(kinds(host).includes('follow_up'), false)
+  assert.equal(useComposerStore.getState().images.length, 1)
+  assert.equal(useComposerStore.getState().images[0]?.path, dataUrl)
+  assert.equal(useComposerStore.getState().draft, '看这张图')
+})

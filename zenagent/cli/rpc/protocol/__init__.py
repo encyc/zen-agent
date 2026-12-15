@@ -24,6 +24,9 @@ from zenagent.cli.rpc.protocol._chat import (
     AskResolutionRequest as AskResolutionRequest,
 )
 from zenagent.cli.rpc.protocol._chat import (
+    FollowUpRequest as FollowUpRequest,
+)
+from zenagent.cli.rpc.protocol._chat import (
     FsPathRequest as FsPathRequest,
 )
 from zenagent.cli.rpc.protocol._chat import (

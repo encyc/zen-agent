@@ -93,6 +93,20 @@ class TextRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"text": Field(STRING, required=True)}
 
 
+class FollowUpRequest(WireRequest):
+    """follow_up: text plus optional attachments (paths or clipboard data URLs).
+
+    The engine's continuation channel is text-only, so a follow_up naming
+    images takes the controller's queue lane instead — the lane that carries
+    attachments into the next turn. Without images the meaning is unchanged.
+    """
+
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "text": Field(STRING, required=True),
+        "images": Field(list_of(STRING)),
+    }
+
+
 class PromptRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
         "text": Field(STRING, required=True),
@@ -563,7 +577,7 @@ OPS: dict[str, OpSpec] = {
 "error": Field(STRING, optional=True),
 "session": Field(STRING, optional=True),
     }, ok_mutable=True),
-    "follow_up": OpSpec("follow_up", TextRequest, {}),
+    "follow_up": OpSpec("follow_up", FollowUpRequest, {}),
     "steer": OpSpec("steer", TextRequest, {}),
     "model": OpSpec("model", ModelSwitchRequest, {
 "model": Field(STRING),

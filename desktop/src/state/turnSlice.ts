@@ -122,8 +122,20 @@ export const turnSlice: StateCreator<AppState, [], [], TurnSlice> = (set, get) =
   async followUp(text) {
     const trimmed = text.trim()
     if (!trimmed) return
-    useComposerStore.getState().setDraft('')
-    await sendForView(appHooks(get, set), { type: 'follow_up', text: trimmed })
+    const composer = useComposerStore.getState()
+    const images = composer.images
+    composer.setDraft('')
+    composer.clearImages()
+    const payload: Record<string, unknown> = { type: 'follow_up', text: trimmed }
+    // Attached images ride the follow-up; the server parks an image-bearing
+    // message in the queue lane (the continuation channel is text-only), so
+    // dropping them here would lose a pasted screenshot sent mid-run.
+    if (images.length > 0) payload.images = images.map((image) => image.path)
+    const frame = await sendForView(appHooks(get, set), payload)
+    if (frame === null || frame.type === 'error') {
+      // Nothing landed: hand the line back to the composer exactly as it was.
+      putDraftBack(trimmed, images.map((image) => image.path))
+    }
     void get().refreshStatus()
   },
 

@@ -145,6 +145,36 @@ def test_serialize_event_carries_bounded_partial_tool_output():
     assert "partial_result" not in serialize_event(AgentEvent(type="turn_start"))
 
 
+def test_serialize_event_names_the_images_of_a_user_message():
+    """An image-only turn (a pasted screenshot with no caption) must not paint
+    an empty user row: the live projection says `[image <mime>]`, exactly what
+    the transcript snapshot says."""
+    from zenagent.cli.rpc import serialize_event
+    from zenagent.events import AgentEvent
+    from zenagent.types import ImageContent, UserMessage
+
+    image_only = UserMessage(
+        content=[ImageContent(data="aGk=", mime_type="image/png")], timestamp=1
+    )
+    payload = serialize_event(
+        AgentEvent(type="message_start", message=image_only)
+    )
+    assert payload["message"]["role"] == "user"
+    assert payload["message"]["text"] == "[image image/png]"
+
+    captioned = UserMessage(
+        content=[
+            ImageContent(data="aGk=", mime_type="image/png"),
+            TextContent(text="看这张图"),
+        ],
+        timestamp=2,
+    )
+    payload = serialize_event(
+        AgentEvent(type="message_start", message=captioned)
+    )
+    assert payload["message"]["text"] == "[image image/png]\n看这张图"
+
+
 def test_serialize_event_carries_the_end_reason_and_its_detail():
     from zenagent.cli.rpc import serialize_event
     from zenagent.events import AgentEvent

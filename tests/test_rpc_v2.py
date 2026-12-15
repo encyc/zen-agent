@@ -967,6 +967,37 @@ async def test_prompt_accepts_image_paths(runtime_factory, tmp_path):
     assert payload["ok"] is True
 
 
+async def test_prompt_accepts_an_image_only_message(runtime_factory):
+    """A pasted image with no caption is still a message: the desktop enables
+    send for it (empty = no text AND no images), so the RPC prompt must carry
+    it to the agent instead of refusing for want of text."""
+    import base64
+
+    from zenagent.types import ImageContent, UserMessage
+
+    _runtime, server, writes, _queue = await build(runtime_factory)
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
+    data_url = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    await server._handle_line(
+        json.dumps({"type": "prompt", "id": "p", "text": "", "images": [data_url]})
+    )
+    await server._task
+
+    user = next(m for m in server.agent.messages if isinstance(m, UserMessage))
+    assert isinstance(user.content, list)
+    assert [type(block) for block in user.content] == [ImageContent]
+    payload = next(message for message in decode(writes) if message.get("id") == "p")
+    assert payload["ok"] is True
+
+
+async def test_prompt_with_neither_text_nor_images_is_refused(runtime_factory):
+    _runtime, server, writes, _queue = await build(runtime_factory)
+    await server._handle_line(json.dumps({"type": "prompt", "id": "p", "text": ""}))
+    payload = next(message for message in decode(writes) if message.get("id") == "p")
+    assert payload["type"] == "error"
+    assert payload["message"] == "prompt needs text"
+
+
 async def test_prompt_rejects_an_image_it_cannot_read(runtime_factory, tmp_path):
     bad = tmp_path / "private" / "not-an-image.txt"
     bad.parent.mkdir()
@@ -2424,6 +2455,55 @@ async def test_follow_up_while_idle_parks_for_the_next_run(runtime_factory):
     messages = decode(writes)
     assert messages[0]["ok"] is True
     assert messages[1]["follow_ups"] == 1
+
+
+async def test_follow_up_carries_attached_images_into_the_queue(runtime_factory):
+    """A pasted screenshot sent while a run streams must not be dropped: the
+    continuation channel is text-only, so an image-bearing follow-up parks in
+    the queue lane as the whole message."""
+    import base64
+
+    _runtime, server, writes, queue = await build(runtime_factory)
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
+    data_url = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    await run_lines(
+        server,
+        queue,
+        [
+            {"type": "follow_up", "id": "f1", "text": "看这张图", "images": [data_url]},
+            {"type": "status", "id": "f2"},
+        ],
+    )
+    messages = decode(writes)
+    assert messages[0]["ok"] is True
+    pending = messages[1]["pending"]
+    assert [(item["lane"], item["text"], item["images"]) for item in pending] == [
+        ("queue", "看这张图", 1)
+    ]
+    assert messages[1]["follow_ups"] == 1
+
+
+async def test_follow_up_refuses_an_image_it_cannot_read(runtime_factory):
+    _runtime, server, writes, queue = await build(runtime_factory)
+    await run_lines(
+        server,
+        queue,
+        [
+            {
+                "type": "follow_up",
+                "id": "f1",
+                "text": "看这张图",
+                "images": ["data:image/png;base64,bm90IGFuIGltYWdl"],
+            },
+            {"type": "status", "id": "f2"},
+        ],
+    )
+    messages = decode(writes)
+    assert messages[0]["type"] == "error"
+    assert messages[0]["code"] == "image_read_failed"
+    # Nothing was queued by the refused follow-up.
+    assert messages[1]["follow_ups"] == 0
+    assert messages[1]["pending"] == []
 
 
 async def test_follow_up_needs_text(runtime_factory):

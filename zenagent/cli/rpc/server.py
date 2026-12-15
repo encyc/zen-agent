@@ -159,6 +159,44 @@ def _resolve_image_blocks(model, raw: object, request_id) -> tuple[list | None, 
     return blocks, None
 
 
+def _prompt_request(server, request: dict, request_id) -> bool:
+    """Serve one ``prompt`` request: text, attachments, or both.
+
+    A pasted image with no caption is still a message — the desktop composer
+    enables send whenever text OR images are present — so requiring text here
+    silently dropped the attachment (the composer had already cleared it).
+    Kept as a module-level helper so the dispatch class does not grow.
+    """
+    try:
+        req = protocol.PromptRequest.from_payload(request)
+        text = req.text
+    except protocol.WireError as exc:
+        message = (
+            "prompt needs text"
+            if exc.field == "text"
+            else "images must be a list of file paths"
+        )
+        server._send({"type": "error", "id": request_id, "message": message})
+        return True
+    has_text = isinstance(text, str) and text.strip() != ""
+    has_images = isinstance(req.images, list) and len(req.images) > 0
+    if not has_text and not has_images:
+        server._send(
+            {"type": "error", "id": request_id, "message": "prompt needs text"}
+        )
+        return True
+    images, image_error = server._read_prompt_images(req.images, request_id)
+    if image_error is not None:
+        server._send(image_error)
+        return True
+    if server.busy:
+        server._send({"type": "error", "id": request_id, "message": "busy"})
+        return True
+    server._text = []
+    server._task = asyncio.create_task(server._run_prompt(text, request_id, images))
+    return True
+
+
 class RpcServer(
     SlowCommandOps,
     FilesOps,
@@ -475,32 +513,7 @@ class RpcServer(
                 self.chat.on_frontend_ready()
             return True
         if kind == "prompt":
-            try:
-                req = protocol.PromptRequest.from_payload(request)
-                text = req.text
-            except protocol.WireError as exc:
-                message = (
-                    "prompt needs text"
-                    if exc.field == "text"
-                    else "images must be a list of file paths"
-                )
-                self._send({"type": "error", "id": request_id, "message": message})
-                return True
-            if not isinstance(text, str) or not text.strip():
-                self._send(
-                    {"type": "error", "id": request_id, "message": "prompt needs text"}
-                )
-                return True
-            images, image_error = self._read_prompt_images(req.images, request_id)
-            if image_error is not None:
-                self._send(image_error)
-                return True
-            if self.busy:
-                self._send({"type": "error", "id": request_id, "message": "busy"})
-                return True
-            self._text = []
-            self._task = asyncio.create_task(self._run_prompt(text, request_id, images))
-            return True
+            return _prompt_request(self, request, request_id)
         if kind == "cancel":
             return self._cancel_request(request_id)
         if kind == "status":
@@ -677,18 +690,35 @@ class RpcServer(
         return payload
 
     def _follow_up(self, request: dict, request_id) -> bool:
-        """Queue text that extends the live run when it would otherwise stop."""
+        """Queue text that extends the live run when it would otherwise stop.
+
+        Images attached to a follow-up (a pasted screenshot sent while a run
+        is streaming) cannot ride the engine's text-only continuation channel:
+        they take the queue lane instead, which delivers the whole message as
+        the next turn. Dropping them silently was the bug.
+        """
         try:
-            text = protocol.TextRequest.from_payload(request).text
+            req = protocol.FollowUpRequest.from_payload(request)
+            text = req.text
         except protocol.WireError:
+            req = None
             text = None
         if not isinstance(text, str) or not text.strip():
             self._send(
                 {"type": "error", "id": request_id, "message": "follow_up needs text"}
             )
             return True
+        images = None
+        if req is not None and isinstance(req.images, list) and req.images:
+            images, image_error = self._read_prompt_images(req.images, request_id)
+            if image_error is not None:
+                self._send(image_error)
+                return True
         if self.chat is not None:
-            self.chat.follow_up(text)
+            if images:
+                self.chat.queue_follow_up(text, images)
+            else:
+                self.chat.follow_up(text)
         else:
             self.agent.follow_up(text)
         self._send({"type": "result", "id": request_id, "ok": True})

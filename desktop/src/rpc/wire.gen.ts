@@ -674,6 +674,7 @@ export interface PromptRequest {
 
 export interface FollowUpRequest {
   text: string
+  images?: Array<string>
 }
 
 export interface SteerRequest {

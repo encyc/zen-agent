@@ -18,7 +18,7 @@
     "zenagent.cli.rpc.server.RpcServer": {
       "public": 10,
       "attrs": 22,
-      "wmc": 532
+      "wmc": 529
     },
     "zenagent.cli.tui.app.ZenAgentApp": {
       "public": 80,
@@ -52,8 +52,8 @@
       "lines": 173
     },
     "zenagent/cli/rpc/server.py::RpcServer._handle_line": {
-      "cx": 47,
-      "lines": 163
+      "cx": 40,
+      "lines": 138
     },
     "zenagent/cli/tui/widgets/tool_card.py::ToolCard._family_detail": {
       "cx": 58,
