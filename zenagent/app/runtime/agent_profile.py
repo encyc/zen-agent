@@ -44,6 +44,7 @@ class AgentProfile:
     skills: bool = True
     templates: bool = True
     mcp: bool = True
+    mcp_servers_allow: tuple[str, ...] | None = None
     context_files: bool = True
 
     def run_scope(self, **extra: Any) -> dict[str, Any]:

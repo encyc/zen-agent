@@ -13,7 +13,7 @@ import asyncio
 import contextlib
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -92,7 +92,13 @@ class McpManager:
         before_call: BeforeCallHook | None = None,
         after_call: AfterCallHook | None = None,
         strict: bool = False,
+        allowed_servers: Collection[str] | None = None,
     ) -> None:
+        if allowed_servers is not None:
+            allowed = set(allowed_servers)
+            configs = {
+                name: config for name, config in configs.items() if name in allowed
+            }
         self._servers = {name: _Server(config=config) for name, config in configs.items()}
         self._timeout_s = timeout_s
         self._retry_interval_s = retry_interval_s

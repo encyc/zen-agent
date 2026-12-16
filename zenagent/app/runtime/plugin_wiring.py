@@ -105,6 +105,23 @@ def assemble_plugins(
     return PluginAssembly(merged, skill_roots, extension_files, statuses, warnings)
 
 
+def _filter_allowed_mcp(
+    configs: dict[str, McpServerConfig],
+    runtime: Runtime | None,
+) -> dict[str, McpServerConfig]:
+    """Restrict MCP servers to ``runtime.profile.mcp_servers_allow`` when set.
+
+    ``None`` keeps the full server set; ``()`` mounts no MCP servers.
+    """
+    if runtime is None:
+        return configs
+    allow = getattr(getattr(runtime, "profile", None), "mcp_servers_allow", None)
+    if allow is None:
+        return configs
+    allowed = set(allow)
+    return {name: cfg for name, cfg in configs.items() if name in allowed}
+
+
 def _load_runtime_mcp(
     runtime: Runtime, options: RuntimeOptions | None
 ) -> dict[str, McpServerConfig]:
@@ -124,6 +141,7 @@ def _load_runtime_mcp(
             for name, config in configs.items()
             if name in options.mcp_servers
         }
+    configs = _filter_allowed_mcp(configs, runtime)
     if mcp_file is None:
         configs, untrusted = withhold_untrusted_project_servers(
             configs, cwd=runtime.root
@@ -206,6 +224,7 @@ async def start_mcp(
     A caller without a runtime (tests, a one-shot headless build) still gets
     the connected manager, because it has nowhere else to put the wait.
     """
+    configs = _filter_allowed_mcp(configs, runtime)
     if not configs:
         browser_wiring.set_browser(runtime, None)
         return None

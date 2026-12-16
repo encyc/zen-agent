@@ -224,6 +224,9 @@ def test_agent_never_imports_app_or_cli():
         assert not any(m.startswith("zenagent.app") for m in mods), (
             f"{name} imports the app layer"
         )
+        assert not any(m.startswith("zenagent.bot") for m in mods), (
+            f"{name} imports the bot layer"
+        )
         assert not any(m.startswith("zenagent.cli") for m in mods), (
             f"{name} imports the cli layer"
         )
@@ -232,7 +235,13 @@ def test_agent_never_imports_app_or_cli():
 def test_plugins_never_import_upward():
     for name, src in _py_sources(APP_DIR.parent / "plugins").items():
         mods = _imported_modules(src)
-        bad = [m for m in mods if m.startswith(("zenagent.app", "zenagent.cli", "zenagent.agent"))]
+        bad = [
+            m
+            for m in mods
+            if m.startswith(
+                ("zenagent.app", "zenagent.bot", "zenagent.cli", "zenagent.agent")
+            )
+        ]
         assert not bad, f"{name} violates the plugins-only-downward invariant: {bad}"
 
 
@@ -245,7 +254,13 @@ def test_acp_core_is_standalone():
             m
             for m in mods
             if m.startswith(
-                ("zenagent.app", "zenagent.cli", "zenagent.agent", "zenagent.types")
+                (
+                    "zenagent.app",
+                    "zenagent.bot",
+                    "zenagent.cli",
+                    "zenagent.agent",
+                    "zenagent.types",
+                )
             )
         )
         assert not bad, f"{path.name} imports runtime layers: {bad}"
@@ -273,7 +288,9 @@ def test_mcp_never_imports_upward():
         bad = sorted(
             m
             for m in mods
-            if m.startswith(("zenagent.app", "zenagent.cli", "zenagent.browser"))
+            if m.startswith(
+                ("zenagent.app", "zenagent.bot", "zenagent.cli", "zenagent.browser")
+            )
             or (m.startswith("zenagent.agent") and m != "zenagent.agent.protocol")
         )
         assert not bad, f"{name} imports {bad}"
@@ -287,7 +304,13 @@ def test_browser_is_leaf():
             m
             for m in mods
             if m.startswith(
-                ("zenagent.app", "zenagent.cli", "zenagent.mcp", "zenagent.agent")
+                (
+                    "zenagent.app",
+                    "zenagent.bot",
+                    "zenagent.cli",
+                    "zenagent.mcp",
+                    "zenagent.agent",
+                )
             )
         )
         assert not bad, f"{name} imports {bad}"
@@ -323,7 +346,11 @@ def test_tools_never_import_app_or_cli():
     tools_dir = APP_DIR.parent / "tools"
     for path in sorted(tools_dir.rglob("*.py")):
         mods = _imported_modules(path.read_text())
-        bad = sorted(m for m in mods if m.startswith(("zenagent.app", "zenagent.cli")))
+        bad = sorted(
+            m
+            for m in mods
+            if m.startswith(("zenagent.app", "zenagent.bot", "zenagent.cli"))
+        )
         assert not bad, (
             f"{path.relative_to(REPO)} violates tools-only-downward invariant: {bad}"
         )
@@ -336,12 +363,47 @@ def test_app_never_imports_cli():
         assert not bad, f"{path.relative_to(REPO)} imports cli layer: {bad}"
 
 
+def test_app_never_imports_bot():
+    """Layering invariant: cli/ -> bot/ -> app/ -> tools/ -> agent/ -> providers/ -> types/events.
+
+    ``zenagent/app/`` and every lower kernel layer must never import ``zenagent.bot``.
+    """
+    pkg_root = APP_DIR.parent
+    targets = [
+        *(p for layer in ("app", "tools", "agent", "providers") for p in sorted((pkg_root / layer).rglob("*.py"))),
+        *(pkg_root / name for name in ("types.py", "events.py") if (pkg_root / name).is_file()),
+    ]
+    for path in targets:
+        mods = _imported_modules(path.read_text())
+        bad = sorted(
+            m for m in mods if m == "zenagent.bot" or m.startswith("zenagent.bot.")
+        )
+        assert not bad, f"{path.relative_to(REPO)} imports bot layer: {bad}"
+
+
+def test_bot_never_imports_cli():
+    """``zenagent/bot/`` sits below ``cli/`` and must not import ``zenagent.cli``."""
+    bot_dir = APP_DIR.parent / "bot"
+    if not bot_dir.is_dir():
+        return
+    for path in sorted(bot_dir.rglob("*.py")):
+        mods = _imported_modules(path.read_text())
+        bad = sorted(
+            m for m in mods if m == "zenagent.cli" or m.startswith("zenagent.cli.")
+        )
+        assert not bad, f"{path.relative_to(REPO)} imports cli layer: {bad}"
+
+
 def test_subagent_never_imports_app_or_cli():
     subagent_dir = APP_DIR.parent / "subagent"
     assert subagent_dir.is_dir(), "zenagent/subagent package must exist"
     for path in sorted(subagent_dir.rglob("*.py")):
         mods = _imported_modules(path.read_text())
-        bad = sorted(m for m in mods if m.startswith(("zenagent.app", "zenagent.cli")))
+        bad = sorted(
+            m
+            for m in mods
+            if m.startswith(("zenagent.app", "zenagent.bot", "zenagent.cli"))
+        )
         assert not bad, (
             f"{path.relative_to(REPO)} violates subagent-only-downward invariant: {bad}"
         )
