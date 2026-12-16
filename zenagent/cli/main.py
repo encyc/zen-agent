@@ -382,7 +382,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "command",
         nargs="?",
-        help="optional subcommand: doctor, sessions, mcp, usage, export, rpc, acp",
+        help="optional subcommand: doctor, sessions, mcp, usage, export, rpc, acp, bot",
     )
     parser.add_argument(
         "-V",
@@ -658,6 +658,10 @@ def _dispatch_early_subcommand(raw: list[str], *, app=None) -> int | None:
         from zenagent.cli.automationscmd import main as automations_main
 
         return automations_main(rest)
+    if head == "bot":
+        from zenagent.cli.bot_cmd import main as bot_main
+
+        return bot_main(rest)
     if head == "evals":
         import importlib.util
 
