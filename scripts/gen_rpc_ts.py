@@ -170,10 +170,15 @@ def _event_blocks() -> list[str]:
 
 
 def _camel(*parts: str) -> str:
-    """Snake-to-Pascal across all parts: ('fs_list', 'Result') -> FsListResult."""
+    """Snake/dot-to-Pascal across all parts.
+
+    Sub-op names on the wire are dotted (``sessions.list``), so both separators
+    start a new word: ('fs_list', 'Result') -> FsListResult, and
+    ('bot', 'sessions.list', 'Request') -> BotSessionsListRequest.
+    """
     words: list[str] = []
     for part in parts:
-        words.extend(part.split("_"))
+        words.extend(word for chunk in part.split(".") for word in chunk.split("_"))
     return "".join(word[:1].upper() + word[1:] for word in words)
 
 

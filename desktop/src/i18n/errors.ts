@@ -9,6 +9,7 @@ import type { ErrorCode } from '../rpc/wire.gen.ts'
 const CODE_KEYS: Record<ErrorCode, MessageKey> = {
   'automations_failed': 'rpc.error.automationsFailed',
   'automations_refused': 'rpc.error.automationsRefused',
+  'bot_bridge_failed': 'rpc.error.botBridgeFailed',
   'command_failed': 'rpc.error.commandFailed',
   'config_failed': 'rpc.error.configFailed',
   'ext_failed': 'rpc.error.extFailed',

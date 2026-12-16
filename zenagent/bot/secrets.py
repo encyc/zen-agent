@@ -14,9 +14,11 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 REDACTED = "[REDACTED]"
 _MIN_REDACT_LEN = 4
@@ -50,6 +52,117 @@ def _mac_keychain_lookup(service: str, account: str) -> str | None:
         return None
     value = proc.stdout.strip()
     return value or None
+
+
+@runtime_checkable
+class SecretBackend(Protocol):
+    """Pluggable named-secret backend (env / file / keychain / external KMS)."""
+
+    def get(self, name: str) -> str | None: ...
+
+
+@dataclass(frozen=True)
+class EnvBackend:
+    """Resolve ``name`` from ``ZENBOT_SECRET_<NAME>`` (or an explicit map)."""
+
+    key_for: Callable[[str], str] = _secret_env_var
+    env: Mapping[str, str] | None = None
+
+    def get(self, name: str) -> str | None:
+        source = self.env if self.env is not None else os.environ
+        value = source.get(self.key_for(name))
+        return value or None
+
+
+@dataclass(frozen=True)
+class FileBackend:
+    """Resolve ``name`` from a secrets directory (``name`` / ``name.json`` / ``name.txt``)."""
+
+    directory: Path | str
+    suffixes: tuple[str, ...] = ("", ".json", ".txt")
+
+    def get(self, name: str) -> str | None:
+        root = Path(self.directory).expanduser().resolve()
+        parts = Path(name).parts
+        if any(p in ("..", "") for p in parts):
+            raise SecretResolutionError(f"invalid secret path traversal in {name!r}")
+        for suffix in self.suffixes:
+            candidate = root / f"{name}{suffix}"
+            try:
+                resolved = candidate.resolve()
+            except OSError:
+                continue
+            if not resolved.is_relative_to(root):
+                raise SecretResolutionError(f"secret path escapes secrets_dir: {name!r}")
+            if resolved.is_file():
+                content = resolved.read_text(encoding="utf-8").strip()
+                if content:
+                    return content
+        return None
+
+
+@dataclass(frozen=True)
+class KeychainBackend:
+    """Resolve ``name`` from the macOS Keychain via the ``security`` CLI."""
+
+    service: str = "zenagent-bot"
+    lookup: Callable[[str, str], str | None] = _mac_keychain_lookup
+
+    def get(self, name: str) -> str | None:
+        return self.lookup(self.service, name)
+
+
+class KmsSecretBackend:
+    """External KMS adapter (callback or CLI/HTTP callable) with TTL caches.
+
+    ``fetcher(name) -> str | None`` may invoke any KMS CLI or HTTP API. Resolved
+    values stay in memory only ``ttl_sec`` seconds and are registered for log
+    redaction when attached to a :class:`SecretResolver`.
+    """
+
+    def __init__(
+        self,
+        fetcher: Callable[[str], str | None],
+        *,
+        ttl_sec: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
+        on_resolved: Callable[[str], None] | None = None,
+    ) -> None:
+        self._fetcher = fetcher
+        self._ttl_sec = max(0.0, float(ttl_sec))
+        self._clock = clock
+        self._on_resolved = on_resolved
+        self._cache: dict[str, tuple[str, float]] = {}
+        self._negative: dict[str, float] = {}
+
+    def invalidate(self, name: str | None = None) -> None:
+        """Drop one cached secret, or the whole cache when ``name`` is None."""
+        if name is None:
+            self._cache.clear()
+            self._negative.clear()
+            return
+        self._cache.pop(name, None)
+        self._negative.pop(name, None)
+
+    def get(self, name: str) -> str | None:
+        now = self._clock()
+        cached = self._cache.get(name)
+        if cached is not None:
+            value, expires_at = cached
+            if now < expires_at:
+                return value
+            self._cache.pop(name, None)
+        miss_until = self._negative.get(name)
+        if miss_until is not None and now < miss_until:
+            return None
+        fetched = self._fetcher(name)
+        if fetched:
+            self._cache[name] = (fetched, now + self._ttl_sec)
+            if self._on_resolved is not None:
+                self._on_resolved(fetched)
+            return fetched
+        self._negative[name] = now + self._ttl_sec
+        return None
 
 
 def redact_text(text: str, secrets: Iterable[str], replacement: str = REDACTED) -> str:
@@ -99,6 +212,8 @@ class SecretResolver:
         keychain_service: str = "zenagent-bot",
         enable_keychain: bool = False,
         keychain_lookup: Callable[[str, str], str | None] | None = None,
+        backends: Iterable[SecretBackend] = (),
+        kms_backend: KmsSecretBackend | None = None,
     ) -> None:
         self._overrides: dict[str, str | dict[str, str]] = {}
         if overrides:
@@ -110,6 +225,15 @@ class SecretResolver:
         self._enable_keychain = enable_keychain
         self._keychain_lookup = keychain_lookup or _mac_keychain_lookup
         self._seen_secrets: set[str] = set()
+        self._backends: list[SecretBackend] = list(backends)
+        if kms_backend is not None:
+            kms_backend._on_resolved = self.register_secret
+            self._backends.append(kms_backend)
+        self._kms_backend = kms_backend
+
+    @property
+    def kms_backend(self) -> KmsSecretBackend | None:
+        return self._kms_backend
 
     def register_secret(self, value: str) -> None:
         """Track a sensitive value for redaction."""
@@ -231,9 +355,15 @@ class SecretResolver:
             if kc_val:
                 self._track_resolved(kc_val)
                 return kc_val
+        for backend in self._backends:
+            value = backend.get(name)
+            if value:
+                self._track_resolved(value)
+                return value
         raise SecretResolutionError(
-            f"unable to resolve {ref!r} (checked overrides, secrets_dir, env {env_var}"
-            + (", keychain)" if self._enable_keychain else ")")
+            f"unable to resolve {ref!r} (checked overrides, secrets_dir, env {env_var}, backends"
+            + (", keychain" if self._enable_keychain else "")
+            + ")"
         )
 
     def _read_from_secrets_dir(self, name: str) -> str | None:
@@ -284,6 +414,11 @@ class SecretRedactingFilter(logging.Filter):
 
 __all__ = [
     "REDACTED",
+    "EnvBackend",
+    "FileBackend",
+    "KeychainBackend",
+    "KmsSecretBackend",
+    "SecretBackend",
     "SecretRedactingFilter",
     "SecretResolutionError",
     "SecretResolver",

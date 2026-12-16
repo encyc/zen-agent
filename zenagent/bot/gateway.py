@@ -15,23 +15,37 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from zenagent.app import ChatController, PermissionBroker, prepare
+from zenagent.app import ChatController, PermissionBroker, prepare, usage_total
+from zenagent.app.permissions import tool_is_read_only
 from zenagent.app.runtime.slot_registry import SlotRegistry
 from zenagent.bot.approvals import ApprovalService, LocalControlPlane
+from zenagent.bot.delegation import (
+    DELEGATE_TOOL_NAME,
+    DelegationContext,
+    make_delegate_to_bot_tool,
+)
 from zenagent.bot.protocol import (
+    CardSection,
     ChannelAdapter,
+    ChannelCapabilities,
+    ChannelHealth,
     DeliveryReceipt,
     DeliveryTarget,
+    ExternalSender,
     InboundEnvelope,
     InteractionCallback,
     OutboundEnvelope,
+    RichCardIR,
+    TextBlock,
 )
+from zenagent.bot.quota import QuotaGuard
 from zenagent.bot.router import (
     BotRouter,
     RouteMatch,
     SlashCommand,
     format_prompt_envelope,
     parse_slash_command,
+    session_transcript_path,
 )
 from zenagent.bot.spec import (
     BotSpec,
@@ -39,9 +53,11 @@ from zenagent.bot.spec import (
     BotSpecWatcher,
     ChannelBindingSpec,
     build_runtime_config,
+    compose_before_tool_hooks,
 )
 from zenagent.bot.store import BotStore, PermissionDecision
 from zenagent.bot.streaming import AdaptiveThrottler
+from zenagent.bot.triggers import TriggerEnvelope, TriggerScheduler
 from zenagent.events import AbortToken, AgentEvent
 
 logger = logging.getLogger(__name__)
@@ -66,6 +82,15 @@ class BotSlot:
     broker: PermissionBroker | None = None
     chat: ChatController | None = None
     model_override: str | None = None
+    #: Mutable holder for the active delegated-turn context (per session lock).
+    delegation_ctx: dict[str, Any] = field(default_factory=dict)
+    #: Unattended policy this slot was assembled under (``None`` = human).
+    unattended_policy: str | None = None
+    #: Per-slot delegation context holder (set when delegate_to_bot is allowed).
+    delegation_holder: _DelegationHolder | None = None
+    #: Saved before_tool_call / read_only while an unattended policy is active.
+    policy_prev_hook: Any = None
+    policy_prev_read_only: bool | None = None
 
     async def close(self) -> None:
         """Release runtime resources held by this slot."""
@@ -93,6 +118,14 @@ class TurnContext:
     throttler: AdaptiveThrottler
     abort_token: AbortToken
     confirm_callback: Callable[[str, dict[str, Any], Any], Awaitable[PermissionDecision]]
+    #: Trigger envelope for unattended runs (``None`` for human IM turns).
+    trigger_envelope: TriggerEnvelope | None = None
+    #: Effective unattended policy inherited by delegated child turns.
+    unattended_policy: str | None = None
+    deadline_monotonic: float | None = None
+    token_budget: int | None = None
+    call_chain: tuple[str, ...] = ()
+    root_session_key: str = ""
 
     async def emit(self, event: AgentEvent) -> DeliveryReceipt | None:
         """Forward an ``AgentEvent`` to the turn's ``AdaptiveThrottler``."""
@@ -171,7 +204,9 @@ async def _default_turn_runner(ctx: TurnContext) -> None:
 
     unsub = runtime.agent.subscribe(_on_event)
     try:
-        chat.submit(ctx.prompt)
+        submitted = chat.submit(ctx.prompt)
+        if asyncio.iscoroutine(submitted):
+            await submitted
         abort_waiter = asyncio.create_task(ctx.abort_token.wait())
         idle_waiter = asyncio.create_task(chat.wait_for_idle())
         done, pending = await asyncio.wait(
@@ -188,6 +223,128 @@ async def _default_turn_runner(ctx: TurnContext) -> None:
             await asyncio.gather(*list(pending_tasks), return_exceptions=True)
     finally:
         unsub()
+
+
+class _DelegationHolder:
+    """Mutable per-slot view of the in-flight delegation context."""
+
+    def __init__(self, default_ctx: DelegationContext) -> None:
+        self.default_ctx: DelegationContext = default_ctx
+        self.ctx: DelegationContext | None = None
+
+    def active(self) -> DelegationContext:
+        return self.ctx if self.ctx is not None else self.default_ctx
+
+
+class _DelegateToolShim:
+    """Tool gateway implementation forwarding to ``BotGateway.run_delegated_turn``."""
+
+    def __init__(self, gateway: BotGateway) -> None:
+        self._gateway = gateway
+
+    async def run_delegated_turn(
+        self,
+        *,
+        target_spec: BotSpec,
+        parent_spec: BotSpec,
+        prompt: str,
+        session_key: str,
+        ctx: DelegationContext,
+        timeout_sec: float,
+        token_budget: int,
+        abort: Any,
+    ) -> dict[str, Any]:
+        return await self._gateway.run_delegated_turn(
+            target_spec=target_spec,
+            parent_spec=parent_spec,
+            prompt=prompt,
+            session_key=session_key,
+            ctx=ctx,
+            timeout_sec=timeout_sec,
+            token_budget=token_budget,
+            abort=abort,
+        )
+
+
+def _delegation_allowed(spec: BotSpec) -> bool:
+    caps = spec.capabilities
+    if DELEGATE_TOOL_NAME in caps.tools_deny:
+        return False
+    return caps.tools_allow is None or DELEGATE_TOOL_NAME in caps.tools_allow
+
+
+def _install_delegation_tool(
+    slot: BotSlot,
+    gateway: BotGateway,
+    spec: BotSpec,
+    *,
+    root_session_key: str,
+    unattended_policy: str | None = None,
+) -> None:
+    """Attach one ``delegate_to_bot`` tool bound to ``slot.delegation_holder``."""
+    runtime = slot.runtime
+    if runtime is None or getattr(runtime, "agent", None) is None:
+        return
+    if not _delegation_allowed(spec):
+        return
+    if slot.delegation_holder is None:
+        default_ctx = DelegationContext(
+            trace_id="",
+            root_session_key=root_session_key,
+            call_chain=(spec.metadata.id,),
+            max_hops=int(spec.governance.delegation.max_hops),
+            deadline_monotonic=time.monotonic() + float(spec.runtime.turn_timeout_sec),
+            remaining_token_budget=int(spec.governance.budget.max_tokens_per_run),
+            unattended_policy=unattended_policy,
+        )
+        slot.delegation_holder = _DelegationHolder(default_ctx)
+    holder = slot.delegation_holder
+    base = [t for t in runtime.agent.tools if t.name != DELEGATE_TOOL_NAME]
+    tool = make_delegate_to_bot_tool(
+        _DelegateToolShim(gateway),
+        spec,
+        holder.active(),
+        ctx_provider=holder.active,
+    )
+    runtime.agent.tools = [*base, tool]
+
+
+def _make_readonly_policy_hook(policy: str):
+    """Block every non-read-only tool with an explicit unattended reason."""
+
+    async def _hook(tool_call: Any, arguments: dict[str, Any], tool: Any = None):
+        name = getattr(tool_call, "name", None) or str(tool_call)
+        if tool_is_read_only(name, tool, arguments):
+            return None
+        return {
+            "block": True,
+            "reason": (
+                f"unattended trigger policy={policy!r} blocks write/exec tool {name!r}; "
+                "only read-only tools are allowed"
+            ),
+        }
+
+    return _hook
+
+
+class _NullAdapter:
+    """No-op adapter used for internal delegated turns with no live channel."""
+
+    channel_type = "mock"
+    account_id = "delegation"
+    capabilities = ChannelCapabilities()
+
+    async def send(self, envelope: OutboundEnvelope) -> DeliveryReceipt:
+        return DeliveryReceipt(status="ok", message_id=envelope.target_message_id or "null")
+
+    async def health(self) -> ChannelHealth:
+        return ChannelHealth(status="healthy")
+
+    async def start(self, on_message: Any, on_interaction: Any) -> None:
+        return None
+
+    async def stop(self) -> None:
+        return None
 
 
 class BotGateway:
@@ -240,6 +397,9 @@ class BotGateway:
         self._stopping = False
         self._bg_tasks: list[asyncio.Task[None]] = []
         self._model_overrides: dict[str, str] = {}
+        self._quota = QuotaGuard(self._store)
+        self._trigger_scheduler: TriggerScheduler | None = None
+        self._triggers_enabled = True
 
     @property
     def store(self) -> BotStore:
@@ -268,6 +428,21 @@ class BotGateway:
     def get_adapter(self, account_id: str) -> ChannelAdapter | None:
         return self._adapters.get(account_id)
 
+    @property
+    def quota(self) -> QuotaGuard:
+        return self._quota
+
+    @property
+    def trigger_scheduler(self) -> TriggerScheduler | None:
+        return self._trigger_scheduler
+
+    def attach_trigger_scheduler(self, scheduler: TriggerScheduler) -> None:
+        """Use a caller-built scheduler (tests, CLI) instead of the default one."""
+        self._trigger_scheduler = scheduler
+
+    def disable_triggers(self) -> None:
+        self._triggers_enabled = False
+
     # ------------------------------------------------------------- lifecycle
 
     async def start(self) -> None:
@@ -292,6 +467,12 @@ class BotGateway:
         self._bg_tasks.append(asyncio.create_task(self._reap_loop(), name="bot-slot-reaper"))
         if self._spec_watcher is not None:
             self._bg_tasks.append(asyncio.create_task(self._watch_loop(), name="bot-spec-watcher"))
+        if self._triggers_enabled:
+            if self._trigger_scheduler is None:
+                self._trigger_scheduler = TriggerScheduler(
+                    self._router.list_bots(), self._store, self
+                )
+            await self._trigger_scheduler.start()
 
     async def stop(self, *, grace_sec: float | None = None) -> None:
         """Gracefully drain active turns, cancel stragglers, and release all resources."""
@@ -316,6 +497,9 @@ class BotGateway:
                 for task in pending:
                     task.cancel()
                 await asyncio.gather(*pending, return_exceptions=True)
+
+        if self._trigger_scheduler is not None:
+            await self._trigger_scheduler.stop()
 
         for bg in self._bg_tasks:
             bg.cancel()
@@ -361,6 +545,11 @@ class BotGateway:
             "adapters": adapter_health,
             "active_slots": len(self._slots),
             "pending_tickets": len(pending_tickets),
+            "triggers": (
+                [t["trigger_id"] for t in self._trigger_scheduler.list_triggers()]
+                if self._trigger_scheduler is not None
+                else []
+            ),
         }
 
     # ---------------------------------------------------- hot reload & reap
@@ -496,6 +685,23 @@ class BotGateway:
             )
             return
 
+        quota = self._quota.check(spec)
+        if not quota.allowed:
+            self._store.append_audit_log(
+                trace_id=trace_id,
+                session_key=match.session_key,
+                bot_id=spec.metadata.id,
+                event_type="quota.rejected",
+                summary=quota.message() or quota.reason,
+                detail={
+                    "reason": quota.reason,
+                    "used_usd": quota.used_usd,
+                    "limit_usd": quota.limit_usd,
+                },
+            )
+            await self._send_text(target, quota.message(), trace_id=trace_id, suffix="quota")
+            return
+
         self._store.upsert_session_route(
             session_key=match.session_key,
             tenant_id=spec.metadata.tenant_id,
@@ -595,10 +801,20 @@ class BotGateway:
         slot = await self._get_or_spawn_slot(spec, item.match.session_key, item.match.session_path)
         slot.busy = True
         slot.last_used_at = self._clock()
+        self._reset_unattended_policy(slot)
         abort_token = AbortToken()
         state.active_sender_uid = item.sender_uid
         state.abort_token = abort_token
         state.active_slot = slot
+
+        if slot.delegation_holder is not None:
+            slot.delegation_holder.ctx = None
+        _install_delegation_tool(
+            slot,
+            self,
+            spec,
+            root_session_key=item.match.session_key,
+        )
 
         throttler = AdaptiveThrottler(
             adapter,
@@ -642,6 +858,7 @@ class BotGateway:
         try:
             await self._turn_runner(ctx)
             await throttler.flush(final=True)
+            self._record_slot_usage(spec, slot, runs=1)
             self._store.append_audit_log(
                 trace_id=item.trace_id,
                 session_key=item.match.session_key,
@@ -681,6 +898,535 @@ class BotGateway:
             state.active_sender_uid = None
             state.abort_token = None
             state.active_slot = None
+
+    # ---------------------------------------------- triggers & delegation
+
+    def _reset_unattended_policy(self, slot: BotSlot) -> None:
+        """Restore a slot's runtime hook / read-only flag after an unattended turn."""
+        if slot.unattended_policy is None:
+            return
+        slot.unattended_policy = None
+        runtime = slot.runtime
+        if runtime is not None and getattr(runtime, "agent", None) is not None:
+            runtime.agent.before_tool_call = slot.policy_prev_hook
+            if slot.policy_prev_read_only is not None:
+                runtime._options.read_only = slot.policy_prev_read_only
+        slot.policy_prev_hook = None
+        slot.policy_prev_read_only = None
+
+    def _apply_unattended_policy(
+        self,
+        slot: BotSlot,
+        policy: str,
+        *,
+        session_key: str,
+        trace_id: str,
+        bot_id: str,
+    ) -> None:
+        """Force read-only/write-deny hooks for an unattended run on this slot."""
+        if policy not in ("read_only", "deny_writes"):
+            return
+        runtime = slot.runtime
+        if runtime is None or getattr(runtime, "agent", None) is None:
+            return
+        if slot.unattended_policy is None and slot.policy_prev_hook is None:
+            slot.policy_prev_hook = runtime.agent.before_tool_call
+            opts = getattr(runtime, "_options", None)
+            slot.policy_prev_read_only = bool(getattr(opts, "read_only", False))
+        if policy == "deny_writes":
+            self._store.append_audit_log(
+                trace_id=trace_id,
+                session_key=session_key,
+                bot_id=bot_id,
+                event_type="trigger.deny_writes",
+                summary="unattended policy deny_writes forces read-only execution",
+                detail={"policy": policy},
+            )
+        hook = _make_readonly_policy_hook(policy)
+        runtime.agent.before_tool_call = compose_before_tool_hooks(
+            hook, slot.policy_prev_hook
+        )
+        opts = getattr(runtime, "_options", None)
+        if opts is not None:
+            opts.read_only = True
+        slot.unattended_policy = policy
+
+    def _record_slot_usage(self, spec: BotSpec, slot: BotSlot, *, runs: int = 1) -> None:
+        """Accumulate the slot transcript's usage into the daily quota ledger."""
+        runtime = slot.runtime
+        if runtime is None or getattr(runtime, "agent", None) is None:
+            return
+        try:
+            total = usage_total(runtime.agent.messages)
+        except Exception:  # noqa: BLE001 - telemetry must not fail a turn
+            return
+        tokens_in = int(getattr(total, "input", 0)) + int(getattr(total, "cache_read", 0))
+        tokens_out = int(getattr(total, "output", 0))
+        cost = float(getattr(getattr(total, "cost", None), "total", 0.0) or 0.0)
+        if tokens_in == 0 and tokens_out == 0 and cost == 0.0 and runs == 0:
+            return
+        self._quota.record(
+            spec,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            cost_usd=cost,
+            runs=runs,
+        )
+
+    def _trigger_channel(self, spec: BotSpec, channel_id: str) -> ChannelBindingSpec:
+        for channel in spec.channels:
+            if channel.id == channel_id:
+                return channel
+        if spec.channels:
+            return spec.channels[0]
+        return ChannelBindingSpec(id=channel_id or "trigger", type="mock", transport="memory")
+
+    async def handle_trigger(self, envelope: TriggerEnvelope) -> str:
+        """Execute a non-human trigger through the same runtime/approval pipeline.
+
+        Enforces ``unattended_policy`` (read_only / deny_writes / ask_approval),
+        day quota, and delivers the final card to ``envelope.deliver_to``.
+        """
+        if envelope.origin == "human":  # type: ignore[comparison-overlap]
+            raise ValueError(
+                "handle_trigger only accepts non-human origins (cron/webhook/event)"
+            )
+        spec = self._router.get_bot(envelope.bot_id)
+        if spec is None:
+            self._store.append_audit_log(
+                trace_id=envelope.trace_id,
+                session_key=f"{envelope.tenant_id}:{envelope.project_id}:{envelope.bot_id}:trigger:{envelope.trigger_id}",
+                bot_id=envelope.bot_id,
+                event_type="trigger.failed",
+                summary=f"unknown bot {envelope.bot_id!r} for trigger {envelope.trigger_id}",
+            )
+            return "failed: unknown bot"
+        quota = self._quota.check(spec)
+        if not quota.allowed:
+            self._store.append_audit_log(
+                trace_id=envelope.trace_id,
+                session_key=f"{envelope.tenant_id}:{envelope.project_id}:{envelope.bot_id}:trigger:{envelope.trigger_id}",
+                bot_id=envelope.bot_id,
+                event_type="quota.rejected",
+                summary=quota.message() or quota.reason,
+                detail={"reason": quota.reason, "used_usd": quota.used_usd},
+            )
+            await self._send_trigger_card(envelope, spec, quota.message())
+            return f"failed: {quota.reason}"
+
+        channel = self._trigger_channel(spec, envelope.deliver_to.channel_id)
+        adapter = self.get_adapter(channel.id) or self.get_adapter(envelope.deliver_to.channel_id)
+        if adapter is None:
+            adapter = self._first_adapter()
+        if adapter is None:
+            return "failed: no channel adapter registered"
+
+        session_key = (
+            f"{spec.metadata.tenant_id}:{spec.metadata.project_id}:"
+            f"{spec.metadata.id}:trigger:{envelope.trigger_id}"
+        )
+        session_path = session_transcript_path(
+            self._data_dir,
+            spec.metadata.tenant_id,
+            spec.metadata.id,
+            session_key,
+        )
+        self._store.upsert_session_route(
+            session_key=session_key,
+            tenant_id=spec.metadata.tenant_id,
+            project_id=spec.metadata.project_id,
+            bot_id=spec.metadata.id,
+            channel_id=channel.id,
+            chat_id=envelope.deliver_to.chat_id,
+            thread_id=envelope.deliver_to.thread_id,
+            session_path=str(session_path),
+        )
+        state = self._sessions.setdefault(session_key, _SessionState())
+        if state.lock.locked() or (state.worker is not None and not state.worker.done()):
+            return "skipped: session busy"
+        slot = await self._get_or_spawn_slot(spec, session_key, session_path)
+        slot.busy = True
+        slot.last_used_at = self._clock()
+        abort_token = AbortToken()
+        state.abort_token = abort_token
+        state.active_slot = slot
+
+        policy = envelope.unattended_policy
+        self._apply_unattended_policy(
+            slot, policy, session_key=session_key, trace_id=envelope.trace_id, bot_id=spec.metadata.id
+        )
+        _install_delegation_tool(
+            slot,
+            self,
+            spec,
+            root_session_key=session_key,
+            unattended_policy=policy,
+        )
+        if slot.delegation_holder is not None:
+            slot.delegation_holder.ctx = DelegationContext(
+                trace_id=envelope.trace_id,
+                root_session_key=session_key,
+                call_chain=(spec.metadata.id,),
+                max_hops=int(spec.governance.delegation.max_hops),
+                deadline_monotonic=time.monotonic() + float(spec.runtime.turn_timeout_sec),
+                remaining_token_budget=int(spec.governance.budget.max_tokens_per_run),
+                unattended_policy=policy,
+            )
+
+        target = DeliveryTarget(
+            channel_id=channel.id,
+            chat_id=envelope.deliver_to.chat_id,
+            thread_id=envelope.deliver_to.thread_id,
+        )
+        throttler = AdaptiveThrottler(
+            adapter,
+            target,
+            title=f"{spec.metadata.name} · 定时任务",
+            trace_id=envelope.trace_id,
+            mode=spec.interaction.streaming.mode,
+            throttle_ms=spec.interaction.streaming.throttle_ms,
+            min_delta_chars=spec.interaction.streaming.min_delta_chars,
+            clock=self._clock,
+        )
+        confirm_cb = self._approvals.make_confirm_callback(
+            bot_spec=spec,
+            session_key=session_key,
+            trace_id=envelope.trace_id,
+            target=target,
+            on_waiting=throttler.notify_approval_waiting,
+        )
+        if slot.broker is not None:
+            slot.broker.set_confirm(confirm_cb)
+
+        prompt = f"[trigger id={envelope.trigger_id} origin={envelope.origin}]\n{envelope.prompt}"
+        synthetic = InboundEnvelope(
+            event_id=f"trigger:{envelope.trigger_id}:{envelope.idempotency_key}",
+            channel_type=getattr(adapter, "channel_type", "mock"),  # type: ignore[arg-type]
+            account_id=adapter.account_id,
+            chat_type="group",
+            chat_id=envelope.deliver_to.chat_id,
+            message_id="",
+            sender=ExternalSender(
+                platform_uid=f"trigger:{envelope.origin}",
+                display_name=f"trigger:{envelope.trigger_id}",
+                is_bot=True,
+            ),
+            content_blocks=[TextBlock(text=prompt)],
+            trace_id=envelope.trace_id,
+        )
+        ctx = TurnContext(
+            spec=spec,
+            channel=channel,
+            envelope=synthetic,
+            session_key=session_key,
+            prompt=prompt,
+            trace_id=envelope.trace_id,
+            slot=slot,
+            throttler=throttler,
+            abort_token=abort_token,
+            confirm_callback=confirm_cb,
+            trigger_envelope=envelope,
+            unattended_policy=policy,
+            deadline_monotonic=time.monotonic() + float(spec.runtime.turn_timeout_sec),
+            token_budget=int(spec.governance.budget.max_tokens_per_run),
+            call_chain=(spec.metadata.id,),
+            root_session_key=session_key,
+        )
+
+        self._store.append_audit_log(
+            trace_id=envelope.trace_id,
+            session_key=session_key,
+            bot_id=spec.metadata.id,
+            event_type="trigger.turn.started",
+            summary=f"trigger {envelope.trigger_id} ({envelope.origin}) started",
+            detail={"policy": policy, "idempotency_key": envelope.idempotency_key},
+        )
+        outcome = "completed"
+        try:
+            await self._turn_runner(ctx)
+            await throttler.flush(final=True)
+            self._record_slot_usage(spec, slot, runs=1)
+            self._store.append_audit_log(
+                trace_id=envelope.trace_id,
+                session_key=session_key,
+                bot_id=spec.metadata.id,
+                event_type="trigger.turn.completed",
+                summary="trigger turn completed",
+                detail={"policy": policy, "aborted": abort_token.aborted},
+            )
+        except asyncio.CancelledError:
+            abort_token.abort()
+            outcome = "cancelled"
+            self._store.append_audit_log(
+                trace_id=envelope.trace_id,
+                session_key=session_key,
+                bot_id=spec.metadata.id,
+                event_type="trigger.turn.cancelled",
+                summary="trigger turn cancelled",
+            )
+            raise
+        except Exception as exc:
+            outcome = f"failed: {exc}"
+            logger.warning(
+                "trigger turn failed (trace=%s): %s", envelope.trace_id, exc, exc_info=True
+            )
+            self._store.append_audit_log(
+                trace_id=envelope.trace_id,
+                session_key=session_key,
+                bot_id=spec.metadata.id,
+                event_type="trigger.turn.failed",
+                summary=f"trigger turn failed: {exc}",
+            )
+            await self._send_trigger_card(
+                envelope,
+                spec,
+                f"定时任务执行失败：{exc}",
+                channel=channel,
+                adapter=adapter,
+            )
+        finally:
+            if slot.delegation_holder is not None:
+                slot.delegation_holder.ctx = None
+            self._reset_unattended_policy(slot)
+            slot.busy = False
+            slot.last_used_at = self._clock()
+            state.abort_token = None
+            state.active_slot = None
+        return outcome
+
+    def _first_adapter(self) -> ChannelAdapter | None:
+        return next(iter(self._adapters.values()), None)
+
+    def _adapter_or_null(self) -> Any:
+        return self._first_adapter() or _NullAdapter()
+
+    async def _send_trigger_card(
+        self,
+        envelope: TriggerEnvelope,
+        spec: BotSpec,
+        text: str,
+        *,
+        channel: ChannelBindingSpec | None = None,
+        adapter: ChannelAdapter | None = None,
+    ) -> None:
+        ch = channel or self._trigger_channel(spec, envelope.deliver_to.channel_id)
+        ad = adapter or self.get_adapter(ch.id) or self.get_adapter(envelope.deliver_to.channel_id)
+        if ad is None:
+            ad = self._first_adapter()
+        if ad is None:
+            return
+        target = DeliveryTarget(
+            channel_id=ch.id,
+            chat_id=envelope.deliver_to.chat_id,
+            thread_id=envelope.deliver_to.thread_id,
+        )
+        card = RichCardIR(
+            title=spec.metadata.name,
+            status_badge="trigger",
+            sections=[CardSection(kind="markdown", content=text)],
+            trace_id=envelope.trace_id,
+        )
+        try:
+            await ad.send(
+                OutboundEnvelope(
+                    target=target,
+                    mode="send",
+                    text=text,
+                    card=card,
+                    idempotency_key=f"{envelope.idempotency_key}:trigger-card",
+                )
+            )
+        except Exception:
+            logger.warning("trigger card delivery failed (trace=%s)", envelope.trace_id, exc_info=True)
+
+    async def run_delegated_turn(
+        self,
+        *,
+        target_spec: BotSpec,
+        parent_spec: BotSpec,
+        prompt: str,
+        session_key: str,
+        ctx: DelegationContext,
+        timeout_sec: float,
+        token_budget: int,
+        abort: Any = None,
+    ) -> dict[str, Any]:
+        """Run one child turn for ``delegate_to_bot`` in an isolated session slot."""
+        spec = self._router.get_bot(target_spec.metadata.id) or target_spec
+        if spec.metadata.tenant_id != parent_spec.metadata.tenant_id:
+            return {
+                "status": "unauthorized",
+                "target_bot_id": spec.metadata.id,
+                "text": "",
+                "tokens_used": 0,
+                "trace_id": ctx.trace_id,
+                "error": "cross-tenant delegation is not allowed",
+            }
+        if self._quota.check(spec).allowed is False:
+            return {
+                "status": "budget_exhausted",
+                "target_bot_id": spec.metadata.id,
+                "text": "",
+                "tokens_used": 0,
+                "trace_id": ctx.trace_id,
+                "error": "target bot daily budget exhausted",
+            }
+        session_path = session_transcript_path(
+            self._data_dir,
+            spec.metadata.tenant_id,
+            spec.metadata.id,
+            session_key,
+        )
+        channel = spec.channels[0] if spec.channels else ChannelBindingSpec(
+            id="delegation", type="mock", transport="memory"
+        )
+        self._store.upsert_session_route(
+            session_key=session_key,
+            tenant_id=spec.metadata.tenant_id,
+            project_id=spec.metadata.project_id,
+            bot_id=spec.metadata.id,
+            channel_id=channel.id,
+            chat_id=f"delegation:{ctx.trace_id}",
+            thread_id=None,
+            session_path=str(session_path),
+        )
+        slot = await self._get_or_spawn_slot(spec, session_key, session_path)
+        slot.busy = True
+        slot.last_used_at = self._clock()
+        child_abort = AbortToken()
+        if abort is not None and getattr(abort, "aborted", False):
+            child_abort.abort()
+        policy = ctx.unattended_policy
+        if policy in ("read_only", "deny_writes"):
+            self._apply_unattended_policy(
+                slot, policy, session_key=session_key, trace_id=ctx.trace_id, bot_id=spec.metadata.id
+            )
+        _install_delegation_tool(
+            slot,
+            self,
+            spec,
+            root_session_key=ctx.root_session_key,
+            unattended_policy=policy,
+        )
+        if slot.delegation_holder is not None:
+            slot.delegation_holder.ctx = ctx
+
+        target = DeliveryTarget(
+            channel_id=channel.id,
+            chat_id=f"delegation:{ctx.trace_id}",
+        )
+        throttler = AdaptiveThrottler(
+            self._adapter_or_null(), target, title=spec.metadata.name, trace_id=ctx.trace_id, mode="final_only", clock=self._clock
+        )
+        adapter = self._adapter_or_null()
+        confirm_cb = self._approvals.make_confirm_callback(
+            bot_spec=spec,
+            session_key=session_key,
+            trace_id=ctx.trace_id,
+            target=target,
+        )
+        if slot.broker is not None:
+            slot.broker.set_confirm(confirm_cb)
+
+        synthetic = InboundEnvelope(
+            event_id=f"delegation:{ctx.trace_id}:{session_key}",
+            channel_type="mock",
+            account_id=adapter.account_id,
+            chat_type="dm",
+            chat_id=f"delegation:{ctx.trace_id}",
+            sender=ExternalSender(
+                platform_uid=parent_spec.metadata.id, display_name=parent_spec.metadata.id, is_bot=True
+            ),
+            content_blocks=[TextBlock(text=prompt)],
+            trace_id=ctx.trace_id,
+        )
+        call_chain = (
+            ctx.call_chain
+            if ctx.call_chain and ctx.call_chain[-1] == spec.metadata.id
+            else (*ctx.call_chain, spec.metadata.id)
+        )
+        turn = TurnContext(
+            spec=spec,
+            channel=channel,
+            envelope=synthetic,
+            session_key=session_key,
+            prompt=prompt,
+            trace_id=ctx.trace_id,
+            slot=slot,
+            throttler=throttler,
+            abort_token=child_abort,
+            confirm_callback=confirm_cb,
+            unattended_policy=policy,
+            deadline_monotonic=ctx.deadline_monotonic,
+            token_budget=token_budget,
+            call_chain=call_chain,
+            root_session_key=ctx.root_session_key,
+        )
+        before_tokens = lambda: self._slot_tokens(slot)
+        start_tokens = before_tokens()
+        timed_out = False
+        error: str | None = None
+        try:
+            await asyncio.wait_for(self._turn_runner(turn), timeout=max(0.01, timeout_sec))
+            await throttler.flush(final=True)
+        except TimeoutError:
+            timed_out = True
+            error = f"delegated turn timed out after {timeout_sec:.1f}s"
+            self._abort_slot(slot, child_abort)
+        except asyncio.CancelledError:
+            self._abort_slot(slot, child_abort)
+            raise
+        except Exception as exc:  # noqa: BLE001 - delegation failure is structured
+            error = f"{type(exc).__name__}: {exc}"
+        finally:
+            if slot.delegation_holder is not None:
+                slot.delegation_holder.ctx = None
+            self._reset_unattended_policy(slot)
+            slot.busy = False
+            slot.last_used_at = self._clock()
+
+        used = max(0, before_tokens() - start_tokens)
+        try:
+            self._record_slot_usage(spec, slot, runs=1)
+        except Exception:
+            logger.debug("quota usage accounting failed", exc_info=True)
+        if timed_out:
+            status = "timeout"
+        elif error is not None:
+            status = "failed"
+        else:
+            status = "ok"
+        text = throttler.text.strip() or (slot.chat.last_assistant_text() if slot.chat is not None else "")
+        out: dict[str, Any] = {
+            "status": status,
+            "target_bot_id": spec.metadata.id,
+            "text": text,
+            "tokens_used": used,
+            "trace_id": ctx.trace_id,
+        }
+        if error is not None:
+            out["error"] = error
+        return out
+
+    @staticmethod
+    def _slot_tokens(slot: BotSlot) -> int:
+        runtime = slot.runtime
+        if runtime is None or getattr(runtime, "agent", None) is None:
+            return 0
+        try:
+            total = usage_total(runtime.agent.messages)
+        except Exception:  # noqa: BLE001
+            return 0
+        return int(getattr(total, "input", 0)) + int(getattr(total, "output", 0))
+
+    @staticmethod
+    def _abort_slot(slot: BotSlot, token: AbortToken) -> None:
+        token.abort()
+        if slot.chat is not None:
+            try:
+                slot.chat.abort()
+            except Exception:
+                logger.debug("slot chat abort failed", exc_info=True)
 
     async def _get_or_spawn_slot(
         self,

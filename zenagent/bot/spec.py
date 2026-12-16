@@ -641,6 +641,29 @@ def make_tools_deny_hook(
     return _deny_hook
 
 
+def compose_before_tool_hooks(
+    first: Callable[..., Any] | None,
+    second: Callable[..., Any] | None,
+) -> Callable[..., Any] | None:
+    """Chain two async ``before_tool_call`` hooks, first short-circuiting."""
+    if first is None:
+        return second
+    if second is None:
+        return first
+
+    async def _chained(tool_call: Any, args: dict[str, Any], tool: Any = None) -> Any:
+        res = first(tool_call, args, tool)
+        if inspect.isawaitable(res):
+            res = await res
+        if res is not None and getattr(res, "get", lambda *_: None)("block") is True:
+            return res
+        if isinstance(res, dict) and res.get("block") is True:
+            return res
+        return await second(tool_call, args, tool)
+
+    return _chained
+
+
 def _profile_field_names() -> frozenset[str]:
     return frozenset(f.name for f in dataclasses.fields(AgentProfile))
 
@@ -652,6 +675,7 @@ def build_runtime_config(
     root: Path | str | None = None,
     extra_tools: tuple[Any, ...] = (),
     before_tool_call: Callable[..., Any] | None = None,
+    read_only: bool | None = None,
 ) -> tuple[AgentProfile, RuntimeOptions]:
     """Map ``BotSpec`` to ``(AgentProfile, RuntimeOptions)`` per design spec §3."""
     caps = spec.capabilities
@@ -700,7 +724,7 @@ def build_runtime_config(
         thinking=spec.runtime.thinking,
         profile=profile,
         mcp_servers=mcp_servers,
-        read_only=caps.read_only,
+        read_only=caps.read_only if read_only is None else bool(read_only),
         sandbox_mode=sandbox_mode,
         mode=spec.interaction.approval.mode,
         system_prompt=spec.runtime.system_prompt,

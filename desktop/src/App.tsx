@@ -48,6 +48,9 @@ const SettingsPage = lazy(() =>
 const AutomationsPage = lazy(() =>
   import('./ui/automations/AutomationsPage').then((module) => ({ default: module.AutomationsPage })),
 )
+const BotPage = lazy(() =>
+  import('./ui/bot/BotPage').then((module) => ({ default: module.BotPage })),
+)
 const RightPanel = lazy(() =>
   import('./ui/rightbar/RightPanel').then((module) => ({ default: module.RightPanel })),
 )
@@ -293,7 +296,7 @@ export function App() {
   }
 
   const readyContent =
-    view === 'automations' ? (
+    view === 'automations' || view === 'bot' ? (
       <AppFrame
         sidebarOpen={bootOverride !== null ? false : !collapsed}
         sidebarWidth={sidebarWidth}
@@ -310,7 +313,7 @@ export function App() {
             collapsed={collapsed}
             sidebarWidth={sidebarWidth}
             detached={bootOverride !== null}
-            pageTitle={t('panel.automations.title')}
+            pageTitle={t(view === 'bot' ? 'panel.bot.title' : 'panel.automations.title')}
             onToggleSidebar={() => setCollapsed(!collapsed)}
           />
         }
@@ -329,7 +332,7 @@ export function App() {
         }
       >
         <Suspense fallback={null}>
-          <AutomationsPage />
+          {view === 'bot' ? <BotPage /> : <AutomationsPage />}
         </Suspense>
       </AppFrame>
     ) : view === 'settings' ? (

@@ -240,7 +240,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             if holder is not None and holder.server.sessions is not None:
                 await self._session_list(holder, request, request_id)
                 return True
-        if kind in ("runs", "automations", "ext"):
+        if kind in ("runs", "automations", "bot", "ext"):
             return await dispatch_host_async_op(self, kind, request, request_id)
         if kind == "approval":
             decision = request.get("decision")

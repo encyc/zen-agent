@@ -548,6 +548,11 @@ async def dispatch_host_async_op(
     if kind == "automations":
         await host._automations_op(request, request_id)
         return True
+    if kind == "bot":
+        from zenagent.cli.rpc.bot_bridge import bot_dispatch
+
+        await bot_dispatch(host, request, request_id)
+        return True
     return await dispatch_host_ext(host, request, request_id)
 
 

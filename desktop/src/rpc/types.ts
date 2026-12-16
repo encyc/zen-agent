@@ -52,6 +52,7 @@ export const REQUEST_KINDS = [
   'approval',
   'ask',
   'automations',
+  'bot',
   'browser_dialog',
   'browser_input',
   'browser_key',

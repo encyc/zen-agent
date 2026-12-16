@@ -2,6 +2,7 @@
  * node --test loads this file directly to pin zh/en parity. */
 import { APP_NAME } from '../brand.ts'
 import { automationsEn, automationsZh } from './messages-automations.ts'
+import { botEn, botZh } from './messages-bot.ts'
 import { browserEn, browserZh } from './messages-browser.ts'
 import { chartsEn, chartsZh } from './messages-charts.ts'
 import { extEn, extZh } from './messages-ext.ts'
@@ -22,6 +23,7 @@ export const zh = {
   ...settingsZh,
   ...pluginsZh,
   ...automationsZh,
+  ...botZh,
   ...browserZh,
   ...extZh,
   ...chartsZh,
@@ -130,6 +132,7 @@ export const zh = {
   'rpc.error.imageReadFailed': '图片读取失败',
   'rpc.error.automationsFailed': '自动化任务失败，详情见服务端日志',
   'rpc.error.automationsRefused': '自动化请求不完整或不受支持',
+  'rpc.error.botBridgeFailed': 'Bot 桥接请求失败，详情见服务端日志',
   'rpc.error.gitFailed': 'Git 操作失败，详情见服务端日志',
   'rpc.error.memoryFailed': '记忆操作失败，详情见服务端日志',
   'rpc.error.noProject': '还没有打开项目',
@@ -219,6 +222,7 @@ export const zh = {
   'panel.subagentStatus.truncated': '已截断',
   'panel.memory': '记忆',
   'panel.automations.title': '自动化',
+  'panel.bot.title': 'Bot',
   'panel.memory.count': '{count} 条记忆',
   'panel.memory.search': '搜索标题或正文',
   'panel.memory.add': '新建',
@@ -456,6 +460,7 @@ export const en: Record<MessageKey, string> = {
   ...settingsEn,
   ...pluginsEn,
   ...automationsEn,
+  ...botEn,
   ...browserEn,
   ...extEn,
   ...chartsEn,
@@ -568,6 +573,8 @@ export const en: Record<MessageKey, string> = {
   'rpc.error.automationsFailed': 'The automation task failed; see the server log',
   'rpc.error.automationsRefused':
     'The automation request is incomplete or unsupported',
+  'rpc.error.botBridgeFailed':
+    'The bot bridge request failed; see the server log',
   'rpc.error.gitFailed': 'The git operation failed; see the server log',
   'rpc.error.memoryFailed': 'The memory operation failed; see the server log',
   'rpc.error.noProject': 'No project is open',
@@ -657,6 +664,7 @@ export const en: Record<MessageKey, string> = {
   'panel.subagentStatus.truncated': 'Truncated',
   'panel.memory': 'Memory',
   'panel.automations.title': 'Automations',
+  'panel.bot.title': 'Bot',
   'panel.memory.count': '{count} entries',
   'panel.memory.search': 'Search titles and bodies',
   'panel.memory.add': 'New',

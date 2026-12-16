@@ -2262,6 +2262,37 @@ export interface AutomationCurrent {
   reason: string
 }
 
+/** One local approval ticket as the bridge returns it. */
+export interface BotTicketView {
+  ticket_id: string
+  trace_id: string
+  session_key: string
+  bot_id: string
+  request_id: string
+  tool_name: string
+  args_preview: string
+  risk_level: string
+  card_message_id?: string | null
+  state: string
+  expires_at?: string
+  decided_by?: string | null
+  decided_at?: string | null
+  created_at?: string
+}
+
+/** One Bot Gateway session route (BotStore.session_routes). */
+export interface BotSessionRoute {
+  session_key: string
+  tenant_id: string
+  project_id: string
+  bot_id: string
+  channel_id: string
+  chat_id: string
+  thread_id: string
+  session_path: string
+  updated_at: string
+}
+
 /** One automation task (Task.to_json) plus nextDue/lastRun/current. */
 export interface AutomationTaskView {
   id: string
@@ -2658,6 +2689,117 @@ export type HostAutomationsRequest =
   | HostAutomationsStopRequest
   | HostAutomationsPreviewRequest
 
+export interface HostBotStatusRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotStatusResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  running: boolean
+  source?: string
+}
+
+export interface HostBotSessionsListRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotSessionsListResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  sessions: Array<BotSessionRoute>
+}
+
+export interface HostBotSessionsReadRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key: string
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotSessionsReadResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  session_key: string
+  bot_id: string
+  session_path: string
+  read_only: boolean
+  transcript: Array<Record<string, unknown>>
+  total?: number
+}
+
+export interface HostBotApprovalsListRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotApprovalsListResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  tickets: Array<BotTicketView>
+  source: string
+}
+
+export interface HostBotApprovalsDecideRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  ticket_id: string
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotApprovalsDecideResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  approved: boolean
+  status_code: number
+  result: Record<string, unknown>
+}
+
+export type HostBotRequest =
+  | HostBotStatusRequest
+  | HostBotSessionsListRequest
+  | HostBotSessionsReadRequest
+  | HostBotApprovalsListRequest
+  | HostBotApprovalsDecideRequest
+
 export interface HostRunsListRequest {
   op: string
   project?: string /** junk tolerated server-side (default applied). */
@@ -2713,6 +2855,7 @@ export interface HostExtResult {
 /** Every code an error frame may carry; the client dictionary must cover it. */
 export const ERROR_CODES = [
   'automations_failed',
+  'bot_bridge_failed',
   'automations_refused',
   'command_failed',
   'config_failed',

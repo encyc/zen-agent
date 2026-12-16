@@ -206,6 +206,9 @@ from zenagent.cli.rpc.protocol._host import (
 from zenagent.cli.rpc.protocol._host import (
     AutomationsRequest as AutomationsRequest,
 )
+from zenagent.cli.rpc.protocol._host import (
+    BotRequest as BotRequest,
+)
 from zenagent.cli.rpc.protocol._views import (
     SHAPES as SHAPES,
 )

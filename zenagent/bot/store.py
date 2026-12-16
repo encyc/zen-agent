@@ -91,6 +91,35 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_logs_trace ON audit_logs (trace_id, id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_bot ON audit_logs (bot_id, id);
+
+CREATE TABLE IF NOT EXISTS trigger_runs (
+    id TEXT PRIMARY KEY,
+    trigger_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    scheduled_at TEXT NOT NULL,
+    started_at TEXT,
+    ended_at TEXT,
+    state TEXT NOT NULL,
+    trace_id TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_trigger_runs_trigger
+    ON trigger_runs (trigger_id, scheduled_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trigger_runs_state
+    ON trigger_runs (trigger_id, state);
+
+CREATE TABLE IF NOT EXISTS usage_daily (
+    day TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    runs INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (day, bot_id)
+);
 """
 
 
@@ -179,6 +208,46 @@ class TicketDecisionResult:
         "already_decided",
     ]
     ticket: ApprovalTicket | None = None
+
+
+TriggerRunState = Literal[
+    "running",
+    "completed",
+    "failed",
+    "skipped_quiet_hours",
+    "skipped_busy",
+    "cancelled",
+]
+
+
+@dataclass(frozen=True)
+class TriggerRunRecord:
+    """One persisted trigger execution slot (idempotency anchor)."""
+
+    id: str
+    trigger_id: str
+    bot_id: str
+    idempotency_key: str
+    scheduled_at: datetime
+    started_at: datetime | None
+    ended_at: datetime | None
+    state: TriggerRunState
+    trace_id: str
+    summary: str
+    error: str | None
+
+
+@dataclass(frozen=True)
+class UsageDailyRecord:
+    """Per-day per-bot usage ledger row."""
+
+    day: str
+    bot_id: str
+    tokens_in: int
+    tokens_out: int
+    cost_usd: float
+    runs: int
+    updated_at: datetime
 
 
 @dataclass(frozen=True)
@@ -279,6 +348,34 @@ def _row_to_ticket(row: sqlite3.Row) -> ApprovalTicket:
         decided_by=row["decided_by"],
         decided_at=_parse_dt(row["decided_at"]),
         created_at=_parse_dt(row["created_at"]) or _utc_now(),
+    )
+
+
+def _row_to_trigger_run(row: sqlite3.Row) -> TriggerRunRecord:
+    return TriggerRunRecord(
+        id=row["id"],
+        trigger_id=row["trigger_id"],
+        bot_id=row["bot_id"],
+        idempotency_key=row["idempotency_key"],
+        scheduled_at=_parse_dt(row["scheduled_at"]) or _utc_now(),
+        started_at=_parse_dt(row["started_at"]),
+        ended_at=_parse_dt(row["ended_at"]),
+        state=row["state"],
+        trace_id=row["trace_id"],
+        summary=row["summary"],
+        error=row["error"],
+    )
+
+
+def _row_to_usage_daily(row: sqlite3.Row) -> UsageDailyRecord:
+    return UsageDailyRecord(
+        day=row["day"],
+        bot_id=row["bot_id"],
+        tokens_in=int(row["tokens_in"]),
+        tokens_out=int(row["tokens_out"]),
+        cost_usd=float(row["cost_usd"]),
+        runs=int(row["runs"]),
+        updated_at=_parse_dt(row["updated_at"]) or _utc_now(),
     )
 
 
@@ -803,6 +900,229 @@ class BotStore:
             rows = self._conn.execute(sql, params).fetchall()
         return [_row_to_audit(r) for r in rows]
 
+    # --------------------------------------------------------- trigger_runs
+
+    def record_trigger_run_if_new(
+        self,
+        *,
+        trigger_id: str,
+        bot_id: str,
+        idempotency_key: str,
+        scheduled_at: datetime | None = None,
+        started_at: datetime | None = None,
+        state: TriggerRunState = "running",
+        trace_id: str = "",
+        summary: str = "",
+        error: str | None = None,
+        run_id: str | None = None,
+        now: datetime | None = None,
+    ) -> bool:
+        """Insert a trigger run unless its ``idempotency_key`` already exists."""
+        ts = _utc_now(now)
+        scheduled = _utc_now(scheduled_at if scheduled_at is not None else ts)
+        started = _fmt_dt(started_at if started_at is not None else ts)
+        rid = run_id or f"tr_{uuid.uuid4().hex[:16]}"
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                INSERT OR IGNORE INTO trigger_runs (
+                    id, trigger_id, bot_id, idempotency_key, scheduled_at,
+                    started_at, ended_at, state, trace_id, summary, error
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    rid,
+                    trigger_id,
+                    bot_id,
+                    idempotency_key,
+                    _fmt_dt(scheduled),
+                    started,
+                    _fmt_dt(ts) if state != "running" else None,
+                    state,
+                    trace_id,
+                    summary,
+                    error,
+                ),
+            )
+            return cur.rowcount == 1
+
+    def record_terminal_trigger_run(
+        self,
+        *,
+        trigger_id: str,
+        bot_id: str,
+        idempotency_key: str,
+        state: TriggerRunState,
+        scheduled_at: datetime | None = None,
+        trace_id: str = "",
+        summary: str = "",
+        error: str | None = None,
+        now: datetime | None = None,
+    ) -> bool:
+        """Insert a non-running audit row (skipped/cancelled) idempotently."""
+        ts = _utc_now(now)
+        scheduled = _utc_now(scheduled_at if scheduled_at is not None else ts)
+        rid = f"tr_{uuid.uuid4().hex[:16]}"
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                INSERT OR IGNORE INTO trigger_runs (
+                    id, trigger_id, bot_id, idempotency_key, scheduled_at,
+                    started_at, ended_at, state, trace_id, summary, error
+                ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
+                """,
+                (
+                    rid,
+                    trigger_id,
+                    bot_id,
+                    idempotency_key,
+                    _fmt_dt(scheduled),
+                    _fmt_dt(ts),
+                    state,
+                    trace_id,
+                    summary,
+                    error,
+                ),
+            )
+            return cur.rowcount == 1
+
+    def finish_trigger_run(
+        self,
+        run_id: str,
+        *,
+        state: TriggerRunState = "completed",
+        summary: str | None = None,
+        error: str | None = None,
+        ended_at: datetime | None = None,
+    ) -> bool:
+        """Transition a ``running`` trigger run to a terminal state."""
+        ts_s = _fmt_dt(ended_at or _utc_now())
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                UPDATE trigger_runs
+                   SET state = ?, ended_at = ?,
+                       summary = COALESCE(?, summary),
+                       error = ?
+                 WHERE id = ? AND state = 'running'
+                """,
+                (state, ts_s, summary, error, run_id),
+            )
+            return cur.rowcount == 1
+
+    def get_trigger_run(self, run_id: str) -> TriggerRunRecord | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM trigger_runs WHERE id = ?", (run_id,)
+            ).fetchone()
+        return _row_to_trigger_run(row) if row is not None else None
+
+    def get_trigger_run_by_key(self, idempotency_key: str) -> TriggerRunRecord | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM trigger_runs WHERE idempotency_key = ?",
+                (idempotency_key,),
+            ).fetchone()
+        return _row_to_trigger_run(row) if row is not None else None
+
+    def get_active_trigger_run(self, trigger_id: str) -> TriggerRunRecord | None:
+        """The running row for a trigger, if one is in flight."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM trigger_runs "
+                "WHERE trigger_id = ? AND state = 'running' "
+                "ORDER BY scheduled_at DESC LIMIT 1",
+                (trigger_id,),
+            ).fetchone()
+        return _row_to_trigger_run(row) if row is not None else None
+
+    def get_last_trigger_run(self, trigger_id: str) -> TriggerRunRecord | None:
+        """Most recent trigger run by scheduled slot (any state)."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM trigger_runs WHERE trigger_id = ? "
+                "ORDER BY scheduled_at DESC, rowid DESC LIMIT 1",
+                (trigger_id,),
+            ).fetchone()
+        return _row_to_trigger_run(row) if row is not None else None
+
+    def list_trigger_runs(
+        self,
+        *,
+        trigger_id: str | None = None,
+        bot_id: str | None = None,
+        state: TriggerRunState | None = None,
+        limit: int = 100,
+    ) -> list[TriggerRunRecord]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if trigger_id is not None:
+            clauses.append("trigger_id = ?")
+            params.append(trigger_id)
+        if bot_id is not None:
+            clauses.append("bot_id = ?")
+            params.append(bot_id)
+        if state is not None:
+            clauses.append("state = ?")
+            params.append(state)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(limit)
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT * FROM trigger_runs{where} "
+                "ORDER BY scheduled_at DESC, rowid DESC LIMIT ?",
+                params,
+            ).fetchall()
+        return [_row_to_trigger_run(r) for r in rows]
+
+    # ---------------------------------------------------------- usage_daily
+
+    def add_usage_daily(
+        self,
+        *,
+        bot_id: str,
+        day: str,
+        tokens_in: int = 0,
+        tokens_out: int = 0,
+        cost_usd: float = 0.0,
+        runs: int = 1,
+        now: datetime | None = None,
+    ) -> UsageDailyRecord:
+        """Accumulate one run's usage into the per-day per-bot ledger."""
+        ts = _utc_now(now)
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO usage_daily (
+                    day, bot_id, tokens_in, tokens_out, cost_usd, runs, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(day, bot_id) DO UPDATE SET
+                    tokens_in = usage_daily.tokens_in + excluded.tokens_in,
+                    tokens_out = usage_daily.tokens_out + excluded.tokens_out,
+                    cost_usd = usage_daily.cost_usd + excluded.cost_usd,
+                    runs = usage_daily.runs + excluded.runs,
+                    updated_at = excluded.updated_at
+                """,
+                (day, bot_id, int(tokens_in), int(tokens_out), float(cost_usd), int(runs), _fmt_dt(ts)),
+            )
+        return self.get_usage_daily(bot_id, day) or UsageDailyRecord(
+            day=day,
+            bot_id=bot_id,
+            tokens_in=int(tokens_in),
+            tokens_out=int(tokens_out),
+            cost_usd=float(cost_usd),
+            runs=int(runs),
+            updated_at=ts,
+        )
+
+    def get_usage_daily(self, bot_id: str, day: str) -> UsageDailyRecord | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM usage_daily WHERE day = ? AND bot_id = ?",
+                (day, bot_id),
+            ).fetchone()
+        return _row_to_usage_daily(row) if row is not None else None
+
 
 __all__ = [
     "ApprovalTicket",
@@ -813,5 +1133,8 @@ __all__ = [
     "TicketDecision",
     "TicketDecisionResult",
     "TicketState",
+    "TriggerRunRecord",
+    "TriggerRunState",
+    "UsageDailyRecord",
     "ticket_state_to_permission_decision",
 ]

@@ -55,6 +55,7 @@ function TopNav() {
   const openSettings = useSettingsStore((state) => state.openSettings)
   const newSession = useAppStore((state) => state.newSession)
   const automationsActive = view === 'automations'
+  const botActive = view === 'bot'
 
   if (!showNewChat && !showAutomations && !showPlugins) {
     return null
@@ -94,6 +95,20 @@ function TopNav() {
               <span>{t('panel.automations.title')}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            className={botActive ? `${css.navRow} ${css.navRowActive}` : css.navRow}
+            data-sidebar-nav="bot"
+            aria-current={botActive ? 'page' : undefined}
+            onClick={() => {
+              captureChatState()
+              setView('bot')
+            }}
+          >
+            <BotIcon size={14} />
+            <span>{t('panel.bot.title')}</span>
+          </button>
 
           {showPlugins && (
             <button

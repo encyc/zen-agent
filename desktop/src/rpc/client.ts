@@ -96,6 +96,9 @@ export const SESSION_TAG_EXEMPT = new Set([
   // session tag would pin a new job to the transcript on screen, and the
   // project override below would retarget a row from another project.
   'automations',
+  // `bot` is a host-level bridge into the Bot Gateway's store and control
+  // socket; it carries no project or session of its own.
+  'bot',
 ])
 
 /** Kinds that name their own project, so the active slot must not overwrite it.
@@ -104,6 +107,7 @@ export const SESSION_TAG_EXEMPT = new Set([
  * them read (and write) the open project's switch. */
 export const PROJECT_OVERRIDE_EXEMPT = new Set([
   'automations',
+  'bot',
   'memory_state',
   'memory_set',
 ])

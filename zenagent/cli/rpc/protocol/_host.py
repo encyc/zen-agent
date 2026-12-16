@@ -32,6 +32,39 @@ from zenagent.cli.rpc.protocol._core import (
 #: test scans host.py the same way. Request-id routing (prefixes) and the
 #: host-initiated push frames are transport facts, not op declarations.
 
+class BotRequest(WireRequest):
+    """One ``bot`` op: the local Bot Gateway bridge (design spec §4.2).
+
+    Deliberately loose like ``AutomationsRequest``: the bridge's ops share the
+    envelope, and each op reads only the fields it needs.
+    """
+
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "db": Field(STRING_LAX),
+        "socket": Field(STRING_LAX),
+        "session_key": Field(STRING_LAX),
+        "state": Field(STRING_LAX),
+        "limit": Field(INT, required=False),
+        "ticket_id": Field(STRING_LAX),
+        "decision": Field(STRING_LAX),
+        "actor_id": Field(STRING_LAX),
+    }
+
+
+class BotSessionsReadRequest(BotRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        **BotRequest.FIELDS,
+        "session_key": Field(STRING, required=True),
+    }
+
+
+class BotDecideRequest(BotRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        **BotRequest.FIELDS,
+        "ticket_id": Field(STRING, required=True),
+    }
+
+
 class HostRunsListRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
         "project": Field(STRING_LAX),
@@ -200,6 +233,33 @@ def _host_shapes() -> list[tuple[str, dict]]:
             "queued": Field(BOOL),
             "reason": Field(STRING),
         }, doc="What this task is doing right now, if anything."),
+        shape("BotTicketView", {
+            "ticket_id": Field(STRING),
+            "trace_id": Field(STRING),
+            "session_key": Field(STRING),
+            "bot_id": Field(STRING),
+            "request_id": Field(STRING),
+            "tool_name": Field(STRING),
+            "args_preview": Field(STRING),
+            "risk_level": Field(STRING),
+            "card_message_id": Field(STRING, optional=True, nullable=True),
+            "state": Field(STRING),
+            "expires_at": Field(STRING, optional=True),
+            "decided_by": Field(STRING, optional=True, nullable=True),
+            "decided_at": Field(STRING, optional=True, nullable=True),
+            "created_at": Field(STRING, optional=True),
+        }, doc="One local approval ticket as the bridge returns it."),
+        shape("BotSessionRoute", {
+            "session_key": Field(STRING),
+            "tenant_id": Field(STRING),
+            "project_id": Field(STRING),
+            "bot_id": Field(STRING),
+            "channel_id": Field(STRING),
+            "chat_id": Field(STRING),
+            "thread_id": Field(STRING),
+            "session_path": Field(STRING),
+            "updated_at": Field(STRING),
+        }, doc="One Bot Gateway session route (BotStore.session_routes)."),
         shape("AutomationTaskView", {
             "id": Field(STRING),
             "title": Field(STRING),
@@ -322,6 +382,32 @@ HOST_OPS: dict[str, OpSpec] = {
             "problem": Field(STRING, nullable=True),
             "next": Field(list_of(FLOAT)),
         }),
+    }),
+    "bot": OpSpec("bot", BotRequest, {}, subs={
+        "status": OpSpec("bot", BotRequest, {
+            "running": Field(BOOL),
+            "source": Field(STRING, optional=True),
+        }, ok_mutable=True),
+        "sessions.list": OpSpec("bot", BotRequest, {
+            "sessions": Field(list_of(ref("BotSessionRoute"))),
+        }, ok_mutable=True),
+        "sessions.read": OpSpec("bot", BotSessionsReadRequest, {
+            "session_key": Field(STRING),
+            "bot_id": Field(STRING),
+            "session_path": Field(STRING),
+            "read_only": Field(BOOL),
+            "transcript": Field(list_of(record(ANY))),
+            "total": Field(INT, optional=True),
+        }, ok_mutable=True),
+        "approvals.list": OpSpec("bot", BotRequest, {
+            "tickets": Field(list_of(ref("BotTicketView"))),
+            "source": Field(STRING),
+        }, ok_mutable=True),
+        "approvals.decide": OpSpec("bot", BotDecideRequest, {
+            "approved": Field(BOOL),
+            "status_code": Field(INT),
+            "result": Field(record(ANY)),
+        }, ok_mutable=True),
     }),
     "runs": OpSpec("runs", NoFields, {}, subs={
         "list": OpSpec("runs", HostRunsListRequest, {

@@ -30,6 +30,7 @@ ANY = "any"
 #: scripts/gen_rpc_ts.py emits it as ``ERROR_CODES`` / ``ErrorCode``.
 ERROR_CODES: tuple[str, ...] = (
     "automations_failed",
+    "bot_bridge_failed",
     "automations_refused",
     "command_failed",
     "config_failed",

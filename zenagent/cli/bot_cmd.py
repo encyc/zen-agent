@@ -46,6 +46,7 @@ from zenagent.bot.spec import (
     load_bot_specs_from_dir,
 )
 from zenagent.bot.store import BotStore, TicketDecision
+from zenagent.bot.triggers import TriggerScheduler
 from zenagent.events import AgentEvent, AssistantEvent
 from zenagent.types import AssistantMessage, Usage
 
@@ -251,6 +252,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_up.add_argument("--watch", action="store_true", help="hot-reload BotSpec files")
     p_up.add_argument("--data-dir", type=Path, default=None, help="gateway data directory")
     p_up.add_argument("--socket", type=Path, default=None, help="control plane Unix socket")
+    p_up.add_argument(
+        "--no-triggers",
+        action="store_true",
+        dest="no_triggers",
+        help="do not start the cron TriggerScheduler",
+    )
+
+    p_triggers = sub.add_parser("triggers", help="list or manually run bot triggers")
+    triggers_sub = p_triggers.add_subparsers(dest="triggers_action", required=True)
+    p_tr_list = triggers_sub.add_parser("list", help="list configured triggers and last state")
+    p_tr_list.add_argument("--config", type=Path, default=None, help="BotSpec file or directory")
+    p_tr_list.add_argument("--bot", default=None, dest="bot_id", help="filter by bot id")
+    p_tr_list.add_argument("--data-dir", type=Path, default=None, help="gateway data directory")
+    p_tr_list.add_argument("--json", action="store_true", dest="json_output", help="emit JSON")
+
+    p_tr_run = triggers_sub.add_parser("run", help="fire one trigger immediately (operator check)")
+    p_tr_run.add_argument("trigger_id", help="trigger id from `zen bot triggers list`")
+    p_tr_run.add_argument("--config", type=Path, default=None, help="BotSpec file or directory")
+    p_tr_run.add_argument("--bot", default=None, dest="bot_id", help="BotSpec filter")
+    p_tr_run.add_argument("--data-dir", type=Path, default=None, help="gateway data directory")
+    p_tr_run.add_argument("--socket", type=Path, default=None, help="control plane Unix socket")
+    p_tr_run.add_argument("--json", action="store_true", dest="json_output", help="emit JSON")
 
     p_status = sub.add_parser("status", help="show gateway health, slots, and pending approvals")
     p_status.add_argument("--socket", type=Path, default=None, help="control plane Unix socket")
@@ -434,6 +457,8 @@ def _cmd_up(args: argparse.Namespace) -> int:
             socket_path=args.socket,
             watch_target=target if args.watch else None,
         )
+        if getattr(args, "no_triggers", False):
+            gateway.disable_triggers()
     except (BotSpecError, ChannelAdapterError, ValueError, OSError) as exc:
         print(f"zen bot up: {exc}", file=sys.stderr)
         return 1
@@ -442,6 +467,8 @@ def _cmd_up(args: argparse.Namespace) -> int:
     channels = ", ".join(f"{a.account_id}({a.channel_type})" for a in gateway.adapters.values()) or "none"
     print(f"starting Local Bot Gateway: bots=[{bot_ids}] channels=[{channels}]")
     print(f"control socket: {control_plane.socket_path}")
+    if getattr(args, "no_triggers", False):
+        print("triggers: disabled (--no-triggers)")
     if args.watch:
         print(f"hot-reload watching: {target}")
     try:
@@ -600,6 +627,103 @@ def _cmd_approve(args: argparse.Namespace) -> int:
     reason = data.get("reason") or data.get("error") or f"HTTP {status_code}"
     print(f"zen bot approve: failed for {args.ticket_id}: {reason}", file=sys.stderr)
     return 1
+
+
+# ----------------------------------------------------------- triggers command
+
+
+def _triggers_list(args: argparse.Namespace) -> int:
+    try:
+        specs, _ = _load_specs_for_up(args.config, args.bot_id)
+    except BotSpecError as exc:
+        print(f"zen bot triggers list: {exc}", file=sys.stderr)
+        return 1
+    data_dir = Path(args.data_dir or DEFAULT_DATA_DIR).expanduser()
+    store = BotStore(data_dir / "gateway.db")
+    try:
+        scheduler = TriggerScheduler(specs, store, gateway=None)
+        rows = scheduler.list_triggers()
+    finally:
+        store.close()
+    if args.json_output:
+        print(json.dumps({"triggers": rows}, ensure_ascii=False, indent=2))
+        return 0
+    if not rows:
+        print("no triggers configured")
+        return 0
+    for row in rows:
+        deliver = row.get("deliver_to") or {}
+        print(
+            f"- {row['trigger_id']} | bot={row['bot_id']} | schedule={row.get('schedule') or row.get('type')} "
+            f"| tz={row.get('timezone')} | policy={row.get('unattended_policy')} "
+            f"| next={row.get('next_fire_at') or '-'} | last={row.get('last_state') or '-'} "
+            f"| deliver_to={deliver.get('channel_id', '')}:{deliver.get('target_id', '')}"
+        )
+    return 0
+
+
+def _triggers_run(args: argparse.Namespace) -> int:
+    try:
+        specs, _ = _load_specs_for_up(args.config, args.bot_id)
+        gateway, store, _ = assemble_gateway(specs, data_dir=args.data_dir, socket_path=args.socket)
+    except (BotSpecError, ChannelAdapterError, ValueError, OSError) as exc:
+        print(f"zen bot triggers run: {exc}", file=sys.stderr)
+        return 1
+
+    async def _go() -> dict[str, Any]:
+        scheduler = TriggerScheduler(specs, store, gateway)
+        gateway.attach_trigger_scheduler(scheduler)
+        await gateway.start()
+        try:
+            record = await scheduler.run_trigger_now(args.trigger_id)
+        finally:
+            await gateway.stop(grace_sec=5.0)
+        if record is None:
+            return {"ok": False, "error": "trigger run already recorded (idempotent key exists)"}
+        return {
+            "ok": record.state == "completed",
+            "trigger_id": record.trigger_id,
+            "bot_id": record.bot_id,
+            "run_id": record.id,
+            "state": record.state,
+            "trace_id": record.trace_id,
+            "summary": record.summary,
+            "error": record.error,
+        }
+
+    try:
+        result = asyncio.run(_go())
+    except KeyError as exc:
+        if args.json_output:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        else:
+            print(f"zen bot triggers run: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, TimeoutError) as exc:
+        if args.json_output:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        else:
+            print(f"zen bot triggers run: failed: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        store.close()
+
+    if args.json_output:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok") else 1
+    print(
+        f"trigger {result.get('trigger_id')}: state={result.get('state')} "
+        f"run={result.get('run_id')} trace={result.get('trace_id')}"
+    )
+    if result.get("error"):
+        print(f"error: {result['error']}", file=sys.stderr)
+    return 0 if result.get("ok") else 1
+
+
+def _cmd_triggers(args: argparse.Namespace) -> int:
+    if args.triggers_action == "list":
+        return _triggers_list(args)
+    return _triggers_run(args)
 
 
 # --------------------------------------------------------------- test command
@@ -926,6 +1050,7 @@ def main(argv: list[str] | None = None) -> int:
         "status": _cmd_status,
         "logs": _cmd_logs,
         "approve": _cmd_approve,
+        "triggers": _cmd_triggers,
         "test": _cmd_test,
     }
     handler = handlers.get(args.action)

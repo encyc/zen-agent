@@ -60,22 +60,15 @@ def write_crash_log(
     return path
 
 
-def install_excepthook(directory: Path | None = None) -> Path:
-    """Install a crash-log excepthook once; returns the log directory.
+#: Marker on our hook closures, so a re-install recognises its own predecessor.
+_OUR_HOOK = "_zenagent_crash_hook"
 
-    The hook is installed at startup, but the directory it writes to is
-    resolved when a crash actually happens unless one is pinned here: a
-    downstream app activates its own state directory later, so capturing the
-    path at install time would send that app's crash log to the default
-    product's ``~/.zenagent/logs``.
-    """
-    global _installed, _log_dir
-    if _installed:
-        # already installed: a pinned hook keeps its directory
-        return _log_dir if _log_dir is not None else crash_log_dir()
-    pinned = Path(directory) if directory is not None else None
-    _log_dir = pinned
-    previous = sys.excepthook
+#: The excepthook chained after ours; never one of our own closures.
+_previous: object = None
+
+
+def _make_hook(previous):
+    """Build a fresh excepthook closure chained onto ``previous``."""
 
     def _hook(exc_type, exc_value, exc_tb) -> None:
         if issubclass(exc_type, KeyboardInterrupt):
@@ -89,6 +82,34 @@ def install_excepthook(directory: Path | None = None) -> Path:
             print(f"zenagent: could not write crash log: {exc}", file=sys.stderr)
         previous(exc_type, exc_value, exc_tb)
 
-    sys.excepthook = _hook
+    setattr(_hook, _OUR_HOOK, True)
+    return _hook
+
+
+def install_excepthook(directory: Path | None = None) -> Path:
+    """Install a crash-log excepthook once; returns the log directory.
+
+    The hook is installed at startup, but the directory it writes to is
+    resolved when a crash actually happens unless one is pinned here: a
+    downstream app activates its own state directory later, so capturing the
+    path at install time would send that app's crash log to the default
+    product's ``~/.zenagent/logs``.
+    """
+    global _installed, _log_dir, _previous
+    if _installed:
+        # already installed: a pinned hook keeps its directory
+        return _log_dir if _log_dir is not None else crash_log_dir()
+    pinned = Path(directory) if directory is not None else None
+    _log_dir = pinned
+    current = sys.excepthook
+    # Re-installing after a module-state reset (tests, an app re-entering
+    # main) must not chain our hook onto an older copy of itself: two copies
+    # write the same crash twice.
+    if hasattr(current, _OUR_HOOK):
+        previous = _previous if callable(_previous) else sys.__excepthook__
+    else:
+        previous = current
+        _previous = current
+    sys.excepthook = _make_hook(previous)
     _installed = True
     return pinned if pinned is not None else crash_log_dir()
