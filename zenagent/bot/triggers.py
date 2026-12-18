@@ -129,7 +129,7 @@ class TriggerScheduler:
             self._register_spec(spec)
         self._anchor_floor = _ensure_aware(self._clock()).timestamp()
         self._loop_task: asyncio.Task[None] | None = None
-        self._active: dict[str, _ActiveRun] = {}
+        self._active: dict[tuple[str, str], _ActiveRun] = {}
 
     # -- registration / inspection -----------------------------------------
 
@@ -165,13 +165,15 @@ class TriggerScheduler:
         now_s = _ensure_aware(self._clock()).timestamp()
         rows: list[dict[str, Any]] = []
         for item in self._items:
-            anchor = self._anchor_for(item.trigger.id)
+            anchor = self._anchor_for(item)
             next_slot = (
                 item.schedule.next_slot(anchor)
                 if item.schedule is not None
                 else None
             )
-            last = self._store.get_last_trigger_run(item.trigger.id)
+            last = self._store.get_last_trigger_run(
+                item.trigger.id, bot_id=item.spec.metadata.id
+            )
             rows.append(
                 {
                     "trigger_id": item.trigger.id,
@@ -201,9 +203,13 @@ class TriggerScheduler:
             )
         return rows
 
-    def get_trigger(self, trigger_id: str) -> _ScheduledTrigger | None:
+    def get_trigger(
+        self, trigger_id: str, *, bot_id: str | None = None
+    ) -> _ScheduledTrigger | None:
         for item in self._items:
-            if item.trigger.id == trigger_id:
+            if item.trigger.id == trigger_id and (
+                bot_id is None or item.spec.metadata.id == bot_id
+            ):
                 return item
         return None
 
@@ -243,9 +249,11 @@ class TriggerScheduler:
 
     # -- scheduling ---------------------------------------------------------
 
-    def _anchor_for(self, trigger_id: str) -> float:
+    def _anchor_for(self, item: _ScheduledTrigger) -> float:
         """Effective anchor: newest recorded slot/end, else the process floor."""
-        last = self._store.get_last_trigger_run(trigger_id)
+        last = self._store.get_last_trigger_run(
+            item.trigger.id, bot_id=item.spec.metadata.id
+        )
         if last is None:
             return self._anchor_floor
         slot_ts = _ensure_aware(last.scheduled_at).timestamp()
@@ -259,7 +267,7 @@ class TriggerScheduler:
     def _due_slot(self, item: _ScheduledTrigger, now_ts: float) -> float | None:
         if item.trigger.type != "cron" or item.schedule is None:
             return None
-        anchor = self._anchor_for(item.trigger.id)
+        anchor = self._anchor_for(item)
         slot = item.schedule.next_slot(anchor)
         if slot is None or slot > now_ts:
             return None
@@ -318,7 +326,10 @@ class TriggerScheduler:
         return TriggerEnvelope(
             trigger_id=trig.id,
             origin=origin,
-            idempotency_key=idempotency_key or f"trigger:{trig.id}:{int(slot)}",
+            idempotency_key=(
+                idempotency_key
+                or f"trigger:{item.spec.metadata.id}:{trig.id}:{int(slot)}"
+            ),
             bot_id=item.spec.metadata.id,
             tenant_id=item.spec.metadata.tenant_id,
             project_id=item.spec.metadata.project_id,
@@ -342,7 +353,7 @@ class TriggerScheduler:
         key = (
             envelope.idempotency_key
             if envelope is not None
-            else f"trigger:{trig.id}:{int(slot)}"
+            else f"trigger:{bot_id}:{trig.id}:{int(slot)}"
         )
         if self._store.get_trigger_run_by_key(key) is not None:
             return None
@@ -352,13 +363,13 @@ class TriggerScheduler:
 
         policy = trig.concurrency
         if policy == "replace":
-            await self._cancel_active(trig.id)
-        elif policy == "skip" and self._is_busy(trig.id):
+            await self._cancel_active(item)
+        elif policy == "skip" and self._is_busy(item):
             return self._record_skip(
                 item, slot_dt, key, "skipped_busy", summary="previous run still running"
             )
         elif policy == "queue":
-            await self._wait_active(trig.id)
+            await self._wait_active(item)
 
         env = envelope or self.make_envelope(item, slot)
         record_id = f"tr_{uuid.uuid4().hex[:16]}"
@@ -379,13 +390,14 @@ class TriggerScheduler:
             self._execute(item, env, record_id, slot_dt),
             name=f"trigger:{trig.id}:{int(slot)}",
         )
-        self._active[trig.id] = _ActiveRun(task=task)
+        scope = (bot_id, trig.id)
+        self._active[scope] = _ActiveRun(task=task)
         try:
             return await task
         finally:
-            current = self._active.get(trig.id)
+            current = self._active.get(scope)
             if current is not None and current.task is task:
-                self._active.pop(trig.id, None)
+                self._active.pop(scope, None)
 
     def _quiet_skips(
         self, item: _ScheduledTrigger, slot: float, slot_dt: datetime
@@ -398,21 +410,30 @@ class TriggerScheduler:
             return False
         return is_in_quiet_hours(slot_dt, trig.quiet_hours, trig.timezone)
 
-    def _is_busy(self, trigger_id: str) -> bool:
-        run = self._active.get(trigger_id)
+    @staticmethod
+    def _scope(item: _ScheduledTrigger) -> tuple[str, str]:
+        return (item.spec.metadata.id, item.trigger.id)
+
+    def _is_busy(self, item: _ScheduledTrigger) -> bool:
+        run = self._active.get(self._scope(item))
         if run is not None and not run.task.done():
             return True
-        return self._store.get_active_trigger_run(trigger_id) is not None
+        return (
+            self._store.get_active_trigger_run(
+                item.trigger.id, bot_id=item.spec.metadata.id
+            )
+            is not None
+        )
 
-    async def _cancel_active(self, trigger_id: str) -> None:
-        run = self._active.get(trigger_id)
+    async def _cancel_active(self, item: _ScheduledTrigger) -> None:
+        run = self._active.get(self._scope(item))
         if run is None or run.task.done():
             return
         run.task.cancel()
         await asyncio.gather(run.task, return_exceptions=True)
 
-    async def _wait_active(self, trigger_id: str) -> None:
-        run = self._active.get(trigger_id)
+    async def _wait_active(self, item: _ScheduledTrigger) -> None:
+        run = self._active.get(self._scope(item))
         if run is not None and not run.task.done():
             await asyncio.gather(run.task, return_exceptions=True)
 
@@ -517,28 +538,41 @@ class TriggerScheduler:
     # -- manual / event entry points ---------------------------------------
 
     async def run_trigger_now(
-        self, trigger_id: str, *, now: datetime | None = None
+        self,
+        trigger_id: str,
+        *,
+        bot_id: str | None = None,
+        now: datetime | None = None,
     ) -> TriggerRunRecord | None:
         """Fire one trigger immediately (operator verification; skips quiet hours)."""
-        item = self.get_trigger(trigger_id)
+        item = self.get_trigger(trigger_id, bot_id=bot_id)
         if item is None:
             raise KeyError(f"unknown trigger {trigger_id!r}")
         now_dt = _ensure_aware(now if now is not None else self._clock())
         slot = now_dt.timestamp()
-        key = f"trigger:{trigger_id}:manual:{int(slot * 1000)}"
+        key = (
+            f"trigger:{item.spec.metadata.id}:{trigger_id}:manual:{int(slot * 1000)}"
+        )
         env = self.make_envelope(item, slot, idempotency_key=key, trace_id=uuid.uuid4().hex)
         return await self._fire_item(item, slot, now_dt, envelope=env)
 
     async def enqueue_event(
-        self, trigger_id: str, *, origin: Origin = "event", metadata: dict[str, Any] | None = None
+        self,
+        trigger_id: str,
+        *,
+        bot_id: str | None = None,
+        origin: Origin = "event",
+        metadata: dict[str, Any] | None = None,
     ) -> TriggerRunRecord | None:
         """Deliver a non-cron trigger envelope immediately (event bus / webhook)."""
-        item = self.get_trigger(trigger_id)
+        item = self.get_trigger(trigger_id, bot_id=bot_id)
         if item is None:
             raise KeyError(f"unknown trigger {trigger_id!r}")
         now_dt = _ensure_aware(self._clock())
         slot = now_dt.timestamp()
-        key = f"trigger:{trigger_id}:{origin}:{int(slot * 1000)}"
+        key = (
+            f"trigger:{item.spec.metadata.id}:{trigger_id}:{origin}:{int(slot * 1000)}"
+        )
         env = self.make_envelope(
             item, slot, origin=origin, idempotency_key=key, metadata=metadata
         )

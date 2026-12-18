@@ -1025,25 +1025,35 @@ class BotStore:
             ).fetchone()
         return _row_to_trigger_run(row) if row is not None else None
 
-    def get_active_trigger_run(self, trigger_id: str) -> TriggerRunRecord | None:
-        """The running row for a trigger, if one is in flight."""
+    def get_active_trigger_run(
+        self, trigger_id: str, *, bot_id: str | None = None
+    ) -> TriggerRunRecord | None:
+        """The running row for a trigger (optionally scoped to one bot)."""
+        query = (
+            "SELECT * FROM trigger_runs "
+            "WHERE trigger_id = ? AND state = 'running'"
+        )
+        params: list[Any] = [trigger_id]
+        if bot_id is not None:
+            query += " AND bot_id = ?"
+            params.append(bot_id)
+        query += " ORDER BY scheduled_at DESC LIMIT 1"
         with self._lock:
-            row = self._conn.execute(
-                "SELECT * FROM trigger_runs "
-                "WHERE trigger_id = ? AND state = 'running' "
-                "ORDER BY scheduled_at DESC LIMIT 1",
-                (trigger_id,),
-            ).fetchone()
+            row = self._conn.execute(query, params).fetchone()
         return _row_to_trigger_run(row) if row is not None else None
 
-    def get_last_trigger_run(self, trigger_id: str) -> TriggerRunRecord | None:
+    def get_last_trigger_run(
+        self, trigger_id: str, *, bot_id: str | None = None
+    ) -> TriggerRunRecord | None:
         """Most recent trigger run by scheduled slot (any state)."""
+        query = "SELECT * FROM trigger_runs WHERE trigger_id = ?"
+        params: list[Any] = [trigger_id]
+        if bot_id is not None:
+            query += " AND bot_id = ?"
+            params.append(bot_id)
+        query += " ORDER BY scheduled_at DESC, rowid DESC LIMIT 1"
         with self._lock:
-            row = self._conn.execute(
-                "SELECT * FROM trigger_runs WHERE trigger_id = ? "
-                "ORDER BY scheduled_at DESC, rowid DESC LIMIT 1",
-                (trigger_id,),
-            ).fetchone()
+            row = self._conn.execute(query, params).fetchone()
         return _row_to_trigger_run(row) if row is not None else None
 
     def list_trigger_runs(

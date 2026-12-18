@@ -675,7 +675,9 @@ def _triggers_run(args: argparse.Namespace) -> int:
         gateway.attach_trigger_scheduler(scheduler)
         await gateway.start()
         try:
-            record = await scheduler.run_trigger_now(args.trigger_id)
+            record = await scheduler.run_trigger_now(
+                args.trigger_id, bot_id=args.bot_id
+            )
         finally:
             await gateway.stop(grace_sec=5.0)
         if record is None:

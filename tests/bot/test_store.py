@@ -273,3 +273,31 @@ def test_audit_logs_append_and_trace_query() -> None:
         assert [e.id for e in logs] == [e1.id, e2.id]
         assert logs[0].detail == {"chat_id": "oc_1"}
         assert len(store.query_audit_logs(bot_id="other")) == 1
+
+
+def test_trigger_run_queries_can_scope_by_bot() -> None:
+    t0 = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)
+    t1 = t0 + timedelta(seconds=60)
+    with BotStore(":memory:") as store:
+        assert store.record_trigger_run_if_new(
+            trigger_id="daily",
+            bot_id="bot-a",
+            idempotency_key="k-a",
+            scheduled_at=t0,
+            started_at=t0,
+        )
+        assert store.record_trigger_run_if_new(
+            trigger_id="daily",
+            bot_id="bot-b",
+            idempotency_key="k-b",
+            scheduled_at=t1,
+            started_at=t1,
+        )
+
+        active_a = store.get_active_trigger_run("daily", bot_id="bot-a")
+        active_b = store.get_active_trigger_run("daily", bot_id="bot-b")
+        assert active_a is not None and active_a.idempotency_key == "k-a"
+        assert active_b is not None and active_b.idempotency_key == "k-b"
+        assert store.get_last_trigger_run("daily", bot_id="bot-a").idempotency_key == "k-a"
+        assert store.get_last_trigger_run("daily", bot_id="bot-b").idempotency_key == "k-b"
+        assert store.get_last_trigger_run("daily").idempotency_key == "k-b"

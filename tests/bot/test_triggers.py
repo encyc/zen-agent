@@ -153,7 +153,7 @@ def test_scheduler_tick_fires_due_slot_and_is_idempotent(tmp_path: Path) -> None
     assert rec.state == "completed"
     assert rec.trigger_id == "daily-check"
     assert rec.bot_id == "ops-bot"
-    assert rec.idempotency_key.startswith("trigger:daily-check:")
+    assert rec.idempotency_key.startswith("trigger:ops-bot:daily-check:")
     assert len(gateway.calls) == 1
     env = gateway.calls[0]
     assert env.origin == "cron"
@@ -190,6 +190,60 @@ def test_scheduler_skips_quiet_hours_with_audit(tmp_path: Path) -> None:
     assert gateway.calls == []
     audits = store.query_audit_logs(event_type="trigger.skipped_quiet_hours")
     assert len(audits) == 1
+
+
+def test_same_trigger_id_on_two_bots_fires_both(tmp_path: Path) -> None:
+    now = [datetime(2026, 1, 1, 10, 0, 10, tzinfo=UTC)]
+    store = BotStore(tmp_path / "gateway.db")
+    gateway = _RecordingGateway()
+    scheduler = TriggerScheduler(
+        [
+            _bot("bot-a", triggers=[_trigger()]),
+            _bot("bot-b", triggers=[_trigger()]),
+        ],
+        store,
+        gateway,
+        clock=lambda: now[0],
+    )
+
+    now[0] += timedelta(seconds=120)
+    records = asyncio.run(scheduler.tick_once())
+
+    assert {record.bot_id for record in records} == {"bot-a", "bot-b"}
+    assert all(record.state == "completed" for record in records)
+    assert len(gateway.calls) == 2
+    assert len({record.idempotency_key for record in records}) == 2
+    assert all(record.bot_id in record.idempotency_key for record in records)
+
+
+def test_trigger_anchor_is_scoped_by_bot(tmp_path: Path) -> None:
+    now = [datetime(2026, 1, 1, 10, 0, 10, tzinfo=UTC)]
+    store = BotStore(tmp_path / "gateway.db")
+    gateway = _RecordingGateway()
+    scheduler = TriggerScheduler(
+        [
+            _bot("bot-a", triggers=[_trigger()]),
+            _bot("bot-b", triggers=[_trigger()]),
+        ],
+        store,
+        gateway,
+        clock=lambda: now[0],
+    )
+    later = now[0] + timedelta(seconds=120)
+    assert store.record_trigger_run_if_new(
+        trigger_id="daily-check",
+        bot_id="bot-a",
+        idempotency_key="seed-a",
+        scheduled_at=later,
+        started_at=later,
+        state="completed",
+    )
+    now[0] = later
+
+    records = asyncio.run(scheduler.tick_once())
+
+    assert [record.bot_id for record in records] == ["bot-b"]
+    assert [call.bot_id for call in gateway.calls] == ["bot-b"]
 
 
 def test_scheduler_concurrency_skip_and_replace(tmp_path: Path) -> None:
@@ -269,7 +323,7 @@ def test_scheduler_completed_run_and_manual_now(tmp_path: Path) -> None:
     rec = asyncio.run(scheduler.run_trigger_now("daily-check", now=now))
     assert rec is not None and rec.state == "completed"
     assert gateway.calls[0].idempotency_key.startswith(
-        "trigger:daily-check:manual:"
+        "trigger:ops-bot:daily-check:manual:"
     )
     rows = scheduler.list_triggers()
     assert rows[0]["trigger_id"] == "daily-check"
