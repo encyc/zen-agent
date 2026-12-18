@@ -68,7 +68,7 @@ ZenAgent 的核心设计仍然是同类项目中较清晰的一套：一个无�
 
 ### P1-1 截断、安全拦截、流错误可被归为正常 `stop`
 
-**证据**：[loop.py:346-450](../../zenagent/agent/loop.py#L346-L450) 只对 `length + calls` 特判；无工具调用的 `length` 落入普通结束分支，`termination` 保持 `stop`。隔离探针结果：`state.termination == "stop"`，而 assistant 的 `stop_reason == "length"`。  
+**证据**：[loop.py:346-450](../../zenagent/agent/loop.py#L346-L450) 只对 `length + calls` 特判；无工具调用的 `length` 落入普通结束分支，`termination` 保持 `stop`。隔离探针结果：`state.termination == "stop"`，而 assistant 的 `stop_reason == "length"`。
 另两处：`openai_completions.py` 的 [_map_finish_reason](../../zenagent/providers/openai_completions.py#L386-L394) 把缺失的 `finish_reason` 当 `stop`，`_events_from_chunks` 不识别顶层 `error` 帧；[google_generative_ai.py:46](../../zenagent/providers/google_generative_ai.py#L46) 将 `SAFETY` / `OTHER` 映射为 `stop`，随后若已有 tool call 就变成 `tool_use`。
 
 **影响**：RunLedger/自动化/Goal 可把被截断或被安全策略阻止的回答记成正常完成，ACP 映射成 `end_turn`；半截 tool call 可能既不执行也不报错。至少两个核心适配器已在源码路径上复现。
@@ -77,7 +77,7 @@ ZenAgent 的核心设计仍然是同类项目中较清晰的一套：一个无�
 
 ### P1-2 上下文压缩的计量不可靠，落盘也不是一个事务
 
-**证据**：[compact.py:201-210](../../zenagent/app/commands/compact.py#L201-L210) 一律以 `usage.input + usage.cache_read` 计算已用 token；OpenAI/Gemini 的 `input` 语义已包含缓存、Anthropic 不含，因而同一数值在不同 Provider 下会误触发或漏触发。中段压缩只拿到工具调用前的 `final.usage`，没有估算刚追加的工具结果（单条结果可达 40KB），下一轮可再次触发 context-length。  
+**证据**：[compact.py:201-210](../../zenagent/app/commands/compact.py#L201-L210) 一律以 `usage.input + usage.cache_read` 计算已用 token；OpenAI/Gemini 的 `input` 语义已包含缓存、Anthropic 不含，因而同一数值在不同 Provider 下会误触发或漏触发。中段压缩只拿到工具调用前的 `final.usage`，没有估算刚追加的工具结果（单条结果可达 40KB），下一轮可再次触发 context-length。
 [compact.py:340-382](../../zenagent/app/commands/compact.py#L340-L382) 依次写入 `compaction` 边界 → 摘要 → tail；CLI/运行时只吞掉异常并继续跑。恢复仅按“边界后条数是否达到 `1 + kept`”判定完整性，若在写完部分 tail 后失败、之后续跑的消息又补足条数，可能选中这个边界并静默丢掉原 tail 中未落盘的消息（恢复路径在 [records.py](../../zenagent/app/sessions/records.py)）。
 
 **影响**：过早/重复压缩浪费成本；漏压缩直接触发上下文溢出；持久化失败时内存和磁盘分叉，恢复后可永久丢消息。
@@ -104,8 +104,8 @@ ZenAgent 的核心设计仍然是同类项目中较清晰的一套：一个无�
 
 ### P1-5 Bot 触发器：命名空间、时区、状态机与并发都不正确
 
-**证据**：[triggers.py:136-161](../../zenagent/bot/triggers.py#L136-L161) 注册项、`_anchor_for(trigger_id)`、`_active[trig.id]`、查询和幂等键 `trigger:{id}:{slot}` 都只用 trigger id，不含 `bot_id`；两个 Bot 同名触发器探针只执行 bot-a。  
-`parse_schedule/next_slot` 用进程本地时间计算日历规则；`timezone` 仅传给静默时段（[triggers.py:399](../../zenagent/bot/triggers.py#L399)），UTC 主机上的 “每天 09:30 Asia/Shanghai” 会在 UTC 09:30 才触发。  
+**证据**：[triggers.py:136-161](../../zenagent/bot/triggers.py#L136-L161) 注册项、`_anchor_for(trigger_id)`、`_active[trig.id]`、查询和幂等键 `trigger:{id}:{slot}` 都只用 trigger id，不含 `bot_id`；两个 Bot 同名触发器探针只执行 bot-a。
+`parse_schedule/next_slot` 用进程本地时间计算日历规则；`timezone` 仅传给静默时段（[triggers.py:399](../../zenagent/bot/triggers.py#L399)），UTC 主机上的 “每天 09:30 Asia/Shanghai” 会在 UTC 09:30 才触发。
 [triggers.py:279-296](../../zenagent/bot/triggers.py#L279-L296) 的 `tick_once` 逐个 `await _fire_item`，使信号量和同 tick 的 skip/replace 实际无效；`handle_trigger` 返回的 `"failed: ..."` 字符串被当作无异常而记 `completed`；启动无回收 stale `running`，`_is_busy` 永真，探针之后连续 3 次 `skipped_busy`。
 
 **影响**：多 Bot 场景会静默饿死触发器和账本失真；任务会在错误时刻执行；一次崩溃可令触发器永久阻塞。**建议**：主键统一 `(bot_id, trigger_id)` 并迁移；使用 `ZoneInfo` 做日历计算；用结构化 outcome 代替字符串协议；启动时回收/核对 stale run；due 项 fan-out 到受信号量约束的任务并原子维护 active。
@@ -135,7 +135,7 @@ ZenAgent 的核心设计仍然是同类项目中较清晰的一套：一个无�
 ### P1-9 架构事实源失真：arch-gov 快照过期，门禁只守已登记对象
 
 **证据**：
-- `docs/arch-gov/deps.json` 的 `root` 仍指向旧 worktree `/Users/mac/zen-agent/.worktrees/audit-cleanup`，`generated_at` 是 2026-11-14。把该目录复制到 `/tmp` 后按 skill 重新 `extract`：**734 文件 / 3,293 边**（旧文件 492 / 2,064），`gov_diff` 待处置 **440 项**（319 未映射、53 消失、13 新边、54 移除边、1 新环），`gov_health` 从基线 93 到 228 项。  
+- `docs/arch-gov/deps.json` 的 `root` 仍指向旧 worktree `/Users/mac/zen-agent/.worktrees/audit-cleanup`，`generated_at` 是 2026-11-14。把该目录复制到 `/tmp` 后按 skill 重新 `extract`：**734 文件 / 3,293 边**（旧文件 492 / 2,064），`gov_diff` 待处置 **440 项**（319 未映射、53 消失、13 新边、54 移除边、1 新环），`gov_health` 从基线 93 到 228 项。
   但**不要把这些数字理解成 228 个代码缺陷**：4 个“环”是 `extract.py` 把 `from zenagent.agent import ...` 记到包 `__init__` 的粒度伪影；`scripts/import_graph.py` 解析到叶模块时 365 文件、1,438 边、0 SCC。真正的问题是这是失配的第二事实源。
 - 主架构叙事 [architecture.md:3-39](../../docs/architecture.md#L3-L39) 的六层图与模块表完全没有 `zenagent/bot`（17 文件 / 9,314 行），仍列着已经删除的 `app/swarm`、`app/zen`；命令数分别写 60、59、48（README.md:109/161、README.zh-CN.md:113/157、file-map.md:46）。[architecture.md:197](../../docs/architecture.md#L197) 写 57 节点 / 51 边，和 `brief.md` 的 42/208 不一致。
 - `scripts/check_shape.py` 当前 exit 0，但 `_check_functions`（[check_shape.py:568-590](../../scripts/check_shape.py#L568-L590)）只遍历 `budget["functions"]`，不报告新增超阈函数；`--report` 可见未登记的 `app/shell_parse.py::_scan_tokens`（cx 59）、`subagent/tools.py::build_subagent_tools`（cx 73 / 403 行）、`_execute_spawn`（cx 57 / 298 行）。文档一边写“新巨型函数暂不入约束”（architecture.md:85），另一边写“新增超阈对象必须手工登记”（:89），自相矛盾。
