@@ -46,6 +46,7 @@ class FakeAcpConnection:
     def __init__(self, *, elicitation_response: dict | None = None) -> None:
         self.frames: list[dict] = []
         self.requests: list[tuple[str, dict]] = []
+        self.request_kwargs: list[dict] = []
         self.elicitation_response = elicitation_response
 
     def notify(self, method: str, params: dict) -> None:
@@ -53,6 +54,7 @@ class FakeAcpConnection:
 
     async def request(self, method: str, params: dict, **kwargs) -> dict:
         self.requests.append((method, params))
+        self.request_kwargs.append(kwargs)
         if method == "elicitation/create":
             return self.elicitation_response or {"action": "decline"}
         return {"outcome": {"outcome": "selected", "optionId": "allow_once"}}
@@ -332,6 +334,10 @@ async def test_ask_bridges_to_elicitation_when_supported(app_env, tmp_path):
         )
         assert not result.is_error
         assert any(method == "elicitation/create" for method, _ in conn.requests)
+        assert any(
+            method == "elicitation/create" and kwargs.get("scope") == "s-elicit"
+            for (method, _), kwargs in zip(conn.requests, conn.request_kwargs)
+        )
         answers = result.details["answers"]
         assert answers[0] == {"id": "lang", "selected": ["Python"], "custom": "3.13+"}
         assert answers[1] == {"id": "tags", "selected": ["fast", "typed"]}

@@ -479,3 +479,33 @@ def test_stdio_child_env_scrubs_inherited_secrets_but_keeps_explicit(monkeypatch
     assert env["ZENAGENT_TEST_PLAIN"] == "keep-me"
     assert env["EXPLICIT_TOKEN"] == "configured-secret"
     assert env["MCP_MODE"] == "local"
+
+
+async def test_stdio_start_receives_scrubbed_env_with_explicit_override(monkeypatch):
+    import asyncio
+
+    import zenagent.mcp.client as client_module
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "inherited-secret")
+    monkeypatch.setenv("MCP_PLAIN", "keep-me")
+    real = asyncio.create_subprocess_exec
+    captured = {}
+
+    async def capture(*args, **kwargs):
+        captured.update(kwargs.get("env") or {})
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(client_module.asyncio, "create_subprocess_exec", capture)
+    client = McpClient(
+        "echo",
+        StdioTransport(
+            [sys.executable, str(SERVER)],
+            env={"DEEPSEEK_API_KEY": "explicit-override"},
+        ),
+    )
+    await client.start()
+    try:
+        assert captured["DEEPSEEK_API_KEY"] == "explicit-override"
+        assert captured["MCP_PLAIN"] == "keep-me"
+    finally:
+        await client.close()

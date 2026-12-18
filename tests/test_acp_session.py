@@ -18,9 +18,13 @@ class FakeConnection:
     def __init__(self, permission: str = "allow_once") -> None:
         self.frames: list[dict] = []
         self.permission = permission
+        self.cancel_scopes: list[str | None] = []
 
     def notify(self, method: str, params: dict) -> None:
         self.frames.append({"method": method, "params": params})
+
+    def cancel_pending(self, *, scope: str | None = None) -> None:
+        self.cancel_scopes.append(scope)
 
     async def request(self, method: str, params: dict, **kwargs) -> dict:
         self.frames.append({"method": method, "params": params})
@@ -145,6 +149,7 @@ async def test_cancel_returns_cancelled(make_session):
     await asyncio.sleep(0.1)
     session.cancel()
     assert await task == {"stopReason": "cancelled"}
+    assert session.connection.cancel_scopes == [session.session_id]
 
 
 async def test_second_prompt_waits(make_session):
