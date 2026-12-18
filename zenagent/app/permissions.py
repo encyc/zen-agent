@@ -558,7 +558,7 @@ class PermissionGate:
                 return Verdict("refuse", f"cannot resolve {write_raw!r}: {exc}")
             if (
                 self.mode == "auto"
-                and scope == "protected"
+                and not self.policy.allow_protected
                 and is_auto_executable_path(resolved)
             ):
                 return Verdict(

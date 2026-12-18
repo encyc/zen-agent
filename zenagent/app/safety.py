@@ -289,7 +289,8 @@ def is_auto_executable_path(raw: str | Path) -> bool:
     """Whether ``raw`` is code/config the next Runtime would execute automatically."""
     home = _resolved(project.zenagent_home())
     target = _resolved(raw)
-    return _is_under(target, (home / "extensions", home / "plugins" / "installed"))
+    roots = (_resolved(home / "extensions"), _resolved(home / "plugins" / "installed"))
+    return _is_under(target, roots)
 
 
 def workspace_root(cwd: Path | str | None = None) -> Path:
