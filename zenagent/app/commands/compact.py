@@ -21,7 +21,7 @@ from zenagent.events import Aborted, AbortToken
 from zenagent.prompts import compact_result, compose_compact
 from zenagent.prompts.registry import read_block
 from zenagent.providers.catalog import Model
-from zenagent.providers.limits import estimate_text_tokens
+from zenagent.providers.limits import estimate_prompt_tokens, estimate_text_tokens
 from zenagent.providers.registry import StreamFn, safe_stream, stream_fn_for
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.types import (
@@ -202,8 +202,23 @@ def _trailing_message_tokens(messages: list[Message]) -> int:
     """Tokens appended after the assistant whose request reported the usage."""
     for index in range(len(messages) - 1, -1, -1):
         if isinstance(messages[index], AssistantMessage):
-            return sum(_message_tokens(message) for message in messages[index + 1 :])
+            trailing = messages[index + 1 :]
+            return estimate_prompt_tokens(trailing) if trailing else 0
     return 0
+
+
+def _projected_occupancy(
+    messages: list[Message], usage: Usage | None, api: str = ""
+) -> int:
+    """Current context estimate: last usage plus messages not in that usage."""
+    if usage is None:
+        return 0
+    used = (
+        context_occupancy(usage, api)
+        if api
+        else usage.input + usage.cache_read
+    )
+    return used + _trailing_message_tokens(messages)
 
 
 def should_auto_compact(
@@ -224,14 +239,10 @@ def should_auto_compact(
     """
     if usage is None or context_window <= 0:
         return False
-    used = (
-        context_occupancy(usage, api)
-        if api
-        else usage.input + usage.cache_read
+    return (
+        _projected_occupancy(messages or [], usage, api)
+        >= context_window * threshold
     )
-    if messages:
-        used += _trailing_message_tokens(messages)
-    return used >= context_window * threshold
 
 
 async def maybe_auto_compact(
@@ -403,9 +414,7 @@ async def compact_in_run(
     if compacted is None:
         return None
     summary_msg, tail = compacted
-    tokens_before = (
-        context_occupancy(usage, agent.model.api) if usage is not None else 0
-    )
+    tokens_before = _projected_occupancy(messages, usage, agent.model.api)
     if session.path.exists():
         set_session_title(session.path, session_title(session.path))
     session.append_meta(
@@ -444,10 +453,8 @@ async def compact(
 
     if tokens_before is None:
         usage = _last_usage(agent)
-        tokens_before = (
-            context_occupancy(usage, model_api_of(agent.model))
-            if usage is not None
-            else 0
+        tokens_before = _projected_occupancy(
+            agent.messages, usage, model_api_of(agent.model)
         )
 
     messages = list(agent.messages)

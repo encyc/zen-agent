@@ -230,7 +230,7 @@ def test_should_auto_compact_uses_provider_occupancy():
 
 
 def test_should_auto_compact_counts_messages_after_the_last_assistant():
-    usage = Usage(input=740, output=50)
+    usage = Usage(input=500, output=0)
     messages = [
         UserMessage(content="go", timestamp=1),
         AssistantMessage(
@@ -822,6 +822,8 @@ async def test_compact_in_run_delegates_and_persists_boundary(isolated_sessions)
     lines = [json.loads(line) for line in session.path.read_text().splitlines()]
     boundary = next(line for line in lines if line.get("type") == "compaction")
     assert boundary["reason"] == "auto_mid_run"
-    assert boundary["tokensBefore"] == 900
+    from zenagent.providers.limits import estimate_prompt_tokens
+
+    assert boundary["tokensBefore"] == 900 + estimate_prompt_tokens(messages[-1:])
     assert boundary["kept"] == 1
     assert records.open_session(session.path).load() == compacted
