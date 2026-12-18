@@ -216,6 +216,48 @@ def test_should_auto_compact_threshold():
     assert should_auto_compact(None, 100) is False
 
 
+def test_should_auto_compact_uses_provider_occupancy():
+    cached = Usage(input=40, cache_read=45)
+    assert should_auto_compact(cached, 100) is True
+    assert should_auto_compact(cached, 100, api="anthropic-messages") is True
+    assert should_auto_compact(cached, 100, api="openai-completions") is False
+    assert (
+        should_auto_compact(
+            Usage(input=80, output=10), 100, api="openai-completions"
+        )
+        is True
+    )
+
+
+def test_should_auto_compact_counts_messages_after_the_last_assistant():
+    usage = Usage(input=740, output=50)
+    messages = [
+        UserMessage(content="go", timestamp=1),
+        AssistantMessage(
+            content=[ToolCall(id="c1", name="read_file", arguments={})],
+            provider="test",
+            model="m",
+            usage=Usage(),
+            stop_reason="tool_use",
+            timestamp=2,
+        ),
+        ToolResultMessage(
+            tool_call_id="c1",
+            tool_name="read_file",
+            content=[TextContent(text="x" * 5000)],
+            is_error=False,
+            timestamp=3,
+        ),
+    ]
+    assert should_auto_compact(usage, 1000, api="openai-completions") is False
+    assert (
+        should_auto_compact(
+            usage, 1000, api="openai-completions", messages=messages
+        )
+        is True
+    )
+
+
 def _big_agent(stream, context_window=100, prompt_tokens=90):
     agent = Agent(model(), "system", api_key="k", stream_fn=stream)
     agent.model.context_window = context_window
@@ -319,7 +361,7 @@ async def test_compact_defaults_tokens_before_to_the_last_usage(isolated_session
         for item in (json.loads(line) for line in path.read_text().splitlines())
         if item.get("type") == "compaction"
     )
-    assert record["tokensBefore"] == 1000
+    assert record["tokensBefore"] == 900
     assert record["reason"] == "manual"
 
 
@@ -780,8 +822,6 @@ async def test_compact_in_run_delegates_and_persists_boundary(isolated_sessions)
     lines = [json.loads(line) for line in session.path.read_text().splitlines()]
     boundary = next(line for line in lines if line.get("type") == "compaction")
     assert boundary["reason"] == "auto_mid_run"
-    assert boundary["tokensBefore"] == 920
+    assert boundary["tokensBefore"] == 900
     assert boundary["kept"] == 1
     assert records.open_session(session.path).load() == compacted
-
-

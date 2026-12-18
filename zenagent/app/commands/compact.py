@@ -15,7 +15,7 @@ from pathlib import Path
 from zenagent.agent import Agent
 from zenagent.agent.session import Session, session_title, set_session_title
 from zenagent.app.sessions import records
-from zenagent.app.support import model_window_of
+from zenagent.app.support import context_occupancy, model_api_of, model_window_of
 from zenagent.clock import now_ms
 from zenagent.events import Aborted, AbortToken
 from zenagent.prompts import compact_result, compose_compact
@@ -198,15 +198,39 @@ def _last_usage(agent: Agent) -> Usage | None:
     return None
 
 
+def _trailing_message_tokens(messages: list[Message]) -> int:
+    """Tokens appended after the assistant whose request reported the usage."""
+    for index in range(len(messages) - 1, -1, -1):
+        if isinstance(messages[index], AssistantMessage):
+            return sum(_message_tokens(message) for message in messages[index + 1 :])
+    return 0
+
+
 def should_auto_compact(
     usage: Usage | None,
     context_window: int,
     threshold: float = AUTO_COMPACT_THRESHOLD,
+    *,
+    api: str = "",
+    messages: list[Message] | None = None,
 ) -> bool:
-    """True when the last turn's prompt tokens crossed the compaction threshold."""
+    """True when the next request is projected to cross the compaction threshold.
+
+    With ``api``, use the provider-aware occupancy (input + cache + output);
+    ``messages`` also contributes everything appended after the last assistant
+    response, because a tool result has not entered the last request's usage.
+    An empty ``api`` keeps the original input+cache_read wording for callers
+    that predate provider-aware sizing.
+    """
     if usage is None or context_window <= 0:
         return False
-    used = usage.input + usage.cache_read
+    used = (
+        context_occupancy(usage, api)
+        if api
+        else usage.input + usage.cache_read
+    )
+    if messages:
+        used += _trailing_message_tokens(messages)
     return used >= context_window * threshold
 
 
@@ -225,7 +249,13 @@ async def maybe_auto_compact(
     """
     if agent.is_streaming or not agent.messages:
         return None
-    if not should_auto_compact(_last_usage(agent), model_window_of(agent.model), threshold):
+    if not should_auto_compact(
+        _last_usage(agent),
+        model_window_of(agent.model),
+        threshold,
+        api=model_api_of(agent.model),
+        messages=agent.messages,
+    ):
         return None
     try:
         path = await compact(agent, session, stream_fn, reason="auto")
@@ -309,7 +339,11 @@ async def compact_messages_in_memory(
     if abort is not None and abort.aborted:
         return None
     if not messages or not should_auto_compact(
-        usage, model_window_of(model), threshold
+        usage,
+        model_window_of(model),
+        threshold,
+        api=model.api,
+        messages=messages,
     ):
         return None
     previous = _previous_summary(messages)
@@ -369,7 +403,9 @@ async def compact_in_run(
     if compacted is None:
         return None
     summary_msg, tail = compacted
-    tokens_before = (usage.input + usage.cache_read) if usage is not None else 0
+    tokens_before = (
+        context_occupancy(usage, agent.model.api) if usage is not None else 0
+    )
     if session.path.exists():
         set_session_title(session.path, session_title(session.path))
     session.append_meta(
@@ -408,7 +444,11 @@ async def compact(
 
     if tokens_before is None:
         usage = _last_usage(agent)
-        tokens_before = usage.input + usage.cache_read if usage is not None else 0
+        tokens_before = (
+            context_occupancy(usage, model_api_of(agent.model))
+            if usage is not None
+            else 0
+        )
 
     messages = list(agent.messages)
     previous = _previous_summary(messages)

@@ -870,6 +870,8 @@ class ChatController:
             self.runtime.guard.last_usage,
             model_window_of(self.runtime.agent.model),
             threshold=self.runtime.limits.compact_threshold,
+            api=model_api_of(self.runtime.agent.model),
+            messages=self.runtime.agent.messages,
         ):
             return
         self._compacting = True

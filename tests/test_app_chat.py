@@ -307,7 +307,7 @@ async def test_submit_during_auto_compaction_is_queued_not_lost(
     monkeypatch.setattr(compaction_module, "compact", slow_compact)
     calls = {"n": 0}
 
-    def first_turn_only(usage, window, threshold=None):
+    def first_turn_only(usage, window, threshold=None, **kwargs):
         calls["n"] += 1
         return calls["n"] == 1
 
