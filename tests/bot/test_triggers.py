@@ -359,13 +359,14 @@ def test_outcome_string_marks_run_not_completed(
 def test_start_recovers_stale_running_runs(tmp_path: Path) -> None:
     async def scenario() -> None:
         now = datetime(2026, 1, 1, 10, 0, 10, tzinfo=UTC)
+        stale_at = now - timedelta(hours=1)
         store = BotStore(tmp_path / "gateway.db")
         assert store.record_trigger_run_if_new(
             trigger_id="daily-check",
             bot_id="ops-bot",
             idempotency_key="stale-run",
-            scheduled_at=now,
-            started_at=now,
+            scheduled_at=stale_at,
+            started_at=stale_at,
             state="running",
         )
         scheduler = TriggerScheduler(
@@ -384,6 +385,98 @@ def test_start_recovers_stale_running_runs(tmp_path: Path) -> None:
             assert record.error
         finally:
             await scheduler.stop()
+
+    asyncio.run(scenario())
+
+
+def test_start_does_not_recover_a_fresh_active_run(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        now = [datetime(2026, 1, 1, 10, 0, 10, tzinfo=UTC)]
+        store = BotStore(tmp_path / "gateway.db")
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        class BlockingGateway:
+            async def handle_trigger(self, env: TriggerEnvelope) -> str:
+                started.set()
+                await release.wait()
+                return "ok"
+
+        first = TriggerScheduler(
+            [_bot(triggers=[_trigger()])],
+            store,
+            BlockingGateway(),
+            clock=lambda: now[0],
+        )
+        now[0] += timedelta(seconds=120)
+        tick = asyncio.create_task(first.tick_once())
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        active = store.get_active_trigger_run("daily-check", bot_id="ops-bot")
+        assert active is not None and active.state == "running"
+
+        second = TriggerScheduler(
+            [_bot(triggers=[_trigger()])],
+            store,
+            _RecordingGateway(),
+            clock=lambda: now[0],
+        )
+        await second.start()
+        try:
+            still_running = store.get_trigger_run(active.id)
+            assert still_running is not None
+            assert still_running.state == "running"
+        finally:
+            await second.stop()
+        release.set()
+        records = await asyncio.wait_for(tick, timeout=1.0)
+        assert records[0].state == "completed"
+
+    asyncio.run(scenario())
+
+
+def test_cancelling_a_queued_due_item_records_cancelled(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        now = [datetime(2026, 1, 1, 10, 0, 10, tzinfo=UTC)]
+        store = BotStore(tmp_path / "gateway.db")
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        class BlockingGateway:
+            async def handle_trigger(self, env: TriggerEnvelope) -> str:
+                if env.trigger_id == "first":
+                    started.set()
+                    await release.wait()
+                return "ok"
+
+        scheduler = TriggerScheduler(
+            [
+                _bot(
+                    triggers=[
+                        _trigger("first"),
+                        _trigger("second"),
+                    ]
+                )
+            ],
+            store,
+            BlockingGateway(),
+            max_concurrent_triggers=1,
+            clock=lambda: now[0],
+        )
+        now[0] += timedelta(seconds=120)
+        tick = asyncio.create_task(scheduler.tick_once())
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        await asyncio.sleep(0.05)  # second item is waiting on the semaphore
+        tick.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await tick
+        release.set()
+        await asyncio.sleep(0.05)
+
+        states = {
+            record.trigger_id: record.state
+            for record in store.list_trigger_runs(bot_id="ops-bot")
+        }
+        assert states == {"first": "cancelled", "second": "cancelled"}
 
     asyncio.run(scenario())
 

@@ -138,6 +138,17 @@ class TriggerScheduler:
             if not trigger.enabled:
                 continue
             schedule: Schedule | None = None
+            try:
+                ZoneInfo(trigger.timezone or "UTC")
+            except Exception as exc:  # noqa: BLE001 - bad spec skips this trigger
+                logger.warning(
+                    "trigger %s/%s has invalid timezone %r: %s",
+                    spec.metadata.id,
+                    trigger.id,
+                    trigger.timezone,
+                    exc,
+                )
+                continue
             if trigger.type == "cron":
                 if not trigger.schedule:
                     continue
@@ -149,17 +160,6 @@ class TriggerScheduler:
                         spec.metadata.id,
                         trigger.id,
                         trigger.schedule,
-                        exc,
-                    )
-                    continue
-                try:
-                    ZoneInfo(trigger.timezone or "UTC")
-                except Exception as exc:  # noqa: BLE001 - bad spec skips this trigger
-                    logger.warning(
-                        "trigger %s/%s has invalid timezone %r: %s",
-                        spec.metadata.id,
-                        trigger.id,
-                        trigger.timezone,
                         exc,
                     )
                     continue
@@ -178,7 +178,7 @@ class TriggerScheduler:
         for item in self._items:
             anchor = self._anchor_for(item)
             next_slot = (
-                item.schedule.next_slot(anchor, tz=item.trigger.timezone or "UTC")
+                item.schedule.next_slot(anchor, tz=self._schedule_tz(item))
                 if item.schedule is not None
                 else None
             )
@@ -229,7 +229,13 @@ class TriggerScheduler:
     async def start(self) -> None:
         if self._loop_task is not None and not self._loop_task.done():
             return
-        recovered = self._store.fail_running_trigger_runs()
+        grace = max(
+            (float(item.spec.runtime.turn_timeout_sec) for item in self._items),
+            default=0.0,
+        ) + 60.0
+        recovered = self._store.fail_running_trigger_runs(
+            now=self._clock(), older_than_sec=grace
+        )
         if recovered:
             logger.warning(
                 "trigger scheduler recovered %d stale running run(s)", recovered
@@ -280,11 +286,17 @@ class TriggerScheduler:
         )
         return max(slot_ts, end_ts)
 
+    @staticmethod
+    def _schedule_tz(item: _ScheduledTrigger) -> str | None:
+        if item.schedule is None or item.schedule.kind == "interval":
+            return None
+        return item.trigger.timezone or "UTC"
+
     def _due_slot(self, item: _ScheduledTrigger, now_ts: float) -> float | None:
         if item.trigger.type != "cron" or item.schedule is None:
             return None
         anchor = self._anchor_for(item)
-        tz = item.trigger.timezone or "UTC"
+        tz = self._schedule_tz(item)
         slot = item.schedule.next_slot(anchor, tz=tz)
         if slot is None or slot > now_ts:
             return None
@@ -319,8 +331,16 @@ class TriggerScheduler:
             asyncio.create_task(self._fire_item(item, slot, now_dt))
             for slot, item in due
         ]
-        results = await asyncio.gather(*tasks)
-        return [record for record in results if record is not None]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        records: list[TriggerRunRecord] = []
+        for result in results:
+            if isinstance(result, BaseException):
+                if not isinstance(result, asyncio.CancelledError):
+                    logger.warning("trigger run dispatch failed: %s", result)
+                continue
+            if result is not None:
+                records.append(result)
+        return records
 
     def make_envelope(
         self,
@@ -495,27 +515,29 @@ class TriggerScheduler:
         state: TriggerRunState = "completed"
         summary = ""
         error: str | None = None
-        async with self._semaphore:
-            try:
-                result = await self._gateway.handle_trigger(env)
-                summary = str(result)[:500]
-                if summary.startswith("failed:"):
+        try:
+            async with self._semaphore:
+                try:
+                    result = await self._gateway.handle_trigger(env)
+                    summary = str(result)[:500]
+                    if summary.startswith("failed:"):
+                        state = "failed"
+                        error = summary.partition(":")[2].strip() or summary
+                    elif summary.startswith("skipped:"):
+                        state = "skipped_busy"
+                except Exception as exc:  # noqa: BLE001 - failed run is recorded, not raised
                     state = "failed"
-                    error = summary.partition(":")[2].strip() or summary
-                elif summary.startswith("skipped:"):
-                    state = "skipped_busy"
-            except asyncio.CancelledError:
-                state = "cancelled"
-                summary = "cancelled"
-                self._store.finish_trigger_run(
-                    record_id, state="cancelled", summary=summary, ended_at=self._clock()
-                )
-                self._audit(env, item.spec.metadata.id, "trigger.cancelled", summary)
-                raise
-            except Exception as exc:  # noqa: BLE001 - failed run is recorded, not raised
-                state = "failed"
-                error = str(exc)
-                summary = f"failed: {exc}"
+                    error = str(exc)
+                    summary = f"failed: {exc}"
+        except asyncio.CancelledError:
+            state = "cancelled"
+            summary = "cancelled"
+            error = None
+            self._store.finish_trigger_run(
+                record_id, state="cancelled", summary=summary, ended_at=self._clock()
+            )
+            self._audit(env, item.spec.metadata.id, "trigger.cancelled", summary)
+            raise
         ended = self._clock()
         self._store.finish_trigger_run(
             record_id, state=state, summary=summary, error=error, ended_at=ended

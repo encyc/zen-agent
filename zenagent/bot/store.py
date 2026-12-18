@@ -1015,19 +1015,25 @@ class BotStore:
         *,
         summary: str = "interrupted before completion",
         now: datetime | None = None,
+        older_than_sec: float | None = None,
     ) -> int:
-        """Mark runs left ``running`` by a previous process as failed."""
-        ts_s = _fmt_dt(now or _utc_now())
+        """Mark orphaned running runs failed.
+
+        With ``older_than_sec`` only runs started before that cutoff are
+        recovered, so a second scheduler/process cannot fail a live run.
+        """
+        ts = _utc_now(now)
+        ts_s = _fmt_dt(ts)
+        query = (
+            "UPDATE trigger_runs SET state = 'failed', ended_at = ?, "
+            "summary = ?, error = ? WHERE state = 'running'"
+        )
+        params: list[Any] = [ts_s, summary, summary]
+        if older_than_sec is not None:
+            query += " AND started_at IS NOT NULL AND started_at < ?"
+            params.append(_fmt_dt(ts - timedelta(seconds=older_than_sec)))
         with self._lock:
-            cur = self._conn.execute(
-                """
-                UPDATE trigger_runs
-                   SET state = 'failed', ended_at = ?,
-                       summary = ?, error = ?
-                 WHERE state = 'running'
-                """,
-                (ts_s, summary, summary),
-            )
+            cur = self._conn.execute(query, params)
             return cur.rowcount
 
     def get_trigger_run(self, run_id: str) -> TriggerRunRecord | None:
