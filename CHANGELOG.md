@@ -3,6 +3,30 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased — 2026-12-18
+
+**架构评估后的四批 P1 加固：Provider 终态与上下文计量、压缩块提交一致性、MCP/辅助进程安全边界、ACP/Job 归属隔离，以及 Bot 触发器的多租户调度正确性。**
+
+### Added
+
+- **统一上下文占用计算（`zenagent/context_budget.py`）**：`context_occupancy` 按 provider dialect 解释 `Usage`（OpenAI/Gemini 的 `input` 已含 cache，Anthropic 另加 `cache_read + cache_write`），并计入 output 与最后一条 assistant 之后的完整 trailing 消息。`ContextGuard`、`token_estimate` 和自动压缩共用同一口径；`ContextGuard.last_usage_api` 在跨 provider 切换、续用旧会话与 compaction 后仍按产生该 usage 的模型解释。
+- **压缩块提交协议**：`compaction` 边界可带 `pending` / `commitId`，summary 与 tail 全部落盘后追加 `compaction_commit`；回放只采用有匹配提交标记的边界，未提交块回退到上一个已提交边界。`compaction_commit` 进入 records 已知类型和 transcript rewrite 保留集。
+
+### Fixed
+
+- **Provider 终态语义**：无工具调用的 `length` 不再记为 `stop`；OpenAI 顶层 error chunk、缺失 `finish_reason`、Google `SAFETY` / `OTHER` / 缺失 `finishReason` 都成为 sticky error，且不会被后续 `STOP` 覆盖。
+- **上下文压缩的计量与崩溃一致性**：修复 cache 重复计数/漏计、mid-run 工具结果漏算（改用不裁剪的 `estimate_prompt_tokens`），以及压缩块部分写入后被后续消息"凑够条数"误判为完整的问题。边界与提交记录使用严格写入（`Session.append_meta_strict`），写完后再校验 replay 与 `[summary, *tail]` 一致；失败不会被报告为成功。
+- **Job / ACP 归属隔离**：`JobManager.wait` 只看到当前 run 的作业与本 owner 的已知 id；ACP `Connection.request` / `cancel_pending` 支持按 session scope，权限与 elicitation 请求只被本会话取消，`AcpSession.cancel` 不再误拒绝并行会话。
+- **MCP 信任与辅助进程环境**：所有 MCP 工具默认 `approval="write"`，服务端 `readOnlyHint` 仅作展示；项目层未信任服务器过滤覆盖 stdio 与 HTTP。MCP stdio、LSP、`gh` 子进程改用 `command_env` 去敏，MCP 显式配置的 env 与 GitHub 认证变量按白名单保留；去敏后缀补上 `_TOKEN` / `_PASSPHRASE`，并补上企业版 GitHub token。
+- **自动加载路径与凭据举报**：`auto` 模式对扩展/插件自动加载路径无条件拒绝，即使自定义 state dir 或目录/文件 symlink 绕过；受保护文件补上 `gh hosts.yml`、Codex 与 Claude 凭据。
+- **Bot 触发器**：active 状态、anchor、busy 判断与幂等 key 全部使用 `(bot_id, trigger_id)` 复合作用域；日历 schedule 用 TriggerSpec 的 `ZoneInfo` 时区计算（DST gap 跳过，interval 保持原有本地时钟语义）；`tick_once` 并发分派 due items；`failed:` / `skipped:` outcome 不再记为 completed；启动时只回收本调度器作用域内超时的 stale running，取消等待 semaphore 的任务也会落成 cancelled。
+
+### Changed
+
+- **MCP 默认权限收紧**：依赖服务端 `readOnlyHint` 自动放行的只读/plan 会话需要改为显式审批；这是安全修复，不是行为兼容保留。
+- **子进程环境去敏范围扩大**：以 `_TOKEN` / `_PASSPHRASE` 结尾的被继承环境变量会被剥离；自定义工具若依赖此类 token，应通过 `ZENAGENT_PASSTHROUGH_ENV` 或对应工具的 passthrough 显式放行。
+- **配置与架构文档**：新增 [架构评估](docs/reviews/2026-12-18-architecture-assessment.md) 及 Wave 1–4 实施计划；尚遗留的 P1（Bot 委派/预算/审批、桌面 Tauri 边界、架构治理事实源等）继续跟踪。
+
 ## v0.21.5 — 2026-12-15
 
 **修复桌面端粘贴图片「输入框能显示、发出后却没到 Agent」：只有图片没有文字的消息不再被 RPC 拒绝；回合进行中的 follow_up 现在携带附件。**
