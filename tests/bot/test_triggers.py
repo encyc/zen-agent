@@ -65,13 +65,14 @@ def _trigger(
     prompt: str = "检查服务健康",
     quiet_hours: str | None = None,
     concurrency: str = "skip",
+    timezone: str = "UTC",
     delivery: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     return {
         "id": tid,
         "type": "cron",
         "schedule": schedule,
-        "timezone": "UTC",
+        "timezone": timezone,
         "prompt": prompt,
         "quiet_hours": quiet_hours,
         "concurrency": concurrency,
@@ -171,6 +172,46 @@ def test_scheduler_tick_fires_due_slot_and_is_idempotent(tmp_path: Path) -> None
     assert len(later) == 1
     assert len(gateway.calls) == 2
     assert store.get_trigger_run_by_key(later[0].idempotency_key) is not None
+
+
+def test_scheduler_uses_trigger_timezone(tmp_path: Path) -> None:
+    import os
+    import time
+
+    old_tz = os.environ.get("TZ")
+    os.environ["TZ"] = "UTC"
+    time.tzset()
+    try:
+        now = [datetime(2026, 1, 1, 0, 0, 10, tzinfo=UTC)]
+        store = BotStore(tmp_path / "gateway.db")
+        gateway = _RecordingGateway()
+        scheduler = TriggerScheduler(
+            [
+                _bot(
+                    triggers=[
+                        _trigger(
+                            schedule="daily 09:30", timezone="Asia/Shanghai"
+                        )
+                    ]
+                )
+            ],
+            store,
+            gateway,
+            clock=lambda: now[0],
+        )
+
+        now[0] = datetime(2026, 1, 1, 1, 0, 10, tzinfo=UTC)
+        assert asyncio.run(scheduler.tick_once()) == []
+        now[0] = datetime(2026, 1, 1, 1, 30, 10, tzinfo=UTC)
+        records = asyncio.run(scheduler.tick_once())
+        assert len(records) == 1
+        assert records[0].scheduled_at == datetime(2026, 1, 1, 1, 30, tzinfo=UTC)
+    finally:
+        if old_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old_tz
+        time.tzset()
 
 
 def test_scheduler_skips_quiet_hours_with_audit(tmp_path: Path) -> None:

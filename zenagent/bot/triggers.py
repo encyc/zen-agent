@@ -152,6 +152,17 @@ class TriggerScheduler:
                         exc,
                     )
                     continue
+                try:
+                    ZoneInfo(trigger.timezone or "UTC")
+                except Exception as exc:  # noqa: BLE001 - bad spec skips this trigger
+                    logger.warning(
+                        "trigger %s/%s has invalid timezone %r: %s",
+                        spec.metadata.id,
+                        trigger.id,
+                        trigger.timezone,
+                        exc,
+                    )
+                    continue
             self._items.append(
                 _ScheduledTrigger(spec=spec, trigger=trigger, schedule=schedule)
             )
@@ -167,7 +178,7 @@ class TriggerScheduler:
         for item in self._items:
             anchor = self._anchor_for(item)
             next_slot = (
-                item.schedule.next_slot(anchor)
+                item.schedule.next_slot(anchor, tz=item.trigger.timezone or "UTC")
                 if item.schedule is not None
                 else None
             )
@@ -268,7 +279,8 @@ class TriggerScheduler:
         if item.trigger.type != "cron" or item.schedule is None:
             return None
         anchor = self._anchor_for(item)
-        slot = item.schedule.next_slot(anchor)
+        tz = item.trigger.timezone or "UTC"
+        slot = item.schedule.next_slot(anchor, tz=tz)
         if slot is None or slot > now_ts:
             return None
         if item.schedule.kind == "once":
@@ -278,7 +290,7 @@ class TriggerScheduler:
         # Catch up only the newest missed slot; older slots are counted, never replayed.
         cursor = slot
         while True:
-            nxt = item.schedule.next_slot(cursor)
+            nxt = item.schedule.next_slot(cursor, tz=tz)
             if nxt is None or nxt > now_ts:
                 break
             cursor = nxt

@@ -1,4 +1,6 @@
 import time
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -32,6 +34,25 @@ def test_daily_weekly_monthly():
     assert Schedule.parse("monthly last@10:00").next_slot(
         _local(2026, 2, 1, 0, 0)
     ) == _local(2026, 2, 28, 10, 0)
+
+
+def test_daily_schedule_uses_explicit_timezone():
+    after = datetime(2025, 12, 31, 16, 0, tzinfo=UTC).timestamp()
+    slot = Schedule.parse("daily 09:30").next_slot(after, tz="Asia/Shanghai")
+    assert slot is not None
+    assert datetime.fromtimestamp(slot, tz=UTC) == datetime(
+        2026, 1, 1, 1, 30, tzinfo=UTC
+    )
+
+
+def test_explicit_timezone_skips_a_dst_gap():
+    after = datetime(2026, 3, 8, 5, 0, tzinfo=UTC).timestamp()  # 00:00 EST
+    slot = Schedule.parse("daily 02:30").next_slot(after, tz="America/New_York")
+    assert slot is not None
+    local = datetime.fromtimestamp(slot, tz=UTC).astimezone(
+        ZoneInfo("America/New_York")
+    )
+    assert (local.month, local.day, local.hour, local.minute) == (3, 9, 2, 30)
 
 
 def test_once_is_strictly_after_and_none_once_passed():

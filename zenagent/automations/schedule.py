@@ -19,6 +19,8 @@ import calendar
 import re
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime, tzinfo
+from zoneinfo import ZoneInfo
 
 from zenagent.i18n import t
 
@@ -147,6 +149,32 @@ def _parse_cron(
     months, _ = field(parts[3], low=1, high=12)
     dows, dow_wild = field(parts[4], low=0, high=7, sunday7=True)
     return minutes, hours, doms, dows, months, dom_wild, dow_wild
+
+
+def _zone(tz: str | tzinfo | None) -> tzinfo | None:
+    if tz is None:
+        return None
+    if isinstance(tz, str):
+        return ZoneInfo(tz) if tz else UTC
+    return tz
+
+
+def _zone_stamp(
+    zone: tzinfo, year: int, month: int, day: int, hour: int, minute: int
+) -> float | None:
+    """A wall-clock time as an epoch, or None when DST skips that wall clock."""
+    candidate = datetime(year, month, day, hour, minute, tzinfo=zone)
+    stamp = candidate.timestamp()
+    roundtrip = datetime.fromtimestamp(stamp, tz=zone)
+    if (
+        roundtrip.year,
+        roundtrip.month,
+        roundtrip.day,
+        roundtrip.hour,
+        roundtrip.minute,
+    ) != (year, month, day, hour, minute):
+        return None
+    return stamp
 
 
 @dataclass(frozen=True)
@@ -332,15 +360,32 @@ class Schedule:
 
     # -- the one rule ---------------------------------------------------------
 
-    def next_slot(self, after: float) -> float | None:
+    def next_slot(
+        self, after: float, tz: str | tzinfo | None = None
+    ) -> float | None:
         """The first slot strictly after ``after``, or ``None`` when none comes.
 
         Walks the local calendar day by day from ``after``'s own day, so every
         kind shares one rule and a DST-gap local time is skipped by mktime's
-        normalization instead of raising.
+        normalization instead of raising. An explicit tz uses that ZoneInfo
+        calendar instead of the host's local time.
         """
+        zone = _zone(tz)
         if self.kind == "once":
-            stamp = time.mktime(time.strptime(self.on, "%Y-%m-%d %H:%M"))
+            parsed = time.strptime(self.on, "%Y-%m-%d %H:%M")
+            if zone is None:
+                stamp = time.mktime(parsed)
+            else:
+                stamp = _zone_stamp(
+                    zone,
+                    parsed.tm_year,
+                    parsed.tm_mon,
+                    parsed.tm_mday,
+                    parsed.tm_hour,
+                    parsed.tm_min,
+                )
+                if stamp is None:
+                    return None
             return stamp if stamp > after else None
         if self.kind == "cron":
             fields = _parse_cron(self.expr)
@@ -348,27 +393,43 @@ class Schedule:
             fields = None
         hour, minute = self._clock()
 
-        local = time.localtime(after)
-        year, month, day = local.tm_year, local.tm_mon, local.tm_mday
+        if zone is None:
+            local = time.localtime(after)
+            year, month, day = local.tm_year, local.tm_mon, local.tm_mday
+        else:
+            local = datetime.fromtimestamp(after, tz=zone)
+            year, month, day = local.year, local.month, local.day
         for _day_index in range(_MAX_DAYS):
             if self._day_matches(year, month, day, fields):
                 for candidate in self._times_that_day(
                     year, month, day, hour, minute, fields
                 ):
-                    stamp = time.mktime(
-                        (year, month, day, candidate[0], candidate[1], 0, 0, 0, -1)
-                    )
+                    if zone is None:
+                        stamp = time.mktime(
+                            (year, month, day, candidate[0], candidate[1], 0, 0, 0, -1)
+                        )
+                    else:
+                        stamp = _zone_stamp(
+                            zone, year, month, day, candidate[0], candidate[1]
+                        )
+                        if stamp is None:
+                            continue
                     if stamp > after:
                         return stamp
             year, month, day = _next_day(year, month, day)
         return None
 
-    def slots_between(self, start: float, end: float) -> int:
+    def slots_between(
+        self,
+        start: float,
+        end: float,
+        tz: str | tzinfo | None = None,
+    ) -> int:
         """How many slots fall in ``(start, end]``, counted up to 999."""
         count = 0
         cursor = start
         while count < _MAX_SLOTS:
-            slot = self.next_slot(cursor)
+            slot = self.next_slot(cursor, tz)
             if slot is None or slot > end:
                 break
             count += 1
@@ -411,13 +472,7 @@ class Schedule:
         if self.kind in ("interval", "daily"):
             return True
         if self.kind == "weekly":
-            return (
-                time.localtime(
-                    time.mktime((year, month, day, 12, 0, 0, 0, 0, -1))
-                ).tm_wday
-                + 1
-                in self.days
-            )
+            return calendar.weekday(year, month, day) + 1 in self.days
         if self.kind == "monthly":
             if self.day == "last":
                 return day == _last_day_of(year, month)
@@ -426,9 +481,7 @@ class Schedule:
             _minutes, _hours, doms, dows, months, dom_wild, dow_wild = fields
             if month not in months:
                 return False
-            weekday = time.localtime(
-                time.mktime((year, month, day, 12, 0, 0, 0, 0, -1))
-            ).tm_wday
+            weekday = calendar.weekday(year, month, day)
             # cron's weekday is 0/7=Sunday … 6=Saturday; tm_wday is
             # 0=Monday … 6=Sunday. The field parser already folds 7 into 0.
             cron_weekday = (weekday + 1) % 7
