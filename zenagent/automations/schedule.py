@@ -373,10 +373,11 @@ class Schedule:
         zone = _zone(tz)
         if self.kind == "once":
             parsed = time.strptime(self.on, "%Y-%m-%d %H:%M")
+            once_stamp: float | None
             if zone is None:
-                stamp = time.mktime(parsed)
+                once_stamp = time.mktime(parsed)
             else:
-                stamp = _zone_stamp(
+                once_stamp = _zone_stamp(
                     zone,
                     parsed.tm_year,
                     parsed.tm_mon,
@@ -384,9 +385,9 @@ class Schedule:
                     parsed.tm_hour,
                     parsed.tm_min,
                 )
-                if stamp is None:
-                    return None
-            return stamp if stamp > after else None
+            if once_stamp is None:
+                return None
+            return once_stamp if once_stamp > after else None
         if self.kind == "cron":
             fields = _parse_cron(self.expr)
         else:
@@ -394,16 +395,21 @@ class Schedule:
         hour, minute = self._clock()
 
         if zone is None:
-            local = time.localtime(after)
-            year, month, day = local.tm_year, local.tm_mon, local.tm_mday
+            local_time = time.localtime(after)
+            year, month, day = (
+                local_time.tm_year,
+                local_time.tm_mon,
+                local_time.tm_mday,
+            )
         else:
-            local = datetime.fromtimestamp(after, tz=zone)
-            year, month, day = local.year, local.month, local.day
+            local_dt = datetime.fromtimestamp(after, tz=zone)
+            year, month, day = local_dt.year, local_dt.month, local_dt.day
         for _day_index in range(_MAX_DAYS):
             if self._day_matches(year, month, day, fields):
                 for candidate in self._times_that_day(
                     year, month, day, hour, minute, fields
                 ):
+                    stamp: float | None
                     if zone is None:
                         stamp = time.mktime(
                             (year, month, day, candidate[0], candidate[1], 0, 0, 0, -1)
@@ -412,9 +418,7 @@ class Schedule:
                         stamp = _zone_stamp(
                             zone, year, month, day, candidate[0], candidate[1]
                         )
-                        if stamp is None:
-                            continue
-                    if stamp > after:
+                    if stamp is not None and stamp > after:
                         return stamp
             year, month, day = _next_day(year, month, day)
         return None
