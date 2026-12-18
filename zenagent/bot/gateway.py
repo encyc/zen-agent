@@ -91,6 +91,8 @@ class BotSlot:
     #: Saved before_tool_call / read_only while an unattended policy is active.
     policy_prev_hook: Any = None
     policy_prev_read_only: bool | None = None
+    #: Runtime gate mode saved while an unattended policy is active.
+    policy_prev_mode: str | None = None
     #: Usage total last written to usage_daily for this slot.
     usage_recorded: tuple[int, int, float] | None = None
 
@@ -911,12 +913,18 @@ class BotGateway:
             return
         slot.unattended_policy = None
         runtime = slot.runtime
+        previous_mode = slot.policy_prev_mode
         if runtime is not None and getattr(runtime, "agent", None) is not None:
             runtime.agent.before_tool_call = slot.policy_prev_hook
             if slot.policy_prev_read_only is not None:
                 runtime._options.read_only = slot.policy_prev_read_only
+        if previous_mode is not None and runtime is not None:
+            gate = getattr(runtime, "gate", None)
+            if gate is not None and hasattr(gate, "set_mode"):
+                gate.set_mode(previous_mode)
         slot.policy_prev_hook = None
         slot.policy_prev_read_only = None
+        slot.policy_prev_mode = None
 
     def _apply_unattended_policy(
         self,
@@ -927,16 +935,23 @@ class BotGateway:
         trace_id: str,
         bot_id: str,
     ) -> None:
-        """Force read-only/write-deny hooks for an unattended run on this slot."""
-        if policy not in ("read_only", "deny_writes"):
+        """Force read-only/write-deny hooks or an explicit approval gate."""
+        if policy not in ("read_only", "deny_writes", "ask_approval"):
             return
         runtime = slot.runtime
         if runtime is None or getattr(runtime, "agent", None) is None:
             return
+        gate = getattr(runtime, "gate", None)
         if slot.unattended_policy is None and slot.policy_prev_hook is None:
             slot.policy_prev_hook = runtime.agent.before_tool_call
             opts = getattr(runtime, "_options", None)
             slot.policy_prev_read_only = bool(getattr(opts, "read_only", False))
+            slot.policy_prev_mode = getattr(gate, "mode", None) if gate is not None else None
+        if policy == "ask_approval":
+            if gate is not None and hasattr(gate, "set_mode"):
+                gate.set_mode("ask")
+            slot.unattended_policy = policy
+            return
         if policy == "deny_writes":
             self._store.append_audit_log(
                 trace_id=trace_id,
@@ -1266,6 +1281,31 @@ class BotGateway:
         token_budget: int,
         abort: Any = None,
     ) -> dict[str, Any]:
+        state = self._sessions.setdefault(session_key, _SessionState())
+        async with state.lock:
+            return await self._run_delegated_turn_locked(
+                target_spec=target_spec,
+                parent_spec=parent_spec,
+                prompt=prompt,
+                session_key=session_key,
+                ctx=ctx,
+                timeout_sec=timeout_sec,
+                token_budget=token_budget,
+                abort=abort,
+            )
+
+    async def _run_delegated_turn_locked(
+        self,
+        *,
+        target_spec: BotSpec,
+        parent_spec: BotSpec,
+        prompt: str,
+        session_key: str,
+        ctx: DelegationContext,
+        timeout_sec: float,
+        token_budget: int,
+        abort: Any = None,
+    ) -> dict[str, Any]:
         """Run one child turn for ``delegate_to_bot`` in an isolated session slot."""
         spec = self._router.get_bot(target_spec.metadata.id) or target_spec
         if spec.metadata.tenant_id != parent_spec.metadata.tenant_id:
@@ -1312,7 +1352,7 @@ class BotGateway:
         if abort is not None and getattr(abort, "aborted", False):
             child_abort.abort()
         policy = ctx.unattended_policy
-        if policy in ("read_only", "deny_writes"):
+        if policy in ("read_only", "deny_writes", "ask_approval"):
             self._apply_unattended_policy(
                 slot, policy, session_key=session_key, trace_id=ctx.trace_id, bot_id=spec.metadata.id
             )

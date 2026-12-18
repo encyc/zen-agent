@@ -486,6 +486,59 @@ def test_gateway_run_delegated_turn_isolates_session_and_enforces_timeout(tmp_pa
     asyncio.run(scenario())
 
 
+def test_gateway_serializes_same_delegated_session(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        caller = _spec("risk-monitor")
+        target = _spec("strategy-eval")
+        store = BotStore(tmp_path / "gateway.db")
+        entered: list[str] = []
+        release = asyncio.Event()
+        first_started = asyncio.Event()
+
+        async def runner(ctx: TurnContext) -> None:
+            entered.append(ctx.prompt)
+            first_started.set()
+            await release.wait()
+            await ctx.emit(AgentEvent(type="agent_end", termination="stop", turns=1))
+
+        gw = BotGateway(
+            [caller, target],
+            store=store,
+            data_dir=tmp_path / "data",
+            slot_factory=_slot_factory(),
+            turn_runner=runner,
+        )
+        gw.register_adapter(_FakeAdapter())
+        await gw.start()
+        try:
+            common = {
+                "target_spec": target,
+                "parent_spec": caller,
+                "session_key": "t1:p1:strategy-eval:delegation:trace-1:hop1",
+                "timeout_sec": 2.0,
+                "token_budget": 400,
+            }
+            first = asyncio.create_task(
+                gw.run_delegated_turn(prompt="first", ctx=_ctx(), **common)
+            )
+            await asyncio.wait_for(first_started.wait(), timeout=1.0)
+            second = asyncio.create_task(
+                gw.run_delegated_turn(prompt="second", ctx=_ctx(), **common)
+            )
+            await asyncio.sleep(0.05)
+            assert entered == ["first"]
+            release.set()
+            results = await asyncio.wait_for(
+                asyncio.gather(first, second), timeout=2.0
+            )
+            assert [result["status"] for result in results] == ["ok", "ok"]
+            assert len(entered) == 2
+        finally:
+            await gw.stop()
+
+    asyncio.run(scenario())
+
+
 def test_gateway_injects_delegate_tool_and_parent_chain_on_trigger(tmp_path: Path) -> None:
     async def scenario() -> None:
         doc_spec = load_bot_spec_dict(

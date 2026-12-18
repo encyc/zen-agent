@@ -34,6 +34,7 @@ def _bot(
     read_only: bool = False,
     tools_allow: tuple[str, ...] | None = None,
     delegates: bool = False,
+    approval_mode: str = "ask",
 ) -> BotSpec:
     doc: dict[str, Any] = {
         "apiVersion": "zenbot/v1",
@@ -52,6 +53,7 @@ def _bot(
                 "routing": {"group_policy": "all", "session_scope": "chat"},
             }
         ],
+        "interaction": {"approval": {"mode": approval_mode}},
         "triggers": triggers or [],
         "governance": {"budget": {"max_tokens_per_run": 1000, "max_daily_usd": 5.0}},
     }
@@ -67,6 +69,7 @@ def _trigger(
     concurrency: str = "skip",
     timezone: str = "UTC",
     delivery: dict[str, str] | None = None,
+    unattended_policy: str = "read_only",
 ) -> dict[str, Any]:
     return {
         "id": tid,
@@ -76,7 +79,7 @@ def _trigger(
         "prompt": prompt,
         "quiet_hours": quiet_hours,
         "concurrency": concurrency,
-        "unattended_policy": "read_only",
+        "unattended_policy": unattended_policy,
         "deliver_to": delivery or {"channel_id": "mock-1", "target_id": "c1"},
     }
 
@@ -606,6 +609,15 @@ class _FakeRuntime:
     def __init__(self) -> None:
         self.agent = _FakeAgent()
         self._options = _FakeOptions()
+        self.gate = _FakeGate()
+
+
+class _FakeGate:
+    def __init__(self, mode: str = "auto") -> None:
+        self.mode = mode
+
+    def set_mode(self, mode: str) -> None:
+        self.mode = mode
 
 
 class _FakeAdapter:
@@ -719,6 +731,54 @@ def test_gateway_handle_trigger_enforces_unattended_read_only(tmp_path: Path) ->
         )
         with pytest.raises(ValueError, match="non-human"):
             await gw.handle_trigger(human)
+
+    asyncio.run(scenario())
+
+
+def test_ask_approval_forces_gate_mode_and_restores(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        store = BotStore(tmp_path / "gateway.db")
+        adapter = _FakeAdapter()
+        seen: list[TurnContext] = []
+
+        async def runner(ctx: TurnContext) -> None:
+            seen.append(ctx)
+            runtime = ctx.slot.runtime
+            assert runtime.gate.mode == "ask"
+            assert runtime.agent.before_tool_call is None
+            await ctx.emit(_agent_end())
+
+        gw = BotGateway(
+            [
+                _bot(
+                    approval_mode="auto",
+                    triggers=[_trigger(unattended_policy="ask")],
+                )
+            ],
+            store=store,
+            data_dir=tmp_path / "data",
+            slot_factory=_fake_slot_factory(),
+            turn_runner=runner,
+        )
+        gw.register_adapter(adapter)
+        now = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+        sched = TriggerScheduler(
+            gw.router.list_bots(), store, gw, clock=lambda: now
+        )
+        gw.attach_trigger_scheduler(sched)
+        await gw.start()
+        try:
+            env = sched.make_envelope(
+                sched.get_trigger("daily-check"),  # type: ignore[arg-type]
+                0.0,
+                idempotency_key="trigger:ask:1",
+            )
+            outcome = await gw.handle_trigger(env)
+            assert outcome == "completed"
+            assert seen and seen[0].unattended_policy == "ask_approval"
+            assert seen[0].slot.runtime.gate.mode == "auto"
+        finally:
+            await gw.stop()
 
     asyncio.run(scenario())
 
