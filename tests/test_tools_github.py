@@ -118,3 +118,27 @@ async def test_runtime_registers_github_with_gh(fake_gh, runtime_factory):
     assert "github" in [tool.name for tool in runtime.agent.tools]
     # hidden from the prompt when the binary disappears again
     assert GITHUB.name == "github"
+
+
+async def test_gh_child_env_scrubs_inherited_secret_but_keeps_gh_token(
+    fake_gh, monkeypatch
+):
+    import asyncio
+
+    import zenagent.tools.github as github_module
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "inherited-secret")
+    monkeypatch.setenv("GH_TOKEN", "configured-gh-token")
+    real = asyncio.create_subprocess_exec
+    captured = {}
+
+    async def capture(*args, **kwargs):
+        captured.update(kwargs.get("env") or {})
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(github_module.asyncio, "create_subprocess_exec", capture)
+    result = await call(op="pr_view", pr="7")
+    assert result.is_error is False
+    assert "PR #7: Fix it" in result.content[0].text
+    assert "DEEPSEEK_API_KEY" not in captured
+    assert captured.get("GH_TOKEN") == "configured-gh-token"

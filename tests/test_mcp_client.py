@@ -467,3 +467,15 @@ def test_save_server_validates_input(tmp_path):
         pass
     else:  # pragma: no cover
         raise AssertionError("empty commands must be rejected")
+
+
+def test_stdio_child_env_scrubs_inherited_secrets_but_keeps_explicit(monkeypatch):
+    from zenagent.mcp.client import _stdio_env
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "inherited-secret")
+    monkeypatch.setenv("ZENAGENT_TEST_PLAIN", "keep-me")
+    env = _stdio_env({"EXPLICIT_TOKEN": "configured-secret", "MCP_MODE": "local"})
+    assert "DEEPSEEK_API_KEY" not in env
+    assert env["ZENAGENT_TEST_PLAIN"] == "keep-me"
+    assert env["EXPLICIT_TOKEN"] == "configured-secret"
+    assert env["MCP_MODE"] == "local"

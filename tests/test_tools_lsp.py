@@ -173,3 +173,23 @@ async def test_rename_waits_for_analysis_before_returning_the_edit(
     # both the open file and the referencing file must be listed.
     assert "/other/mod.py: 1 edit(s)" in text  # the referencing file
     assert "mod.py: 1 edit(s)" in text  # the open file itself
+
+
+async def test_lsp_child_env_scrubs_inherited_secret(
+    fake_server, tmp_path, monkeypatch
+):
+    import asyncio
+
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "inherited-secret")
+    real = asyncio.create_subprocess_exec
+    captured = {}
+
+    async def capture(*args, **kwargs):
+        captured.update(kwargs.get("env") or {})
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(lsp_module.asyncio, "create_subprocess_exec", capture)
+    result = await call(action="symbols", path=str(source_file(tmp_path)))
+    assert result.is_error is False
+    assert "DEEPSEEK_API_KEY" not in captured
+    assert "PATH" in captured

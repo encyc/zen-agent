@@ -18,7 +18,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import os
 from dataclasses import dataclass, field
 from typing import Any, Protocol, Self
 
@@ -50,6 +49,13 @@ _MAX_STDERR_LINES = 20
 #: loop dies, leaving every in-flight call to time out. Sized for image-bearing
 #: results, not as a guarantee against a hostile server.
 _MAX_LINE_BYTES = 32 * 1024 * 1024
+
+
+def _stdio_env(extra: dict[str, str]) -> dict[str, str]:
+    """Scrub inherited credentials while honoring keys the server was given."""
+    from zenagent.tools.shell import command_env
+
+    return {**command_env(passthrough=extra), **extra}
 
 
 class McpError(Exception):
@@ -159,7 +165,7 @@ class StdioTransport:
     async def start(self) -> None:
         if self._process is not None:
             return
-        environment = {**os.environ, **self.env}
+        environment = _stdio_env(self.env)
         self._process = await asyncio.create_subprocess_exec(
             *self.command,
             stdin=asyncio.subprocess.PIPE,

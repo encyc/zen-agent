@@ -22,6 +22,7 @@ from pathlib import Path
 
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.tools._result import clip, text_result
+from zenagent.tools.shell import command_env
 
 __all__ = [
     "LSP",
@@ -135,7 +136,7 @@ class LspClient:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
-            env={**os.environ},
+            env=command_env(),
         )
         self._reader_task = asyncio.create_task(self._read_loop())
         await self.request(

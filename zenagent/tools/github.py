@@ -24,6 +24,7 @@ import shutil
 
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.tools._result import clip, text_result
+from zenagent.tools.shell import command_env
 
 __all__ = ["GITHUB", "build_github_tool", "github_available"]
 
@@ -32,6 +33,16 @@ MAX_OUTPUT_CHARS = 30_000
 
 #: Wall-clock budget for one ``gh`` invocation.
 _TIMEOUT_S = 60.0
+
+#: ``gh`` still needs its authentication/config variables; every other
+#: inherited credential is not the child's business.
+_GH_ENV_PASSTHROUGH = (
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_HOST",
+    "GH_CONFIG_DIR",
+    "XDG_CONFIG_HOME",
+)
 
 _DESCRIPTION = (
     "Read GitHub pull requests and CI runs through the `gh` CLI (read-only). "
@@ -118,6 +129,7 @@ async def _github(
         process = await asyncio.create_subprocess_exec(
             gh,
             *command,
+            env=command_env(passthrough=_GH_ENV_PASSTHROUGH),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
