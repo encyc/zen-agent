@@ -5,7 +5,7 @@ matches the release tag; older history is in the repository tags and commits.
 
 ## Unreleased — 2026-12-18
 
-**架构评估后的四批 P1 加固：Provider 终态与上下文计量、压缩块提交一致性、MCP/辅助进程安全边界、ACP/Job 归属隔离，以及 Bot 触发器的多租户调度正确性。**
+**架构评估后的五批 P1 加固：Provider 终态与上下文计量、压缩块提交一致性、MCP/辅助进程安全边界、ACP/Job 归属隔离，以及 Bot 触发器与委派控制面的多租户正确性。**
 
 ### Added
 
@@ -20,6 +20,7 @@ matches the release tag; older history is in the repository tags and commits.
 - **MCP 信任与辅助进程环境**：所有 MCP 工具默认 `approval="write"`，服务端 `readOnlyHint` 仅作展示；项目层未信任服务器过滤覆盖 stdio 与 HTTP。MCP stdio、LSP、`gh` 子进程改用 `command_env` 去敏，MCP 显式配置的 env 与 GitHub 认证变量按白名单保留；去敏后缀补上 `_TOKEN` / `_PASSPHRASE`，并补上企业版 GitHub token。
 - **自动加载路径与凭据举报**：`auto` 模式对扩展/插件自动加载路径无条件拒绝，即使自定义 state dir 或目录/文件 symlink 绕过；受保护文件补上 `gh hosts.yml`、Codex 与 Claude 凭据。
 - **Bot 触发器**：active 状态、anchor、busy 判断与幂等 key 全部使用 `(bot_id, trigger_id)` 复合作用域；日历 schedule 用 TriggerSpec 的 `ZoneInfo` 时区计算（DST gap 跳过，interval 保持原有本地时钟语义）；`tick_once` 并发分派 due items；`failed:` / `skipped:` outcome 不再记为 completed；启动时只回收本调度器作用域内超时的 stale running，取消等待 semaphore 的任务也会落成 cancelled。
+- **Bot 控制面**：每轮重建 delegation 默认上下文并随子轮 `tokens_used` 扣减剩余预算；quota 账本只记录本轮增量（resumed slot 以既有 transcript 为 baseline）；`ask_approval` 即使 Bot 配置为 `approval.mode=auto` 也强制进入 gate 的 ask 模式，同时保留 `read_only` 硬拒绝并在结束后还原；同一 delegation session 串行执行，setup 失败会释放 slot、恢复 hook/gate，缺少 permission gate 时 fail-closed。
 
 ### Changed
 
