@@ -108,3 +108,39 @@ async def test_context_guard_resets_last_usage_on_context_compacted():
     compacted = [sys_msg, summary, recent]
     transformed = await guard.transform(compacted)
     assert transformed == compacted
+
+
+async def test_context_guard_keeps_usage_dialect_across_provider_switch():
+    guard = ContextGuard(context_window=2000, api="anthropic-messages")
+    high = AssistantMessage(
+        content=[TextContent(text="done")],
+        provider="kimi",
+        model="kimi-k2-thinking",
+        usage=Usage(input=100, cache_read=1800, cache_write=100, output=50),
+        stop_reason="stop",
+        timestamp=1,
+    )
+    guard.on_event(AgentEvent(type="message_end", message=high))
+    guard.api = "openai-completions"
+    messages = [
+        UserMessage(content="first " * 40, timestamp=1),
+        AssistantMessage(
+            content=[TextContent(text="ok")],
+            provider="p",
+            model="m",
+            usage=Usage(),
+            stop_reason="stop",
+            timestamp=2,
+        ),
+        UserMessage(content="second " * 40, timestamp=3),
+        AssistantMessage(
+            content=[TextContent(text="ok")],
+            provider="p",
+            model="m",
+            usage=Usage(),
+            stop_reason="stop",
+            timestamp=4,
+        ),
+    ]
+    assert guard.last_usage_api == "anthropic-messages"
+    assert len(await guard.transform(messages)) < len(messages)

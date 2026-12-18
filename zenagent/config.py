@@ -951,15 +951,21 @@ class ContextGuard:
     context_window: int
     last_usage: Usage | None = None
     api: str = ""
+    last_usage_api: str = ""
 
     def on_event(self, event) -> None:
         """Remember the last real usage (subscribe this to Agent events)."""
         if event.type == "message_end" and isinstance(event.message, AssistantMessage):
             self.last_usage = event.message.usage
+            self.last_usage_api = self.api
         elif event.type == "context_compacted":
             self.last_usage = None
+            self.last_usage_api = ""
 
     async def transform(self, messages: list[Message]) -> list[Message]:
         return await naive_overflow_prune(
-            messages, self.context_window, self.last_usage, api=self.api
+            messages,
+            self.context_window,
+            self.last_usage,
+            api=self.last_usage_api or self.api,
         )

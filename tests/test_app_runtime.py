@@ -165,6 +165,55 @@ async def test_bootstrap_resume_seeds_the_last_request_usage(runtime_factory):
     assert ChatController(runtime).status.context_used == 930
 
 
+async def test_switch_session_seeds_usage_dialect_from_message_provider(
+    runtime_factory,
+):
+    from zenagent.agent.session import Session, unique_session_path
+    from zenagent.app.chat import ChatController
+    from zenagent.types import AssistantMessage, TextContent, Usage
+
+    runtime = await runtime_factory()
+    path = unique_session_path()
+    await Session(path).append(
+        AssistantMessage(
+            content=[TextContent(text="hi")],
+            provider="kimi",
+            model="kimi-k2-thinking",
+            usage=Usage(input=100, cache_read=1800, cache_write=100, output=50),
+            stop_reason="stop",
+            timestamp=1,
+        )
+    )
+
+    await runtime.switch_session(path)
+
+    assert runtime.guard.last_usage_api == "anthropic-messages"
+    assert ChatController(runtime).status.context_used == 2050
+
+
+async def test_bootstrap_resume_uses_message_provider_dialect(runtime_factory):
+    from zenagent.agent.session import Session, unique_session_path
+    from zenagent.app.chat import ChatController
+    from zenagent.types import AssistantMessage, TextContent, Usage
+
+    path = unique_session_path()
+    await Session(path).append(
+        AssistantMessage(
+            content=[TextContent(text="hi")],
+            provider="kimi",
+            model="kimi-k2-thinking",
+            usage=Usage(input=100, cache_read=1800, cache_write=100, output=50),
+            stop_reason="stop",
+            timestamp=1,
+        )
+    )
+
+    runtime = await runtime_factory(resume=path)
+
+    assert runtime.guard.last_usage_api == "anthropic-messages"
+    assert ChatController(runtime).status.context_used == 2050
+
+
 async def test_two_runtimes_share_the_job_manager_until_the_last_closes(runtime_factory):
     from zenagent.tools.jobs import get_job_manager
 

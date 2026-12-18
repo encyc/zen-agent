@@ -338,6 +338,19 @@ class Session:
         except OSError:
             return
 
+    def append_meta_strict(self, record: dict) -> None:
+        """Append a required side-channel record; write errors propagate.
+
+        Compaction boundaries and their commit markers decide what replay sees,
+        so silently dropping one would let live state and resume disagree.
+        """
+        payload = {"timestamp": now_ms(), **record}
+        self._ensure_header()
+        self._flush_pending()
+        self._write_line(payload)
+        if self._messages is not None:
+            self.records.append(payload)
+
     def materialize(self) -> None:
         """Give a lazy session its file without writing a message.
 

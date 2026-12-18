@@ -48,6 +48,7 @@ from zenagent.app.sessions.metrics import MetricsSession
 from zenagent.app.sessions.title import AutoTitler
 from zenagent.app.support import (
     api_key_for,
+    last_usage_api_for,
     model_api_of,
     model_window_of,
     resolve_configured_model,
@@ -121,6 +122,7 @@ def attach_mid_run_compactor(runtime: RuntimeLike, agent: Agent) -> None:
         )
         if compacted is not None:
             runtime.guard.last_usage = None
+            runtime.guard.last_usage_api = ""
             runtime.rewind.clear()
         return compacted
 
@@ -522,6 +524,9 @@ async def _attach_agent_and_subscribers(
             )
         )
         runtime.guard.last_usage = last_request_usage(runtime.session.messages)
+        runtime.guard.last_usage_api = last_usage_api_for(
+            runtime.session.messages, runtime.catalog, runtime.guard.api
+        )
     runtime.warnings.extend(
         f"session {warning}" for warning in runtime.session.warnings
     )

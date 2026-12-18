@@ -584,6 +584,54 @@ async def test_successful_compact_writes_commit_and_replays_summary_tail(
     assert records.open_session(session.path).load() == agent.messages
 
 
+@pytest.mark.parametrize(
+    "fail_on", ["compaction", "summary", "tail", "compaction_commit"]
+)
+async def test_compact_write_failure_never_claims_success(
+    isolated_sessions, monkeypatch, fail_on
+):
+    import json
+
+    agent = agent_with_history(summary_stream("S"))
+    session = live_session(agent, isolated_sessions)
+    original = list(agent.messages)
+    real_append = session.append
+    real_write = session._write_line
+    calls = {"append": 0}
+
+    async def fail_append(message):
+        calls["append"] += 1
+        if fail_on == "summary" and calls["append"] == 1:
+            raise OSError("disk full")
+        if fail_on == "tail" and calls["append"] == 2:
+            raise OSError("disk full")
+        await real_append(message)
+
+    def fail_write(payload):
+        if fail_on == "compaction" and payload.get("type") == "compaction":
+            raise OSError("disk full")
+        if (
+            fail_on == "compaction_commit"
+            and payload.get("type") == records.COMPACTION_COMMIT
+        ):
+            raise OSError("disk full")
+        real_write(payload)
+
+    monkeypatch.setattr(session, "append", fail_append)
+    monkeypatch.setattr(session, "_write_line", fail_write)
+
+    with pytest.raises(OSError):
+        await compact(agent, session)
+
+    assert agent.messages == original
+    parsed = [json.loads(line) for line in session.path.read_text().splitlines()]
+    assert not any(
+        item.get("type") == records.COMPACTION_COMMIT for item in parsed
+    )
+    replay = records.open_session(session.path).load()
+    assert replay[: len(original)] == original
+
+
 async def test_uncommitted_boundary_falls_back_to_previous_committed_boundary(
     isolated_sessions,
 ):

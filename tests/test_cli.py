@@ -1095,7 +1095,7 @@ async def test_headless_passes_limits_compact_threshold(monkeypatch):
 
     seen_threshold: list = []
 
-    async def fake_compact(agent, session, *, threshold=0.85, print_fn=None):
+    async def fake_compact(agent, session, *, threshold=0.85, print_fn=None, **kwargs):
         seen_threshold.append(threshold)
         return False
 
@@ -1132,4 +1132,3 @@ async def test_non_interactive_broker_preserves_cli_flag_hints(tmp_path):
     )
     assert not allowed_out
     assert "--allow-outside" in reason_out
-

@@ -55,6 +55,7 @@ from zenagent.app.sessions.title import AutoTitler
 from zenagent.app.sessions.transcript_tail import TranscriptTail
 from zenagent.app.support import (
     api_key_for,
+    last_usage_api_for,
 )
 from zenagent.app.views import last_request_usage
 from zenagent.config import (
@@ -769,6 +770,9 @@ class Runtime:
         # Reseed from the loaded transcript: the last assistant turn is the
         # request that sized the context, and compaction/pruning read it.
         self.guard.last_usage = last_request_usage(messages)
+        self.guard.last_usage_api = last_usage_api_for(
+            messages, self.catalog, self.guard.api
+        )
         # A switch rebinds the loaded transcript and the per-session sidecars,
         # so rebuild rather than patch the previous binding.
         self._recompose()

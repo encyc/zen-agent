@@ -986,7 +986,11 @@ async def _handoff(services: AppServices, argument: str) -> CommandResult:
 
     agent = services.runtime.agent
     try:
-        await compact(agent, services.runtime.session)
+        await compact(
+            agent,
+            services.runtime.session,
+            usage_api=services.runtime.guard.last_usage_api or None,
+        )
     except (ValueError, RuntimeError) as exc:
         return CommandResult(message=str(exc))
     summary = "\n".join(

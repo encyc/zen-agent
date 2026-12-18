@@ -231,6 +231,7 @@ async def maybe_auto_compact(
     threshold: float = AUTO_COMPACT_THRESHOLD,
     stream_fn: StreamFn | None = None,
     print_fn=print,
+    usage_api: str | None = None,
 ) -> Path | None:
     """Compact between runs when the context is nearly full.
 
@@ -239,16 +240,17 @@ async def maybe_auto_compact(
     """
     if agent.is_streaming or not agent.messages:
         return None
+    api = usage_api or model_api_of(agent.model)
     if not should_auto_compact(
         _last_usage(agent),
         model_window_of(agent.model),
         threshold,
-        api=model_api_of(agent.model),
+        api=api,
         messages=agent.messages,
     ):
         return None
     try:
-        path = await compact(agent, session, stream_fn, reason="auto")
+        path = await compact(agent, session, stream_fn, reason="auto", usage_api=api)
     except Exception as exc:  # noqa: BLE001 - automatic path must never break the session
         print_fn(f"auto-compaction failed: {exc}")
         return None
@@ -371,7 +373,7 @@ async def _write_compaction_block(
 ) -> None:
     """Append a compaction that is replayable only after its commit marker."""
     commit_id = uuid4().hex
-    session.append_meta(
+    session.append_meta_strict(
         records.compaction(
             tokens_before,
             reason=reason,
@@ -382,7 +384,9 @@ async def _write_compaction_block(
     await session.append(summary)
     for kept_message in tail:
         await session.append(kept_message)
-    session.append_meta(records.compaction_commit(commit_id))
+    session.append_meta_strict(records.compaction_commit(commit_id))
+    if records.open_session(session.path).load() != [summary, *tail]:
+        raise RuntimeError("compaction replay does not match the written block")
 
 
 async def compact_in_run(
@@ -440,6 +444,7 @@ async def compact(
     tokens_before: int | None = None,
     keep_recent_tokens: int = KEEP_RECENT_TOKENS,
     abort: AbortToken | None = None,
+    usage_api: str | None = None,
 ) -> Path:
     """Append the summary to ``session`` behind a compaction boundary.
 
@@ -458,7 +463,9 @@ async def compact(
     if tokens_before is None:
         usage = _last_usage(agent)
         tokens_before = projected_occupancy(
-            agent.messages, usage, model_api_of(agent.model)
+            agent.messages,
+            usage,
+            usage_api or model_api_of(agent.model),
         )
 
     messages = list(agent.messages)

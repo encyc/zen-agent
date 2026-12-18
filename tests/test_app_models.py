@@ -71,6 +71,34 @@ async def test_switch_qualified_id_lands_on_that_provider(runtime_factory, monke
     assert current == [("opencode-go", "deepseek-v4-pro")]
 
 
+async def test_model_switch_preserves_the_dialect_of_the_last_usage(runtime_factory):
+    from zenagent.events import AgentEvent
+    from zenagent.types import AssistantMessage, TextContent, Usage
+
+    runtime = await runtime_factory()
+    runtime.guard.api = "anthropic-messages"
+    runtime.guard.on_event(
+        AgentEvent(
+            type="message_end",
+            message=AssistantMessage(
+                content=[TextContent(text="done")],
+                provider="kimi",
+                model="kimi-k2-thinking",
+                usage=Usage(input=100, cache_read=1800, cache_write=100, output=50),
+                stop_reason="stop",
+                timestamp=1,
+            ),
+        )
+    )
+    models = ModelManager(runtime)
+
+    result = models.switch("deepseek/deepseek-v4-pro")
+
+    assert result.ok is True
+    assert runtime.guard.api == "openai-completions"
+    assert runtime.guard.last_usage_api == "anthropic-messages"
+
+
 async def test_bare_duplicate_is_refused_with_candidates(runtime_factory, monkeypatch):
     monkeypatch.setenv("OPENCODE_API_KEY", "oc-key")
     runtime = await runtime_factory()

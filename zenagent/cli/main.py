@@ -331,6 +331,7 @@ async def run_headless(
                 runtime.session,
                 threshold=runtime.limits.compact_threshold,
                 print_fn=lambda message: print(message, file=sys.stderr),
+                usage_api=runtime.guard.last_usage_api or None,
             )
     finally:
         # Runtime.close releases MCP, the cached LSP clients and this run's

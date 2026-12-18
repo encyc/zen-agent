@@ -18,13 +18,15 @@ from zenagent.providers.catalog import (
     model_ref,
     resolve_model_ref,
 )
-from zenagent.types import Usage
+from zenagent.types import AssistantMessage, Usage
 
 __all__ = [
     "api_key_for",
     "cache_hit_ratio",
     "context_occupancy",
     "describe_tools",
+    "guard_usage_api",
+    "last_usage_api_for",
     "model_api_of",
     "model_id_of",
     "model_ref_of",
@@ -32,6 +34,7 @@ __all__ = [
     "resolve_model",
     "session_id_for",
     "system_prompt",
+    "usage_api_for_message",
 ]
 
 
@@ -93,6 +96,37 @@ def model_id_of(model: Model | None) -> str:
 def model_api_of(model: Model | None) -> str:
     """Tolerant read: the wire dialect, or ``""`` (no occupancy sizing yet)."""
     return model.api if model is not None else ""
+
+
+def usage_api_for_message(
+    message: AssistantMessage,
+    catalog: dict[str, ProviderConfig],
+    fallback: str = "",
+) -> str:
+    """Wire dialect of the model that produced ``message.usage``."""
+    provider = catalog.get(message.provider)
+    if provider is not None:
+        for model in provider.models:
+            if model.id == message.model:
+                return model.api
+    return fallback
+
+
+def last_usage_api_for(
+    messages: list,
+    catalog: dict[str, ProviderConfig],
+    fallback: str = "",
+) -> str:
+    """Dialect of the newest assistant message, or the current model fallback."""
+    for message in reversed(messages):
+        if isinstance(message, AssistantMessage):
+            return usage_api_for_message(message, catalog, fallback)
+    return fallback
+
+
+def guard_usage_api(guard: object, model: Model | None) -> str:
+    """The dialect for the guard's last usage, falling back to the live model."""
+    return getattr(guard, "last_usage_api", "") or model_api_of(model)
 
 
 def model_window_of(model: Model | None) -> int:

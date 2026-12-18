@@ -24,6 +24,7 @@ from zenagent.app.subagent_tracker import SubagentTracker
 from zenagent.app.support import (
     cache_hit_ratio,
     context_occupancy,
+    guard_usage_api,
     model_api_of,
     model_id_of,
     model_window_of,
@@ -191,7 +192,7 @@ class ChatController:
         # assistant turn is already inside the prompt the next request sends.
         last = last_request_usage(agent.messages)
         context_used = (
-            context_occupancy(last, model_api_of(agent.model))
+            context_occupancy(last, guard_usage_api(self.runtime.guard, agent.model))
             if last is not None
             else 0
         )
@@ -619,7 +620,10 @@ class ChatController:
     def _before_tokens(self) -> int:
         last = last_request_usage(self.runtime.agent.messages)
         if last is not None:
-            return context_occupancy(last, model_api_of(self.runtime.agent.model))
+            api = guard_usage_api(
+                self.runtime.guard, self.runtime.agent.model
+            )
+            return context_occupancy(last, api)
         usage = usage_total(self.runtime.agent.messages)
         return usage.input + usage.output
 
@@ -870,7 +874,9 @@ class ChatController:
             self.runtime.guard.last_usage,
             model_window_of(self.runtime.agent.model),
             threshold=self.runtime.limits.compact_threshold,
-            api=model_api_of(self.runtime.agent.model),
+            api=guard_usage_api(
+                self.runtime.guard, self.runtime.agent.model
+            ),
             messages=self.runtime.agent.messages,
         ):
             return

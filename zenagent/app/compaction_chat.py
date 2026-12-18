@@ -19,6 +19,7 @@ from zenagent.app.commands.compact import (
     compact,
     manual_keep_recent,
 )
+from zenagent.app.support import last_usage_api_for
 from zenagent.app.views import last_request_usage
 from zenagent.events import Aborted, AbortToken
 from zenagent.i18n import t
@@ -99,6 +100,9 @@ async def compact_now(chat: ChatController, *, force: bool = False) -> str | Non
     # The summary replaced the sized transcript; reseed the guard so the
     # auto-compaction check cannot fire again before a real request lands.
     runtime.guard.last_usage = last_request_usage(runtime.agent.messages)
+    runtime.guard.last_usage_api = last_usage_api_for(
+        runtime.agent.messages, runtime.catalog, runtime.guard.api
+    )
     chat.reload_transcript()
     text = t("notice.compacted", tokens=before)
     chat._notify()
