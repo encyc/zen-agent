@@ -673,6 +673,8 @@ def _triggers_run(args: argparse.Namespace) -> int:
     async def _go() -> dict[str, Any]:
         scheduler = TriggerScheduler(specs, store, gateway)
         gateway.attach_trigger_scheduler(scheduler)
+        # Manual run does not need a polling loop or startup stale recovery.
+        gateway.disable_triggers()
         await gateway.start()
         try:
             record = await scheduler.run_trigger_now(

@@ -1016,22 +1016,35 @@ class BotStore:
         summary: str = "interrupted before completion",
         now: datetime | None = None,
         older_than_sec: float | None = None,
+        scopes: list[tuple[str, str]] | None = None,
     ) -> int:
         """Mark orphaned running runs failed.
 
-        With ``older_than_sec`` only runs started before that cutoff are
-        recovered, so a second scheduler/process cannot fail a live run.
+        ``older_than_sec`` restricts recovery to old rows; ``scopes`` limits it
+        to the scheduler's configured ``(bot_id, trigger_id)`` pairs so a
+        filtered scheduler cannot fail another bot's live run.
         """
         ts = _utc_now(now)
         ts_s = _fmt_dt(ts)
-        query = (
-            "UPDATE trigger_runs SET state = 'failed', ended_at = ?, "
-            "summary = ?, error = ? WHERE state = 'running'"
-        )
+        conditions = ["state = 'running'"]
         params: list[Any] = [ts_s, summary, summary]
         if older_than_sec is not None:
-            query += " AND started_at IS NOT NULL AND started_at < ?"
+            conditions.append("started_at IS NOT NULL AND started_at < ?")
             params.append(_fmt_dt(ts - timedelta(seconds=older_than_sec)))
+        if scopes is not None:
+            if not scopes:
+                return 0
+            conditions.append(
+                "("
+                + " OR ".join("(bot_id = ? AND trigger_id = ?)" for _ in scopes)
+                + ")"
+            )
+            for bot_id, trigger_id in scopes:
+                params.extend((bot_id, trigger_id))
+        query = (
+            "UPDATE trigger_runs SET state = 'failed', ended_at = ?, "
+            "summary = ?, error = ? WHERE " + " AND ".join(conditions)
+        )
         with self._lock:
             cur = self._conn.execute(query, params)
             return cur.rowcount

@@ -234,7 +234,9 @@ class TriggerScheduler:
             default=0.0,
         ) + 60.0
         recovered = self._store.fail_running_trigger_runs(
-            now=self._clock(), older_than_sec=grace
+            now=self._clock(),
+            older_than_sec=grace,
+            scopes=[self._scope(item) for item in self._items],
         )
         if recovered:
             logger.warning(

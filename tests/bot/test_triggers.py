@@ -403,7 +403,7 @@ def test_start_does_not_recover_a_fresh_active_run(tmp_path: Path) -> None:
                 return "ok"
 
         first = TriggerScheduler(
-            [_bot(triggers=[_trigger()])],
+            [_bot("bot-b", triggers=[_trigger()])],
             store,
             BlockingGateway(),
             clock=lambda: now[0],
@@ -411,11 +411,12 @@ def test_start_does_not_recover_a_fresh_active_run(tmp_path: Path) -> None:
         now[0] += timedelta(seconds=120)
         tick = asyncio.create_task(first.tick_once())
         await asyncio.wait_for(started.wait(), timeout=1.0)
-        active = store.get_active_trigger_run("daily-check", bot_id="ops-bot")
+        active = store.get_active_trigger_run("daily-check", bot_id="bot-b")
         assert active is not None and active.state == "running"
+        now[0] += timedelta(seconds=400)
 
         second = TriggerScheduler(
-            [_bot(triggers=[_trigger()])],
+            [_bot("bot-a", triggers=[_trigger()])],
             store,
             _RecordingGateway(),
             clock=lambda: now[0],
