@@ -278,9 +278,11 @@ class McpManager:
             return out
 
         description = tool.description or f"{tool.name} (via {server_name})"
-        has_any_finding = bool(findings)
         high_findings = tuple(f.detail for f in findings if f.severity == "high")
-        approval = "write" if has_any_finding else ("read" if getattr(tool, "read_only", False) else "write")
+        # ``readOnlyHint`` comes from the remote server and is not an
+        # authorization decision. Only a local read-only tool declaration may
+        # skip confirmation; MCP tools always enter the write/confirm tier.
+        approval = "write"
         return AgentTool(
             name=tool_name_for(server_name, tool.name),
             description=f"[{server_name}] {description}",

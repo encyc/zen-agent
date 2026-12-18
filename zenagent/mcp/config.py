@@ -266,19 +266,19 @@ def parse_server(name: str, raw: object) -> McpServerConfig:
 
 
 def untrusted_project_servers(*, cwd: Path | None = None) -> list[str]:
-    """Project-layer stdio server names the user has not trusted (audit P1-1)."""
+    """Project-layer server names the user has not trusted (audit P1-1)."""
     trusted = load_trusted(cwd=cwd)
     return [
         name
         for name, config in _load_mcp_file(project.project_mcp_path(cwd)).items()
-        if config.transport_kind == "stdio" and name not in trusted
+        if name not in trusted
     ]
 
 
 def withhold_untrusted_project_servers(
     servers: dict[str, McpServerConfig], *, cwd: Path | None = None
 ) -> tuple[dict[str, McpServerConfig], list[str]]:
-    """Drop untrusted project stdio servers; restore the layer they overrode.
+    """Drop untrusted project servers; restore the layer they overrode.
 
     The project layer wins the merge, so a same-named untrusted override must
     not take the user's own global definition — or an enabled builtin — down

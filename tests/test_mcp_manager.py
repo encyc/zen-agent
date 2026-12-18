@@ -177,8 +177,8 @@ async def test_image_content_from_mcp_is_preserved():
         await manager.close()
 
 
-def test_tool_defs_translate_the_read_only_annotation_into_an_approval_tier():
-    """A read-only MCP tool must not need confirmation in plan/ask mode."""
+def test_tool_defs_do_not_trust_server_read_only_annotation():
+    """A server's readOnlyHint is advisory data, never an authorization."""
     from zenagent.mcp.client import McpTool
 
     manager = McpManager({})
@@ -189,7 +189,7 @@ def test_tool_defs_translate_the_read_only_annotation_into_an_approval_tier():
         "db", McpTool(name="write", description="", input_schema={}, read_only=False)
     )
 
-    assert read_tool.approval == "read"
+    assert read_tool.approval == "write"
     assert write_tool.approval == "write"
 
 

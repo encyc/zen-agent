@@ -2,8 +2,8 @@
 
 A malicious or compromised repo can write ``.zenagent/mcp.json``; without a
 trust step the next launch silently executes its command (audit P1-1). The
-contract: project-layer *stdio* servers need an explicit, per-name trust;
-HTTP servers and the user's own global layer are untouched.
+contract: every project-layer server, stdio or HTTP, needs an explicit,
+per-name trust; the user's own global layer is untouched.
 """
 
 import json
@@ -98,14 +98,30 @@ def test_withheld_project_override_restores_the_global_definition(isolated):
     assert untrusted == ["dup"]
 
 
-def test_http_project_server_needs_no_trust(isolated):
+def test_untrusted_project_http_server_is_withheld(isolated):
     from zenagent.mcp.config import load_mcp_config, withhold_untrusted_project_servers
 
     _project_server(isolated, "remote", stdio=False)
     kept, untrusted = withhold_untrusted_project_servers(
         load_mcp_config(cwd=isolated), cwd=isolated
     )
-    assert "remote" in kept
+    assert "remote" not in kept
+    assert untrusted == ["remote"]
+
+
+def test_trusted_project_http_server_is_kept(isolated):
+    from zenagent.mcp.config import (
+        load_mcp_config,
+        trust_project_server,
+        withhold_untrusted_project_servers,
+    )
+
+    _project_server(isolated, "remote", stdio=False)
+    trust_project_server("remote", cwd=isolated)
+    kept, untrusted = withhold_untrusted_project_servers(
+        load_mcp_config(cwd=isolated), cwd=isolated
+    )
+    assert kept["remote"].url == "https://example.test/mcp"
     assert untrusted == []
 
 

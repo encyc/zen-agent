@@ -73,9 +73,9 @@ class McpTransportError(McpError):
 class McpTool:
     """One tool advertised by a server.
 
-    ``read_only`` is MCP's ``annotations.readOnlyHint``: the server tells us the
-    tool cannot mutate state, so the permission gate can treat it like a local
-    read instead of prompting on every call.
+    ``read_only`` is MCP's ``annotations.readOnlyHint``: a server-supplied
+    advisory bit. It is kept for display/tests only and must never grant the
+    tool a read-tier approval or bypass plan/read-only mode.
     """
 
     name: str
