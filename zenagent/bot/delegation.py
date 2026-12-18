@@ -28,7 +28,7 @@ __all__ = [
 DELEGATE_TOOL_NAME = "delegate_to_bot"
 
 
-@dataclass(frozen=True)
+@dataclass
 class DelegationContext:
     """Immutable provenance/budget bundle carried across delegation hops."""
 
@@ -296,6 +296,15 @@ def make_delegate_to_bot_tool(
                 f"{type(exc).__name__}: {exc}",
                 target_bot_id=target.metadata.id,
             ).to_result()
+        if isinstance(result, dict):
+            try:
+                spent = int(result.get("tokens_used") or 0)
+            except (TypeError, ValueError):
+                spent = 0
+            if spent > 0:
+                active_ctx.remaining_token_budget = max(
+                    0, active_ctx.remaining_token_budget - spent
+                )
         return _result_to_tool(target.metadata.id, result)
 
     return AgentTool(

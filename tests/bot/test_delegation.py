@@ -217,7 +217,8 @@ def test_delegate_tool_returns_structured_results_and_errors() -> None:
     caller = _spec("risk-monitor")
     target = _spec("strategy-eval")
     gw = _FakeGateway([caller, target])
-    tool = make_delegate_to_bot_tool(gw, caller, _ctx())
+    ctx = _ctx()
+    tool = make_delegate_to_bot_tool(gw, caller, ctx)
     assert tool.name == DELEGATE_TOOL_NAME
     assert tool.approval == "read"
     assert tool.parameters["required"] == ["target_bot_id", "task"]
@@ -246,6 +247,37 @@ def test_delegate_tool_returns_structured_results_and_errors() -> None:
     assert call["ctx"].call_chain == ("risk-monitor", "strategy-eval")
     assert call["ctx"].unattended_policy is None
     assert "上下文" in call["prompt"]
+    assert ctx.remaining_token_budget == 988
+    assert gw.calls[0]["ctx"].remaining_token_budget == 1000
+
+    gw.result = {
+        "status": "ok",
+        "target_bot_id": "strategy-eval",
+        "text": "heavy",
+        "tokens_used": 1000,
+        "trace_id": "trace-1",
+    }
+    heavy = asyncio.run(
+        tool.execute(
+            "tc-heavy",
+            {"target_bot_id": "strategy-eval", "task": "a big task"},
+            None,
+            None,
+        )
+    )
+    assert not heavy.is_error
+    assert ctx.remaining_token_budget == 0
+    calls = len(gw.calls)
+    exhausted = asyncio.run(
+        tool.execute(
+            "tc-exhausted",
+            {"target_bot_id": "strategy-eval", "task": "should not run"},
+            None,
+            None,
+        )
+    )
+    assert _parse(exhausted)["error"] == "budget_exhausted"
+    assert len(gw.calls) == calls
 
     # Guardrail refusals come back as is_error results, never raising.
     bad = asyncio.run(
@@ -271,6 +303,44 @@ def test_delegate_tool_returns_structured_results_and_errors() -> None:
     missing_args = asyncio.run(tool.execute("tc4", {"task": "x"}, None, None))
     assert missing_args.is_error
     assert _parse(missing_args)["error"] == "invalid_arguments"
+
+
+def test_delegation_holder_default_context_refreshes_each_turn() -> None:
+    from zenagent.bot.gateway import _install_delegation_tool
+
+    spec = _spec("risk-monitor")
+    slot = BotSlot(
+        key="session-1",
+        root=Path("."),
+        project_key="p1",
+        session_path="session-1.jsonl",
+        bot_id="risk-monitor",
+        runtime=_FakeRuntime(),
+    )
+    gateway = _FakeGateway([spec])
+
+    _install_delegation_tool(
+        slot,
+        gateway,
+        spec,
+        root_session_key="root-1",
+        unattended_policy="read_only",
+    )
+    first = slot.delegation_holder.active()
+    time.sleep(0.01)
+    _install_delegation_tool(
+        slot,
+        gateway,
+        spec,
+        root_session_key="root-2",
+        unattended_policy="deny_writes",
+    )
+    second = slot.delegation_holder.active()
+
+    assert first.root_session_key == "root-1"
+    assert second.root_session_key == "root-2"
+    assert second.unattended_policy == "deny_writes"
+    assert second.deadline_monotonic > first.deadline_monotonic
 
 
 class _FakeAgent:

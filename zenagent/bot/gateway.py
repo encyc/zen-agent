@@ -287,17 +287,19 @@ def _install_delegation_tool(
         return
     if not _delegation_allowed(spec):
         return
+    default_ctx = DelegationContext(
+        trace_id="",
+        root_session_key=root_session_key,
+        call_chain=(spec.metadata.id,),
+        max_hops=int(spec.governance.delegation.max_hops),
+        deadline_monotonic=time.monotonic() + float(spec.runtime.turn_timeout_sec),
+        remaining_token_budget=int(spec.governance.budget.max_tokens_per_run),
+        unattended_policy=unattended_policy,
+    )
     if slot.delegation_holder is None:
-        default_ctx = DelegationContext(
-            trace_id="",
-            root_session_key=root_session_key,
-            call_chain=(spec.metadata.id,),
-            max_hops=int(spec.governance.delegation.max_hops),
-            deadline_monotonic=time.monotonic() + float(spec.runtime.turn_timeout_sec),
-            remaining_token_budget=int(spec.governance.budget.max_tokens_per_run),
-            unattended_policy=unattended_policy,
-        )
         slot.delegation_holder = _DelegationHolder(default_ctx)
+    else:
+        slot.delegation_holder.default_ctx = default_ctx
     holder = slot.delegation_holder
     base = [t for t in runtime.agent.tools if t.name != DELEGATE_TOOL_NAME]
     tool = make_delegate_to_bot_tool(
