@@ -151,13 +151,16 @@ class JobManager:
         """The job with ``job_id`` (finished jobs survive until waited)."""
         return self._jobs.get(job_id)
 
-    def list(self) -> list[Job]:
-        """Every known job, in start order."""
-        return list(self._jobs.values())
+    def list(self, owner_id: str | None = None) -> list[Job]:
+        """Known jobs in start order, optionally scoped to one owning run."""
+        jobs = list(self._jobs.values())
+        if owner_id:
+            jobs = [job for job in jobs if job.run_id == owner_id]
+        return jobs
 
-    def ids(self) -> list[str]:
-        """Known job ids, in start order."""
-        return [job.id for job in self._jobs.values()]
+    def ids(self, owner_id: str | None = None) -> list[str]:
+        """Known job ids in start order, optionally scoped to one owning run."""
+        return [job.id for job in self.list(owner_id)]
 
     def add_finish_hook(self, hook: Callable[[Job], None]) -> Callable[[], None]:
         """Register a callback fired once per finished job; returns a remover."""
@@ -267,7 +270,11 @@ class JobManager:
         return job
 
     async def wait(
-        self, job_id: str | None = None, timeout_s: float = 120.0
+        self,
+        job_id: str | None = None,
+        timeout_s: float = 120.0,
+        *,
+        owner_id: str | None = None,
     ) -> Job | None:
         """Wait for ``job_id`` (or any job) and return its snapshot.
 
@@ -275,9 +282,11 @@ class JobManager:
         returned immediately and removed from the manager (cleanup-on-wait); a
         wait that times out returns the still-running job without killing it.
         Raises :class:`UnknownJobError` for an unknown explicit ``job_id``.
+        A non-empty ``owner_id`` restricts selection (and the ids named in an
+        unknown-job error) to jobs started by that run.
         """
         self._loop = asyncio.get_running_loop()
-        job = self._select(job_id)
+        job = self._select(job_id, owner_id=owner_id)
         if job is None:
             return None
         if not job.running:
@@ -336,17 +345,20 @@ class JobManager:
 
     # -- internals --------------------------------------------------------
 
-    def _select(self, job_id: str | None) -> Job | None:
+    def _select(
+        self, job_id: str | None, *, owner_id: str | None = None
+    ) -> Job | None:
         """Pick the job to wait for; None when the manager is empty."""
+        jobs = self.list(owner_id)
         if job_id is not None:
-            job = self._jobs.get(str(job_id))
+            job = next((job for job in jobs if job.id == str(job_id)), None)
             if job is None:
-                raise UnknownJobError(str(job_id), self.ids())
+                raise UnknownJobError(str(job_id), self.ids(owner_id))
             return job
-        running = [job for job in self._jobs.values() if job.running]
+        running = [job for job in jobs if job.running]
         if running:
             return min(running, key=lambda job: (job.started_at, job.id))
-        finished = [job for job in self._jobs.values() if not job.running]
+        finished = [job for job in jobs if not job.running]
         if finished:
             return max(
                 finished, key=lambda job: (job.finished_at or 0.0, job.id)

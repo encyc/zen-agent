@@ -75,14 +75,21 @@ def _render_running(job: Job, waited_s: float) -> str:
 
 
 async def _wait_for_result(
-    manager, job_id: str | None, timeout_s: float, abort
+    manager,
+    job_id: str | None,
+    timeout_s: float,
+    abort,
+    *,
+    owner_id: str | None = None,
 ) -> tuple[Job | None, bool]:
     """Run ``manager.wait`` raced against the user abort token.
 
     Returns ``(job, aborted)``. An abort does not kill the background jobs —
     they keep running and a later wait can still collect them.
     """
-    wait_task = asyncio.create_task(manager.wait(job_id, timeout_s=timeout_s))
+    wait_task = asyncio.create_task(
+        manager.wait(job_id, timeout_s=timeout_s, owner_id=owner_id)
+    )
     if abort is None:
         return await wait_task, False
     abort_task = asyncio.create_task(abort.wait())
@@ -123,10 +130,13 @@ async def _wait(
     if job_id is not None:
         job_id = str(job_id).strip() or None
 
+    from zenagent.agent.active_run import current_id
+
+    owner_id = current_id()
     manager = get_job_manager()
     try:
         job, aborted = await _wait_for_result(
-            manager, job_id, timeout_s, abort
+            manager, job_id, timeout_s, abort, owner_id=owner_id
         )
     except UnknownJobError as exc:
         known = ", ".join(exc.known) if exc.known else "none"
@@ -137,12 +147,13 @@ async def _wait(
             known_job_ids=list(exc.known),
         )
     if aborted:
-        known = ", ".join(manager.ids()) or "none"
+        known_ids = manager.ids(owner_id)
+        known = ", ".join(known_ids) or "none"
         return text_result(
             "aborted while waiting: background jobs keep running; call wait "
             f"again to collect the result (known jobs: {known})",
             aborted=True,
-            job_ids=manager.ids(),
+            job_ids=known_ids,
         )
     if job is None:
         return text_result(

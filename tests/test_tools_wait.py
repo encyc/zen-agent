@@ -199,3 +199,40 @@ async def test_wait_rejects_subagent_id_as_unknown_job():
     assert result.is_error
     assert "unknown job id" in result.content[0].text
     assert "sub_1" in result.content[0].text
+
+
+async def test_wait_is_scoped_to_the_active_run():
+    from zenagent.agent.active_run import bind
+
+    with bind("session-a"):
+        job_a = await start_job("echo alpha")
+    with bind("session-b"):
+        result = await WAIT.execute(
+            "call_wait", {"job_id": job_a, "timeout_s": 0.01}, None
+        )
+        assert result.is_error
+        # Echoing the caller-supplied id is necessary; no other run's ids may
+        # be listed as known/visible.
+        assert "known jobs: none" in result.content[0].text
+        result = await WAIT.execute("call_wait", {"timeout_s": 5}, None)
+        assert "nothing to wait for" in result.content[0].text
+    with bind("session-a"):
+        result = await WAIT.execute(
+            "call_wait", {"job_id": job_a, "timeout_s": 5}, None
+        )
+        assert not result.is_error and result.details["job_id"] == job_a
+
+
+async def test_wait_without_job_id_does_not_collect_another_runs_job():
+    from zenagent.agent.active_run import bind
+
+    with bind("session-a"):
+        job_a = await start_job("sleep 1")
+    with bind("session-b"):
+        result = await WAIT.execute("call_wait", {"timeout_s": 5}, None)
+        assert "nothing to wait for" in result.content[0].text
+    with bind("session-a"):
+        result = await WAIT.execute(
+            "call_wait", {"job_id": job_a, "timeout_s": 5}, None
+        )
+        assert not result.is_error and result.details["job_id"] == job_a
