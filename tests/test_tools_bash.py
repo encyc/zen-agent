@@ -392,6 +392,10 @@ def test_command_env_strips_sensitive_credentials_and_keeps_dev_vars(monkeypatch
     monkeypatch.setenv("GH_TOKEN", "ghp-secret")
     monkeypatch.setenv("CUSTOM_SERVICE_API_KEY", "custom-secret")
     monkeypatch.setenv("custom_private_key", "lower-secret")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "claude-oauth-secret")
+    monkeypatch.setenv("GH_ENTERPRISE_TOKEN", "gh-enterprise-secret")
+    monkeypatch.setenv("HUGGINGFACE_HUB_TOKEN", "hf-secret")
+    monkeypatch.setenv("GPG_PASSPHRASE", "gpg-secret")
     monkeypatch.setenv("ZEN_TEST_ORDINARY", "keep-me")
     monkeypatch.setenv("DATABASE_URL", "postgres://localhost/dev")
 
@@ -404,6 +408,10 @@ def test_command_env_strips_sensitive_credentials_and_keeps_dev_vars(monkeypatch
         "GH_TOKEN",
         "CUSTOM_SERVICE_API_KEY",
         "custom_private_key",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "HUGGINGFACE_HUB_TOKEN",
+        "GPG_PASSPHRASE",
     ):
         assert secret not in env, f"{secret} leaked into command_env"
     assert env["ZEN_TEST_ORDINARY"] == "keep-me"
@@ -435,6 +443,9 @@ def test_is_sensitive_env_key_matches_case_insensitively():
     assert is_sensitive_env_key("OAUTH_CLIENT_SECRET") is True
     assert is_sensitive_env_key("MY_APP_SECRET_KEY") is True
     assert is_sensitive_env_key("GITHUB_TOKEN") is True
+    assert is_sensitive_env_key("CLAUDE_CODE_OAUTH_TOKEN") is True
+    assert is_sensitive_env_key("GH_ENTERPRISE_TOKEN") is True
+    assert is_sensitive_env_key("GPG_PASSPHRASE") is True
     assert is_sensitive_env_key("PATH") is False
     assert is_sensitive_env_key("VIRTUAL_ENV") is False
 

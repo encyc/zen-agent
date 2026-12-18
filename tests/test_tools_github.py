@@ -129,6 +129,7 @@ async def test_gh_child_env_scrubs_inherited_secret_but_keeps_gh_token(
 
     monkeypatch.setenv("DEEPSEEK_API_KEY", "inherited-secret")
     monkeypatch.setenv("GH_TOKEN", "configured-gh-token")
+    monkeypatch.setenv("GH_ENTERPRISE_TOKEN", "configured-enterprise-token")
     real = asyncio.create_subprocess_exec
     captured = {}
 
@@ -142,3 +143,4 @@ async def test_gh_child_env_scrubs_inherited_secret_but_keeps_gh_token(
     assert "PR #7: Fix it" in result.content[0].text
     assert "DEEPSEEK_API_KEY" not in captured
     assert captured.get("GH_TOKEN") == "configured-gh-token"
+    assert captured.get("GH_ENTERPRISE_TOKEN") == "configured-enterprise-token"

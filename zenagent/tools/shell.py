@@ -191,6 +191,8 @@ _SENSITIVE_ENV_SUFFIXES = (
     "_SESSION_TOKEN",
     "_CLIENT_SECRET",
     "_APP_SECRET",
+    "_TOKEN",
+    "_PASSPHRASE",
 )
 
 
