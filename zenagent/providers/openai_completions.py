@@ -398,6 +398,32 @@ def _map_finish_reason(raw: str | None) -> tuple[StopReason, str | None]:
     return "error", f"unknown finish_reason: {raw!r}"
 
 
+def _response_id_from_chunk(chunk: dict, current: str | None) -> str | None:
+    if current is not None:
+        return current
+    value = chunk.get("id")
+    if isinstance(value, str) and value:
+        return value
+    return current
+
+
+def _chunk_error_event(
+    partial: AssistantMessage, chunk: dict
+) -> AssistantEvent | None:
+    error = chunk.get("error")
+    if not error:
+        return None
+    if isinstance(error, dict):
+        message = (
+            error.get("message") or error.get("code") or error.get("type") or "provider error"
+        )
+    else:
+        message = error
+    partial.stop_reason = "error"
+    partial.error_message = str(message)
+    return AssistantEvent(type="error", partial=partial, reason="error")
+
+
 async def _events_from_chunks(
     model: Model,
     chunks: AsyncIterable[dict],
@@ -444,24 +470,9 @@ async def _events_from_chunks(
             return
         if not isinstance(chunk, dict):
             continue
-        if partial.response_id is None:
-            response_id = chunk.get("id")
-            if isinstance(response_id, str) and response_id:
-                partial.response_id = response_id
-        error = chunk.get("error")
-        if error:
-            if isinstance(error, dict):
-                message = (
-                    error.get("message")
-                    or error.get("code")
-                    or error.get("type")
-                    or "provider error"
-                )
-            else:
-                message = error
-            partial.stop_reason = "error"
-            partial.error_message = str(message)
-            yield AssistantEvent(type="error", partial=partial, reason="error")
+        partial.response_id = _response_id_from_chunk(chunk, partial.response_id)
+        if (error_event := _chunk_error_event(partial, chunk)) is not None:
+            yield error_event
             return
         usage_raw = chunk.get("usage")
         if isinstance(usage_raw, dict):

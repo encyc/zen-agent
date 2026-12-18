@@ -201,6 +201,17 @@ async def _post_round_events(
             yield AgentEvent(type="message_end", message=message)
 
 
+def _early_terminal_reason(
+    final: AssistantMessage, calls: list[ToolCall]
+) -> str | None:
+    """Terminations that stop before any tool call in the final message runs."""
+    if final.stop_reason in ("error", "aborted"):
+        return final.stop_reason
+    if final.stop_reason == "length" and not calls:
+        return "length"
+    return None
+
+
 async def agent_loop(
     prompt: str | list[TextContent | ImageContent] | None,
     state: AgentState,
@@ -332,10 +343,6 @@ async def agent_loop(
             yield AgentEvent(type="message_end", message=final)
             yield AgentEvent(type="turn_end")
 
-            if final.stop_reason in ("error", "aborted"):
-                termination = final.stop_reason  # provider failure or cancellation
-                break
-
             calls = [
                 block
                 for block in final.content
@@ -343,15 +350,11 @@ async def agent_loop(
                 and not (block.id == "" and block.name == "")
             ]
 
-            if final.stop_reason == "length" and not calls:
-                # A truncated answer is not a successful stop, even when it
-                # contains no tool calls. Keep the termination visible to the
-                # run ledger, Goal and ACP instead of falling into the plain
-                # end-of-turn path below.
-                termination = "length"
+            if (early := _early_terminal_reason(final, calls)) is not None:
+                termination = early
                 break
 
-            if final.stop_reason == "length" and calls:
+            if final.stop_reason == "length":
                 # Output hit the token limit: argument fragments may be
                 # truncated, and an assistant turn whose tool_calls never get
                 # results poisons the next request. Fail every call instead of

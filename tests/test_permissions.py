@@ -827,3 +827,24 @@ async def test_auto_mode_keeps_non_executable_state_write_available(
     assert gate.assess(
         "write_file", {"path": str(target), "content": "{}"}
     ).kind == "allow"
+
+
+async def test_auto_mode_refuses_symlink_to_auto_loaded_extension(
+    tmp_path, monkeypatch
+):
+    from zenagent import project
+
+    user_home = tmp_path / "home"
+    state = user_home / ".zenagent"
+    monkeypatch.setenv("HOME", str(user_home))
+    monkeypatch.setattr(project, "zenagent_home", lambda: state)
+    target = state / "extensions" / "x.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("print('x')")
+    link = tmp_path / "alias.py"
+    link.symlink_to(target)
+    gate = PermissionGate(
+        mode="auto", interactive=False, policy=GuardPolicy(workspace=tmp_path)
+    )
+    verdict = gate.assess("write_file", {"path": str(link), "content": "print('y')"})
+    assert verdict.kind == "refuse" and verdict.risk == "auto_loaded"
