@@ -228,3 +228,103 @@ def test_kms_backend_ttl_cache_and_redaction() -> None:
     assert resolver_with_kms.resolve("secret://prod/api") == "kms_plaintext_value_42"
     assert fetches.count("prod/api") == 4
     assert resolver.redact("nope") == "nope"
+
+
+def _usage_message(tokens_in: int, tokens_out: int, cost: float):
+    from zenagent.types import AssistantMessage, Cost, Usage
+
+    return AssistantMessage(
+        content=[],
+        provider="test",
+        model="test-model",
+        usage=Usage(
+            input=tokens_in,
+            output=tokens_out,
+            cost=Cost(total=cost),
+        ),
+        stop_reason="stop",
+        timestamp=0,
+    )
+
+
+def test_record_slot_usage_records_only_turn_deltas(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    store = BotStore(tmp_path / "gateway.db")
+    spec = _spec(max_daily_usd=50.0)
+    gw = BotGateway([spec], store=store, data_dir=tmp_path / "data")
+    fixed = datetime(2026, 1, 2, 12, 0, tzinfo=UTC)
+    gw._quota = QuotaGuard(store, clock=lambda: fixed)
+    runtime = SimpleNamespace(
+        agent=SimpleNamespace(messages=[_usage_message(100, 50, 0.4)])
+    )
+    slot = BotSlot(
+        key="session-1",
+        root=tmp_path,
+        project_key="t1:p1",
+        session_path=str(tmp_path / "session.jsonl"),
+        bot_id="ops-bot",
+        runtime=runtime,
+    )
+
+    gw._record_slot_usage(spec, slot)
+    rec = store.get_usage_daily("ops-bot", "2026-01-02")
+    assert rec is not None
+    assert rec.tokens_in == 100
+    assert rec.tokens_out == 50
+    assert rec.cost_usd == pytest.approx(0.4)
+    assert rec.runs == 1
+
+    runtime.agent.messages.append(_usage_message(30, 20, 0.3))
+    gw._record_slot_usage(spec, slot)
+    rec2 = store.get_usage_daily("ops-bot", "2026-01-02")
+    assert rec2 is not None
+    assert rec2.tokens_in == 130
+    assert rec2.tokens_out == 70
+    assert rec2.cost_usd == pytest.approx(0.7)
+    assert rec2.runs == 2
+
+
+def test_new_slot_usage_baseline_does_not_recount_resumed_transcript(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    store = BotStore(tmp_path / "gateway.db")
+    spec = _spec(max_daily_usd=50.0)
+    runtime = SimpleNamespace(
+        agent=SimpleNamespace(messages=[_usage_message(40, 20, 0.2)])
+    )
+
+    async def factory(_spec, session_key: str, session_path: Path) -> BotSlot:
+        return BotSlot(
+            key=session_key,
+            root=tmp_path,
+            project_key="t1:p1",
+            session_path=str(session_path),
+            bot_id="ops-bot",
+            runtime=runtime,
+        )
+
+    gw = BotGateway(
+        [spec],
+        store=store,
+        data_dir=tmp_path / "data",
+        slot_factory=factory,
+    )
+    fixed = datetime(2026, 1, 2, 12, 0, tzinfo=UTC)
+    gw._quota = QuotaGuard(store, clock=lambda: fixed)
+
+    async def scenario() -> None:
+        slot = await gw._get_or_spawn_slot(
+            spec, "session-1", tmp_path / "session.jsonl"
+        )
+        gw._record_slot_usage(spec, slot)
+        runtime.agent.messages.append(_usage_message(10, 5, 0.1))
+        gw._record_slot_usage(spec, slot)
+
+    asyncio.run(scenario())
+    rec = store.get_usage_daily("ops-bot", "2026-01-02")
+    assert rec is not None
+    assert rec.tokens_in == 10
+    assert rec.tokens_out == 5
+    assert rec.cost_usd == pytest.approx(0.1)
+    assert rec.runs == 2

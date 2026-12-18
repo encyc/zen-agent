@@ -91,6 +91,8 @@ class BotSlot:
     #: Saved before_tool_call / read_only while an unattended policy is active.
     policy_prev_hook: Any = None
     policy_prev_read_only: bool | None = None
+    #: Usage total last written to usage_daily for this slot.
+    usage_recorded: tuple[int, int, float] | None = None
 
     async def close(self) -> None:
         """Release runtime resources held by this slot."""
@@ -955,16 +957,12 @@ class BotGateway:
 
     def _record_slot_usage(self, spec: BotSpec, slot: BotSlot, *, runs: int = 1) -> None:
         """Accumulate the slot transcript's usage into the daily quota ledger."""
-        runtime = slot.runtime
-        if runtime is None or getattr(runtime, "agent", None) is None:
-            return
-        try:
-            total = usage_total(runtime.agent.messages)
-        except Exception:  # noqa: BLE001 - telemetry must not fail a turn
-            return
-        tokens_in = int(getattr(total, "input", 0)) + int(getattr(total, "cache_read", 0))
-        tokens_out = int(getattr(total, "output", 0))
-        cost = float(getattr(getattr(total, "cost", None), "total", 0.0) or 0.0)
+        current = self._slot_usage_totals(slot)
+        previous = slot.usage_recorded or (0, 0, 0.0)
+        slot.usage_recorded = current
+        tokens_in = max(0, current[0] - previous[0])
+        tokens_out = max(0, current[1] - previous[1])
+        cost = max(0.0, current[2] - previous[2])
         if tokens_in == 0 and tokens_out == 0 and cost == 0.0 and runs == 0:
             return
         self._quota.record(
@@ -973,6 +971,21 @@ class BotGateway:
             tokens_out=tokens_out,
             cost_usd=cost,
             runs=runs,
+        )
+
+    @staticmethod
+    def _slot_usage_totals(slot: BotSlot) -> tuple[int, int, float]:
+        runtime = slot.runtime
+        if runtime is None or getattr(runtime, "agent", None) is None:
+            return (0, 0, 0.0)
+        try:
+            total = usage_total(runtime.agent.messages)
+        except Exception:  # noqa: BLE001 - telemetry must not fail a turn
+            return (0, 0, 0.0)
+        return (
+            int(getattr(total, "input", 0)) + int(getattr(total, "cache_read", 0)),
+            int(getattr(total, "output", 0)),
+            float(getattr(getattr(total, "cost", None), "total", 0.0) or 0.0),
         )
 
     def _trigger_channel(self, spec: BotSpec, channel_id: str) -> ChannelBindingSpec:
@@ -1449,6 +1462,7 @@ class BotGateway:
 
         slot = await self._slots.spawn(base=session_key, build=_build)
         self._slots.activate(slot, background=True)
+        slot.usage_recorded = self._slot_usage_totals(slot)
         return slot
 
     # -------------------------------------------------------- slash commands
