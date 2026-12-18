@@ -32,6 +32,7 @@ from zenagent.types import (
     AssistantMessage,
     ImageContent,
     Message,
+    StopReason,
     SystemMessage,
     TextContent,
     ToolCall,
@@ -43,7 +44,7 @@ from zenagent.types import (
 
 __all__ = ["build_request", "stream", "to_contents"]
 
-_STOP_REASONS = {"STOP": "stop", "MAX_TOKENS": "length", "SAFETY": "stop", "OTHER": "stop"}
+_STOP_REASONS = {"STOP": "stop", "MAX_TOKENS": "length"}
 
 
 def _image_part(block: ImageContent) -> dict:
@@ -219,7 +220,7 @@ async def _events_from_chunks(
     )
     yield AssistantEvent(type="start", partial=partial)
 
-    stop_reason = "stop"
+    stop_reason: StopReason | None = None
     error_message: str | None = None
 
     async for chunk in chunks:
@@ -277,9 +278,17 @@ async def _events_from_chunks(
                     )
             reason = candidate.get("finishReason")
             if isinstance(reason, str):
-                stop_reason = _STOP_REASONS.get(reason, "stop")
+                mapped = _STOP_REASONS.get(reason)
+                if mapped is not None:
+                    stop_reason = mapped
+                elif reason:
+                    stop_reason = "error"
+                    error_message = f"provider stopped with finishReason {reason!r}"
 
     has_calls = any(isinstance(block, ToolCall) for block in partial.content)
+    if stop_reason is None:
+        stop_reason = "error"
+        error_message = "stream ended without finishReason"
     # ``length`` must survive: the loop refuses to execute a truncated call
     # (contracts §5), so only a provider-declared stop may become ``tool_use``.
     if stop_reason == "stop" and has_calls:

@@ -279,3 +279,17 @@ async def test_truncated_toolcall_reports_length_not_tool_use():
     assert events[-1].reason == "length"
     assert final.stop_reason == "length"
     assert isinstance(final.content[0], ToolCall)
+
+
+async def test_safety_finish_reason_is_an_error_not_done():
+    async def chunks():
+        yield {"candidates": [{
+            "content": {"parts": [{"text": "blocked"}]},
+            "finishReason": "SAFETY",
+        }]}
+
+    events = [e async for e in g._events_from_chunks(model(), chunks())]
+    last = events[-1]
+    assert last.type == "error" and last.reason == "error"
+    assert last.partial.stop_reason == "error"
+    assert "SAFETY" in last.partial.error_message

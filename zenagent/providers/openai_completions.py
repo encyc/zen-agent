@@ -386,12 +386,12 @@ def _finalize_tool_arguments(block: _ToolBlock) -> None:
 def _map_finish_reason(raw: str | None) -> tuple[StopReason, str | None]:
     """Map the wire ``finish_reason`` onto a unified StopReason.
 
-    Returns ``(stop_reason, error_message)``; a stream that never received
-    a finish_reason is treated as "stop", an unrecognized value degrades to
-    "error" with a message naming the raw value.
+    Returns ``(stop_reason, error_message)``; a missing or unrecognized
+    finish_reason is an error. A gateway that drops the final frame must not
+    make a truncated answer look like a normal completion.
     """
     if raw is None:
-        return "stop", None
+        return "error", "stream ended without finish_reason"
     mapped = _FINISH_REASON_MAP.get(raw)
     if mapped is not None:
         return mapped, None
@@ -448,6 +448,21 @@ async def _events_from_chunks(
             response_id = chunk.get("id")
             if isinstance(response_id, str) and response_id:
                 partial.response_id = response_id
+        error = chunk.get("error")
+        if error:
+            if isinstance(error, dict):
+                message = (
+                    error.get("message")
+                    or error.get("code")
+                    or error.get("type")
+                    or "provider error"
+                )
+            else:
+                message = error
+            partial.stop_reason = "error"
+            partial.error_message = str(message)
+            yield AssistantEvent(type="error", partial=partial, reason="error")
+            return
         usage_raw = chunk.get("usage")
         if isinstance(usage_raw, dict):
             partial.usage = parse_usage(usage_raw, model.cost)

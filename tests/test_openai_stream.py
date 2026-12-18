@@ -732,3 +732,24 @@ def test_a_caller_supplied_authorization_header_bypasses_the_empty_key_check():
 
     variant = StreamOptions(api_key="", extra_headers={"authorization": "Bearer gw"})
     assert bearer_auth(_model(), variant) == ""
+
+
+async def test_missing_finish_reason_is_an_error_not_a_stop():
+    events = await _inline([
+        {"choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": None}]}
+    ])
+    last = events[-1]
+    assert last.type == "error" and last.reason == "error"
+    assert last.partial.stop_reason == "error"
+    assert "finish_reason" in last.partial.error_message
+
+
+async def test_top_level_error_chunk_ends_as_error():
+    events = await _inline([
+        {"choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": None}]},
+        {"error": {"message": "upstream overloaded", "type": "server_error"}},
+    ])
+    last = events[-1]
+    assert last.type == "error" and last.reason == "error"
+    assert last.partial.stop_reason == "error"
+    assert "overloaded" in last.partial.error_message

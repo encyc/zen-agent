@@ -343,6 +343,14 @@ async def agent_loop(
                 and not (block.id == "" and block.name == "")
             ]
 
+            if final.stop_reason == "length" and not calls:
+                # A truncated answer is not a successful stop, even when it
+                # contains no tool calls. Keep the termination visible to the
+                # run ledger, Goal and ACP instead of falling into the plain
+                # end-of-turn path below.
+                termination = "length"
+                break
+
             if final.stop_reason == "length" and calls:
                 # Output hit the token limit: argument fragments may be
                 # truncated, and an assistant turn whose tool_calls never get

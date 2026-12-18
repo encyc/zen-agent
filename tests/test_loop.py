@@ -1609,3 +1609,12 @@ async def test_message_update_carries_first_token_time():
 
     first = next(e for e in events if e.type == "message_update")
     assert first.first_token_at is not None
+
+
+async def test_terminal_length_without_tool_calls_is_not_success():
+    stream = ScriptedStream([[say("truncated"), finish("length")]])
+    state = AgentState()
+    events = await run("go", state, make_config(stream))
+    assert state.termination == "length"
+    assert state.messages[-1].stop_reason == "length"
+    assert events[-1].type == "agent_end"
