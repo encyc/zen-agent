@@ -93,6 +93,8 @@ class BotSlot:
     policy_prev_read_only: bool | None = None
     #: Runtime gate mode saved while an unattended policy is active.
     policy_prev_mode: str | None = None
+    #: Inner gate read_only saved across an ask_approval mode switch.
+    policy_prev_gate_read_only: bool | None = None
     #: Usage total last written to usage_daily for this slot.
     usage_recorded: tuple[int, int, float] | None = None
 
@@ -909,22 +911,29 @@ class BotGateway:
 
     def _reset_unattended_policy(self, slot: BotSlot) -> None:
         """Restore a slot's runtime hook / read-only flag after an unattended turn."""
-        if slot.unattended_policy is None:
-            return
+        policy_active = slot.unattended_policy is not None
         slot.unattended_policy = None
         runtime = slot.runtime
         previous_mode = slot.policy_prev_mode
+        previous_gate_read_only = slot.policy_prev_gate_read_only
         if runtime is not None and getattr(runtime, "agent", None) is not None:
-            runtime.agent.before_tool_call = slot.policy_prev_hook
+            if policy_active:
+                runtime.agent.before_tool_call = slot.policy_prev_hook
             if slot.policy_prev_read_only is not None:
                 runtime._options.read_only = slot.policy_prev_read_only
-        if previous_mode is not None and runtime is not None:
-            gate = getattr(runtime, "gate", None)
-            if gate is not None and hasattr(gate, "set_mode"):
-                gate.set_mode(previous_mode)
+            if previous_mode is not None:
+                gate = getattr(runtime, "gate", None)
+                if gate is not None and hasattr(gate, "set_mode"):
+                    gate.set_mode(previous_mode)
+                    inner = getattr(gate, "gate", None) or gate
+                    if previous_gate_read_only is not None and hasattr(
+                        inner, "read_only"
+                    ):
+                        inner.read_only = previous_gate_read_only
         slot.policy_prev_hook = None
         slot.policy_prev_read_only = None
         slot.policy_prev_mode = None
+        slot.policy_prev_gate_read_only = None
 
     def _apply_unattended_policy(
         self,
@@ -946,11 +955,26 @@ class BotGateway:
             slot.policy_prev_hook = runtime.agent.before_tool_call
             opts = getattr(runtime, "_options", None)
             slot.policy_prev_read_only = bool(getattr(opts, "read_only", False))
-            slot.policy_prev_mode = getattr(gate, "mode", None) if gate is not None else None
+            if policy == "ask_approval" and gate is not None:
+                inner = getattr(gate, "gate", None) or gate
+                slot.policy_prev_mode = getattr(gate, "mode", None)
+                slot.policy_prev_gate_read_only = getattr(inner, "read_only", None)
+        slot.unattended_policy = policy
         if policy == "ask_approval":
-            if gate is not None and hasattr(gate, "set_mode"):
-                gate.set_mode("ask")
-            slot.unattended_policy = policy
+            if (
+                gate is None
+                or not hasattr(gate, "set_mode")
+                or getattr(gate, "mode", None) is None
+            ):
+                raise RuntimeError(
+                    "ask_approval requires a permission gate with mode/set_mode"
+                )
+            gate.set_mode("ask")
+            inner = getattr(gate, "gate", None) or gate
+            if slot.policy_prev_gate_read_only is not None and hasattr(
+                inner, "read_only"
+            ):
+                inner.read_only = slot.policy_prev_gate_read_only
             return
         if policy == "deny_writes":
             self._store.append_audit_log(
@@ -968,7 +992,6 @@ class BotGateway:
         opts = getattr(runtime, "_options", None)
         if opts is not None:
             opts.read_only = True
-        slot.unattended_policy = policy
 
     def _record_slot_usage(self, spec: BotSpec, slot: BotSlot, *, runs: int = 1) -> None:
         """Accumulate the slot transcript's usage into the daily quota ledger."""
@@ -1075,102 +1098,113 @@ class BotGateway:
         if state.lock.locked() or (state.worker is not None and not state.worker.done()):
             return "skipped: session busy"
         slot = await self._get_or_spawn_slot(spec, session_key, session_path)
-        slot.busy = True
-        slot.last_used_at = self._clock()
-        abort_token = AbortToken()
-        state.abort_token = abort_token
-        state.active_slot = slot
+        try:
+            slot.busy = True
+            slot.last_used_at = self._clock()
+            abort_token = AbortToken()
+            state.abort_token = abort_token
+            state.active_slot = slot
 
-        policy = envelope.unattended_policy
-        self._apply_unattended_policy(
-            slot, policy, session_key=session_key, trace_id=envelope.trace_id, bot_id=spec.metadata.id
-        )
-        _install_delegation_tool(
-            slot,
-            self,
-            spec,
-            root_session_key=session_key,
-            unattended_policy=policy,
-        )
-        if slot.delegation_holder is not None:
-            slot.delegation_holder.ctx = DelegationContext(
-                trace_id=envelope.trace_id,
+            policy = envelope.unattended_policy
+            self._apply_unattended_policy(
+                slot, policy, session_key=session_key, trace_id=envelope.trace_id, bot_id=spec.metadata.id
+            )
+            _install_delegation_tool(
+                slot,
+                self,
+                spec,
                 root_session_key=session_key,
-                call_chain=(spec.metadata.id,),
-                max_hops=int(spec.governance.delegation.max_hops),
-                deadline_monotonic=time.monotonic() + float(spec.runtime.turn_timeout_sec),
-                remaining_token_budget=int(spec.governance.budget.max_tokens_per_run),
                 unattended_policy=policy,
             )
+            if slot.delegation_holder is not None:
+                slot.delegation_holder.ctx = DelegationContext(
+                    trace_id=envelope.trace_id,
+                    root_session_key=session_key,
+                    call_chain=(spec.metadata.id,),
+                    max_hops=int(spec.governance.delegation.max_hops),
+                    deadline_monotonic=time.monotonic() + float(spec.runtime.turn_timeout_sec),
+                    remaining_token_budget=int(spec.governance.budget.max_tokens_per_run),
+                    unattended_policy=policy,
+                )
 
-        target = DeliveryTarget(
-            channel_id=channel.id,
-            chat_id=envelope.deliver_to.chat_id,
-            thread_id=envelope.deliver_to.thread_id,
-        )
-        throttler = AdaptiveThrottler(
-            adapter,
-            target,
-            title=f"{spec.metadata.name} · 定时任务",
-            trace_id=envelope.trace_id,
-            mode=spec.interaction.streaming.mode,
-            throttle_ms=spec.interaction.streaming.throttle_ms,
-            min_delta_chars=spec.interaction.streaming.min_delta_chars,
-            clock=self._clock,
-        )
-        confirm_cb = self._approvals.make_confirm_callback(
-            bot_spec=spec,
-            session_key=session_key,
-            trace_id=envelope.trace_id,
-            target=target,
-            on_waiting=throttler.notify_approval_waiting,
-        )
-        if slot.broker is not None:
-            slot.broker.set_confirm(confirm_cb)
+            target = DeliveryTarget(
+                channel_id=channel.id,
+                chat_id=envelope.deliver_to.chat_id,
+                thread_id=envelope.deliver_to.thread_id,
+            )
+            throttler = AdaptiveThrottler(
+                adapter,
+                target,
+                title=f"{spec.metadata.name} · 定时任务",
+                trace_id=envelope.trace_id,
+                mode=spec.interaction.streaming.mode,
+                throttle_ms=spec.interaction.streaming.throttle_ms,
+                min_delta_chars=spec.interaction.streaming.min_delta_chars,
+                clock=self._clock,
+            )
+            confirm_cb = self._approvals.make_confirm_callback(
+                bot_spec=spec,
+                session_key=session_key,
+                trace_id=envelope.trace_id,
+                target=target,
+                on_waiting=throttler.notify_approval_waiting,
+            )
+            if slot.broker is not None:
+                slot.broker.set_confirm(confirm_cb)
 
-        prompt = f"[trigger id={envelope.trigger_id} origin={envelope.origin}]\n{envelope.prompt}"
-        synthetic = InboundEnvelope(
-            event_id=f"trigger:{envelope.trigger_id}:{envelope.idempotency_key}",
-            channel_type=getattr(adapter, "channel_type", "mock"),  # type: ignore[arg-type]
-            account_id=adapter.account_id,
-            chat_type="group",
-            chat_id=envelope.deliver_to.chat_id,
-            message_id="",
-            sender=ExternalSender(
-                platform_uid=f"trigger:{envelope.origin}",
-                display_name=f"trigger:{envelope.trigger_id}",
-                is_bot=True,
-            ),
-            content_blocks=[TextBlock(text=prompt)],
-            trace_id=envelope.trace_id,
-        )
-        ctx = TurnContext(
-            spec=spec,
-            channel=channel,
-            envelope=synthetic,
-            session_key=session_key,
-            prompt=prompt,
-            trace_id=envelope.trace_id,
-            slot=slot,
-            throttler=throttler,
-            abort_token=abort_token,
-            confirm_callback=confirm_cb,
-            trigger_envelope=envelope,
-            unattended_policy=policy,
-            deadline_monotonic=time.monotonic() + float(spec.runtime.turn_timeout_sec),
-            token_budget=int(spec.governance.budget.max_tokens_per_run),
-            call_chain=(spec.metadata.id,),
-            root_session_key=session_key,
-        )
+            prompt = f"[trigger id={envelope.trigger_id} origin={envelope.origin}]\n{envelope.prompt}"
+            synthetic = InboundEnvelope(
+                event_id=f"trigger:{envelope.trigger_id}:{envelope.idempotency_key}",
+                channel_type=getattr(adapter, "channel_type", "mock"),  # type: ignore[arg-type]
+                account_id=adapter.account_id,
+                chat_type="group",
+                chat_id=envelope.deliver_to.chat_id,
+                message_id="",
+                sender=ExternalSender(
+                    platform_uid=f"trigger:{envelope.origin}",
+                    display_name=f"trigger:{envelope.trigger_id}",
+                    is_bot=True,
+                ),
+                content_blocks=[TextBlock(text=prompt)],
+                trace_id=envelope.trace_id,
+            )
+            ctx = TurnContext(
+                spec=spec,
+                channel=channel,
+                envelope=synthetic,
+                session_key=session_key,
+                prompt=prompt,
+                trace_id=envelope.trace_id,
+                slot=slot,
+                throttler=throttler,
+                abort_token=abort_token,
+                confirm_callback=confirm_cb,
+                trigger_envelope=envelope,
+                unattended_policy=policy,
+                deadline_monotonic=time.monotonic() + float(spec.runtime.turn_timeout_sec),
+                token_budget=int(spec.governance.budget.max_tokens_per_run),
+                call_chain=(spec.metadata.id,),
+                root_session_key=session_key,
+            )
 
-        self._store.append_audit_log(
-            trace_id=envelope.trace_id,
-            session_key=session_key,
-            bot_id=spec.metadata.id,
-            event_type="trigger.turn.started",
-            summary=f"trigger {envelope.trigger_id} ({envelope.origin}) started",
-            detail={"policy": policy, "idempotency_key": envelope.idempotency_key},
-        )
+            self._store.append_audit_log(
+                trace_id=envelope.trace_id,
+                session_key=session_key,
+                bot_id=spec.metadata.id,
+                event_type="trigger.turn.started",
+                summary=f"trigger {envelope.trigger_id} ({envelope.origin}) started",
+                detail={"policy": policy, "idempotency_key": envelope.idempotency_key},
+            )
+        except BaseException:
+            if slot.delegation_holder is not None:
+                slot.delegation_holder.ctx = None
+            self._reset_unattended_policy(slot)
+            slot.busy = False
+            slot.last_used_at = self._clock()
+            state.abort_token = None
+            state.active_slot = None
+            raise
+
         outcome = "completed"
         try:
             await self._turn_runner(ctx)
@@ -1346,77 +1380,86 @@ class BotGateway:
             session_path=str(session_path),
         )
         slot = await self._get_or_spawn_slot(spec, session_key, session_path)
-        slot.busy = True
-        slot.last_used_at = self._clock()
-        child_abort = AbortToken()
-        if abort is not None and getattr(abort, "aborted", False):
-            child_abort.abort()
-        policy = ctx.unattended_policy
-        if policy in ("read_only", "deny_writes", "ask_approval"):
-            self._apply_unattended_policy(
-                slot, policy, session_key=session_key, trace_id=ctx.trace_id, bot_id=spec.metadata.id
+        try:
+            slot.busy = True
+            slot.last_used_at = self._clock()
+            child_abort = AbortToken()
+            if abort is not None and getattr(abort, "aborted", False):
+                child_abort.abort()
+            policy = ctx.unattended_policy
+            if policy in ("read_only", "deny_writes", "ask_approval"):
+                self._apply_unattended_policy(
+                    slot, policy, session_key=session_key, trace_id=ctx.trace_id, bot_id=spec.metadata.id
+                )
+            _install_delegation_tool(
+                slot,
+                self,
+                spec,
+                root_session_key=ctx.root_session_key,
+                unattended_policy=policy,
             )
-        _install_delegation_tool(
-            slot,
-            self,
-            spec,
-            root_session_key=ctx.root_session_key,
-            unattended_policy=policy,
-        )
-        if slot.delegation_holder is not None:
-            slot.delegation_holder.ctx = ctx
+            if slot.delegation_holder is not None:
+                slot.delegation_holder.ctx = ctx
 
-        target = DeliveryTarget(
-            channel_id=channel.id,
-            chat_id=f"delegation:{ctx.trace_id}",
-        )
-        throttler = AdaptiveThrottler(
-            self._adapter_or_null(), target, title=spec.metadata.name, trace_id=ctx.trace_id, mode="final_only", clock=self._clock
-        )
-        adapter = self._adapter_or_null()
-        confirm_cb = self._approvals.make_confirm_callback(
-            bot_spec=spec,
-            session_key=session_key,
-            trace_id=ctx.trace_id,
-            target=target,
-        )
-        if slot.broker is not None:
-            slot.broker.set_confirm(confirm_cb)
+            target = DeliveryTarget(
+                channel_id=channel.id,
+                chat_id=f"delegation:{ctx.trace_id}",
+            )
+            throttler = AdaptiveThrottler(
+                self._adapter_or_null(), target, title=spec.metadata.name, trace_id=ctx.trace_id, mode="final_only", clock=self._clock
+            )
+            adapter = self._adapter_or_null()
+            confirm_cb = self._approvals.make_confirm_callback(
+                bot_spec=spec,
+                session_key=session_key,
+                trace_id=ctx.trace_id,
+                target=target,
+            )
+            if slot.broker is not None:
+                slot.broker.set_confirm(confirm_cb)
 
-        synthetic = InboundEnvelope(
-            event_id=f"delegation:{ctx.trace_id}:{session_key}",
-            channel_type="mock",
-            account_id=adapter.account_id,
-            chat_type="dm",
-            chat_id=f"delegation:{ctx.trace_id}",
-            sender=ExternalSender(
-                platform_uid=parent_spec.metadata.id, display_name=parent_spec.metadata.id, is_bot=True
-            ),
-            content_blocks=[TextBlock(text=prompt)],
-            trace_id=ctx.trace_id,
-        )
-        call_chain = (
-            ctx.call_chain
-            if ctx.call_chain and ctx.call_chain[-1] == spec.metadata.id
-            else (*ctx.call_chain, spec.metadata.id)
-        )
-        turn = TurnContext(
-            spec=spec,
-            channel=channel,
-            envelope=synthetic,
-            session_key=session_key,
-            prompt=prompt,
-            trace_id=ctx.trace_id,
-            slot=slot,
-            throttler=throttler,
-            abort_token=child_abort,
-            confirm_callback=confirm_cb,
-            unattended_policy=policy,
-            deadline_monotonic=ctx.deadline_monotonic,
-            token_budget=token_budget,
-            call_chain=call_chain,
-            root_session_key=ctx.root_session_key,
-        )
+            synthetic = InboundEnvelope(
+                event_id=f"delegation:{ctx.trace_id}:{session_key}",
+                channel_type="mock",
+                account_id=adapter.account_id,
+                chat_type="dm",
+                chat_id=f"delegation:{ctx.trace_id}",
+                sender=ExternalSender(
+                    platform_uid=parent_spec.metadata.id, display_name=parent_spec.metadata.id, is_bot=True
+                ),
+                content_blocks=[TextBlock(text=prompt)],
+                trace_id=ctx.trace_id,
+            )
+            call_chain = (
+                ctx.call_chain
+                if ctx.call_chain and ctx.call_chain[-1] == spec.metadata.id
+                else (*ctx.call_chain, spec.metadata.id)
+            )
+            turn = TurnContext(
+                spec=spec,
+                channel=channel,
+                envelope=synthetic,
+                session_key=session_key,
+                prompt=prompt,
+                trace_id=ctx.trace_id,
+                slot=slot,
+                throttler=throttler,
+                abort_token=child_abort,
+                confirm_callback=confirm_cb,
+                unattended_policy=policy,
+                deadline_monotonic=ctx.deadline_monotonic,
+                token_budget=token_budget,
+                call_chain=call_chain,
+                root_session_key=ctx.root_session_key,
+            )
+        except BaseException:
+            if slot.delegation_holder is not None:
+                slot.delegation_holder.ctx = None
+            self._reset_unattended_policy(slot)
+            slot.busy = False
+            slot.last_used_at = self._clock()
+            raise
+
         before_tokens = lambda: self._slot_tokens(slot)
         start_tokens = before_tokens()
         timed_out = False

@@ -30,7 +30,10 @@ DELEGATE_TOOL_NAME = "delegate_to_bot"
 
 @dataclass
 class DelegationContext:
-    """Immutable provenance/budget bundle carried across delegation hops."""
+    """Provenance/budget bundle carried across delegation hops.
+
+    ``remaining_token_budget`` is debited after each delegated result.
+    """
 
     trace_id: str
     root_session_key: str
@@ -299,7 +302,7 @@ def make_delegate_to_bot_tool(
         if isinstance(result, dict):
             try:
                 spent = int(result.get("tokens_used") or 0)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 spent = 0
             if spent > 0:
                 active_ctx.remaining_token_budget = max(

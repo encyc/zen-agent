@@ -783,6 +783,173 @@ def test_ask_approval_forces_gate_mode_and_restores(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
+def test_ask_approval_preserves_read_only_gate_flag(tmp_path: Path) -> None:
+    from zenagent.app.permissions import PermissionBroker, PermissionGate
+
+    inner = PermissionGate(mode="auto", read_only=True)
+    broker = PermissionBroker(inner)
+    gw = BotGateway(
+        [_bot(approval_mode="auto")],
+        store=BotStore(tmp_path / "gateway.db"),
+        data_dir=tmp_path / "data",
+    )
+    runtime = _FakeRuntime()
+    runtime.gate = broker
+    slot = BotSlot(
+        key="session-1",
+        root=tmp_path,
+        project_key="t1:p1",
+        session_path=str(tmp_path / "session.jsonl"),
+        bot_id="ops-bot",
+        runtime=runtime,
+    )
+
+    gw._apply_unattended_policy(
+        slot,
+        "ask_approval",
+        session_key="session-1",
+        trace_id="trace-1",
+        bot_id="ops-bot",
+    )
+    assert broker.mode == "ask"
+    assert inner.read_only is True
+    gw._reset_unattended_policy(slot)
+    assert broker.mode == "auto"
+    assert inner.read_only is True
+
+
+def test_read_only_policy_does_not_clear_gate_read_only(tmp_path: Path) -> None:
+    from zenagent.app.permissions import PermissionBroker, PermissionGate
+
+    inner = PermissionGate(mode="auto", read_only=True)
+    broker = PermissionBroker(inner)
+    gw = BotGateway(
+        [_bot()],
+        store=BotStore(tmp_path / "gateway.db"),
+        data_dir=tmp_path / "data",
+    )
+    runtime = _FakeRuntime()
+    runtime.gate = broker
+    slot = BotSlot(
+        key="session-1",
+        root=tmp_path,
+        project_key="t1:p1",
+        session_path=str(tmp_path / "session.jsonl"),
+        bot_id="ops-bot",
+        runtime=runtime,
+    )
+
+    gw._apply_unattended_policy(
+        slot,
+        "read_only",
+        session_key="session-1",
+        trace_id="trace-1",
+        bot_id="ops-bot",
+    )
+    assert inner.read_only is True
+    gw._reset_unattended_policy(slot)
+    assert broker.mode == "auto"
+    assert inner.read_only is True
+
+
+def test_ask_approval_fails_closed_without_gate(tmp_path: Path) -> None:
+    gw = BotGateway(
+        [_bot(approval_mode="auto")],
+        store=BotStore(tmp_path / "gateway.db"),
+        data_dir=tmp_path / "data",
+    )
+    runtime = _FakeRuntime()
+    runtime.gate = None
+    slot = BotSlot(
+        key="session-1",
+        root=tmp_path,
+        project_key="t1:p1",
+        session_path=str(tmp_path / "session.jsonl"),
+        bot_id="ops-bot",
+        runtime=runtime,
+    )
+
+    with pytest.raises(RuntimeError, match="ask_approval requires"):
+        gw._apply_unattended_policy(
+            slot,
+            "ask_approval",
+            session_key="session-1",
+            trace_id="trace-1",
+            bot_id="ops-bot",
+        )
+    gw._reset_unattended_policy(slot)
+    assert runtime.agent.before_tool_call is None
+    assert slot.unattended_policy is None
+
+
+def test_trigger_setup_failure_releases_slot_and_restores_gate(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        created: list[BotSlot] = []
+
+        class FailingAskGate(_FakeGate):
+            def set_mode(self, mode: str) -> None:
+                if mode == "ask":
+                    raise RuntimeError("gate boom")
+                self.mode = mode
+
+        async def factory(spec: BotSpec, session_key: str, session_path: Path) -> BotSlot:
+            runtime = _FakeRuntime()
+            runtime.gate = FailingAskGate("auto")
+            slot = BotSlot(
+                key=session_key,
+                root=tmp_path,
+                project_key="t1:p1",
+                session_path=str(session_path),
+                bot_id=spec.metadata.id,
+                runtime=runtime,
+            )
+            created.append(slot)
+            return slot
+
+        async def runner(ctx: TurnContext) -> None:
+            raise AssertionError("runner must not run when setup fails")
+
+        store = BotStore(tmp_path / "gateway.db")
+        gw = BotGateway(
+            [
+                _bot(
+                    approval_mode="auto",
+                    triggers=[_trigger(unattended_policy="ask")],
+                )
+            ],
+            store=store,
+            data_dir=tmp_path / "data",
+            slot_factory=factory,
+            turn_runner=runner,
+        )
+        gw.register_adapter(_FakeAdapter())
+        envelope = TriggerEnvelope(
+            trigger_id="daily-check",
+            origin="cron",
+            idempotency_key="setup-fail",
+            bot_id="ops-bot",
+            tenant_id="t1",
+            project_id="p1",
+            prompt="check",
+            deliver_to=DeliveryTarget(channel_id="mock-1", chat_id="c1"),
+            unattended_policy="ask_approval",
+            trace_id="setup-fail",
+        )
+        with pytest.raises(RuntimeError, match="gate boom"):
+            await gw.handle_trigger(envelope)
+        assert created
+        slot = created[0]
+        assert slot.busy is False
+        assert slot.unattended_policy is None
+        assert slot.runtime.agent.before_tool_call is None
+        assert slot.runtime.gate.mode == "auto"
+        state = gw._sessions["t1:p1:ops-bot:trigger:daily-check"]
+        assert state.active_slot is None
+        assert state.abort_token is None
+
+    asyncio.run(scenario())
+
+
 def _agent_end():
     from zenagent.events import AgentEvent
 
