@@ -772,3 +772,58 @@ async def test_desktop_and_automation_edit_always_grants_are_scoped_per_action(
     )
     assert blocked_auto is not None and blocked_auto["block"] is True
 
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        ".config/gh/hosts.yml",
+        ".codex/auth.json",
+        ".claude/.credentials.json",
+    ],
+)
+async def test_common_cli_credential_files_require_approval(
+    tmp_path, monkeypatch, relative
+):
+    home = tmp_path / "home"
+    target = home / relative
+    target.parent.mkdir(parents=True)
+    target.write_text("token")
+    monkeypatch.setenv("HOME", str(home))
+    gate = PermissionGate(
+        mode="auto", interactive=False, policy=GuardPolicy(workspace=tmp_path)
+    )
+    verdict = gate.assess("read_file", {"path": str(target)})
+    assert verdict.kind == "confirm" and verdict.risk == "protected"
+
+
+async def test_auto_mode_refuses_to_write_auto_loaded_extension(tmp_path, monkeypatch):
+    from zenagent import project
+
+    user_home = tmp_path / "home"
+    state = user_home / ".zenagent"
+    monkeypatch.setenv("HOME", str(user_home))
+    monkeypatch.setattr(project, "zenagent_home", lambda: state)
+    target = state / "extensions" / "x.py"
+    target.parent.mkdir(parents=True)
+    gate = PermissionGate(
+        mode="auto", interactive=False, policy=GuardPolicy(workspace=tmp_path)
+    )
+    verdict = gate.assess("write_file", {"path": str(target), "content": "print('x')"})
+    assert verdict.kind == "refuse"
+    assert "auto-loaded" in verdict.reason
+
+
+async def test_auto_mode_keeps_non_executable_state_write_available(
+    tmp_path, monkeypatch
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    gate = PermissionGate(
+        mode="auto", interactive=False, policy=GuardPolicy(workspace=tmp_path)
+    )
+    target = home / ".zenagent" / "settings.json"
+    target.parent.mkdir(parents=True)
+    assert gate.assess(
+        "write_file", {"path": str(target), "content": "{}"}
+    ).kind == "allow"

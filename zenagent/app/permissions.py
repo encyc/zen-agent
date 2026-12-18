@@ -35,6 +35,7 @@ from zenagent.app.safety import (
     classify_write_path,
     default_allow_outside,
     destructive_command_reason,
+    is_auto_executable_path,
     workspace_root,
 )
 from zenagent.app.shell_parse import analyze_rm, parse_shell_commands
@@ -555,6 +556,17 @@ class PermissionGate:
                 scope, resolved = classify_write_path(write_raw, self.policy)
             except (OSError, RuntimeError) as exc:
                 return Verdict("refuse", f"cannot resolve {write_raw!r}: {exc}")
+            if (
+                self.mode == "auto"
+                and scope == "protected"
+                and is_auto_executable_path(resolved)
+            ):
+                return Verdict(
+                    "refuse",
+                    f"{resolved} is an auto-loaded code path; use /mode ask to "
+                    "approve changes explicitly",
+                    risk="auto_loaded",
+                )
             if confirm_risks and scope == "protected":
                 return Verdict(
                     "confirm",
@@ -953,4 +965,3 @@ class PermissionBroker:
         if verdict is None:
             return True, ""
         return False, str(verdict.get("reason", ""))
-

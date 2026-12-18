@@ -47,13 +47,16 @@ __all__ = [
     "classify_write_path",
     "default_allow_outside",
     "destructive_command_reason",
+    "is_auto_executable_path",
     "workspace_root",
 ]
 
 #: Where a write target sits relative to the workspace fence.
 PathScope = Literal["inside", "outside", "protected"]
 #: Risk classes raised for a *confirmable* action (never the catastrophic tier).
-RiskKind = Literal["outside", "protected", "destructive", "policy_rule", "mcp_risk"]
+RiskKind = Literal[
+    "outside", "protected", "destructive", "policy_rule", "mcp_risk", "auto_loaded"
+]
 
 #: Credential directories under ``$HOME`` a coding task never needs to write.
 _PROTECTED_HOME_DIRS = (
@@ -79,6 +82,9 @@ _PROTECTED_HOME_FILES = (
     ".netrc",
     ".npmrc",
     ".pypirc",
+    ".config/gh/hosts.yml",
+    ".codex/auth.json",
+    ".claude/.credentials.json",
 )
 
 #: Private-key / client-certificate file names, wherever they live.
@@ -277,6 +283,13 @@ def _is_protected_read(path: Path) -> bool:
             parts = path.relative_to(root).parts
             return not (parts and parts[0] in _READABLE_ZENAGENT_SUBDIRS)
     return True
+
+
+def is_auto_executable_path(raw: str | Path) -> bool:
+    """Whether ``raw`` is code/config the next Runtime would execute automatically."""
+    home = _resolved(project.zenagent_home())
+    target = _resolved(raw)
+    return _is_under(target, (home / "extensions", home / "plugins" / "installed"))
 
 
 def workspace_root(cwd: Path | str | None = None) -> Path:
