@@ -229,6 +229,11 @@ class TriggerScheduler:
     async def start(self) -> None:
         if self._loop_task is not None and not self._loop_task.done():
             return
+        recovered = self._store.fail_running_trigger_runs()
+        if recovered:
+            logger.warning(
+                "trigger scheduler recovered %d stale running run(s)", recovered
+            )
         self._loop_task = asyncio.create_task(self._loop(), name="bot-trigger-scheduler")
 
     async def stop(self) -> None:
@@ -308,12 +313,14 @@ class TriggerScheduler:
             if slot is not None:
                 due.append((slot, item))
         due.sort(key=lambda pair: pair[0])
-        records: list[TriggerRunRecord] = []
-        for slot, item in due:
-            record = await self._fire_item(item, slot, now_dt)
-            if record is not None:
-                records.append(record)
-        return records
+        if not due:
+            return []
+        tasks = [
+            asyncio.create_task(self._fire_item(item, slot, now_dt))
+            for slot, item in due
+        ]
+        results = await asyncio.gather(*tasks)
+        return [record for record in results if record is not None]
 
     def make_envelope(
         self,
@@ -492,6 +499,11 @@ class TriggerScheduler:
             try:
                 result = await self._gateway.handle_trigger(env)
                 summary = str(result)[:500]
+                if summary.startswith("failed:"):
+                    state = "failed"
+                    error = summary.partition(":")[2].strip() or summary
+                elif summary.startswith("skipped:"):
+                    state = "skipped_busy"
             except asyncio.CancelledError:
                 state = "cancelled"
                 summary = "cancelled"

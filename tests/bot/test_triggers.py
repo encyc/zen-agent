@@ -287,6 +287,107 @@ def test_trigger_anchor_is_scoped_by_bot(tmp_path: Path) -> None:
     assert [call.bot_id for call in gateway.calls] == ["bot-b"]
 
 
+def test_tick_once_runs_due_items_concurrently(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        now = [datetime(2026, 1, 1, 10, 0, 10, tzinfo=UTC)]
+        store = BotStore(tmp_path / "gateway.db")
+        both_started = asyncio.Event()
+        started: list[str] = []
+
+        async def handle(env: TriggerEnvelope) -> str:
+            started.append(env.trigger_id)
+            if len(started) == 2:
+                both_started.set()
+            await asyncio.wait_for(both_started.wait(), timeout=0.5)
+            return "ok"
+
+        class ConcurrentGateway:
+            async def handle_trigger(self, env: TriggerEnvelope) -> str:
+                return await handle(env)
+
+        scheduler = TriggerScheduler(
+            [
+                _bot(
+                    triggers=[
+                        _trigger("first"),
+                        _trigger("second"),
+                    ]
+                )
+            ],
+            store,
+            ConcurrentGateway(),
+            clock=lambda: now[0],
+        )
+        now[0] += timedelta(seconds=120)
+        records = await asyncio.wait_for(scheduler.tick_once(), timeout=2.0)
+        assert {record.trigger_id for record in records} == {"first", "second"}
+        assert all(record.state == "completed" for record in records)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("outcome", "state"),
+    [
+        ("failed: quota exhausted", "failed"),
+        ("skipped: session busy", "skipped_busy"),
+    ],
+)
+def test_outcome_string_marks_run_not_completed(
+    tmp_path: Path, outcome: str, state: str
+) -> None:
+    class OutcomeGateway:
+        async def handle_trigger(self, env: TriggerEnvelope) -> str:
+            return outcome
+
+    now = [datetime(2026, 1, 1, 10, 0, 10, tzinfo=UTC)]
+    store = BotStore(tmp_path / "gateway.db")
+    scheduler = TriggerScheduler(
+        [_bot(triggers=[_trigger()])],
+        store,
+        OutcomeGateway(),
+        clock=lambda: now[0],
+    )
+    now[0] += timedelta(seconds=120)
+    records = asyncio.run(scheduler.tick_once())
+    assert len(records) == 1
+    assert records[0].state == state
+    if state == "failed":
+        assert records[0].error == "quota exhausted"
+
+
+def test_start_recovers_stale_running_runs(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        now = datetime(2026, 1, 1, 10, 0, 10, tzinfo=UTC)
+        store = BotStore(tmp_path / "gateway.db")
+        assert store.record_trigger_run_if_new(
+            trigger_id="daily-check",
+            bot_id="ops-bot",
+            idempotency_key="stale-run",
+            scheduled_at=now,
+            started_at=now,
+            state="running",
+        )
+        scheduler = TriggerScheduler(
+            [_bot(triggers=[_trigger(schedule="daily 09:30")])],
+            store,
+            _RecordingGateway(),
+            clock=lambda: now,
+        )
+        await scheduler.start()
+        try:
+            record = store.get_trigger_run_by_key("stale-run")
+            assert record is not None
+            assert record.state == "failed"
+            assert record.ended_at is not None
+            assert record.summary
+            assert record.error
+        finally:
+            await scheduler.stop()
+
+    asyncio.run(scenario())
+
+
 def test_scheduler_concurrency_skip_and_replace(tmp_path: Path) -> None:
     async def scenario() -> None:
         # skip: a running slot causes the next due slot to be skipped_busy

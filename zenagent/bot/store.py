@@ -1010,6 +1010,26 @@ class BotStore:
             )
             return cur.rowcount == 1
 
+    def fail_running_trigger_runs(
+        self,
+        *,
+        summary: str = "interrupted before completion",
+        now: datetime | None = None,
+    ) -> int:
+        """Mark runs left ``running`` by a previous process as failed."""
+        ts_s = _fmt_dt(now or _utc_now())
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                UPDATE trigger_runs
+                   SET state = 'failed', ended_at = ?,
+                       summary = ?, error = ?
+                 WHERE state = 'running'
+                """,
+                (ts_s, summary, summary),
+            )
+            return cur.rowcount
+
     def get_trigger_run(self, run_id: str) -> TriggerRunRecord | None:
         with self._lock:
             row = self._conn.execute(

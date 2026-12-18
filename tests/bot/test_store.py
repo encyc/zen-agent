@@ -301,3 +301,29 @@ def test_trigger_run_queries_can_scope_by_bot() -> None:
         assert store.get_last_trigger_run("daily", bot_id="bot-a").idempotency_key == "k-a"
         assert store.get_last_trigger_run("daily", bot_id="bot-b").idempotency_key == "k-b"
         assert store.get_last_trigger_run("daily").idempotency_key == "k-b"
+
+
+def test_fail_running_trigger_runs_only_touches_running() -> None:
+    t0 = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)
+    with BotStore(":memory:") as store:
+        assert store.record_trigger_run_if_new(
+            trigger_id="daily",
+            bot_id="bot-a",
+            idempotency_key="running",
+            scheduled_at=t0,
+            started_at=t0,
+        )
+        assert store.record_trigger_run_if_new(
+            trigger_id="daily",
+            bot_id="bot-a",
+            idempotency_key="completed",
+            scheduled_at=t0,
+            state="completed",
+        )
+        assert store.fail_running_trigger_runs(now=t0) == 1
+        failed = store.get_trigger_run_by_key("running")
+        completed = store.get_trigger_run_by_key("completed")
+        assert failed is not None and failed.state == "failed"
+        assert failed.ended_at is not None
+        assert failed.summary
+        assert completed is not None and completed.state == "completed"
