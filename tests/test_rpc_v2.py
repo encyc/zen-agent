@@ -405,8 +405,9 @@ async def test_session_compact_keeps_the_file(runtime_factory):
         for line in runtime.session.path.read_text().splitlines()
         if line.strip()
     ]
-    assert json.loads(lines[-1])["role"] == "user"
-    assert json.loads(lines[-2])["type"] == "compaction"
+    assert json.loads(lines[-1])["type"] == "compaction_commit"
+    assert json.loads(lines[-2])["role"] == "user"
+    assert json.loads(lines[-3])["type"] == "compaction"
 
 
 async def test_session_undo_and_export(runtime_factory):
