@@ -753,3 +753,10 @@ async def test_top_level_error_chunk_ends_as_error():
     assert last.type == "error" and last.reason == "error"
     assert last.partial.stop_reason == "error"
     assert "overloaded" in last.partial.error_message
+
+
+async def test_top_level_string_error_chunk_ends_as_error():
+    events = await _inline([{"error": "upstream down"}])
+    last = events[-1]
+    assert last.type == "error" and last.reason == "error"
+    assert "upstream down" in last.partial.error_message

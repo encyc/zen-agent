@@ -293,3 +293,34 @@ async def test_safety_finish_reason_is_an_error_not_done():
     assert last.type == "error" and last.reason == "error"
     assert last.partial.stop_reason == "error"
     assert "SAFETY" in last.partial.error_message
+
+
+async def test_error_finish_reason_is_not_overwritten_by_later_stop():
+    async def chunks():
+        yield {"candidates": [{
+            "content": {"parts": [{"text": "blocked"}]},
+            "finishReason": "SAFETY",
+        }]}
+        yield {"candidates": [{
+            "content": {"parts": [{"text": " more"}]},
+            "finishReason": "STOP",
+        }]}
+
+    events = [e async for e in g._events_from_chunks(model(), chunks())]
+    last = events[-1]
+    assert last.type == "error" and last.reason == "error"
+    assert last.partial.stop_reason == "error"
+
+
+async def test_missing_or_other_finish_reason_is_an_error():
+    for reason in (None, "OTHER"):
+        async def chunks(_reason=reason):
+            candidate = {"content": {"parts": [{"text": "blocked"}]}}
+            if _reason is not None:
+                candidate["finishReason"] = _reason
+            yield {"candidates": [candidate]}
+
+        events = [e async for e in g._events_from_chunks(model(), chunks())]
+        last = events[-1]
+        assert last.type == "error" and last.reason == "error"
+        assert "finishReason" in last.partial.error_message

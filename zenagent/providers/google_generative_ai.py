@@ -277,11 +277,12 @@ async def _events_from_chunks(
                         type="toolcall_end", partial=partial, content_index=index, tool_call=call
                     )
             reason = candidate.get("finishReason")
-            if isinstance(reason, str):
+            if isinstance(reason, str) and reason:
                 mapped = _STOP_REASONS.get(reason)
                 if mapped is not None:
-                    stop_reason = mapped
-                elif reason:
+                    if stop_reason is None:
+                        stop_reason = mapped
+                else:
                     stop_reason = "error"
                     error_message = f"provider stopped with finishReason {reason!r}"
 
