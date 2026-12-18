@@ -11,6 +11,7 @@ still see all of it. If summarization fails, nothing is appended.
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import uuid4
 
 from zenagent.agent import Agent
 from zenagent.agent.session import Session, session_title, set_session_title
@@ -360,6 +361,30 @@ async def compact_messages_in_memory(
     return summary_msg, tail
 
 
+async def _write_compaction_block(
+    session: Session,
+    *,
+    tokens_before: int,
+    reason: str,
+    summary: UserMessage,
+    tail: list[Message],
+) -> None:
+    """Append a compaction that is replayable only after its commit marker."""
+    commit_id = uuid4().hex
+    session.append_meta(
+        records.compaction(
+            tokens_before,
+            reason=reason,
+            kept=len(tail),
+            commit_id=commit_id,
+        )
+    )
+    await session.append(summary)
+    for kept_message in tail:
+        await session.append(kept_message)
+    session.append_meta(records.compaction_commit(commit_id))
+
+
 async def compact_in_run(
     messages: list[Message],
     usage: Usage | None,
@@ -395,12 +420,13 @@ async def compact_in_run(
     tokens_before = projected_occupancy(messages, usage, agent.model.api)
     if session.path.exists():
         set_session_title(session.path, session_title(session.path))
-    session.append_meta(
-        records.compaction(tokens_before, reason="auto_mid_run", kept=len(tail))
+    await _write_compaction_block(
+        session,
+        tokens_before=tokens_before,
+        reason="auto_mid_run",
+        summary=summary_msg,
+        tail=tail,
     )
-    await session.append(summary_msg)
-    for kept_message in tail:
-        await session.append(kept_message)
     session.load()
     return [summary_msg, *tail]
 
@@ -477,18 +503,19 @@ async def compact(
     # Pin the display title first: after the cut the first message is the
     # summary, and a derived title would collapse to its header line.
     set_session_title(session.path, session_title(session.path))
-    session.append_meta(
-        records.compaction(tokens_before, reason=reason, kept=len(tail))
-    )
     message = UserMessage(
         content=compact_result(summary.strip()), timestamp=now_ms()
     )
-    await session.append(message)
     # The tail lands after the boundary too, so boundary-aware replay returns
     # summary + tail — exactly the live view the Agent now holds. The file
     # stays append-only: the pre-boundary copies remain as the audit trail.
-    for kept_message in tail:
-        await session.append(kept_message)
+    await _write_compaction_block(
+        session,
+        tokens_before=tokens_before,
+        reason=reason,
+        summary=message,
+        tail=tail,
+    )
     agent.replace_messages([message, *tail])
     session.load()  # re-sync the cached view with the replay cut
     return session.path

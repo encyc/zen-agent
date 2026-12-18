@@ -544,6 +544,66 @@ async def test_a_crash_between_the_boundary_and_the_tail_loses_nothing(
     assert loaded[-1] == original[-1]
 
 
+async def test_uncommitted_compaction_is_ignored_even_after_new_messages(
+    isolated_sessions,
+):
+    agent = agent_with_history(summary_stream("S"))
+    original = list(agent.messages)
+    session = live_session(agent, isolated_sessions)
+
+    session.append_meta(
+        records.compaction(1000, reason="auto", kept=1, commit_id="pending-c1")
+    )
+    await session.append(UserMessage(content="# 此前会话摘要\n\nS", timestamp=10))
+    await session.append(original[-1])
+    await session.append(UserMessage(content="new after crash", timestamp=11))
+
+    loaded = records.open_session(session.path).load()
+
+    assert loaded[: len(original)] == original
+    assert loaded[-1].content == "new after crash"
+
+
+async def test_successful_compact_writes_commit_and_replays_summary_tail(
+    isolated_sessions,
+):
+    import json
+
+    agent = agent_with_history(summary_stream("S"))
+    session = live_session(agent, isolated_sessions)
+    await compact(agent, session)
+
+    parsed = [json.loads(line) for line in session.path.read_text().splitlines()]
+    boundary = next(item for item in parsed if item.get("type") == "compaction")
+    commits = [
+        item for item in parsed if item.get("type") == records.COMPACTION_COMMIT
+    ]
+    assert boundary["pending"] is True
+    assert len(commits) == 1
+    assert commits[0]["commitId"] == boundary["commitId"]
+    assert records.open_session(session.path).load() == agent.messages
+
+
+async def test_uncommitted_boundary_falls_back_to_previous_committed_boundary(
+    isolated_sessions,
+):
+    agent = agent_with_history(summary_stream("first summary"))
+    session = live_session(agent, isolated_sessions)
+    await compact(agent, session)
+    first_view = list(agent.messages)
+
+    session.append_meta(
+        records.compaction(500, reason="auto", kept=1, commit_id="pending-c2")
+    )
+    await session.append(UserMessage(content="# 此前会话摘要\n\nsecond", timestamp=20))
+    await session.append(UserMessage(content="new after second crash", timestamp=21))
+
+    loaded = records.open_session(session.path).load()
+
+    assert loaded[: len(first_view)] == first_view
+    assert loaded[-1].content == "new after second crash"
+
+
 async def test_compact_merges_into_the_previous_summary(isolated_sessions):
     agent = agent_with_history(summary_stream("第一份摘要内容"))
     session = live_session(agent, isolated_sessions)

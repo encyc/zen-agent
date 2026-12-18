@@ -38,6 +38,7 @@ __all__ = [
     "AUTOMATION",
     "BRANCH",
     "COMPACTION",
+    "COMPACTION_COMMIT",
     "GOAL",
     "KINDS",
     "MODE",
@@ -57,6 +58,7 @@ __all__ = [
     "cached_origin",
     "claim_if_automation",
     "compaction",
+    "compaction_commit",
     "drop_orphan_tool_results",
     "goal",
     "is_automation",
@@ -83,6 +85,8 @@ TOOL_START = "tool_start"
 TOOL_END = "tool_end"
 #: A context compaction: how many tokens it replaced and where it came from.
 COMPACTION = "compaction"
+#: A completed compaction block: the boundary before it is now committed.
+COMPACTION_COMMIT = "compaction_commit"
 #: One full goal snapshot; the last one in the file wins.
 GOAL = "goal"
 #: A run began (the boundary the transcript itself cannot express).
@@ -102,12 +106,34 @@ AUTOMATION = "automation"
 #: Record kinds this version defines. Anything else is carried verbatim by a
 #: transcript rewrite (see ``keep_for_rewrite``).
 KNOWN_KINDS = frozenset(
-    {TOOL_START, TOOL_END, COMPACTION, GOAL, RUN_START, RUN_END, RETRY, MODE, BRANCH}
+    {
+        TOOL_START,
+        TOOL_END,
+        COMPACTION,
+        COMPACTION_COMMIT,
+        GOAL,
+        RUN_START,
+        RUN_END,
+        RETRY,
+        MODE,
+        BRANCH,
+    }
 )
 
 #: Every kind this build writes. Unknown kinds are read back untouched but are
 #: never carried into a rewritten transcript.
-KINDS = (TOOL_START, TOOL_END, COMPACTION, GOAL, RUN_START, RUN_END, RETRY, MODE, BRANCH)
+KINDS = (
+    TOOL_START,
+    TOOL_END,
+    COMPACTION,
+    COMPACTION_COMMIT,
+    GOAL,
+    RUN_START,
+    RUN_END,
+    RETRY,
+    MODE,
+    BRANCH,
+)
 
 #: Serialized cap for one ``tool_end`` record's ``details`` (UI-only payload).
 TOOL_DETAILS_LIMIT = 16_384
@@ -410,24 +436,58 @@ def goal(state: dict | None) -> dict:
     return {"type": GOAL, "goal": state}
 
 
-def compaction(tokens_before: int, reason: str, *, kept: int = 0) -> dict:
+def compaction(
+    tokens_before: int,
+    reason: str,
+    *,
+    kept: int = 0,
+    commit_id: str | None = None,
+) -> dict:
     """One ``compaction`` record: the replay boundary and its divider.
 
     ``kept`` counts the recent-tail messages that stayed in context after the
     cut (0 = the pre-tail full-summarize behavior).
     """
-    return {
+    record = {
         "type": COMPACTION,
         "tokensBefore": int(tokens_before),
         "reason": reason,
         "kept": int(kept),
     }
+    if commit_id is not None:
+        record["commitId"] = commit_id
+        record["pending"] = True
+    return record
+
+
+def compaction_commit(commit_id: str) -> dict:
+    """Mark the preceding pending compaction block as fully written."""
+    return {"type": COMPACTION_COMMIT, "commitId": commit_id}
+
+
+def _committed_compaction_ids(records_list: list[dict]) -> set[str]:
+    return {
+        commit_id
+        for record in records_list
+        if record_type(record) == COMPACTION_COMMIT
+        and isinstance((commit_id := record.get("commitId")), str)
+    }
+
+
+def _compaction_is_effective(record: dict, committed: set[str]) -> bool:
+    if record_type(record) != COMPACTION:
+        return False
+    if record.get("pending") is True:
+        commit_id = record.get("commitId")
+        return isinstance(commit_id, str) and commit_id in committed
+    return True
 
 
 def _kept_after_last_compaction(records_list: list[dict]) -> int | None:
     """The ``kept`` tail of the newest compaction record, when it has one."""
+    committed = _committed_compaction_ids(records_list)
     for record in reversed(records_list):
-        if record_type(record) != COMPACTION:
+        if not _compaction_is_effective(record, committed):
             continue
         kept = record.get("kept")
         return kept if isinstance(kept, int) and not isinstance(kept, bool) else None
@@ -453,6 +513,21 @@ class _ReplaySession(Session):
 
     def load(self) -> list[Message]:
         messages = super().load()
+        committed = _committed_compaction_ids(self.records)
+        if any(
+            record_type(record) == COMPACTION
+            and not _compaction_is_effective(record, committed)
+            for record in self.records
+        ):
+            original = self.boundary
+            if original is not None:
+                self.boundary = lambda record: original(record) and (
+                    _compaction_is_effective(record, committed)
+                )
+                try:
+                    messages = super().load()
+                finally:
+                    self.boundary = original
         kept = _kept_after_last_compaction(self.records)
         if (
             kept is not None
@@ -552,7 +627,7 @@ def keep_for_rewrite(
 
     def keep(record: dict) -> bool:
         kind = record_type(record)
-        if kind == COMPACTION:
+        if kind in (COMPACTION, COMPACTION_COMMIT):
             return True
         if kind == GOAL:
             return keep_goal

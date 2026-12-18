@@ -33,6 +33,27 @@ def test_compaction_shape():
     }
 
 
+def test_compaction_with_commit_id_is_pending():
+    assert records.compaction(10, "auto", kept=2, commit_id="c1") == {
+        "type": "compaction",
+        "tokensBefore": 10,
+        "reason": "auto",
+        "kept": 2,
+        "commitId": "c1",
+        "pending": True,
+    }
+
+
+def test_compaction_commit_shape_and_known_kind():
+    record = records.compaction_commit("c1")
+    assert record == {"type": records.COMPACTION_COMMIT, "commitId": "c1"}
+    assert records.COMPACTION_COMMIT in records.KNOWN_KINDS
+    assert records.COMPACTION_COMMIT in records.KINDS
+    keep = records.keep_for_rewrite()
+    assert keep(records.compaction(1, "auto", commit_id="c1"))
+    assert keep(record)
+
+
 def test_run_boundary_shapes():
     assert records.run_start() == {"type": "run_start"}
     assert records.run_end(termination="stop", turns=2) == {
