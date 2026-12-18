@@ -156,7 +156,7 @@ class AcpSession:
         # the tool call (and the turn) alive after the user pressed stop.
         cancel_pending = getattr(self.connection, "cancel_pending", None)
         if cancel_pending is not None:
-            cancel_pending()
+            cancel_pending(scope=self.session_id)
         self.chat.abort()
         self.runtime.agent.abort()
 

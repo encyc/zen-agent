@@ -54,7 +54,9 @@ async def ask_permission(
         "options": permission_options(tool_name, arguments),
     }
     try:
-        response = await connection.request("session/request_permission", request)
+        response = await connection.request(
+            "session/request_permission", request, scope=session_id
+        )
     except Exception:  # noqa: BLE001 - a dead client means "do not act"
         return "deny"
     outcome = response.get("outcome") if isinstance(response, dict) else None

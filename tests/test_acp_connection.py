@@ -87,6 +87,31 @@ async def test_cancel_pending_rejects_agent_request():
         await task
 
 
+async def test_cancel_pending_with_scope_leaves_other_session_alone():
+    h = Harness([])
+    conn = Connection(h.read, h.write, on_request=h.on_request)
+    a = asyncio.create_task(conn.request("session/request_permission", {}, scope="a"))
+    b = asyncio.create_task(conn.request("session/request_permission", {}, scope="b"))
+    await asyncio.sleep(0.05)
+    sent = [f for f in h.written if f.get("method") == "session/request_permission"]
+    assert len(sent) == 2
+    conn.cancel_pending(scope="a")
+    with pytest.raises(RpcError):
+        await a
+    assert not b.done()
+    h.lines.append(
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": sent[1]["id"],
+                "result": {"outcome": {"outcome": "selected"}},
+            }
+        )
+    )
+    await conn.run()
+    assert (await b)["outcome"]["outcome"] == "selected"
+
+
 async def test_parse_error_keeps_loop_alive():
     h = Harness(["not json", '{"jsonrpc":"2.0","id":1,"method":"ok"}'])
     conn = Connection(h.read, h.write, on_request=h.on_request)

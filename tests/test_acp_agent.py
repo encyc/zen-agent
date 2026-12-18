@@ -17,7 +17,7 @@ class FakeConnection:
     def notify(self, method: str, params: dict) -> None:
         self.frames.append({"method": method, "params": params})
 
-    async def request(self, method: str, params: dict) -> dict:
+    async def request(self, method: str, params: dict, **kwargs) -> dict:
         return {"outcome": {"outcome": "selected", "optionId": "allow_once"}}
 
 

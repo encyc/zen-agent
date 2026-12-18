@@ -53,6 +53,7 @@ class Connection:
         self._write_lock = threading.Lock()
         self._ids = itertools.count(1)
         self._pending: dict[int, asyncio.Future] = {}
+        self._pending_scopes: dict[int, str | None] = {}
         self._tasks: set[asyncio.Task] = set()
         self._closed = False
 
@@ -123,18 +124,30 @@ class Connection:
         else:
             future.set_result(message.get("result"))
 
-    async def request(self, method: str, params: dict | None = None) -> Any:
-        """Send an agent→client request and await its response."""
+    async def request(
+        self,
+        method: str,
+        params: dict | None = None,
+        *,
+        scope: str | None = None,
+    ) -> Any:
+        """Send an agent→client request and await its response.
+
+        ``scope`` lets a session cancel its own pending permission/elicitation
+        prompts without failing another session's prompts on the same wire.
+        """
         if self._closed:
             raise RpcError(CONNECTION_CLOSED, "connection closed")
         request_id = next(self._ids)
         future: asyncio.Future = asyncio.get_running_loop().create_future()
         self._pending[request_id] = future
+        self._pending_scopes[request_id] = scope
         try:
             self._send(request_message(request_id, method, params))
             return await future
         finally:
             self._pending.pop(request_id, None)
+            self._pending_scopes.pop(request_id, None)
 
     def notify(self, method: str, params: dict | None = None) -> None:
         self._send(notification(method, params))
@@ -158,13 +171,19 @@ class Connection:
         with self._write_lock:
             self._write_line(line)
 
-    def cancel_pending(self, message: str = "cancelled") -> None:
+    def cancel_pending(
+        self, message: str = "cancelled", *, scope: str | None = None
+    ) -> None:
         """Fail agent→client requests still awaiting a response.
 
         ``session/cancel`` uses this so a permission dialog the client has not
-        answered cannot keep the turn alive after the user stopped it.
+        answered cannot keep the turn alive after the user stopped it. With
+        ``scope`` only that session's requests are failed; without it every
+        pending request is failed (the connection-close contract).
         """
-        for future in list(self._pending.values()):
+        for request_id, future in list(self._pending.items()):
+            if scope is not None and self._pending_scopes.get(request_id) != scope:
+                continue
             if not future.done():
                 future.set_exception(RpcError(CONNECTION_CLOSED, message))
 

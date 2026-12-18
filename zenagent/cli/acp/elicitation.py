@@ -124,7 +124,9 @@ def build_elicitation_handler(connection, session_id: str) -> AskHandler:
     async def _handler(questions: list[dict]) -> list[dict]:
         request = _build_request(session_id, questions)
         try:
-            response = await connection.request("elicitation/create", request)
+            response = await connection.request(
+                "elicitation/create", request, scope=session_id
+            )
         except Exception:  # noqa: BLE001 - cancelled/disconnected degrades to dismissed
             return []
         return _parse_response(response, questions)

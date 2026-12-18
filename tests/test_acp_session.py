@@ -22,7 +22,7 @@ class FakeConnection:
     def notify(self, method: str, params: dict) -> None:
         self.frames.append({"method": method, "params": params})
 
-    async def request(self, method: str, params: dict) -> dict:
+    async def request(self, method: str, params: dict, **kwargs) -> dict:
         self.frames.append({"method": method, "params": params})
         return {"outcome": {"outcome": "selected", "optionId": self.permission}}
 
@@ -350,4 +350,3 @@ async def test_retry_attempt_emits_thought_notice(make_session):
         if u["sessionUpdate"] == "agent_thought_chunk"
     ]
     assert any("1/3" in text and "429 rate limit" in text for text in thoughts)
-

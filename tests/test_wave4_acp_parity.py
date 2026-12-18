@@ -51,7 +51,7 @@ class FakeAcpConnection:
     def notify(self, method: str, params: dict) -> None:
         self.frames.append({"method": method, "params": params})
 
-    async def request(self, method: str, params: dict) -> dict:
+    async def request(self, method: str, params: dict, **kwargs) -> dict:
         self.requests.append((method, params))
         if method == "elicitation/create":
             return self.elicitation_response or {"action": "decline"}

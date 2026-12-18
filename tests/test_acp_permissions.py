@@ -9,9 +9,11 @@ class FakeConnection:
     def __init__(self, outcome):
         self.outcome = outcome
         self.calls = []
+        self.kwargs = []
 
-    async def request(self, method, params):
+    async def request(self, method, params, **kwargs):
         self.calls.append((method, params))
+        self.kwargs.append(kwargs)
         return {"outcome": self.outcome}
 
 
@@ -39,6 +41,7 @@ async def test_allow_once_maps_to_allow(tmp_path):
     assert answer == "allow"
     method, params = conn.calls[0]
     assert method == "session/request_permission"
+    assert conn.kwargs[0].get("scope") == "s1"
     assert params["toolCall"]["toolCallId"] == "c1"
     assert params["options"][0]["kind"] == "allow_once"
 
