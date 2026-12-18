@@ -40,6 +40,7 @@ from zenagent.config_fields import (
 from zenagent.config_fields import (
     unknown_section_keys as _unknown_section_keys,
 )
+from zenagent.context_budget import projected_occupancy
 from zenagent.limits import (
     KNOB_BY_KEY,
     SUBAGENT_KNOBS,
@@ -836,14 +837,16 @@ def _estimate_chars(messages: list[Message]) -> int:
     return size // 4
 
 
-def token_estimate(messages: list[Message], last_usage: Usage | None = None) -> int:
+def token_estimate(
+    messages: list[Message], last_usage: Usage | None = None, *, api: str = ""
+) -> int:
     """Best available estimate of how full the context is.
 
     A real ``usage`` from the provider beats any estimate, so prefer it when the
     caller has one; otherwise fall back to the char/4 heuristic.
     """
     if last_usage is not None:
-        return last_usage.input + last_usage.cache_read
+        return projected_occupancy(messages, last_usage, api)
     return _estimate_chars(messages)
 
 
@@ -900,6 +903,8 @@ async def naive_overflow_prune(
     messages: list[Message],
     context_window: int,
     last_usage: Usage | None = None,
+    *,
+    api: str = "",
 ) -> list[Message]:
     """Drop the oldest whole turns when the request would overflow the window.
 
@@ -912,7 +917,7 @@ async def naive_overflow_prune(
     if context_window <= 0 or not messages:
         return messages
 
-    used = token_estimate(messages, last_usage)
+    used = token_estimate(messages, last_usage, api=api)
     if used <= context_window * PRUNE_TRIGGER:
         return messages
 
@@ -945,6 +950,7 @@ class ContextGuard:
 
     context_window: int
     last_usage: Usage | None = None
+    api: str = ""
 
     def on_event(self, event) -> None:
         """Remember the last real usage (subscribe this to Agent events)."""
@@ -955,5 +961,5 @@ class ContextGuard:
 
     async def transform(self, messages: list[Message]) -> list[Message]:
         return await naive_overflow_prune(
-            messages, self.context_window, self.last_usage
+            messages, self.context_window, self.last_usage, api=self.api
         )

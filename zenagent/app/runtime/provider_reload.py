@@ -6,7 +6,12 @@ import asyncio
 from typing import Any
 from weakref import WeakKeyDictionary, WeakSet
 
-from zenagent.app.support import api_key_for, model_window_of, session_id_for
+from zenagent.app.support import (
+    api_key_for,
+    model_api_of,
+    model_window_of,
+    session_id_for,
+)
 from zenagent.config import apply_user_config, load_user_config
 from zenagent.providers.catalog import Model, ProviderConfig, load_catalog
 
@@ -64,6 +69,7 @@ def _reconcile_model_after_reload(runtime: Any) -> None:
 
     if hasattr(runtime, "guard"):
         runtime.guard.context_window = model_window_of(runtime.model)
+        runtime.guard.api = model_api_of(runtime.model)
     if not hasattr(runtime, "agent"):
         return
 

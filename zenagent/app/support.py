@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 from zenagent import settings
+from zenagent.context_budget import context_occupancy
 from zenagent.prompts import PromptContext, compose_system
 from zenagent.providers.catalog import (
     Model,
@@ -165,21 +166,6 @@ def session_id_for(
     if model is None:
         return None
     return uuid.uuid4().hex if model.provider == "opencode-go" else None
-
-
-def context_occupancy(usage: Usage, api: str) -> int:
-    """Tokens the next request carries, sized by the last request's usage.
-
-    ``Usage.input`` is the prompt total on OpenAI-style and Gemini dialects
-    (cached tokens included), but the uncached remainder on Anthropic, where
-    the cache buckets are reported separately. The assistant's output joins
-    the transcript too, so it counts as occupancy. One request only: earlier
-    turns are already inside that prompt, and adding them counts the session.
-    """
-    prompt = usage.input
-    if api == "anthropic-messages":
-        prompt += usage.cache_read + usage.cache_write
-    return prompt + usage.output
 
 
 def cache_hit_ratio(usage: Usage, api: str) -> float | None:

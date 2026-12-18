@@ -15,11 +15,13 @@ async def test_switch_reports_missing_key_and_syncs_context(
 
     result = models.switch(f"{entry.provider}/{entry.id}")
     assert result.ok is False and "no API key" in (result.reason or "")
+    assert runtime.guard.api == runtime.agent.model.api
 
     ok = models.switch("deepseek/deepseek-flash")
     assert ok.ok is True
     assert runtime.agent.model.id == "deepseek-flash"
     assert runtime.guard.context_window == runtime.agent.model.context_window
+    assert runtime.guard.api == runtime.agent.model.api
 
 
 def test_apply_model_switch_updates_every_side_effect(monkeypatch):
@@ -47,6 +49,7 @@ def test_apply_model_switch_updates_every_side_effect(monkeypatch):
     assert agent.api_key == "deep-key"
     assert agent.session_id == session_id_for(custom)
     assert guard.context_window == 4242
+    assert guard.api == custom.api
 
 
 async def test_switch_qualified_id_lands_on_that_provider(runtime_factory, monkeypatch):

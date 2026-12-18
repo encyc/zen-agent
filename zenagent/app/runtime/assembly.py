@@ -48,6 +48,7 @@ from zenagent.app.sessions.metrics import MetricsSession
 from zenagent.app.sessions.title import AutoTitler
 from zenagent.app.support import (
     api_key_for,
+    model_api_of,
     model_window_of,
     resolve_configured_model,
     resolve_model,
@@ -407,7 +408,7 @@ async def _load_contributions(
     runtime._custom_tools = (
         list(options.tools) if options.tools is not None else None
     )
-    runtime.guard = ContextGuard(model_window_of(model))
+    runtime.guard = ContextGuard(model_window_of(model), api=model_api_of(model))
     if scaffold or bool(options.app and options.app.subagent_profiles):
         runtime.subagent_tools = _build_subagent_tools(
             runtime, stream_fn, gate, options

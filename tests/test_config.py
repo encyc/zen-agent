@@ -130,6 +130,27 @@ def test_token_estimate_prefers_real_usage():
     assert token_estimate(messages, Usage(input=42, cache_read=8)) == 50
 
 
+def test_token_estimate_uses_provider_cache_semantics():
+    messages = [UserMessage(content="hi", timestamp=1)]
+    usage = Usage(input=42, cache_read=8, cache_write=10, output=5)
+    assert token_estimate(messages, usage, api="anthropic-messages") == 65
+    assert token_estimate(messages, usage, api="openai-completions") == 47
+
+
+async def test_context_guard_uses_model_api_for_cache_write_usage():
+    high = assistant()
+    high.usage = Usage(input=5, cache_write=5)
+    guard = ContextGuard(context_window=10, api="anthropic-messages")
+    guard.on_event(AgentEvent(type="message_end", message=high))
+    messages = [
+        UserMessage(content="first " * 400, timestamp=1),
+        assistant(),
+        UserMessage(content="second " * 50, timestamp=3),
+        assistant("ok"),
+    ]
+    assert len(await guard.transform(messages)) < len(messages)
+
+
 def turn(n: int) -> list:
     return [
         UserMessage(content=f"question {n} " * 50, timestamp=n),

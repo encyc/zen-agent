@@ -35,6 +35,7 @@ async def test_reload_providers_updates_catalog_and_active_model(tmp_path: Path,
         reload_providers(rt)
         assert "my-llm" in rt.catalog
         assert rt.catalog["my-llm"].models[0].id == "llama3"
+        assert rt.guard.api == (rt.model.api if rt.model is not None else "")
     finally:
         await rt.close()
 

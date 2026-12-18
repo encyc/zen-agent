@@ -574,7 +574,7 @@ def construct_child(
     messages: list[Message] | None = None,
 ) -> Agent:
     """Construct a child ``Agent`` with context guard, limits, and compaction."""
-    guard = ContextGuard(model.context_window)
+    guard = ContextGuard(model.context_window, api=model.api)
     child = Agent(
         model=model,
         system_prompt=system_prompt,
