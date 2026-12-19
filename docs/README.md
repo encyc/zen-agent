@@ -21,7 +21,7 @@ docs/ 里只有三类东西：**给人读的产品文档**、**给未来的过�
 
 ### 1. 架构总览
 
-[架构总览](architecture.md) — 六层依赖、一次请求的完整数据流、为什么这样分层，以及架构图的治理规则。
+[架构总览](architecture.md) — 七层依赖、一次请求的完整数据流、为什么这样分层，以及架构图的治理规则。
 逐文件架构图看 [public/architecture-full.html](public/architecture-full.html)（悬停任意节点可见该节点合并的文件清单）；
 模块级简化版与 v2 渲染版由 archify 工作流**本地生成、不入库**。
 
@@ -63,7 +63,7 @@ docs/ 里只有三类东西：**给人读的产品文档**、**给未来的过�
 |---|---|---|
 | [research/](research/) | 调研笔记（omp-cli-study、bot-research、SDK 生态等） | 追溯某个设计当初比较过什么 |
 | [reviews/](reviews/) | 历次架构评审与体检报告 | 想弄清某块为什么是现在这样 |
-| [arch-gov/](arch-gov/) | 架构治理快照（节点表、health、graph.html） | 改架构前拿基线 |
+| [arch-gov/](arch-gov/) | 旧架构治理快照（**SUPERSEDED**，2026-11-14 历史档案） | 只用于追溯，不是当前基线 |
 | [superpowers/plans/](superpowers/plans/) | 每个功能的施工计划 | 查某功能当时的任务拆分与验收方式 |
 | [superpowers/specs/](superpowers/specs/) | 每个功能的设计文档 | 查某个决策的原始动机 |
 | `posts/` · `za/`（不入库）· [demo/](demo/) | 对外文章草稿与演示记录 | 写宣传稿时 |

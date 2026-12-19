@@ -1,11 +1,14 @@
 # 架构总览
 
-## 六层，依赖只向下
+## 七层，依赖只向下
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ cli/        main · repl · render · rpc · acp · tui           │  交互层
 │             doctor · export/usage · theme · keybindings      │
+├─────────────────────────────────────────────────────────────┤
+│ bot/        gateway · router · triggers · delegation · store │  通道网关层
+│             approvals · adapters · channels · routing        │
 ├─────────────────────────────────────────────────────────────┤
 │ app/        runtime（装配）· chat · commands · views          │  应用层
 │             permissions · safety · sessions · records        │  （UI 无关）
@@ -23,8 +26,9 @@
 └─────────────────────────────────────────────────────────────┘
 ```
 
-**规则**：上面只 import 下面，绝不反向（`tests/test_layering.py` 钉住层序，以及
-「`app/` 不 import `zenagent.cli`、不 import argparse/textual/rich/prompt_toolkit」）。
+**规则**：上面只 import 下面，绝不反向；依赖顺序由 `tests/test_layering.py` 钉住：
+cli → bot → app → tools → agent → providers → types/events。
+`tests/test_layering.py` 还检查「`app/` 不 import `zenagent.cli`、不 import argparse/textual/rich/prompt_toolkit」。
 工具协议（`AgentTool`/`ToolContext`/`ToolResultAgent`）只从 `agent/protocol.py` 取，
 任何模块都不得再从 `agent/loop.py` import 这三个名字；`cli/tui`、`cli/rpc` 的包级
 re-export 是懒加载（PEP 562），import 一个叶子模块不会拉起整个前端；
@@ -82,7 +86,7 @@ re-export 是懒加载（PEP 562），import 一个叶子模块不会拉起整�
   （2026-12 换尺，取代旧的 800 行上限——行数是耦合的代理，且把最便宜的合规路径训练成改 JSON）：
   ① 类表面积（闭包口径：本包内基类全部并入，方法去重、attrs 按名并集；阈值 public≥40 / attrs≥40 /
   wmc≥250，量的是 `ZenAgentApp`/`ChatController`/`RpcServer` 这类对象，拆 mixin 骗不过它）；
-  ② 函数复杂度（`cx` 与物理行数按 `路径::qualname` 登记，只许降；纯棘轮，新巨型函数暂不入约束）；
+  ② 函数复杂度（`cx` 与物理行数按 `路径::qualname` 登记，只许降；`cx>30` 必须登记，未登记的超阈函数直接判红）；
   ③ TS 模块导出面（>25 必须登记，只许降）；④ 循环依赖（`import_graph.py` 的 SCC：不许新增环、
   不许成员变大、不许环内边数增长；拆环允许缩小）。登记值**只许降**，余量不得超过 10，
   对象消失或跌破阈值即为死条目；`--update` 只缩既有条目并打印 diff，永不新增、永不放宽——
@@ -166,6 +170,7 @@ agent_end 事件
 | `zenagent/agent/session.py` | JSONL 会话持久化 | `Session`、`latest_session`、`truncate_last_turn` |
 | `zenagent/tools/` | 内置工具 | `base_tools(ask_tool)` = `read_file`/`write_file`/`edit_file`/`list_dir`/`bash`/`ask`/`glob`/`grep`/`web_search`/`fetch`（ask 每 Runtime 一份，handler 挂在 `runtime.ask_handler`）；`Runtime` 另外注入 `todo`/`subagent`/`subagent_control`/`memory`/`checkpoint`/`lsp`/`github`/skills/MCP，以及按项目根构造的三个跨会话检索工具 `list_sessions`/`search_sessions`/`read_session`（`base_tools(session_root=runtime.root)`） |
 | `zenagent/app/` | UI 无关的应用层（5 个子包） | `commands/`：`CommandRegistry`、slash 命令与参数补全；`goal/`：`GoalController`、`GoalRunner`、验证器；`automation/`：单轮执行与 v1 迁移；`runtime/`：`Runtime`、`RuntimeOptions`、`bootstrap.prepare`、`AgentProfile`、`SlotRegistry`、`run_wiring` 与装配接线；`sessions/`：`SessionManager`、`SessionLease`、`SessionMeta`、`records`、`RunLedger`、`journal`、`title`。根目录保留 `ChatController`、`views`、`PermissionGate`/`PermissionBroker`、`safety`、`ApprovalRouter` 等。定时任务的定义/存储/到期判定在顶层 `zenagent/automations/`。 |
+| `zenagent/bot/` | 频道 Bot 网关与控制面（位于 app 之上、cli 之下） | `BotSpec`、`BotRouter`、`BotGateway`、`TriggerScheduler`、`DelegationGuard`、`ApprovalService`、`BotStore`、渠道 adapter |
 | `zenagent/cli/` | 所有交互面 | `main`、`repl`、`rpc`、`tui` |
 | `zenagent/mcp/` | MCP 客户端与生命周期（不 import `agent` 运行时，只用 `agent.protocol` 的工具词汇） | `McpClient`、`StdioTransport`、`HttpTransport`、`McpManager` |
 | `zenagent/skills.py` / `templates.py` | 文件即扩展 | `discover_skills`、`build_skill_tool`、`expand` |
@@ -185,6 +190,11 @@ agent_end 事件
 
 ## 架构图资产（核心资产与治理）
 
+> **唯一事实源（2026-12-19）**：现行架构叙事与门禁口径是 `docs/architecture.md`、
+> `docs/architecture/budget.json`、`scripts/check_shape.py` 与 `scripts/import_graph.py`。
+> `docs/arch-gov/` 的 2026-11-14 快照已标记 **SUPERSEDED**，仅作历史档案，不是当前基线。
+
+
 > 2026-11-09（limits）：无新节点；`cli/rpc/` 节点 tooltip 增 `limits` op；
 > `zenagent/limits.py` 归入 `config` 聚合节点（prompts/catalog tooltip 的
 > "借 limits 估算预算" 即指它）。
@@ -194,8 +204,8 @@ agent_end 事件
 | 文件 | 粒度 | 用途 |
 |---|---|---|
 | `architecture-simplify.html`（本地生成，不入库） | 模块级（~30 节点） | 快速理解与对外介绍；单列版式，窄窗口可用 |
-| [`architecture-full.html`](https://encyc.github.io/zen-agent/architecture-full.html) | 逐文件级（57 节点 / 51 边） | 架构设计与需求评审的工作底图；悬停任意节点可见该节点合并的文件清单与关键行为 |
-| `architecture-full-v2.html`（本地生成，不入库） | 同 full（60 节点 / 50 边，原生渲染） | 演示/评审用渲染版（Archify 生成：聚焦视图 + 源码行级证据，经 validate/deliver/check/browser-check 门禁）；v1 仍是逐文件 tooltip 索引 |
+| [`architecture-full.html`](https://encyc.github.io/zen-agent/architecture-full.html) | 逐文件级（数量以生成物为准） | 架构设计与需求评审的工作底图；悬停任意节点可见该节点合并的文件清单与关键行为 |
+| `architecture-full-v2.html`（本地生成，不入库） | 同 full 的逐文件粒度（原生渲染） | 演示/评审用渲染版（Archify 生成：聚焦视图 + 源码行级证据，经 validate/deliver/check/browser-check 门禁）；v1 仍是逐文件 tooltip 索引 |
 
 三图均为独立 HTML（无构建、无外部依赖、跟随系统亮暗主题），悬停/聚焦节点显示细节。v2 与 v1 语义一致，少数连线（结果回填回边、persist→session、mcp→tools、工具描述块等）转为卡片与子标签说明；`retry` 并入 providers/registry 节点。
 

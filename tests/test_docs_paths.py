@@ -26,13 +26,13 @@ DOCS = [
 #: Source paths inside backticks. ``zenagent/...`` is absolute and a bare
 #: ``providers/...`` means the same thing (docs shorten it); brace/star forms
 #: are skipped because they name a family of files, not one path.
-TOKEN = re.compile(r"`((?:zenagent/)?(?:agent|app|cli|tools|providers|mcp|i18n|prompts)/[A-Za-z0-9_/.-]+\.py)`")
+TOKEN = re.compile(r"`((?:zenagent/)?(?:agent|app|bot|cli|tools|providers|mcp|i18n|prompts)/[A-Za-z0-9_/.-]+\.py)`")
 
 #: ``module.attr`` citations omit the ``.py`` suffix (``app/bootstrap.prepare()``,
 #: ``app/records.open_session``); TOKEN cannot see them. The candidate file is
 #: the part before the dotted attachment plus ``.py``.
 SYMBOL_TOKEN = re.compile(
-    r"`((?:zenagent/)?(?:agent|app|cli|tools|providers|mcp|i18n|prompts)/[A-Za-z0-9_/]+)"
+    r"`((?:zenagent/)?(?:agent|app|bot|cli|tools|providers|mcp|i18n|prompts)/[A-Za-z0-9_/]+)"
     r"\.([A-Za-z_][A-Za-z0-9_]*(?:\(\))?)`"
 )
 

@@ -1,3 +1,5 @@
+> **SUPERSEDED（2026-12-19）**：本目录是 2026-11-14 的历史架构快照，不是现行事实源；现行基线见 `docs/architecture.md`、`docs/architecture/budget.json`、`scripts/check_shape.py` 与 `scripts/import_graph.py`。
+
 # zen-agent 架构简报（Agent 首读）
 
 > 由 manifest.json 单源生成（`scaffold.py render`），勿手改。manifest v8 · 2026-11-14 · 42 节点 / 208 边。讨论架构：本文件 + nodes.md + deps.json 三件套为准。

@@ -158,7 +158,7 @@ Where to read next:
 | | |
 |---|---|
 | [Architecture](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) | The layers and what one request touches |
-| [Slash commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | All 59 commands |
+| [Slash commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | All 60 commands |
 | [Configuration](https://github.com/encyc/zen-agent/blob/main/docs/guide/config.md) | `config.toml`, providers, budgets |
 | [Automations](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) | Scheduled rounds and the per-project daemon |
 | [Plugins](https://github.com/encyc/zen-agent/blob/main/docs/guide/plugins.md) | Capability packs: an external app wired up as tools, one directory and a manifest |
