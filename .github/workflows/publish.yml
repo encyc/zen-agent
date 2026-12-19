@@ -29,6 +29,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "latest"
+          python-version: "3.13"
+      - name: Run the test gate on the release commit
+        run: bash scripts/check.sh
       - name: Build sdist and wheel
         run: uv build --clear
       - name: Verify the artifacts (release gate)

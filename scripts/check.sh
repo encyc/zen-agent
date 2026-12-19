@@ -17,8 +17,8 @@ if [ -f .venv/bin/activate ]; then
   fi
 fi
 
-echo "==> sync (kernel + cli extras + dev tools)"
-uv sync --extra cli --dev
+echo "==> sync (kernel + cli + bot extras + dev tools)"
+uv sync --extra cli --extra bot --dev
 
 echo "==> lint"
 uv run ruff check .
