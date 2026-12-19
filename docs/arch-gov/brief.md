@@ -2,7 +2,7 @@
 
 # zen-agent 架构简报（Agent 首读）
 
-> 由 manifest.json 单源生成（`scaffold.py render`），勿手改。manifest v8 · 2026-11-14 · 42 节点 / 208 边。讨论架构：本文件 + nodes.md + deps.json 三件套为准。
+> 由 manifest.json 单源生成（`scaffold.py render`），勿手改。manifest v8 · 2026-11-14 · 42 节点 / 208 边。（历史快照口径：本文件 + nodes.md + deps.json；现已 SUPERSEDED，不作为现行讨论依据。）
 > 快照口径：本文件与 nodes.md / deps.json 描述的是 2026-11-14（manifest v8）的结构。
 > coding-only 删除 zen / swarm 后未重新生成，**截至 2026-11-25 的快照**；
 > 代码里已没有 `app/zen/`、`app/swarm/` 与 supervisor，读图时以代码为准。

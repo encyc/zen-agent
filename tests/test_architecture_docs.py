@@ -12,6 +12,7 @@ def test_architecture_layers_include_bot_and_the_real_dependency_order() -> None
     assert "## 七层，依赖只向下" in text
     assert "│ bot/" in text
     assert "| `zenagent/bot/` |" in text
+    assert "zenagent/bot/gateway.py" in text
     assert "cli → bot → app → tools → agent → providers → types/events" in text
 
 
@@ -32,3 +33,26 @@ def test_architecture_doc_requires_unregistered_over_threshold_functions_to_fail
     text = (ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
     assert "未登记的超阈函数直接判红" in text
     assert "新巨型函数暂不入约束" not in text
+
+
+def test_public_entry_docs_use_the_seven_layer_story() -> None:
+    for rel in (
+        "README.md",
+        "README.zh-CN.md",
+        "docs/README.md",
+        "docs/index.md",
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "六层" not in text, f"{rel} still says 六层"
+        assert "Six layers" not in text, f"{rel} still says Six layers"
+
+
+def test_architecture_full_html_is_marked_superseded() -> None:
+    html = (ROOT / "docs" / "public" / "architecture-full.html").read_text(
+        encoding="utf-8"
+    )
+    assert '<meta name="arch-status" content="superseded">' in html
+    assert "SUPERSEDED" in html
+    architecture = (ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
+    assert "互为正典" not in architecture
+    assert "核心架构资产" not in architecture

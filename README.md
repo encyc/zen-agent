@@ -103,7 +103,7 @@ in an evening, embed in an afternoon, and change without permission.
 
 | | What you get | Where |
 |---|---|---|
-| **A small kernel** | Six layers whose dependencies point strictly down; each layer is replaceable on its own | [architecture](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) |
+| **A small kernel** | Seven layers whose dependencies point strictly down; each layer is replaceable on its own | [architecture](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) |
 | **Five surfaces** | TUI (transcript, tool cards, sidebar), REPL, headless one-shot, RPC/SDK, ACP for editors | [CLI](https://github.com/encyc/zen-agent/blob/main/docs/guide/cli.md) · [TUI](https://github.com/encyc/zen-agent/blob/main/docs/guide/tui.md) · [ACP](https://github.com/encyc/zen-agent/blob/main/docs/guide/acp.md) |
 | **Built-in tools** | files, bash with background jobs, grep/glob, web search + fetch, child agents, task list, project memory, LSP, GitHub (when `gh` is installed), checkpoint/rewind, cross-session search, charts (desktop) | [tools](https://github.com/encyc/zen-agent/blob/main/docs/guide/tools-permissions.md) |
 | **60 commands** | one slash-command surface shared by the TUI and the REPL, with Tab completion | [commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |

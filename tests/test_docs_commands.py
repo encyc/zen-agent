@@ -52,15 +52,34 @@ def test_other_current_docs_state_the_real_command_count():
     """The landing pages and reference tables must not drift from the registry."""
     count = len(registered_commands())
     checks = [
-        (ROOT / "README.zh-CN.md", [f"**{count} 条命令**", f"全部 {count} 条命令"]),
-        (ROOT / "docs/reference/file-map.md", [f"（{count} 条）"]),
-        (ROOT / "docs/guide/rpc-sdk.md", [f"（{count} 条；"]),
-        (ROOT / "docs/frontend-matrix.md", [f"{count} 条共享斜杠命令"]),
+        (
+            ROOT / "README.zh-CN.md",
+            [f"**{count} 条命令**", f"全部 {count} 条命令"],
+            ["**59 条命令**", "全部 59 条命令"],
+        ),
+        (
+            ROOT / "docs/reference/file-map.md",
+            [f"（{count} 条）"],
+            ["注册表（48 条）"],
+        ),
+        (
+            ROOT / "docs/guide/rpc-sdk.md",
+            [f"（{count} 条；"],
+            ["（48 条；"],
+        ),
+        (
+            ROOT / "docs/frontend-matrix.md",
+            [f"{count} 条共享斜杠命令"],
+            ["59 条共享斜杠命令", "（59 条）"],
+        ),
     ]
     stale = []
-    for path, needles in checks:
+    for path, needles, old in checks:
         text = path.read_text(encoding="utf-8")
         for needle in needles:
             if needle not in text:
                 stale.append(f"{path.relative_to(ROOT)} missing {needle!r}")
+        for needle in old:
+            if needle in text:
+                stale.append(f"{path.relative_to(ROOT)} still has {needle!r}")
     assert stale == []

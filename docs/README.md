@@ -22,7 +22,7 @@ docs/ 里只有三类东西：**给人读的产品文档**、**给未来的过�
 ### 1. 架构总览
 
 [架构总览](architecture.md) — 七层依赖、一次请求的完整数据流、为什么这样分层，以及架构图的治理规则。
-逐文件架构图看 [public/architecture-full.html](public/architecture-full.html)（悬停任意节点可见该节点合并的文件清单）；
+历史逐文件架构图 [public/architecture-full.html](public/architecture-full.html) 已 **SUPERSEDED**（2026-11-09 快照，不含 Bot 等后续变更，仅作历史参考）；
 模块级简化版与 v2 渲染版由 archify 工作流**本地生成、不入库**。
 
 ### 2. 使用指南（guide/）

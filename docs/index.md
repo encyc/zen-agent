@@ -21,7 +21,7 @@ hero:
 
 features:
   - title: 一个小内核
-    details: 六层依赖严格向下，读一遍就能改一层；wheel 约 1 MB 纯源码，你和模型之间没有守护进程。
+    details: 七层依赖严格向下，读一遍就能改一层；wheel 约 1 MB 纯源码，你和模型之间没有守护进程。
   - title: 五个界面，一个 runtime
     details: TUI、REPL、headless（-p/--json）、zen rpc 与编辑器用的 zen acp 驱动同一套 Runtime，行为不会各走各的。
   - title: 嵌入只需要 30 行
@@ -44,7 +44,7 @@ features:
 
 ### 想读懂它
 
-- [架构总览](/architecture)：六层依赖与一次请求的完整数据流
+- [架构总览](/architecture)：七层依赖与一次请求的完整数据流
 - [Agent Loop](/internals/agent-loop) · [Agent 类](/internals/agent-class)
 - [核心契约](/reference/contracts)：内核只依赖的几条不变量
 

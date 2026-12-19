@@ -1,5 +1,6 @@
 <!doctype html>
-<!-- ZenAgent 架构图 · 完整版（full）
+<!-- SUPERSEDED 历史快照 — 2026-11-09；不是现行架构基线。
+     ZenAgent 架构图 · 完整版（full）
      逐文件粒度：全仓运行时模块 → 57 节点 / 每节点悬停可见合并文件与关键细节。
      本文件由 docs/architecture-simplify.html 逐层丰富而来；治理约定见
      docs/architecture.md「架构图资产」：架构/需求设计须经图讨论，
@@ -8,7 +9,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ZenAgent 架构 · 完整版</title>
+<meta name="arch-status" content="superseded">
+<title>ZenAgent 架构 · 完整版（SUPERSEDED 历史快照）</title>
 <style>
 :root{
   color-scheme: light dark;
@@ -124,6 +126,7 @@ b{font-weight:500}
   <p class="sr-only">ZenAgent 完整版模块关系图：界面行（cli 四前端 + Tauri 桌面）→ bootstrap.prepare → 五列（会话存储 / 对话控制与内核 / 权限工具子代理 / 扩展源与提示词 / 基础配置观测）→ 协议层横带。悬停任意节点查看合并文件与关键细节，并高亮其连线。</p>
 
   <h2>ZenAgent 模块关系图（完整版）</h2>
+  <p class="zf-meta" role="note" style="color:#b45309"><strong>SUPERSEDED</strong> — 2026-11-09 的历史结构快照，不含 Bot 层等后续变更；不作为现行架构事实源，现行基线见 docs/architecture.md 与 docs/architecture/budget.json。</p>
   <p class="zf-meta">结构快照 2026-11-09 · 经 <code>scripts/import_graph.py</code> 全量核对 · 简化版 <a href="architecture-simplify.html"><code>architecture-simplify.html</code></a></p>
   <div class="zf-legend" role="list" aria-label="图例">
     <span class="key" role="listitem"><i class="ln solid"></i>调用 / 数据流</span>

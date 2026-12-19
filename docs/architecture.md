@@ -170,7 +170,7 @@ agent_end 事件
 | `zenagent/agent/session.py` | JSONL 会话持久化 | `Session`、`latest_session`、`truncate_last_turn` |
 | `zenagent/tools/` | 内置工具 | `base_tools(ask_tool)` = `read_file`/`write_file`/`edit_file`/`list_dir`/`bash`/`ask`/`glob`/`grep`/`web_search`/`fetch`（ask 每 Runtime 一份，handler 挂在 `runtime.ask_handler`）；`Runtime` 另外注入 `todo`/`subagent`/`subagent_control`/`memory`/`checkpoint`/`lsp`/`github`/skills/MCP，以及按项目根构造的三个跨会话检索工具 `list_sessions`/`search_sessions`/`read_session`（`base_tools(session_root=runtime.root)`） |
 | `zenagent/app/` | UI 无关的应用层（5 个子包） | `commands/`：`CommandRegistry`、slash 命令与参数补全；`goal/`：`GoalController`、`GoalRunner`、验证器；`automation/`：单轮执行与 v1 迁移；`runtime/`：`Runtime`、`RuntimeOptions`、`bootstrap.prepare`、`AgentProfile`、`SlotRegistry`、`run_wiring` 与装配接线；`sessions/`：`SessionManager`、`SessionLease`、`SessionMeta`、`records`、`RunLedger`、`journal`、`title`。根目录保留 `ChatController`、`views`、`PermissionGate`/`PermissionBroker`、`safety`、`ApprovalRouter` 等。定时任务的定义/存储/到期判定在顶层 `zenagent/automations/`。 |
-| `zenagent/bot/` | 频道 Bot 网关与控制面（位于 app 之上、cli 之下） | `BotSpec`、`BotRouter`、`BotGateway`、`TriggerScheduler`、`DelegationGuard`、`ApprovalService`、`BotStore`、渠道 adapter |
+| `zenagent/bot/` | 频道 Bot 网关与控制面（位于 app 之上、cli 之下） | `BotSpec`、`BotRouter`、`BotGateway`、`TriggerScheduler`、`DelegationGuard`、`ApprovalService`、`BotStore`、渠道 adapter；入口见 `zenagent/bot/gateway.py`、`zenagent/bot/triggers.py`、`zenagent/bot/delegation.py`、`zenagent/bot/store.py` |
 | `zenagent/cli/` | 所有交互面 | `main`、`repl`、`rpc`、`tui` |
 | `zenagent/mcp/` | MCP 客户端与生命周期（不 import `agent` 运行时，只用 `agent.protocol` 的工具词汇） | `McpClient`、`StdioTransport`、`HttpTransport`、`McpManager` |
 | `zenagent/skills.py` / `templates.py` | 文件即扩展 | `discover_skills`、`build_skill_tool`、`expand` |
@@ -188,30 +188,17 @@ agent_end 事件
 - 结构预算：`scripts/check_shape.py` + `docs/architecture/budget.json`（类/函数/导出/环四把尺子，只许降）
 - 对应测试：`tests/test_loop.py`、`tests/test_agent_class.py`、`tests/test_events.py`
 
-## 架构图资产（核心资产与治理）
+## 架构图资产（历史快照，已 SUPERSEDED）
 
-> **唯一事实源（2026-12-19）**：现行架构叙事与门禁口径是 `docs/architecture.md`、
-> `docs/architecture/budget.json`、`scripts/check_shape.py` 与 `scripts/import_graph.py`。
-> `docs/arch-gov/` 的 2026-11-14 快照已标记 **SUPERSEDED**，仅作历史档案，不是当前基线。
+> **SUPERSEDED（2026-12-19）**：旧交互式图是 2026-11-09 的结构快照，不含 `zenagent/bot/` 等后续变更，不再是
+> 现行架构基线，也不具备与本文并列的正典地位。现行事实源是本文、`docs/architecture/budget.json`、
+> `scripts/check_shape.py` 与 `scripts/import_graph.py`；旧图只作历史追溯。
 
-
-> 2026-11-09（limits）：无新节点；`cli/rpc/` 节点 tooltip 增 `limits` op；
-> `zenagent/limits.py` 归入 `config` 聚合节点（prompts/catalog tooltip 的
-> "借 limits 估算预算" 即指它）。
-
-两份交互式架构图是本项目的**核心架构资产**，与本文件互为正典：文字定语义，图定结构。
-
-| 文件 | 粒度 | 用途 |
+| 文件 | 粒度 | 状态与用途 |
 |---|---|---|
-| `architecture-simplify.html`（本地生成，不入库） | 模块级（~30 节点） | 快速理解与对外介绍；单列版式，窄窗口可用 |
-| [`architecture-full.html`](https://encyc.github.io/zen-agent/architecture-full.html) | 逐文件级（数量以生成物为准） | 架构设计与需求评审的工作底图；悬停任意节点可见该节点合并的文件清单与关键行为 |
-| `architecture-full-v2.html`（本地生成，不入库） | 同 full 的逐文件粒度（原生渲染） | 演示/评审用渲染版（Archify 生成：聚焦视图 + 源码行级证据，经 validate/deliver/check/browser-check 门禁）；v1 仍是逐文件 tooltip 索引 |
+| [`architecture-full.html`](https://encyc.github.io/zen-agent/architecture-full.html) | 逐文件级（2026-11-09 快照） | **SUPERSEDED**；页面带历史快照警告，不能作为设计/评审的现行基线 |
+| `architecture-simplify.html`（本地生成，不入库） | 模块级（~30 节点） | 历史生成物；如需使用应先按当前源码重建 |
+| `architecture-full-v2.html`（本地生成，不入库） | 同 full 的逐文件粒度（原生渲染） | 历史演示/评审渲染版；同样不是现行事实源 |
 
-三图均为独立 HTML（无构建、无外部依赖、跟随系统亮暗主题），悬停/聚焦节点显示细节。v2 与 v1 语义一致，少数连线（结果回填回边、persist→session、mcp→tools、工具描述块等）转为卡片与子标签说明；`retry` 并入 providers/registry 节点。
-
-**治理规则**（对人与 agent 同样生效）：
-
-1. **设计经图**：一切架构设计、需求设计、模块增删的讨论，先在图上定位影响面（涉及哪些节点与边），结论落回图——不允许"代码改了、图还是旧的"。
-2. **CHANGELOG 必写架构图小节**：每个版本的条目必须包含对本图的增（新节点/边）、删（移除的节点/边）、改（节点职责、分组、连线语义变化）说明，引用节点 id（图内 `data-node`）。
-3. **节点的 tooltip 是文件的索引**：full 版每个节点合并了若干实现文件；新增文件先归入既有节点，只有形成新的架构职责才升格为新节点。
-4. 边只表达**调用 / 数据流向**；"某模块被谁装配"这类静态事实写在节点 tooltip，不画线，避免 spaghetti。
+治理事实以门禁为准：`scripts/check_shape.py` 的结构预算与 `scripts/import_graph.py` 的运行时
+import graph 是当前唯一可执行证据。需要新图时按当前源码在本地生成，不要把历史快照当基线。
