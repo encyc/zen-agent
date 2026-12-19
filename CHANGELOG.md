@@ -3,9 +3,9 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased — 2026-12-18
+## Unreleased — 2026-12-19
 
-**架构评估后的五批 P1 加固：Provider 终态与上下文计量、压缩块提交一致性、MCP/辅助进程安全边界、ACP/Job 归属隔离，以及 Bot 触发器与委派控制面的多租户正确性。**
+**架构评估后的六批 P1 加固：Provider 终态与上下文计量、压缩块提交一致性、MCP/辅助进程安全边界、ACP/Job 归属隔离、Bot 触发器与委派控制面的多租户正确性，以及架构事实源与门禁收敛。**
 
 ### Added
 
@@ -26,7 +26,8 @@ matches the release tag; older history is in the repository tags and commits.
 
 - **MCP 默认权限收紧**：依赖服务端 `readOnlyHint` 自动放行的只读/plan 会话需要改为显式审批；这是安全修复，不是行为兼容保留。
 - **子进程环境去敏范围扩大**：以 `_TOKEN` / `_PASSPHRASE` 结尾的被继承环境变量会被剥离；自定义工具若依赖此类 token，应通过 `ZENAGENT_PASSTHROUGH_ENV` 或对应工具的 passthrough 显式放行。
-- **配置与架构文档**：新增 [架构评估](docs/reviews/2026-12-18-architecture-assessment.md) 及 Wave 1–4 实施计划；尚遗留的 P1（Bot 委派/预算/审批、桌面 Tauri 边界、架构治理事实源等）继续跟踪。
+- **架构治理与门禁**：现行架构叙事纳入 `zenagent/bot/`（七层依赖、模块表与文件索引），`docs/arch-gov` 与旧交互式架构图标记 SUPERSEDED；README、中文 README、file-map、RPC SDK 与 frontend-matrix 的命令数统一为 60；`check_shape` 对 `cx>30` 但未登记的函数直接判红并补齐 14 条既有债务登记；`check.sh` 安装 `[bot]` extra，CI 矩阵补 Python 3.12，tag/手工发布前重跑同一门禁。
+- **配置与架构文档**：新增 [架构评估](docs/reviews/2026-12-18-architecture-assessment.md) 及 Wave 1–6 实施计划；尚遗留的 P1（桌面 Tauri 边界、Bot 委派预算的原子预占/清理余项、Job/subagent 生命周期等）继续跟踪。
 
 ## v0.21.5 — 2026-12-15
 
