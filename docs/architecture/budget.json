@@ -27,13 +27,45 @@
     }
   },
   "functions": {
+    "tests/bot/test_streaming.py::test_three_condition_flush": {
+      "cx": 33,
+      "lines": 64
+    },
+    "tests/test_rpc_providers.py::test_providers_rpc_lifecycle": {
+      "cx": 31,
+      "lines": 140
+    },
+    "tests/test_wave3_parity.py::test_rpc_metrics_rewind_restore_and_commands_args": {
+      "cx": 37,
+      "lines": 79
+    },
     "zenagent/agent/loop.py::agent_loop": {
       "cx": 43,
       "lines": 272
     },
+    "zenagent/agent/tool_exec.py::execute_tool": {
+      "cx": 35,
+      "lines": 152
+    },
+    "zenagent/app/permissions.py::PermissionBroker.before_tool_call": {
+      "cx": 33,
+      "lines": 82
+    },
+    "zenagent/app/permissions.py::PermissionGate.assess": {
+      "cx": 41,
+      "lines": 135
+    },
+    "zenagent/app/shell_parse.py::_scan_tokens": {
+      "cx": 59,
+      "lines": 151
+    },
     "zenagent/cli/main.py::main": {
       "cx": 33,
       "lines": 120
+    },
+    "zenagent/cli/main.py::run_headless": {
+      "cx": 38,
+      "lines": 181
     },
     "zenagent/cli/render.py::render_command_result": {
       "cx": 7,
@@ -46,6 +78,10 @@
     "zenagent/cli/rpc/host.py::RpcHost._handle_line": {
       "cx": 34,
       "lines": 99
+    },
+    "zenagent/cli/rpc/ops_providers.py::_handle_save": {
+      "cx": 39,
+      "lines": 140
     },
     "zenagent/cli/rpc/ops_session.py::SessionOps._session_op": {
       "cx": 73,
@@ -67,6 +103,10 @@
       "cx": 49,
       "lines": 206
     },
+    "zenagent/providers/google_generative_ai.py::_events_from_chunks": {
+      "cx": 33,
+      "lines": 96
+    },
     "zenagent/providers/openai_completions.py::_events_from_chunks": {
       "cx": 44,
       "lines": 221
@@ -74,6 +114,22 @@
     "zenagent/providers/openai_responses.py::_events_from_chunks": {
       "cx": 49,
       "lines": 135
+    },
+    "zenagent/subagent/store.py::_read_meta": {
+      "cx": 34,
+      "lines": 50
+    },
+    "zenagent/subagent/tools.py::build_subagent_tools": {
+      "cx": 73,
+      "lines": 403
+    },
+    "zenagent/subagent/tools.py::build_subagent_tools._execute_spawn": {
+      "cx": 57,
+      "lines": 298
+    },
+    "zenagent/tools/bash.py::_bash": {
+      "cx": 39,
+      "lines": 155
     },
     "zenagent/tools/web/query.py::format_query": {
       "cx": 31,
@@ -100,18 +156,32 @@
       "zenagent.cli.tui.app.ZenAgentApp": "闭包 80 公开方法/248 WMC：10 个 app_parts mixin 治好了文件长度，没治好对象宽度（spec 待决 1：判红还是放行，登记=棘轮约束）"
     },
     "functions": {
+      "tests/bot/test_streaming.py::test_three_condition_flush": "旧有 streaming 回归测试；P1-9 补登记，纳入函数棘轮",
+      "tests/test_rpc_providers.py::test_providers_rpc_lifecycle": "旧有 RPC provider 生命周期测试；P1-9 补登记，纳入函数棘轮",
+      "tests/test_wave3_parity.py::test_rpc_metrics_rewind_restore_and_commands_args": "旧有 RPC 指标/回退 parity 测试；P1-9 补登记，纳入函数棘轮",
       "zenagent/agent/loop.py::agent_loop": "核心循环；0.20.1 用量归因 usage_scope +2 cx/+7 行，手工放宽 41→43 / 265→272",
+      "zenagent/agent/tool_exec.py::execute_tool": "工具执行主路径，旧有超阈；P1-9 补登记，拆分另列后续",
+      "zenagent/app/permissions.py::PermissionBroker.before_tool_call": "权限 broker 主路径，旧有超阈；P1-9 补登记，拆分另列后续",
+      "zenagent/app/permissions.py::PermissionGate.assess": "权限 gate 判定主路径，旧有超阈；P1-9 补登记，拆分另列后续",
+      "zenagent/app/shell_parse.py::_scan_tokens": "shell tokenizer，旧有超阈；P1-9 补登记，拆分另列后续",
       "zenagent/cli/main.py::main": "CLI 分发 cx 57",
+      "zenagent/cli/main.py::run_headless": "headless 执行入口，旧有超阈；P1-9 补登记，拆分另列后续",
       "zenagent/cli/render.py::render_command_result": "渲染分发 cx 32",
       "zenagent/cli/repl.py::repl": "全仓最大函数：cx 132 / 599 行",
       "zenagent/cli/rpc/host.py::RpcHost._handle_line": "RPC 分发；0.20.1 host 级 usage_stats 分发 +3 cx/+7 行，手工放宽 31→34 / 92→99",
+      "zenagent/cli/rpc/ops_providers.py::_handle_save": "provider save RPC 分发，旧有超阈；P1-9 补登记，拆分另列后续",
       "zenagent/cli/rpc/ops_session.py::SessionOps._session_op": "会话 op 分发 cx 73",
       "zenagent/cli/rpc/server.py::RpcServer._handle_line": "RPC 分发 cx 55",
       "zenagent/cli/tui/widgets/tool_card.py::ToolCard._family_detail": "TUI 渲染 cx 63",
       "zenagent/config.py::_load_config_file": "配置加载 cx 31",
       "zenagent/providers/anthropic_messages.py::_events_from_chunks": "流式事件归一 cx 49",
+      "zenagent/providers/google_generative_ai.py::_events_from_chunks": "Google 流式事件归一，旧有超阈；P1-9 补登记，拆分另列后续",
       "zenagent/providers/openai_completions.py::_events_from_chunks": "流式事件归一 cx 44",
       "zenagent/providers/openai_responses.py::_events_from_chunks": "流式事件归一 cx 49",
+      "zenagent/subagent/store.py::_read_meta": "subagent 元数据读取，旧有超阈；P1-9 补登记，拆分另列后续",
+      "zenagent/subagent/tools.py::build_subagent_tools": "子代理工具构造主路径，旧有超阈；P1-9 补登记，拆分另列后续",
+      "zenagent/subagent/tools.py::build_subagent_tools._execute_spawn": "子代理 spawn 执行路径，旧有超阈；P1-9 补登记，拆分另列后续",
+      "zenagent/tools/bash.py::_bash": "bash 工具主路径，旧有超阈；P1-9 补登记，拆分另列后续",
       "zenagent/tools/web/query.py::format_query": "查询拼装 cx 31"
     },
     "exports": {

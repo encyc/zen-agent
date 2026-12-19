@@ -88,6 +88,9 @@ CLASS_THRESHOLDS = {"public": 40, "attrs": 40, "wmc": 250}
 #: A TS file may carry this many exports before it must be registered.
 EXPORT_CAP = 25
 
+#: A Python function over this cyclomatic complexity must be registered.
+FUNCTION_CX_THRESHOLD = 30
+
 #: Catalog rules, moved verbatim from the deleted LOC gate.
 CATALOG_CAP = 800
 CATALOG_MIN_ENTRIES = 50
@@ -587,6 +590,13 @@ def _check_functions(budget: dict, measured: dict[str, FunctionMetric]) -> list[
                     f"functions {name}: {key} recorded at {cap} but is {have}: "
                     "re-record with --update"
                 )
+    for name, metrics in sorted(measured.items()):
+        if metrics.cx > FUNCTION_CX_THRESHOLD and name not in entries:
+            out.append(
+                f"functions {name}: cx {metrics.cx} over the registration "
+                f"threshold and not registered (add it to budget.json "
+                "functions with a reason in _notes)"
+            )
     return out
 
 
@@ -760,7 +770,7 @@ def report(root: Path | None = None) -> str:
                 )
             )
     for name, metrics in sorted(measure_python_functions(root).items()):
-        if metrics.cx > 30:
+        if metrics.cx > FUNCTION_CX_THRESHOLD:
             lines.append(
                 f"functions {name} " + json.dumps({"cx": metrics.cx, "lines": metrics.lines})
             )

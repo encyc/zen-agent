@@ -147,7 +147,9 @@ def test_wide_wmc_dispatch_class_registered_at_measured_passes(tmp_path):
         + "    def stop(self):\n        pass\n"
     )
     write_budget(
-        tmp_path, classes={"zenagent.host.Host": {"public": 2, "attrs": 0, "wmc": 260}}
+        tmp_path,
+        classes={"zenagent.host.Host": {"public": 2, "attrs": 0, "wmc": 260}},
+        functions={"zenagent/host.py::Host.serve": {"cx": 260, "lines": 522}},
     )
     result = run_gate(tmp_path)
     assert result.returncode == 0, result.stdout
@@ -200,14 +202,21 @@ def test_stray_top_level_budget_keys_are_reported(tmp_path):
     assert 'stray top-level key "zenagent"' in result.stdout
 
 
-def test_new_giant_function_passes_ratchet_only_intended(tmp_path):
+def test_new_giant_function_requires_registration_end_to_end(tmp_path):
     body = "def f(a):\n" + "".join(
         f"    if a == {i}:\n        return {i}\n" for i in range(40)
     )
     (tmp_path / "zenagent").mkdir()
     (tmp_path / "zenagent" / "big.py").write_text(body)
     result = run_gate(tmp_path)
-    assert result.returncode == 0, result.stdout
+    assert result.returncode == 1, result.stdout
+    assert "zenagent/big.py::f" in result.stdout
+    assert "not registered" in result.stdout
+    write_budget(
+        tmp_path,
+        functions={"zenagent/big.py::f": {"cx": 40, "lines": 81}},
+    )
+    assert run_gate(tmp_path).returncode == 0, result.stdout
 
 
 # ---------------------------------------------------------------- --update ----

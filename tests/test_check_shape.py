@@ -336,14 +336,26 @@ def test_function_growth_fails_on_cx_and_lines(tmp_path):
     assert any("zenagent/f.py::f: lines 4 > 2" in v for v in out)
 
 
-def test_new_giant_function_is_not_gated_ratchet_only(tmp_path):
-    """The functions ruler is a ratchet on registered debt (spec §1b): a new
-    cx-100 function gets no entry and no red light — pinning that this is
-    intentional, not a hole someone forgot to close."""
+def test_new_giant_function_requires_registration(tmp_path):
     body = "def f(a):\n" + "".join(
         f"    if a == {i}:\n        return {i}\n" for i in range(40)
     )
     _pkg_file(tmp_path, "big.py", body)
+    measured = measure_python_functions(tmp_path)["zenagent/big.py::f"]
+    assert measured.cx > 30
+    out = check(tmp_path)
+    assert any(
+        "zenagent/big.py::f" in violation
+        and "not registered" in violation
+        and f"cx {measured.cx}" in violation
+        for violation in out
+    )
+    _budget(
+        tmp_path,
+        functions={
+            "zenagent/big.py::f": {"cx": measured.cx, "lines": measured.lines}
+        },
+    )
     assert check(tmp_path) == []
 
 
