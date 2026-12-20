@@ -300,6 +300,10 @@ async def test_crashing_adapter_and_bot_turn_emit_events_without_crashing_host(
         await asyncio.sleep(0.15)
         assert any(e.get("kind") == "bot_error" for e in events)
         assert host.status_dict()["running"] is True
+        assert host._store is not None
+        audits = host._store.query_audit_logs(event_type="turn.failed", limit=10)
+        assert len(audits) >= 1
+        assert audits[0].bot_id == "crash-bot"
     finally:
         await host.stop()
 
@@ -564,3 +568,103 @@ async def test_import_scan_and_apply_through_bot_dispatch(tmp_path: Path) -> Non
     assert applied["count"] == 1
     listed = await _call(fake_rpc, {"type": "bot", "id": "i3", "op": "bots.list"})
     assert len(listed["bots"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_wrap_turn_runner_wraps_default_and_reraises(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import zenagent.cli.rpc.bot_host as bot_host_mod
+
+    async def _failing_default(ctx: TurnContext) -> None:
+        raise RuntimeError("default runner boom")
+
+    monkeypatch.setattr(bot_host_mod, "_default_turn_runner", _failing_default)
+
+    events: list[dict[str, Any]] = []
+    host = InProcessBotHost(
+        events.append,
+        bots_dir=tmp_path / "bots",
+        data_dir=tmp_path / "bot-data",
+    )
+    wrapped = host._wrap_turn_runner()
+    assert wrapped is not None
+
+    fake_ctx = type(
+        "_Ctx",
+        (),
+        {
+            "spec": _make_spec("def-bot"),
+            "trace_id": "t-def",
+            "session_key": "s-def",
+        },
+    )()
+    with pytest.raises(RuntimeError, match="default runner boom"):
+        await wrapped(fake_ctx)  # type: ignore[arg-type]
+
+    assert any(
+        e.get("kind") == "bot_error"
+        and e.get("bot_id") == "def-bot"
+        and "default runner boom" in e.get("error", "")
+        for e in events
+    )
+
+
+@pytest.mark.asyncio
+async def test_cancel_during_gateway_start_cleans_up_resources(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import zenagent.cli.rpc.bot_host as bot_host_mod
+
+    bots_dir = tmp_path / "bots"
+    data_dir = tmp_path / "bot-data"
+    bots_dir.mkdir()
+    save_bot_spec(_make_spec("slow-bot", enabled=True), bots_dir)
+
+    entered = asyncio.Event()
+    cp_stopped = False
+    store_closed = False
+
+    orig_cp_stop = LocalControlPlane.stop
+    orig_store_close = BotStore.close
+
+    async def _tracked_cp_stop(self: LocalControlPlane) -> None:
+        nonlocal cp_stopped
+        cp_stopped = True
+        await orig_cp_stop(self)
+
+    def _tracked_store_close(self: BotStore) -> None:
+        nonlocal store_closed
+        store_closed = True
+        orig_store_close(self)
+
+    async def _hanging_gw_start(self: Any) -> None:
+        entered.set()
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(LocalControlPlane, "stop", _tracked_cp_stop)
+    monkeypatch.setattr(BotStore, "close", _tracked_store_close)
+    monkeypatch.setattr(bot_host_mod.BotGateway, "start", _hanging_gw_start)
+
+    with _short_socket_dir() as sock_dir:
+        host = InProcessBotHost(
+            lambda _: None,
+            bots_dir=bots_dir,
+            data_dir=data_dir,
+            socket_path=sock_dir / "control.sock",
+        )
+        task = asyncio.create_task(host.auto_start_if_configured())
+        await entered.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert cp_stopped is True
+        assert store_closed is True
+        assert host.mode == "idle"
+        assert host._gateway is None
+        assert host._store is None
+        assert host._control_plane is None
+

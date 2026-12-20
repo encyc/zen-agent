@@ -33,7 +33,13 @@ from zenagent.bot.channels import (
     create_channel_adapter,
     room_message_to_dict,
 )
-from zenagent.bot.gateway import BotGateway, SlotFactory, TurnContext, TurnRunner
+from zenagent.bot.gateway import (
+    BotGateway,
+    SlotFactory,
+    TurnContext,
+    TurnRunner,
+    _default_turn_runner,
+)
 from zenagent.bot.importer import BotDraft, apply_bot_drafts, scan_directory_for_bots
 from zenagent.bot.protocol import (
     ChannelCapabilities,
@@ -443,17 +449,15 @@ class InProcessBotHost:
                 detail=detail,
             )
 
-    def _wrap_turn_runner(self) -> TurnRunner | None:
-        inner = self._turn_runner
-        if inner is None:
-            return None
+    def _wrap_turn_runner(self) -> TurnRunner:
+        inner = self._turn_runner if self._turn_runner is not None else _default_turn_runner
 
         async def _supervised(ctx: TurnContext) -> None:
             try:
                 await inner(ctx)
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:  # noqa: BLE001 - isolate bot turn error
+            except Exception as exc:
                 self._emit(
                     "bot_error",
                     bot_id=ctx.spec.metadata.id,
@@ -461,6 +465,7 @@ class InProcessBotHost:
                     session_key=ctx.session_key,
                     error=str(exc),
                 )
+                raise
 
         return _supervised
 
@@ -567,6 +572,8 @@ class InProcessBotHost:
             except Exception as exc:  # noqa: BLE001
                 self._last_error = str(exc)
                 self._mode = "error"
+                with contextlib.suppress(Exception):
+                    await gateway.stop(grace_sec=0.0)
                 if control_plane_started and control_plane is not None:
                     with contextlib.suppress(Exception):
                         await control_plane.stop()
@@ -577,6 +584,16 @@ class InProcessBotHost:
                     error=f"failed to start in-process BotGateway: {exc}",
                 )
                 return self.status_dict()
+            except BaseException:
+                self._mode = "idle"
+                with contextlib.suppress(Exception):
+                    await gateway.stop(grace_sec=0.0)
+                if control_plane_started and control_plane is not None:
+                    with contextlib.suppress(Exception):
+                        await control_plane.stop()
+                with contextlib.suppress(Exception):
+                    store.close()
+                raise
 
             self._store = store
             self._gateway = gateway
