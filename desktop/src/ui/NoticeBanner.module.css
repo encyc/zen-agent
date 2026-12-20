@@ -16,7 +16,7 @@
   backdrop-filter: var(--ds-glass-blur);
   box-shadow: var(--ds-shadow-raised), var(--ds-rim);
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   pointer-events: auto;
   transform: translateY(0);
   transition:
@@ -36,7 +36,7 @@
   background: var(--dsw-alias-interactive-bg-hover-danger);
   box-shadow:
     var(--ds-shadow-raised),
-    inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-error-primary) 28%, transparent);
+    inset 0 0 0 1px color-mix(in oklab, var(--dsw-alias-state-error-primary) 28%, transparent);
   color: var(--dsw-alias-state-error-primary);
 }
 

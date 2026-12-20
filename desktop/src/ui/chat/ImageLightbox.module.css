@@ -29,7 +29,7 @@
   max-height: 100%;
   object-fit: contain;
   border-radius: var(--ds-radius-card);
-  box-shadow: var(--dsw-elevation-prominent);
+  box-shadow: var(--ds-shadow-canvas);
   user-select: none;
   -webkit-user-drag: none;
 }

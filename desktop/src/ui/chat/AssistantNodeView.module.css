@@ -30,7 +30,7 @@
   border-radius: var(--ds-radius-control);
   background: none;
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-tight);
   cursor: pointer;
   text-align: left;
@@ -85,14 +85,14 @@
   height: 18px;
   border-radius: var(--ds-radius-small);
   color: var(--zen-op-think);
-  background: color-mix(in srgb, var(--zen-op-think) 13%, transparent);
+  background: color-mix(in oklab, var(--zen-op-think) 13%, transparent);
 }
 
 .thinkingBody {
   margin: var(--ds-space-2) 0 var(--ds-space-4) var(--ds-space-8);
   padding: var(--ds-space-7) var(--ds-space-12);
   border: 1px solid var(--ds-hairline);
-  border-left: 2px solid color-mix(in srgb, var(--zen-op-think) 45%, transparent);
+  border-left: 2px solid color-mix(in oklab, var(--zen-op-think) 45%, transparent);
   border-radius: 0 var(--ds-radius-control) var(--ds-radius-control) 0;
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-tertiary);
@@ -173,6 +173,20 @@
   margin-bottom: 0;
 }
 
+/* The measure. Prose stops at a reading width; a code block, a table or an
+ * image is not prose and keeps the whole column, because its width belongs to
+ * the content. The token is a ceiling, so a column dragged narrower wins. */
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote {
+  max-width: min(100%, var(--ds-chat-prose-width));
+}
+
+.markdown p:has(> img:only-child) {
+  max-width: none;
+}
+
 .markdown ul,
 .markdown ol {
   margin: 0 0 var(--ds-space-8);
@@ -197,7 +211,7 @@
   background: var(--dsw-alias-markdown-code-block);
   box-shadow:
     var(--ds-rim),
-    inset 0 1px 0 color-mix(in srgb, var(--ds-light) 8%, transparent);
+    inset 0 1px 0 color-mix(in oklab, var(--ds-light) 8%, transparent);
   overflow-x: auto;
 }
 
@@ -217,7 +231,7 @@
   background: var(--dsw-alias-markdown-code-block);
   box-shadow:
     var(--ds-rim),
-    inset 0 1px 0 color-mix(in srgb, var(--ds-light) 8%, transparent);
+    inset 0 1px 0 color-mix(in oklab, var(--ds-light) 8%, transparent);
   overflow: hidden;
 }
 
@@ -234,7 +248,7 @@
   justify-content: space-between;
   height: 28px;
   padding: 0 var(--ds-space-6) 0 var(--ds-space-12);
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 3%, transparent);
   box-shadow: inset 0 -1px 0 var(--ds-hairline);
 }
 
@@ -253,7 +267,7 @@
   border-radius: var(--ds-radius-micro);
   background: none;
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-tight);
   cursor: pointer;
   opacity: 0;

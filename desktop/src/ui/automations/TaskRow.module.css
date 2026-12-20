@@ -94,12 +94,12 @@
 }
 
 .tag[data-tone='live'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 45%, transparent);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-success-primary) 45%, transparent);
   color: var(--dsw-alias-state-success-primary);
 }
 
 .tag[data-tone='failed'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-error-primary) 45%, transparent);
   color: var(--dsw-alias-state-error-primary);
 }
 
@@ -117,7 +117,7 @@
   display: flex;
   align-items: center;
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
   font-variant-numeric: tabular-nums;
 }
@@ -145,7 +145,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--dsw-alias-state-error-primary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -200,7 +200,7 @@
   padding: 0 var(--ds-space-11);
   border-radius: var(--ds-radius-full);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   white-space: nowrap;
   cursor: pointer;
@@ -209,14 +209,13 @@
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
     border-color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .quick:active:not(:disabled),
 .dangerButton:active:not(:disabled),
 .ghostButton:active:not(:disabled) {
-  transform: translateY(1px) scale(0.96);
+  transform: scale(0.96);
 }
 
 .quick {
@@ -241,19 +240,15 @@
   border: 0;
   background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-primary-foreground);
-  box-shadow: var(--ds-shadow-button);
   font-weight: 600;
 }
 
 .quickPrimary:hover:not(:disabled) {
   background: var(--dsw-alias-button-info-hover);
-  box-shadow: var(--ds-shadow-button-hover);
-  transform: translateY(-1px);
 }
 
 .quickPrimary:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-button-press);
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.97);
 }
 
 .confirm {
@@ -264,7 +259,7 @@
 
 .confirmText {
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   white-space: nowrap;
 }
 

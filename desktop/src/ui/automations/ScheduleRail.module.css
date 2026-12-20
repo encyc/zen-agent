@@ -26,7 +26,7 @@
 
 .tz {
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   font-variant-numeric: tabular-nums;
 }
 
@@ -57,7 +57,7 @@
   position: absolute;
   top: var(--ds-space-36);
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-11);
   font-variant-numeric: tabular-nums;
   transform: translateX(-50%);
   white-space: nowrap;
@@ -125,7 +125,7 @@
   background: var(--ds-surface-raised);
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition:

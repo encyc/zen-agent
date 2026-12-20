@@ -127,6 +127,12 @@ const PALETTES: {
     light: { bg: '#e1e2e7', line: '#3760bf', lineSoft: '#9aa2c6', accent: '#2e7de9', edge: 'rgba(54,89,169,0.24)' },
     dark: { bg: '#1a1b26', line: '#c0caf5', lineSoft: '#6b74a3', accent: '#7aa2f7', edge: 'rgba(169,177,214,0.2)' },
   },
+  {
+    value: 'linear',
+    labelKey: 'theme.linear',
+    light: { bg: '#ffffff', line: '#282a30', lineSoft: '#6d7178', accent: '#5e6ad2', edge: 'rgba(40,42,48,0.18)' },
+    dark: { bg: '#0f1011', line: '#f7f8f8', lineSoft: '#80848c', accent: '#6e79d6', edge: 'rgba(255,255,255,0.15)' },
+  },
 ]
 
 function resolvesToDark(mode: ThemeMode, systemDark: boolean): boolean {

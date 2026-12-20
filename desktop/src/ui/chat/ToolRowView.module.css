@@ -88,16 +88,16 @@
 
 .root[data-family] .leading {
   color: var(--tool-op);
-  background: color-mix(in srgb, var(--tool-op) 13%, transparent);
+  background: color-mix(in oklab, var(--tool-op) 13%, transparent);
 }
 
 .root[data-family][data-state='running'] .leading {
-  background: color-mix(in srgb, var(--tool-op) 24%, transparent);
+  background: color-mix(in oklab, var(--tool-op) 24%, transparent);
 }
 
 .root[data-state='error'] .leading {
   color: var(--dsw-alias-state-error-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 13%, transparent);
+  background: color-mix(in oklab, var(--dsw-alias-state-error-primary) 13%, transparent);
 }
 
 .title {
@@ -113,7 +113,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--ds-font-family-code);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -221,7 +221,7 @@
 }
 
 .imageNote {
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
 }
@@ -263,7 +263,7 @@
 }
 
 .ioLabel {
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-compact);
   font-weight: 600;
   letter-spacing: 0.02em;

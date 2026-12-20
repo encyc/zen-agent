@@ -27,7 +27,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -117,7 +117,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -187,7 +187,7 @@
   padding: var(--ds-space-8);
   border-radius: var(--ds-radius-small);
   background: var(--ds-surface-2);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 140px;
@@ -209,7 +209,7 @@
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 

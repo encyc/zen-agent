@@ -12,7 +12,7 @@
 
 .kind {
   padding: var(--ds-space-4) var(--ds-space-10);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   border: 1px solid transparent;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -34,7 +34,7 @@
 
 .input {
   padding: var(--ds-space-5) var(--ds-space-10);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
@@ -48,7 +48,7 @@
 
 .day {
   padding: var(--ds-space-4) var(--ds-space-7);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   border: 1px solid transparent;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -66,7 +66,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-8);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
   color: var(--dsw-alias-label-secondary);
 }

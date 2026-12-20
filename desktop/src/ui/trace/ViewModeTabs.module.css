@@ -27,13 +27,12 @@
   background: none;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   font-weight: 500;
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-fast) var(--ds-ease-out);
+    color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .tab:hover {
@@ -44,7 +43,7 @@
 .tab[data-active] {
   color: var(--dsw-alias-label-primary);
   background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
+  box-shadow: var(--ds-rim);
 }
 
 .tab[data-active] svg {
@@ -53,7 +52,7 @@
 
 .tab:focus-visible {
   outline: 2px solid
-    color-mix(in srgb, var(--dsw-alias-state-business-primary) 70%, transparent);
+    color-mix(in oklab, var(--dsw-alias-state-business-primary) 70%, transparent);
   outline-offset: 1px;
 }
 

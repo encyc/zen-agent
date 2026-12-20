@@ -148,23 +148,40 @@ node scripts/screenshots.mjs --only review
 ![The same session at night: ink glass, and a moon-glow rising under the panes](../assets/screenshots/desktop-dark.png)
 
 The desktop is one instrument lit from within. **Night is ink glass with a cool
-moon-glow rising through it; day is white paper with a low sun behind it.** Every
-surface is separated by emitted light — a rim that brightens toward the light
-source and a deep cast shadow — rather than by a border. Geometry moves on a
-spring; light fades slowly. The language is drawn after the theme-switch study
-in `docs/demo/theme-toggle.html`.
+moon-glow rising through it; day is white paper with a low sun behind it.** But
+light is a budget, not a wash: it is spent on what floats and on what is
+selected, and everything else is separated by a luminance step and a hairline.
+Four rules carry the idea.
 
-Four tokens carry the idea:
+- **Only what floats casts.** Elevation is a closed ladder of five depths —
+  `--ds-shadow-soft`, `-thumb`, `-raised`, `-canvas`, `-knob` — and a component
+  names a role, never a shadow. A button is flat, a selected row is a tint, and
+  a ring, a rule or a focus halo is drawn flat (`inset` or centred, no blur),
+  so it offsets no darkness.
+- **The spring is spent on geometry that settles.** A pane gliding in, a menu,
+  a switch thumb, the send key: these take `--ds-ease-spring`. A hover is a
+  colour change on `--ds-ease-out`. A transition may animate only `opacity`,
+  `transform` and colour — never a layout property, never `box-shadow`; a
+  shadow that fades is a pseudo-element whose opacity fades.
+- **The pill belongs to the lights.** A status dot, a chip, a switch track and
+  the send key are round. A button or a field takes `--ds-radius-control`, a
+  row `--ds-radius-small`, a card or a pane `--ds-radius-card`.
+- **Colour is mixed in one space, `oklab`.** Every derived colour is a
+  `color-mix(in oklab, …)`. Not the polar space a palette generator would
+  reach for: a near-neutral colour has no stable hue, so `oklch` carries
+  `none` for it and the mix renders at hue 0 — tried once on this palette, a
+  dark surface came out brown. OKLab is rectangular, so a neutral steps
+  through neutrals.
+
+Two tokens carry the light:
 
 | Token | Role |
 | --- | --- |
 | `--ds-light` | The climate's light (`sun-500` by day, `moon-500` at night). Every emissive surface reads it, so a flip re-lights the app instead of repainting it. A named palette brings its own. |
 | `--ds-shadow-ink` | What a cast shadow is mixed from: the climate's ink, never a fixed brown, so a cool palette is not left sitting in a warm shadow. `--ds-shadow-ambient` is that ink with the room's light in it. |
-| `--ds-rim-lit` | The edge: a top highlight, a lower glow of `--ds-light`, and a 1px ring. Replaces `border: 1px solid`. |
-| `--ds-shadow-canvas` / `--ds-shadow-knob` | The two depths: a floating pane, and a control that sits on one. |
 
 Everything else is mixed from the alias layer, so a named palette (VS Code,
-GitHub, Tokyo Night) replaces the light, the shadow ink and the aliases and the
+GitHub, Tokyo Night, Linear) replaces the light, the shadow ink and the aliases and the
 whole instrument is re-lit in its temperature rather than tinted over:
 `--ds-surface-window/canvas/raised/1…3`, `--ds-glass`, `--ds-bloom` and the
 `--ds-tint-*` washes. The house palette keeps its warmth in the light and the
@@ -172,17 +189,23 @@ ink — gold light, umber ink — and not in the paper, so the canvas stays whit
 and a palette that is not the house's own cannot be tinted by it. A component
 never names a colour; it names the role.
 
+Linear is the first palette written here rather than ported from another
+product's stylesheet: an indigo accent (`#5e6ad2`) on paper-white and
+near-black neutrals, a primary button in the ink itself, and the accent spent
+on links, focus and selection. Its label ladder is authored to the house
+floor — every tier clears 4.5:1 on the canvas and on the sidebar rail — and
+`tests/labelContrast.test.ts` holds it there.
+
 Type is one family: Avenir Next for Latin over the platform CJK face, with a
 short ladder (11 micro · 12 metadata · 13 chrome · 14 body · 16 section ·
 28 page · 32 the conversation opener) on a unitless leading ladder. The code
-face stays separate.
-
-Buttons are keys cut from the same stock: a lit top lip, a cream
-wash at the underside (`--ds-btn-inner-light` inside the shadow tokens), and
-light pooling beneath. `--ds-shadow-button` has three states — rest, hover
-(glow spreads, key lifts 1px) and press (sinks into the shade on the spring) —
-so a component picks a state instead of writing a shadow. Icon buttons take the
-same physics plus a faint hover halo.
+face stays separate. Nothing is set below 11: a timestamp, a count or a key
+hint is 11, a description or a section label is 12, and anything the user
+clicks or reads as the name of a row is 13. A section label is a sentence
+("Working tree"), never tracked capitals. Prose keeps a measure — paragraphs,
+lists and quotes stop at `--ds-chat-prose-width` (600px) inside the 760px
+lane — while a code block, a table or an image keeps the whole lane, because
+its width belongs to the content.
 
 The one ornament is the pixel dial (`src/ui/PixelDial.tsx`): a 15 × 15 field of
 7px rounded cells that resolves into a moon at night and a sun by day. It marks
@@ -190,7 +213,6 @@ the boot and the sidebar brand; the theme flip scatters and reassembles its
 cells on the spring curve.
 
 ## Design tokens and the style guards
-
 
 `src/styles/tokens.css` is the single source of every design value: the static
 palette, the light/dark alias layer, elevation, and six ladders — radius,
@@ -201,20 +223,22 @@ rung; it never writes the number.
 | --- | --- | --- |
 | radius | `--ds-radius-micro…window`, `full`, plus the `knob`/`composer`/`bubble` intents | `var(--ds-radius-control)` |
 | spacing | `--ds-space-<px>` | `var(--ds-space-8)` |
-| type | `--ds-font-10…32` | `var(--ds-font-12)` |
+| type | `--ds-font-11…32` | `var(--ds-font-13)` |
 | leading | `--ds-leading-compact…loose` (unitless) | `var(--ds-leading-text)` |
 | motion | `--ds-motion-fast/normal/slow` (beats), `glide`/`calm` (geometry, light), two loop rungs; `--ds-ease-*` | `var(--ds-motion-fast)` |
-| stacking | `--ds-z-shell…modal` | `var(--ds-z-menu)` |
+| stacking | `--ds-z-behind…modal` | `var(--ds-z-menu)` |
 
-Five guards enforce this and run in CI (`desktop` job) before the build:
+Seven guards enforce this and run in CI (`desktop` job) before the build:
 
 ```bash
-pnpm lint:tokens   # no raw colour literal in a component stylesheet
-pnpm lint:motion   # no raw duration
-pnpm lint:radius   # no raw corner length
-pnpm lint:refs     # no var(--x) that no stylesheet defines
-pnpm lint:scales   # no raw px in spacing / font-size / line-height, no raw z-index
-pnpm lint          # hooks, a11y and un-awaited promises (eslint, warnings are errors)
+pnpm lint:tokens     # no raw colour literal in a component stylesheet
+pnpm lint:motion     # no raw duration; a transition animates only opacity, transform and colour
+pnpm lint:elevation  # a shadow layer with an offset or a blur is a ladder token (--ds-shadow-*)
+pnpm lint:radius     # no raw corner length
+pnpm lint:mix        # every color-mix names oklab
+pnpm lint:refs       # no var(--x) that no stylesheet defines
+pnpm lint:scales     # no raw px in spacing / font-size / line-height, no raw z-index
+pnpm lint            # hooks, a11y and un-awaited promises (eslint, warnings are errors)
 ```
 
 `lint:refs` matters most: CSS drops a declaration whose custom property is
@@ -223,6 +247,13 @@ surface. The runtime properties it cannot see in CSS (`--ds-font-scale`,
 `--ds-chat-content-width`, …) are discovered by scanning the TypeScript for
 `setProperty('--x', …)` and `'--x': …` style objects, so the allowlist cannot
 go stale.
+
+`lint:elevation` reads a `box-shadow` by its shape rather than by what it is
+for: a layer with a blur, or an offset that is not an inset rule, is elevation
+and has to be `var(--ds-shadow-<role>)`; a layer with no blur that is inset or
+centred is a flat ring or rule and may name any colour. `lint:mix` and
+`lint:elevation` carry no `BASELINE` — both are mechanical, so a violation is
+always a paste, never a decision.
 
 Every guard has a `BASELINE` list for values that are deliberate — a pictogram's
 8px "font", a code block's leading, a sub-pixel `clamp()` step. A baselined

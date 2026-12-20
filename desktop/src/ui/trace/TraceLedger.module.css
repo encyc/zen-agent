@@ -23,7 +23,7 @@
   border: 0;
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -37,5 +37,5 @@
   box-shadow: inset 0 1px 0 var(--ds-hairline);
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
 }

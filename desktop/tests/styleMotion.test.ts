@@ -1,12 +1,13 @@
 /** The motion guard's matcher: a raw duration or a bare easing in a component
  * stylesheet is reported, token-driven declarations pass, and a looping
  * animation may keep its timing keyword while its duration must still be a
- * token. */
+ * token. Two budgets ride along: a transition animates only what the
+ * compositor can move, and spends a spring only on geometry. */
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 // @ts-expect-error -- plain-node guard script, no type declarations
-import { scanMotionCss } from '../../scripts/check-style-motion.mjs'
+import { motionBudget, scanMotionCss } from '../../scripts/check-style-motion.mjs'
 
 const file = 'desktop/src/ui/a.module.css'
 
@@ -51,4 +52,65 @@ test('a multi-declaration block reports each bad line once, with its line number
       [4, 'animation'],
     ],
   )
+})
+
+test('a transition may animate opacity, geometry and colour', () => {
+  const ok = [
+    'opacity var(--ds-motion-fast) var(--ds-ease-out)',
+    'transform var(--ds-motion-fast) var(--ds-ease-out)',
+    'background-color var(--ds-motion-fast) var(--ds-ease-out)',
+    'border-inline-start-color var(--ds-motion-fast) var(--ds-ease-out)',
+    'color var(--ds-motion-fast) var(--ds-ease-out), background var(--ds-motion-fast) var(--ds-ease-out)',
+  ]
+  for (const value of ok) assert.deepEqual(motionBudget('transition', value), [], value)
+  assert.deepEqual(motionBudget('transition', 'none'), [])
+  assert.deepEqual(motionBudget('transition-property', 'opacity, transform'), [])
+  // The other longhands only time what `transition-property` named.
+  assert.deepEqual(motionBudget('transition-delay', 'var(--d, 0s)'), [])
+  assert.deepEqual(motionBudget('animation', 'spin var(--ds-motion-loop) linear infinite'), [])
+})
+
+test('a transition may not animate layout, a re-rasterise, or everything at once', () => {
+  for (const [value, reason] of [
+    ['box-shadow var(--ds-motion-slow) var(--ds-ease-out)', 'box-shadow is not composable'],
+    ['width var(--ds-motion-glide) var(--ds-ease-out)', 'width is not composable'],
+    ['margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft)', 'margin-left is not composable'],
+    ['filter var(--ds-motion-fast) var(--ds-ease-out)', 'filter is not composable'],
+    ['border-radius var(--ds-motion-fast) var(--ds-ease-out)', 'border-radius is not composable'],
+    ['all var(--ds-motion-fast) var(--ds-ease-out)', 'transition: all'],
+  ] as const) {
+    assert.deepEqual(motionBudget('transition', value), [reason], value)
+  }
+})
+
+test('a spring is spent only on geometry that settles', () => {
+  assert.deepEqual(motionBudget('transition', 'transform var(--ds-motion-slow) var(--ds-ease-spring-soft)'), [])
+  assert.deepEqual(motionBudget('transition', 'translate var(--ds-motion-slow) var(--ds-ease-spring)'), [])
+  // A layout property is still off the compositor, spring or not: the pane
+  // glide is the one exception, and it sits in the guard's baseline.
+  assert.deepEqual(
+    motionBudget('transition', 'background-color var(--ds-motion-fast) var(--ds-ease-spring-soft)'),
+    ['a spring on background-color'],
+  )
+  assert.deepEqual(
+    motionBudget('transition', 'opacity var(--ds-motion-fast) var(--ds-ease-spring)'),
+    ['a spring on opacity'],
+  )
+})
+
+test('a broken budget is reported like a raw value, carries its reason, and can be baselined', () => {
+  const css = '.a {\n  transition: box-shadow var(--ds-motion-slow) var(--ds-ease-out);\n}'
+  const found = scanMotionCss(css, { file }).violations
+  assert.equal(found.length, 1)
+  assert.deepEqual(found[0].budget, ['box-shadow is not composable'])
+
+  const entry = {
+    file,
+    line: 2,
+    value: 'box-shadow var(--ds-motion-slow) var(--ds-ease-out)',
+    reason: 'a decision',
+  }
+  const kept = scanMotionCss(css, { file, baseline: [entry] })
+  assert.deepEqual(kept.violations, [])
+  assert.equal(kept.stale.length, 0)
 })

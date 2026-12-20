@@ -13,10 +13,8 @@
   height: 30px;
   padding: 0 var(--ds-space-8) 0 var(--ds-space-4);
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .toggle {
@@ -60,7 +58,7 @@
   border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-11);
   font-variant-numeric: tabular-nums;
   line-height: var(--ds-leading-loose);
   text-align: center;
@@ -84,8 +82,7 @@
   text-align: left;
   cursor: pointer;
   transition:
-    background-color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-fast) var(--ds-ease-out);
+    background-color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .row:hover {
@@ -168,7 +165,7 @@
   border-radius: var(--ds-radius-micro);
   background: color-mix(in oklab, var(--dsw-static-blue-500) 12%, transparent);
   color: var(--dsw-static-blue-500);
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-11);
   font-weight: 500;
   line-height: var(--ds-leading-loose);
   text-overflow: ellipsis;
@@ -190,7 +187,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -209,7 +206,7 @@
   flex: none;
   color: var(--dsw-alias-label-secondary);
   font-family: var(--ds-font-family-code);
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-11);
 }
 
 .author {

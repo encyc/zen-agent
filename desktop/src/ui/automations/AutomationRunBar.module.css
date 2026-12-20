@@ -24,7 +24,7 @@
 .open {
   margin-left: auto;
   padding: var(--ds-space-3) var(--ds-space-8);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   border: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
@@ -32,8 +32,8 @@
 
 .stop {
   padding: var(--ds-space-4) var(--ds-space-10);
-  font-size: var(--ds-font-11);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);
+  font-size: var(--ds-font-13);
+  border: 1px solid color-mix(in oklab, var(--dsw-alias-state-error-primary) 45%, transparent);
   border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-state-error-primary);

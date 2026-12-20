@@ -48,7 +48,6 @@
   /* 22px matches the composer's inner text inset, so prose and prompt share
      one left edge with the textarea above the fold. */
   padding: var(--ds-space-20) var(--ds-space-22) calc(var(--composer-dock-height, 168px) + var(--ds-space-16));
-  transition: width var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 
 .flow > * {
@@ -63,11 +62,11 @@
 .earlier {
   padding: var(--ds-space-4) var(--ds-space-12);
   border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-tight);
   cursor: pointer;
   transition:
@@ -102,7 +101,7 @@
   height: 32px;
   padding: 0;
   border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
   box-shadow: var(--ds-shadow-raised);
   color: var(--dsw-alias-label-secondary);

@@ -22,7 +22,9 @@ done
 echo "==> desktop style guards"
 pnpm --dir "$DESKTOP_DIR" lint:tokens
 pnpm --dir "$DESKTOP_DIR" lint:motion
+pnpm --dir "$DESKTOP_DIR" lint:elevation
 pnpm --dir "$DESKTOP_DIR" lint:radius
+pnpm --dir "$DESKTOP_DIR" lint:mix
 pnpm --dir "$DESKTOP_DIR" lint:refs
 pnpm --dir "$DESKTOP_DIR" lint:scales
 

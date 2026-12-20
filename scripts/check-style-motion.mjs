@@ -19,6 +19,21 @@
  *  - the palette stylesheets (`styles/tokens.css`, `themes.css`, `base.css`),
  *    which own the ladder itself and must write literals.
  *
+ * Two budgets say what may move at all, beyond "use the ladder":
+ *
+ *  composable  a transition may animate opacity, a transform, and colour.
+ *              Anything else is layout (width, margin, grid tracks) or a
+ *              re-rasterise per frame (box-shadow, filter, border-radius):
+ *              the compositor cannot move it, and on a blurred surface the
+ *              dropped frames show. A pane gliding open is geometry arriving
+ *              and is the one deliberate exception — it sits in BASELINE with
+ *              its reason.
+ *  spring      the overshoot curves (--ds-ease-spring*) are for geometry that
+ *              settles: a pane landing, a switch locking, a dial reassembling.
+ *              On a colour or an opacity there is nothing to overshoot into,
+ *              and on a hover the overshoot announces a state that did not
+ *              change.
+ *
  * Known violations go into `BASELINE` pinned to file/line/value with a reason,
  * printed as skipped on every run; an entry that stops matching fails the run so
  * the list cannot rot — the same contract as the colour guard.
@@ -37,7 +52,78 @@ export const SCAN_ROOT = join(REPO_ROOT, 'desktop', 'src')
 export const EXEMPT_FILES = new Set(['tokens.css', 'themes.css', 'base.css'])
 
 /** Known violations accepted for now, each with the decision it answers to. */
-export const BASELINE = []
+export const BASELINE = [
+  {
+    file: 'desktop/src/ui/AppFrame.module.css',
+    line: 21,
+    value: 'grid-template-columns var(--ds-motion-glide) var(--ds-ease-settle), background-color var(--ds-motion-calm) var(--ds-ease-out)',
+    reason:
+      'the pane glide: the column tracks hand width to each other as a panel opens. Layout on purpose, and the one place the shell animates geometry it owns',
+  },
+  {
+    file: 'desktop/src/ui/AppFrame.module.css',
+    line: 86,
+    value: 'background-color var(--ds-motion-calm) var(--ds-ease-out), margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft)',
+    reason:
+      'rides the pane glide: the pane edge follows the column track it sits in',
+  },
+  {
+    file: 'desktop/src/ui/AppFrame.module.css',
+    line: 116,
+    value: 'margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft)',
+    reason:
+      'rides the pane glide: the pane edge follows the column track it sits in',
+  },
+  {
+    file: 'desktop/src/ui/ConversationTopbar.module.css',
+    line: 20,
+    value: 'width var(--ds-motion-glide) var(--ds-ease-spring-soft)',
+    reason:
+      'the topbar slot tracks the sidebar glide; it has to follow the track it sits over',
+  },
+  {
+    file: 'desktop/src/ui/ask/AskCard.module.css',
+    line: 33,
+    value: 'padding-block-end var(--ds-transition-duration) var(--ds-ease-in-out)',
+    reason:
+      'an option group unfolding to its content height',
+  },
+  {
+    file: 'desktop/src/ui/ask/AskCard.module.css',
+    line: 96,
+    value: 'grid-template-rows var(--ds-transition-duration) var(--ds-ease-in-out)',
+    reason:
+      'an option group unfolding: grid-template-rows 0fr to 1fr is the only way to animate to an auto height',
+  },
+  {
+    file: 'desktop/src/ui/ask/AskCard.module.css',
+    line: 102,
+    value: 'grid-template-rows var(--ds-transition-duration) var(--ds-ease-in-out), visibility 0s var(--ds-transition-duration)',
+    reason:
+      'an option group unfolding: grid-template-rows 0fr to 1fr is the only way to animate to an auto height; visibility is switched at the end of the fold so the hidden options stop taking focus',
+  },
+  {
+    file: 'desktop/src/ui/chat/RetryRow.module.css',
+    line: 98,
+    value: 'grid-template-rows var(--ds-motion) var(--ds-ease-out), padding-bottom var(--ds-motion) var(--ds-ease-out), opacity var(--ds-motion) var(--ds-ease-out)',
+    reason:
+      'a retried turn unfolding to its content height',
+  },
+  {
+    file: 'desktop/src/ui/composer/Docks.module.css',
+    line: 133,
+    value: 'grid-template-rows var(--ds-transition-duration) var(--ds-ease-in-out), opacity var(--ds-transition-duration-fast) var(--ds-ease-in-out), transform var(--ds-transition-duration) var(--ds-ease-in-out)',
+    reason:
+      'a dock section unfolding to its content height',
+  },
+  {
+    file: 'desktop/src/ui/composer/Docks.module.css',
+    line: 473,
+    value: 'stroke-dashoffset var(--ds-transition-duration) var(--ds-ease-in-out)',
+    reason:
+      'a progress arc drawing itself: SVG paint, with no transform equivalent',
+  },
+]
 
 /** A duration literal: `120ms`, `1.1s`, `.5s`. */
 const RAW_TIME = /(?:^|[\s,(])(?:\d*\.)?\d+m?s\b/i
@@ -89,6 +175,75 @@ function normalizePath(file) {
   return file.split(sep).join('/')
 }
 
+/** What a transition may animate without leaving the compositor's fast path:
+ * opacity, geometry, and colour. */
+const COMPOSABLE = new Set([
+  'opacity',
+  'transform',
+  'translate',
+  'rotate',
+  'scale',
+  'color',
+  'background',
+  'background-color',
+  'border-color',
+  'outline-color',
+  'fill',
+  'stroke',
+  'caret-color',
+  'text-decoration-color',
+])
+const EDGE_COLOUR = /^border-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?-color$/
+/** Geometry: the only properties a spring may settle. */
+const GEOMETRY =
+  /^(?:transform|translate|rotate|scale|width|height|margin(?:-[\w]+)?|grid-template-columns|flex-basis)$/
+
+/** Split a transition on the commas that are not inside a function. */
+function splitSegments(value) {
+  const segments = []
+  let depth = 0
+  let current = ''
+  for (const char of value) {
+    if (char === '(') depth += 1
+    if (char === ')') depth -= 1
+    if (char === ',' && depth === 0) {
+      segments.push(current)
+      current = ''
+      continue
+    }
+    current += char
+  }
+  segments.push(current)
+  return segments.map((segment) => segment.trim().replace(/\s+/g, ' ')).filter(Boolean)
+}
+
+/**
+ * The two budgets a transition has to keep: it animates only what the
+ * compositor can move, and spends a spring only on geometry.
+ * @returns {string[]} one entry per broken rule, empty when the transition is within budget
+ */
+export function motionBudget(property, value) {
+  // `transition` and `transition-property` name what moves; the other
+  // longhands only time it.
+  if (property !== 'transition' && property !== 'transition-property') return []
+  if (value.trim() === 'none') return []
+  const reasons = []
+  for (const segment of splitSegments(value)) {
+    const [name = '', ...timing] = segment.split(' ')
+    if (name === 'all') {
+      reasons.push('transition: all')
+      continue
+    }
+    if (!COMPOSABLE.has(name) && !EDGE_COLOUR.test(name)) {
+      reasons.push(`${name} is not composable`)
+    }
+    if (timing.some((part) => part.includes('--ds-ease-spring')) && !GEOMETRY.test(name)) {
+      reasons.push(`a spring on ${name}`)
+    }
+  }
+  return reasons
+}
+
 /** True when a declaration value drifts from the ladder. */
 export function hasRawMotion(property, value) {
   const withoutVars = stripCalls(value, 'var').replace(ZERO_TIME, ' ')
@@ -129,7 +284,8 @@ export function scanMotionCss(source, { file = '', baseline = [] } = {}) {
       const [, property, raw] = declaration
       if (!MOTION_PROPERTY.test(property)) continue
       const value = raw.trim().replace(/\s+/g, ' ')
-      if (!hasRawMotion(property, value)) continue
+      const budget = motionBudget(property, value)
+      if (!hasRawMotion(property, value) && budget.length === 0) continue
       const offset = rule.index + rule[1].length + 1 + declaration.index
       const line = css.slice(0, offset).split('\n').length
       const known = entries.find(
@@ -139,7 +295,7 @@ export function scanMotionCss(source, { file = '', baseline = [] } = {}) {
         matched.add(known)
         result.skipped.push({ line, property, value, reason: known.reason })
       } else {
-        result.violations.push({ line, property, value })
+        result.violations.push({ line, property, value, budget })
       }
     }
   }
@@ -187,8 +343,9 @@ function main() {
   if (violations.length > 0) {
     console.error('Motion token violations:')
     for (const entry of violations) {
+      const budget = entry.budget.length === 0 ? '' : ` — ${entry.budget.join('; ')}`
       console.error(
-        `  ${entry.file}:${entry.line} raw ${entry.property} value "${entry.value}" — use a duration/easing token`,
+        `  ${entry.file}:${entry.line} ${entry.property} value "${entry.value}"${budget || ' — use a duration/easing token'}`,
       )
     }
     console.error(

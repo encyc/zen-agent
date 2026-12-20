@@ -57,7 +57,7 @@ kbd {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--ds-light) 34%, transparent);
+  background: color-mix(in oklab, var(--ds-light) 34%, transparent);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -78,13 +78,13 @@ html[data-platform='darwin'] #root {
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: var(--ds-radius-full);
-  background-color: color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
+  background-color: color-mix(in oklab, var(--dsw-alias-label-primary) 16%, transparent);
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   border-width: 2px;
-  background-color: color-mix(in srgb, var(--dsw-alias-label-primary) 28%, transparent);
+  background-color: color-mix(in oklab, var(--dsw-alias-label-primary) 28%, transparent);
 }
 
 ::-webkit-scrollbar-corner,
@@ -98,7 +98,7 @@ html[data-platform='darwin'] #root {
 
 :focus-visible {
   outline: 2px solid
-    color-mix(in srgb, var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)) 78%, transparent);
+    color-mix(in oklab, var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)) 78%, transparent);
   outline-offset: 2px;
 }
 

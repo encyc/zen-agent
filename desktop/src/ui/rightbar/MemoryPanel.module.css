@@ -41,7 +41,7 @@
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
 }
 
 .search input::placeholder {
@@ -82,7 +82,7 @@
   border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-primary-foreground);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -116,7 +116,7 @@
   background: transparent;
   color: var(--dsw-alias-label-caption);
   font-family: inherit;
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -159,7 +159,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -249,7 +249,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -302,7 +302,7 @@
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
 }
 
 .bodyInput {
@@ -314,7 +314,7 @@
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-loose);
   resize: none;
 }
@@ -355,7 +355,7 @@
   padding: 0 var(--ds-space-12);
   border: none;
   border-radius: var(--ds-radius-control);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 

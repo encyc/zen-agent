@@ -19,7 +19,7 @@
 .labels {
   position: relative;
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-11);
   line-height: 1;
 }
 
@@ -94,7 +94,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+  background: color-mix(in oklab, var(--ds-accent) 12%, transparent);
   box-shadow: inset 1px 0 0 var(--ds-accent), inset -1px 0 0 var(--ds-accent);
   pointer-events: none;
 }
@@ -104,6 +104,6 @@
   top: 50%;
   left: 8px;
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-12);
   transform: translateY(-50%);
 }

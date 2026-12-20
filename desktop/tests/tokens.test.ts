@@ -10,9 +10,11 @@ test('the parity layer carries the shell font stack, ramp, radii and the 760px b
   assert.match(css, /--ds-font-family-sans:\s*'Avenir Next', 'Avenir', -apple-system,/)
   assert.match(css, /'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',/)
   assert.match(css, /system-ui, sans-serif;/)
-  for (const size of ['10', '32']) {
-    assert.match(css, new RegExp(`--ds-font-${size}:\\s*calc\\(`))
-  }
+  assert.match(css, /--ds-font-32:\s*calc\(/)
+  // Nothing is set below 11: the 10px rung only ever served panels that had
+  // drifted into their own dialect, so the rung is gone rather than unused.
+  assert.doesNotMatch(css, /--ds-font-\d+-\d+:/)
+  assert.doesNotMatch(css, /--ds-font-10:/)
   assert.match(css, /--ds-font-scale:\s*1;/)
   // Whole-pixel rungs only: the half-pixel steps (10.5/11.5/12.5/13.5) rendered
   // CJK chrome muddy and rounded to nothing, so their usages were retargeted.
@@ -44,11 +46,15 @@ test('the parity layer carries the shell font stack, ramp, radii and the 760px b
   assert.match(css, /--ds-radius-knob:\s*var\(--ds-radius-panel\);/)
   assert.doesNotMatch(css, /--ds-composer-radius:/)
   assert.match(css, /--ds-chat-content-width:\s*760px;/)
+  // The lane stays wide for code and tool rows; prose is capped inside it.
+  assert.match(css, /--ds-chat-prose-width:\s*600px;/)
   assert.match(css, /--ds-toolbar-height:\s*46px;/)
   assert.match(css, /--ds-topbar-height:\s*var\(--ds-toolbar-height\);/)
   assert.match(css, /--ds-sidebar-footer-height:\s*44px;/)
   assert.match(css, /--ds-chat-composer-width:\s*768px;/)
-  assert.match(css, /--ds-shadow-composer:/)
+  // Elevation is a closed ladder of five roles (styleElevation.test.ts holds
+  // it closed); the unused composer composite is not one of them.
+  assert.doesNotMatch(css, /--ds-shadow-composer:/)
   assert.match(css, /--dsh-chat-content-width:\s*var\(--ds-chat-content-width\);/)
   assert.match(css, /--dsh-composer-card-max-width:\s*var\(--ds-chat-content-width\);/)
   // One light token names the climate's light; every emissive surface reads it,

@@ -17,11 +17,13 @@
 
 /* ---- capsule --------------------------------------------------------------- */
 
-/* The composer is the shell's knob: a slab of glass lit from beneath, with a
-   rim that catches the room. Focus does not draw a border — it lifts the slab
-   a hair and lets the light underneath spread. */
+/* The composer is the shell's knob: a slab resting on the pane, lit from
+   beneath the moment it takes focus. The light is its own layer, so focusing
+   crossfades opacity — which the compositor can do — instead of re-rasterising
+   a blurred shadow on every frame. */
 .card {
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-6);
@@ -32,25 +34,31 @@
   background: var(--ds-surface-canvas);
   box-shadow: var(--ds-shadow-soft);
   font-size: var(--dsh-content-font-size, 14px);
-  /* keep line 44 aligned for scale baseline */
-  /* keep line 44 aligned for scale baseline */
-  /* keep line 44 aligned for scale baseline */
-  /* keep line 44 aligned for scale baseline */
-  /* keep line 44 aligned for scale baseline */
-  /* keep line 44 aligned for scale baseline */
-  /* keep line 44 aligned for scale baseline */
-  /* keep line 44 aligned for scale baseline */
-  /* keep line 44 aligned for scale baseline */
   line-height: calc(24px + var(--dsh-content-font-delta, 0px));
   transition:
-    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
     border-color var(--ds-motion-fast) var(--ds-ease-out),
     background-color var(--ds-motion-slow) var(--ds-ease-out);
 }
 
+/* The knob's light: the lit rim and the glow beneath, coming up on focus. */
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--ds-z-behind);
+  border-radius: inherit;
+  box-shadow: var(--ds-shadow-knob);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ds-motion-slow) var(--ds-ease-out);
+}
+
 .card:focus-within {
-  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 24%, transparent);
-  box-shadow: var(--ds-shadow-raised);
+  border-color: color-mix(in oklab, var(--dsw-alias-label-primary) 24%, transparent);
+}
+
+.card:focus-within::before {
+  opacity: 1;
 }
 
 /* The plate's top edge doubles as a drag grip: pulling up grows the draft
@@ -79,7 +87,9 @@
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 18%, transparent);
   opacity: 0;
   transform: translateX(-50%);
-  transition: opacity var(--ds-motion-fast) var(--ds-ease-out), width var(--ds-motion-fast) var(--ds-ease-out), background var(--ds-motion-fast) var(--ds-ease-out);
+  transition:
+    opacity var(--ds-motion-fast) var(--ds-ease-out),
+    background var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .resizeHandle:hover::before,
@@ -248,14 +258,12 @@ html[data-composer-resizing] * {
   border: none;
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-button-info-fill);
-  box-shadow: var(--ds-shadow-button);
   color: var(--dsw-alias-label-primary-foreground);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     opacity var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft),
-    box-shadow var(--ds-motion-slow) var(--ds-ease-out);
+    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
 }
 
 /* Pressing releases one ring of light outward, then it is gone. */
@@ -264,7 +272,7 @@ html[data-composer-resizing] * {
   position: absolute;
   inset: 0;
   border-radius: var(--ds-radius-full);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ds-light) 55%, transparent);
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--ds-light) 55%, transparent);
   opacity: 0;
   pointer-events: none;
 }
@@ -276,27 +284,24 @@ html[data-composer-resizing] * {
 @keyframes sendPulse {
   0% {
     opacity: 0.8;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ds-light) 55%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--ds-light) 55%, transparent);
   }
   55% {
     opacity: 0.4;
-    box-shadow: 0 0 0 9px color-mix(in srgb, var(--ds-light) 28%, transparent);
+    box-shadow: 0 0 0 9px color-mix(in oklab, var(--ds-light) 28%, transparent);
   }
   100% {
     opacity: 0;
-    box-shadow: 0 0 0 15px color-mix(in srgb, var(--ds-light) 0%, transparent);
+    box-shadow: 0 0 0 15px color-mix(in oklab, var(--ds-light) 0%, transparent);
   }
 }
 
 .primary:hover:not(:disabled) {
   background: var(--dsw-alias-button-info-hover);
-  box-shadow: var(--ds-shadow-button-hover);
-  transform: translateY(-1px);
 }
 
 .primary:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-button-press);
-  transform: translateY(1px) scale(0.94);
+  transform: scale(0.94);
 }
 
 .primary:disabled {
@@ -310,31 +315,27 @@ html[data-composer-resizing] * {
   flex: none;
   height: 26px;
   padding: 0 var(--ds-space-10);
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-1);
-  box-shadow: var(--ds-shadow-key);
+  box-shadow: var(--ds-rim);
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: 1;
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
     opacity var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .secondary:hover:not(:disabled) {
   background: var(--ds-surface-2);
-  box-shadow: var(--ds-shadow-key-hover);
   color: var(--dsw-alias-label-primary);
-  transform: translateY(-1px);
 }
 
 .secondary:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-key-press);
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.97);
 }
 
 .secondary:disabled {
@@ -386,9 +387,9 @@ html[data-composer-resizing] * {
   width: 18px;
   height: 18px;
   border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb);
+  box-shadow: var(--ds-rim-strong);
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   transition:

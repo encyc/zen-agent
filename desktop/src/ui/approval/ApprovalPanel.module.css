@@ -80,7 +80,7 @@
 }
 
 .toolName {
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   font-weight: 600;
   color: var(--dsw-alias-state-business-primary);
 }
@@ -89,7 +89,7 @@
   border: none;
   background: transparent;
   padding: 0;
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 }
@@ -116,7 +116,7 @@
 }
 
 .diffNotice {
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -157,7 +157,7 @@
   height: 30px;
   padding: 0 var(--ds-space-14);
   border: none;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   font-size: var(--ds-font-13);
   font-weight: 600;
   cursor: pointer;
@@ -165,12 +165,11 @@
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .actionRow button:active:not(:disabled) {
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.97);
 }
 
 .actionRow button:disabled {
@@ -180,50 +179,31 @@
 
 .reject {
   background: var(--ds-surface-1);
-  box-shadow: var(--ds-shadow-key);
+  box-shadow: var(--ds-rim);
   color: var(--dsw-alias-label-secondary);
 }
 
 .reject:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover-danger);
-  box-shadow: var(--ds-shadow-key-hover);
   color: var(--dsw-alias-state-error-primary);
-  transform: translateY(-1px);
-}
-
-.reject:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-key-press);
 }
 
 .always {
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-secondary);
-  box-shadow: var(--ds-shadow-key);
+  box-shadow: var(--ds-rim);
 }
 
 .always:hover:not(:disabled) {
   background: var(--ds-surface-2);
-  box-shadow: var(--ds-shadow-key-hover);
   color: var(--dsw-alias-label-primary);
-  transform: translateY(-1px);
-}
-
-.always:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-key-press);
 }
 
 .allow {
   background: var(--dsw-alias-button-info-fill);
-  box-shadow: var(--ds-shadow-button);
   color: var(--dsw-alias-label-primary-foreground);
 }
 
 .allow:hover:not(:disabled) {
   background: var(--dsw-alias-button-info-hover);
-  box-shadow: var(--ds-shadow-button-hover);
-  transform: translateY(-1px);
-}
-
-.allow:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-button-press);
 }

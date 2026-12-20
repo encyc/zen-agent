@@ -150,7 +150,7 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
 
 .tabWrap[data-active] {
   background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
+  box-shadow: var(--ds-rim);
 }
 
 .tabWrap[data-active] .tab {
@@ -170,14 +170,14 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .tabClose:hover {
@@ -196,14 +196,14 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .close:hover {
@@ -279,7 +279,7 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   text-align: left;
   cursor: pointer;
 }
@@ -295,7 +295,6 @@ html[data-platform='darwin'] .root[data-fullscreen] .header {
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-state-business-primary);
 }
-
 
 /* Hidden-but-mounted terminal: display:none keeps the PTY and scrollback. */
 .terminalPane {

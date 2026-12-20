@@ -49,7 +49,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition: color var(--ds-motion-fast) var(--ds-ease-out);
@@ -127,13 +127,13 @@
 }
 
 .statusChip[data-tone='live'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 45%, transparent);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-success-primary) 45%, transparent);
   background: var(--ds-tint-success);
   color: var(--dsw-alias-state-success-primary);
 }
 
 .statusChip[data-tone='failed'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-error-primary) 45%, transparent);
   background: var(--ds-tint-error);
   color: var(--dsw-alias-state-error-primary);
 }
@@ -183,14 +183,13 @@
   gap: var(--ds-space-6);
   height: 32px;
   padding: 0 var(--ds-space-12);
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   border: 0;
   background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-primary-foreground);
-  box-shadow: var(--ds-shadow-button);
   font-weight: 600;
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
@@ -198,13 +197,10 @@
 
 .primary:hover:not(:disabled) {
   background: var(--dsw-alias-button-info-hover);
-  box-shadow: var(--ds-shadow-button-hover);
-  transform: translateY(-1px);
 }
 
 .primary:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-button-press);
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.97);
 }
 
 .primary:hover {
@@ -227,7 +223,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition:
@@ -255,7 +251,7 @@
   background: var(--dsw-alias-state-error-primary);
   color: var(--dsw-alias-label-primary-foreground);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -265,7 +261,7 @@
   gap: var(--ds-space-8);
   margin-top: var(--ds-space-16);
   padding: var(--ds-space-8) var(--ds-space-12);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent);
+  border: 1px solid color-mix(in oklab, var(--dsw-alias-state-error-primary) 40%, transparent);
   border-radius: var(--ds-radius-control);
   background: var(--ds-tint-error);
   color: var(--dsw-alias-state-error-primary);
@@ -285,7 +281,7 @@
   gap: var(--ds-space-12);
   margin-top: var(--ds-space-16);
   padding: var(--ds-space-8) var(--ds-space-12);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent);
+  border: 1px solid color-mix(in oklab, var(--dsw-alias-state-error-primary) 40%, transparent);
   border-radius: var(--ds-radius-control);
   background: var(--ds-tint-error);
   font-size: var(--ds-font-12);
@@ -326,7 +322,7 @@
 
 .vitalLabel {
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
 }
 
@@ -351,7 +347,7 @@
   flex-wrap: wrap;
   gap: var(--ds-space-8);
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
 }
 
@@ -405,7 +401,7 @@
 
 .sectionHint {
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
   font-variant-numeric: tabular-nums;
 }
@@ -467,11 +463,11 @@
 }
 
 .lastResult[data-tone='failed'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 32%, transparent);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-error-primary) 32%, transparent);
 }
 
 .lastResult[data-tone='live'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 32%, transparent);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-success-primary) 32%, transparent);
 }
 
 .lastHead {
@@ -509,7 +505,7 @@
   background: transparent;
   color: var(--dsw-alias-link);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
 }
@@ -532,7 +528,7 @@
 .note {
   margin: var(--ds-space-10) 0 0;
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-text);
 }
 
@@ -554,7 +550,7 @@
 
 .fieldLabel {
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
 }
 
@@ -568,7 +564,7 @@
   background: var(--ds-surface-raised);
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   outline: none;
   transition: border-color var(--ds-motion-fast) var(--ds-ease-out);
@@ -583,7 +579,7 @@
   display: block;
   margin: var(--ds-space-8) 0 0;
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-text);
 }
 
@@ -593,7 +589,7 @@
   gap: var(--ds-space-6);
   margin-top: var(--ds-space-12);
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
 }
@@ -630,20 +626,20 @@
 }
 
 .segmentActive {
-  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 45%, transparent);
+  border-color: color-mix(in oklab, var(--dsw-alias-label-primary) 45%, transparent);
   background: var(--ds-surface-1);
 }
 
 .segmentLabel {
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   font-weight: 600;
   line-height: var(--ds-leading-ui);
 }
 
 .segmentHint {
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-text);
 }
 
@@ -657,7 +653,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
 }

@@ -85,7 +85,7 @@
 
 .staticBadge {
   flex: none;
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-11);
   line-height: 1;
   padding: var(--ds-space-3) var(--ds-space-6);
   border-radius: var(--ds-radius-micro);
@@ -103,7 +103,7 @@
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-state-warn-label);
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-11);
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -188,10 +188,10 @@
 
 .loadButton {
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   padding: var(--ds-space-3) var(--ds-space-10);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
 }
@@ -240,7 +240,7 @@
   background: var(--dsw-alias-bg-layer-2);
   border-radius: var(--ds-radius-control);
   padding: var(--ds-space-8) var(--ds-space-10);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: 1.5;
   color: var(--dsw-alias-label-primary);
   max-height: 96px;

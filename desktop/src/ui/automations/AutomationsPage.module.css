@@ -45,7 +45,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition: color var(--ds-motion-fast) var(--ds-ease-out);
@@ -97,30 +97,25 @@
   height: 32px;
   padding: 0 var(--ds-space-14);
   border: none;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-primary-foreground);
-  box-shadow: var(--ds-shadow-button);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   font-weight: 600;
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .primary:hover {
   background: var(--dsw-alias-button-info-hover);
-  box-shadow: var(--ds-shadow-button-hover);
-  transform: translateY(-1px);
 }
 
 .primary:active {
-  box-shadow: var(--ds-shadow-button-press);
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.97);
 }
 
 .ghost {
@@ -134,7 +129,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition:
@@ -153,7 +148,7 @@
   gap: var(--ds-space-8);
   margin-top: var(--ds-space-16);
   padding: var(--ds-space-8) var(--ds-space-12);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent);
+  border: 1px solid color-mix(in oklab, var(--dsw-alias-state-error-primary) 40%, transparent);
   border-radius: var(--ds-radius-control);
   background: var(--ds-tint-error);
   color: var(--dsw-alias-state-error-primary);
@@ -173,7 +168,7 @@
   border: none;
   background: transparent;
   color: inherit;
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
 }
@@ -204,7 +199,7 @@
   gap: var(--ds-space-8);
   margin-top: var(--ds-space-12);
   padding: var(--ds-space-8) var(--ds-space-12);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, transparent);
+  border: 1px solid color-mix(in oklab, var(--dsw-alias-state-warn-primary) 45%, transparent);
   border-radius: var(--ds-radius-control);
   background: var(--ds-tint-warn);
   color: var(--dsw-alias-label-primary);
@@ -220,7 +215,7 @@
   gap: var(--ds-space-8);
   margin-top: var(--ds-space-12);
   padding: var(--ds-space-8) var(--ds-space-12);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-success-primary) 38%, transparent);
+  border: 1px solid color-mix(in oklab, var(--dsw-alias-state-success-primary) 38%, transparent);
   border-radius: var(--ds-radius-control);
   background: var(--ds-tint-success);
   color: var(--dsw-alias-label-primary);
@@ -229,7 +224,7 @@
 }
 
 .notice[data-tone='error'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 38%, transparent);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-error-primary) 38%, transparent);
   background: var(--ds-tint-error);
 }
 
@@ -261,7 +256,7 @@
   background: transparent;
   color: var(--dsw-alias-link);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
 }
@@ -272,7 +267,7 @@
   border: none;
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -300,7 +295,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition: color var(--ds-motion-fast) var(--ds-ease-out);
@@ -360,7 +355,7 @@
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   outline: none;
 }
 
@@ -437,7 +432,7 @@
   background: transparent;
   color: var(--dsw-alias-link);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -485,14 +480,12 @@
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .templateCard:hover {
   background: var(--ds-surface-2);
-  box-shadow: var(--ds-rim-strong), var(--ds-shadow-thumb);
-  transform: translateY(-1px);
+  box-shadow: var(--ds-rim-strong);
 }
 
 .templateTitle {
@@ -515,7 +508,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -539,7 +532,7 @@
 
 .templatesLabel {
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
 }
 
 .templateRow {
@@ -555,21 +548,20 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
   transition:
     border-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .templateChip:hover {
   border-color: var(--ds-hairline-strong);
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-primary);
-  transform: translateY(-1px);
 }
 
 .templateChip:active {
@@ -586,7 +578,7 @@
   padding: var(--ds-space-12) 0 var(--ds-space-4);
   border-top: 1px solid var(--ds-hairline);
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
 }
 
 .keepAwake {

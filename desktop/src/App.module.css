@@ -52,7 +52,7 @@
   padding: var(--ds-space-2) var(--ds-space-8);
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
+  box-shadow: var(--ds-shadow-raised);
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--ds-font-12);
   white-space: nowrap;
@@ -114,7 +114,7 @@
   padding: var(--ds-space-20) var(--ds-space-24);
   border-radius: var(--ds-radius-surface);
   background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
+  box-shadow: var(--ds-shadow-raised);
 }
 
 .exitTitle {

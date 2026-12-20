@@ -27,7 +27,7 @@
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-relaxed);
 }
 
@@ -66,14 +66,14 @@
 }
 
 .commandMessage {
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-relaxed);
   color: var(--dsw-alias-label-secondary);
   white-space: pre-wrap;
 }
 
 .commandMessagePending {
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-relaxed);
   color: var(--dsw-alias-label-tertiary);
   white-space: pre-wrap;

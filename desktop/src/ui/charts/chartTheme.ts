@@ -1,5 +1,5 @@
 /** Chart tokens read from the Lumen CSS variables, so ECharts canvases track
- * the active theme (zen/vscode/github/tokyonight × light/dark) without
+ * the active theme (zen/vscode/github/tokyonight/linear × light/dark) without
  * hard-coded colors. Resolved on every read: a theme switch is picked up on
  * the next repaint. */
 

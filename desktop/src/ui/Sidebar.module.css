@@ -42,9 +42,8 @@ html[data-platform='darwin'] .brand {
   height: 26px;
   border-radius: var(--ds-radius-full);
   background:
-    radial-gradient(80% 70% at 50% 118%, color-mix(in srgb, var(--ds-light) 24%, transparent), transparent 72%),
+    radial-gradient(80% 70% at 50% 118%, color-mix(in oklab, var(--ds-light) 24%, transparent), transparent 72%),
     var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb);
   color: var(--ds-mark-ink);
 }
 
@@ -74,19 +73,19 @@ html[data-platform='darwin'] .headerActions {
   height: 28px;
   flex: none;
   border: none;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .iconButton:hover {
   background: var(--ds-surface-2);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ds-light) 9%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--ds-light) 9%, transparent);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -139,7 +138,7 @@ html[data-platform='darwin'] .headerActions {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   font-weight: 500;
   letter-spacing: 0.01em;
   line-height: var(--ds-leading-compact);
@@ -159,14 +158,14 @@ html[data-platform='darwin'] .headerActions {
   width: 22px;
   height: 22px;
   border: none;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .toolbarButton:hover {
@@ -205,7 +204,7 @@ html[data-platform='darwin'] .headerActions {
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-1);
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   outline: none;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
@@ -232,7 +231,7 @@ html[data-platform='darwin'] .headerActions {
 
 .sectionEmpty {
   padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-8);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
 }
@@ -266,7 +265,7 @@ html[data-platform='darwin'] .headerActions {
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
@@ -344,7 +343,7 @@ html[data-platform='darwin'] .headerActions {
   background: transparent;
   color: var(--dsw-alias-label-caption);
   font-family: inherit;
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -368,7 +367,6 @@ html[data-platform='darwin'] .headerActions {
   color: var(--dsw-alias-label-secondary);
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
@@ -379,11 +377,12 @@ html[data-platform='darwin'] .headerActions {
 
 .sessionRow[data-current] {
   background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
+  box-shadow: var(--ds-rim);
   color: var(--dsw-alias-label-primary);
 }
 
-/* The live row carries the light on its leading edge. */
+/* The current row is a tint, not a lifted card; the only light on it is the
+   two-pixel bar on its leading edge. */
 .sessionRow[data-current]::before {
   content: '';
   position: absolute;
@@ -394,7 +393,6 @@ html[data-platform='darwin'] .headerActions {
   transform: translateY(-50%);
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 8px var(--dsw-alias-button-primary-dimmed);
 }
 
 .sessionRow[data-blocked] {
@@ -435,7 +433,7 @@ html[data-platform='darwin'] .headerActions {
 }
 
 .sessionSub {
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
   white-space: nowrap;
@@ -493,7 +491,7 @@ html[data-platform='darwin'] .headerActions {
   height: 20px;
   padding: 0 var(--ds-space-4);
   border: none;
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ds-font-13);
@@ -559,7 +557,7 @@ html[data-platform='darwin'] .headerActions {
   border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   text-align: left;
   cursor: pointer;
 }
@@ -652,14 +650,14 @@ html[data-platform='darwin'] .headerActions {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .footerButton:hover {
@@ -696,7 +694,6 @@ html[data-platform='darwin'] .headerActions {
   box-shadow: var(--ds-shadow-raised);
 }
 
-
 /* Primary new-conversation button and quick nav rows at the top of the rail. */
 .navWrap {
   display: flex;
@@ -722,7 +719,7 @@ html[data-platform='darwin'] .headerActions {
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .newChatButton:hover {
@@ -765,7 +762,7 @@ html[data-platform='darwin'] .headerActions {
 
 .navRowActive {
   background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
+  box-shadow: var(--ds-rim);
   color: var(--dsw-alias-label-primary);
   font-weight: 500;
 }

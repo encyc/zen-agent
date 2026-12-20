@@ -34,8 +34,11 @@
   border-radius: var(--ds-radius-full);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 18%, transparent);
   opacity: 0;
-  transform: translate(-50%, -50%);
-  transition: opacity var(--ds-motion-fast) var(--ds-ease-out), height var(--ds-motion-fast) var(--ds-ease-out), background var(--ds-motion-fast) var(--ds-ease-out);
+  transform: translate(-50%, -50%) scaleY(1);
+  transition:
+    opacity var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-fast) var(--ds-ease-out),
+    background var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .handle:hover::before,
@@ -53,7 +56,7 @@
 
 html[data-chat-resizing] .handle::before {
   opacity: 1;
-  height: 56px;
+  transform: translate(-50%, -50%) scaleY(1.4);
   background: color-mix(in oklab, var(--dsw-alias-label-primary) 32%, transparent);
 }
 

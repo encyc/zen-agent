@@ -79,5 +79,5 @@
 .truncated {
   padding: var(--ds-space-4) var(--ds-space-10);
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
 }

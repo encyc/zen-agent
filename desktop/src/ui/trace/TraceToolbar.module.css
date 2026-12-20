@@ -29,7 +29,7 @@
   background: none;
   color: var(--dsw-alias-label-tertiary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
@@ -45,7 +45,7 @@
 .mode[data-active] {
   color: var(--dsw-alias-label-primary);
   background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb), var(--ds-rim);
+  box-shadow: var(--ds-rim);
 }
 
 .fold {
@@ -61,17 +61,17 @@
   margin-left: auto;
   padding: 0 var(--ds-space-12);
   border: 0;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-1);
   box-shadow: var(--ds-rim);
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   outline: none;
 }
 
 .search:focus {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ds-accent) 26%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ds-accent) 26%, transparent);
 }
 
 .search::placeholder {

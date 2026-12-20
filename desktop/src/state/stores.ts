@@ -588,8 +588,8 @@ export const useComposerStore = create<ComposerState>((set) => ({
 
 export type ThemeMode = 'light' | 'dark' | 'auto'
 /** Named palette layered on top of the mode: zen is the monochrome base. */
-export type ThemeId = 'zen' | 'vscode' | 'github' | 'tokyonight'
-export const THEME_IDS: readonly ThemeId[] = ['zen', 'vscode', 'github', 'tokyonight']
+export type ThemeId = 'zen' | 'vscode' | 'github' | 'tokyonight' | 'linear'
+export const THEME_IDS: readonly ThemeId[] = ['zen', 'vscode', 'github', 'tokyonight', 'linear']
 export type Locale = 'en' | 'zh'
 export type AppView = 'automations' | 'bot' | 'chat' | 'settings'
 export const FONT_SCALE_MIN = 0.9

@@ -17,6 +17,8 @@
  *  - `var(--ds-radius-…)` — the one vocabulary; the dsh parity aliases it used
  *    to accept were retired, so a corner has a single name again;
  *  - `0` in any position of a shorthand (a flush edge, a folded corner);
+ *  - `inherit` — a pseudo-element that carries its parent's corner (a shadow
+ *    layer, a focus halo) names no length of its own;
  *  - the vocabulary itself: `styles/tokens.css` owns the ladder and is the one
  *    file where a length belongs.
  *
@@ -114,7 +116,7 @@ function components(value) {
 function rawComponents(value) {
   const parts = components(value.trim())
   if (parts.length === 0) return [value.trim()]
-  return parts.filter((part) => part !== '0' && !RADIUS_TOKEN.test(part))
+  return parts.filter((part) => part !== '0' && part !== 'inherit' && !RADIUS_TOKEN.test(part))
 }
 
 /**

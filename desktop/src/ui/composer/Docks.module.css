@@ -172,7 +172,7 @@
 .todoPhase {
   padding: var(--ds-space-6) var(--ds-space-2) var(--ds-space-2);
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-text);
 }
 
@@ -235,7 +235,7 @@
   max-width: 45%;
   overflow: hidden;
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -378,7 +378,7 @@
 
 .pendingLabel {
   flex: none;
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   font-weight: 600;
   color: var(--dsw-alias-label-secondary);
 }
@@ -386,7 +386,7 @@
 .pendingText {
   flex: 1;
   min-width: 0;
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-tertiary);
   white-space: nowrap;
   overflow: hidden;
@@ -398,10 +398,10 @@
   min-height: 24px;
   padding: 0 var(--ds-space-8);
   border: none;
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-control);
   background: none;
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -426,9 +426,9 @@
   gap: var(--ds-space-6);
   padding: var(--ds-space-3) var(--ds-space-8) var(--ds-space-3) var(--ds-space-5);
   border-radius: var(--ds-radius-full);
-  background: color-mix(in srgb, var(--meter-tint) 9%, transparent);
+  background: color-mix(in oklab, var(--meter-tint) 9%, transparent);
   color: var(--meter-tint);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   cursor: default;
@@ -485,7 +485,7 @@
   border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
 }
 
 .changedFilesSummary {
@@ -537,10 +537,10 @@
   height: 24px;
   padding: 0 var(--ds-space-8);
   border: 1px solid var(--ds-hairline-strong);
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-canvas);
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -559,7 +559,7 @@
   width: 22px;
   height: 22px;
   border: none;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
@@ -597,7 +597,7 @@
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   box-shadow: var(--ds-shadow-raised);
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: 1.5;
   text-align: left;
   white-space: normal;
@@ -697,7 +697,7 @@
 .contextCardNote {
   margin-top: var(--ds-space-14);
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
 }
 
 @media (prefers-reduced-motion: reduce) {

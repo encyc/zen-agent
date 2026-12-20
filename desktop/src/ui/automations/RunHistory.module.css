@@ -21,7 +21,7 @@
   padding-bottom: var(--ds-space-6);
   border-bottom: 1px solid var(--ds-hairline);
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-ui);
 }
 
@@ -103,7 +103,7 @@
   border: none;
   background: transparent;
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   line-height: var(--ds-leading-ui);
   cursor: pointer;
 }
@@ -124,7 +124,7 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--dsw-alias-state-error-primary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-text);
 }
 

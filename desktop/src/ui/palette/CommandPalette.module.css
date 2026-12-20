@@ -82,7 +82,7 @@
 
 .groupLabel {
   padding: var(--ds-space-8) var(--ds-space-8) var(--ds-space-4);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-caption);
 }
 
@@ -124,7 +124,7 @@
 }
 
 .optionSub {
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-tight);
   color: var(--dsw-alias-label-caption);
   white-space: nowrap;
@@ -133,7 +133,7 @@
 }
 
 .optionHint {
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
 }

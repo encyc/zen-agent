@@ -2,9 +2,23 @@
  *
  * The visual language is "Lumen": an instrument lit from within. Dark is ink
  * glass with a cool moon-glow rising through it; light is warm paper with a
- * low sun behind it. Every surface is separated by emitted light — a rim that
- * brightens toward the light source and a deep cast shadow — rather than by a
- * border. Motion is physical: geometry moves on a spring, light fades slowly.
+ * low sun behind it. Motion is physical: geometry moves on a spring, light
+ * fades slowly.
+ *
+ * Light is a budget, not a wash. It is spent in one place at a time — a pane
+ * floating on the track, a menu floating over the pane, the composer knob lit
+ * from beneath — and everything else is separated the quiet way: a luminance
+ * step and a hairline. A button is flat and a selected row is a tint; neither
+ * floats, so neither casts. What does float picks one of five named depths
+ * (--ds-shadow-*), and the elevation guard holds the ladder closed.
+ *
+ * Two more budgets keep the instrument calm. The spring is spent only on
+ * geometry that settles (a pane gliding open, a switch locking into place);
+ * a hover is a colour change on the plain curve. Colour is mixed in one
+ * perceptual space, oklab, so a tint of the same ratio reads with the same
+ * strength on every line and in every palette. Rectangular on purpose: a
+ * polar space (oklch) carries no hue for a near-neutral colour, and this
+ * palette is mostly neutrals — tried once, a dark surface came out brown.
  *
  * Layering, bottom to top:
  *   1. parity layer   font scale, type ladder, radii, spacing, z, down-styles
@@ -28,10 +42,12 @@
     'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
     system-ui, sans-serif;
   /* The type ladder is deliberately short: six steps, all whole pixels, each
-     one a role rather than a size — 11 micro label, 12 metadata, 13 UI chrome,
-     14 body, 16 section title, 28 page title. 32 is the conversation opener:
-     the one place the app speaks, once. */
-  --ds-font-10: calc(10px * var(--ds-font-scale));
+     one a role rather than a size — 11 micro label (a timestamp, a count, a
+     key hint), 12 metadata, 13 UI chrome (anything you click, type in, or
+     read as the name of a row), 14 body, 16 section title, 28 page title.
+     32 is the conversation opener: the one place the app speaks, once.
+     Nothing is set below 11: a 10px label was only ever a panel drifting
+     into its own dialect. */
   --ds-font-11: calc(11px * var(--ds-font-scale));
   --ds-font-12: calc(12px * var(--ds-font-scale));
   --ds-font-13: calc(13px * var(--ds-font-scale));
@@ -40,7 +56,11 @@
   --ds-font-28: calc(28px * var(--ds-font-scale));
   --ds-font-32: calc(32px * var(--ds-font-scale));
   /* One radius vocabulary unified to macOS's 10px window curvature so nested
-     surfaces (window, center pane, composer, cards) share one crisp corner. */
+     surfaces (window, center pane, composer, cards) share one crisp corner.
+     The pill is not a button shape: it belongs to the lights — a status dot,
+     a chip, a switch, the send key. A button, a field and a menu item take
+     the control corner, whatever their fill; hierarchy is carried by the
+     fill, not by the shape. */
   --ds-radius-micro: 4px;
   --ds-radius-small: 6px;
   --ds-radius-control: 8px;
@@ -98,7 +118,11 @@
   --ds-leading-text: 1.45;
   --ds-leading-relaxed: 1.5;
   --ds-leading-loose: 1.6;
-  /* One stacking ladder. A new overlay picks a role instead of a number. */
+  /* One stacking ladder. A new overlay picks a role instead of a number.
+     `behind` is the one rung below its own surface: a card that fades its
+     shadow in through a pseudo-element — a box-shadow itself may not be
+     animated — paints it there, inside an isolated stacking context. */
+  --ds-z-behind: -1;
   --ds-z-shell: 1;
   --ds-z-dock: 4;
   --ds-z-bar: 5;
@@ -110,11 +134,15 @@
   --ds-z-overlay: 40;
   --ds-z-modal: 60;
   --ds-chat-content-width: 760px;
+  /* The lane code and tool rows need: a path, a diff, a table. Prose does
+     not need it — 760px at 14px set about 105 characters on a line, and
+     about 54 for a Chinese sentence. The reading column is capped inside the
+     lane: roughly 80 Latin characters, 42 Chinese ones. */
+  --ds-chat-prose-width: 600px;
   --ds-chat-composer-width: 768px;
   --ds-toolbar-height: 46px;
   --ds-topbar-height: var(--ds-toolbar-height);
   --ds-sidebar-footer-height: 44px;
-  --ds-shadow-composer: 0 3px 7.5px #0000000a, 0 0 20px #0000000d;
 
   --dsh-font-family-text-default: var(--ds-font-family-sans);
   --dsw-font-family: var(--dsh-font-family-text-default);
@@ -316,7 +344,7 @@ body {
   --dsw-alias-button-info-fill: var(--ds-accent);
   --dsw-alias-button-info-hover: var(--ds-accent-hover);
   --dsw-alias-button-primary-dimmed: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-static-umber-900) 32%,
     transparent
   );
@@ -328,9 +356,9 @@ body {
   --dsw-alias-interactive-bg-hover-solid: var(--dsw-static-paper-150);
   --dsw-alias-interactive-bg-hover: rgb(43 36 24 / 5.5%);
   --dsw-alias-label-caption: var(--dsw-static-umber-500);
-  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--ds-accent) 72%, var(--dsw-static-umber-950));
+  --dsw-alias-label-deep-diving: color-mix(in oklab, var(--ds-accent) 72%, var(--dsw-static-umber-950));
   --dsw-alias-label-deep-diving-shimmer: color-mix(
-    in srgb,
+    in oklab,
     var(--ds-accent) 32%,
     var(--dsw-static-umber-500)
   );
@@ -338,7 +366,7 @@ body {
   --dsw-alias-label-primary: var(--dsw-static-umber-900);
   --dsw-alias-label-primary-foreground: var(--dsw-static-paper-50);
   --dsw-alias-label-secondary: var(--dsw-static-umber-700);
-  --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-umber-900) 26%, transparent);
+  --dsw-alias-label-shimmer: color-mix(in oklab, var(--dsw-static-umber-900) 26%, transparent);
   --dsw-alias-label-tertiary: var(--dsw-static-umber-600);
   --dsw-alias-menu-icon: var(--dsw-static-umber-700);
   --dsw-alias-link: var(--dsw-static-sun-800);
@@ -372,7 +400,7 @@ body {
   --dsw-alias-toast-bg: rgb(42, 37, 29);
   --dsw-alias-toast-label: var(--dsw-static-paper-50);
   --dsw-alias-tooltip-bg: rgb(47, 42, 33);
-  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 18%);
+  --dsw-alias-tooltip-key-bg: color-mix(in oklab, var(--dsw-alias-tooltip-bg), white 18%);
   --dsw-alias-turn-trigger-bg: var(--dsw-alias-markdown-code-block);
   --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-hover);
   --dsw-specific-bubble-highlight: var(--dsw-static-sun-400);
@@ -401,9 +429,9 @@ body[data-ds-dark-theme] {
   --dsw-alias-bg-layer-1: var(--dsw-static-ink-900);
   --dsw-alias-bg-layer-2: var(--dsw-static-ink-850);
   --dsw-alias-bg-layer-3: var(--dsw-static-ink-800);
-  --dsw-alias-bg-mask-1: color-mix(in srgb, var(--ds-shadow-ink) 56%, transparent);
-  --dsw-alias-bg-mask-2: color-mix(in srgb, var(--ds-shadow-ink) 24%, transparent);
-  --dsw-alias-bg-mask-3: color-mix(in srgb, var(--ds-shadow-ink) 50%, transparent);
+  --dsw-alias-bg-mask-1: color-mix(in oklab, var(--ds-shadow-ink) 56%, transparent);
+  --dsw-alias-bg-mask-2: color-mix(in oklab, var(--ds-shadow-ink) 24%, transparent);
+  --dsw-alias-bg-mask-3: color-mix(in oklab, var(--ds-shadow-ink) 50%, transparent);
   --dsw-alias-bg-mask-drop: rgb(10 12 20 / 70%);
   --dsw-alias-bg-module-platform: var(--dsw-static-ink-900);
   --dsw-alias-bg-overlay: var(--dsw-static-ink-800);
@@ -424,7 +452,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-button-info-fill: var(--dsw-static-moon-500);
   --dsw-alias-button-info-hover: var(--dsw-static-moon-400);
   --dsw-alias-button-primary-dimmed: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-static-moon-500) 34%,
     transparent
   );
@@ -439,17 +467,17 @@ body[data-ds-dark-theme] {
      step keeps it at 5.1:1 on a lifted surface without flattening it into the
      tertiary tier. */
   --dsw-alias-label-caption: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-static-ink-400) 55%,
     var(--dsw-static-ink-300)
   );
   --dsw-alias-label-deep-diving: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-static-moon-400) 62%,
     var(--dsw-static-ink-200)
   );
   --dsw-alias-label-deep-diving-shimmer: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-static-moon-300) 60%,
     var(--dsw-static-ink-300)
   );
@@ -457,7 +485,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-label-primary: var(--dsw-static-ink-0);
   --dsw-alias-label-primary-foreground: var(--dsw-static-ink-1000);
   --dsw-alias-label-secondary: var(--dsw-static-ink-200);
-  --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-ink-0) 42%, transparent);
+  --dsw-alias-label-shimmer: color-mix(in oklab, var(--dsw-static-ink-0) 42%, transparent);
   --dsw-alias-label-tertiary: var(--dsw-static-ink-300);
   --dsw-alias-menu-icon: var(--dsw-static-ink-300);
   --dsw-alias-link: var(--dsw-static-moon-400);
@@ -469,7 +497,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-scrollbar-hover-l1: var(--dsw-static-ink-600);
   --dsw-alias-state-business-primary: var(--dsw-static-moon-500);
   --dsw-alias-state-business-tertiary: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-static-moon-500) 14%,
     transparent
   );
@@ -495,7 +523,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-toast-bg: var(--dsw-static-ink-800);
   --dsw-alias-toast-label: var(--dsw-static-ink-0);
   --dsw-alias-tooltip-bg: var(--dsw-static-ink-850);
-  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 18%);
+  --dsw-alias-tooltip-key-bg: color-mix(in oklab, var(--dsw-alias-tooltip-bg), white 18%);
   --dsw-alias-turn-trigger-bg: var(--dsw-alias-interactive-bg-hover);
   --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-active);
   --dsw-specific-bubble-highlight: var(--dsw-static-ink-700);
@@ -542,14 +570,13 @@ body {
      its colour covered up. The ambient pool under a floating pane is that
      ink with the room's light in it. */
   --ds-shadow-ink: var(--dsw-static-umber-950);
-  --ds-shadow-ambient: color-mix(in srgb, var(--ds-shadow-ink) 72%, var(--ds-light));
+  --ds-shadow-ambient: color-mix(in oklab, var(--ds-shadow-ink) 72%, var(--ds-light));
   /* The in-app mark: the dial is printed in the climate's own ink, with a
      soft halo of its light behind it. */
   --ds-mark-ink: var(--dsw-alias-label-primary);
-  --ds-mark-halo: color-mix(in srgb, var(--ds-light) 28%, transparent);
+  --ds-mark-halo: color-mix(in oklab, var(--ds-light) 28%, transparent);
 
   /* ---- elevation ------------------------------------------------------- */
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l4);
   --dsw-menu-backdrop-filter: blur(32px) saturate(160%);
   --dsw-linear-gradient-think: linear-gradient(
     180deg,
@@ -562,22 +589,13 @@ body[data-ds-dark-theme] {
   --ds-light: var(--dsw-static-moon-500);
   --ds-shadow-ink: rgb(0 0 0);
   --ds-mark-ink: var(--dsw-alias-label-primary);
-  --ds-mark-halo: color-mix(in srgb, var(--ds-light) 24%, transparent);
+  --ds-mark-halo: color-mix(in oklab, var(--ds-light) 24%, transparent);
 
   --dsw-linear-gradient-think: linear-gradient(
     180deg,
     var(--dsw-alias-bg-base) 20.19%,
     transparent 100%
   );
-}
-
-body,
-body * {
-  --dsw-elevation-stroke: 0 0 0 0.5px var(--dsw-elevation-stroke-color);
-  --dsw-elevation-panel:
-    var(--dsw-elevation-stroke), 0 3px 8px 0 rgba(0, 0, 0, 0.03), 0 0 16px 0 rgba(0, 0, 0, 0.02);
-  --dsw-elevation-prominent:
-    var(--dsw-elevation-stroke), 0 3px 8px 0 rgba(0, 0, 0, 0.04), 0 0 20px 0 rgba(0, 0, 0, 0.05);
 }
 
 /* ---- typography ladder ------------------------------------------------- */
@@ -632,45 +650,45 @@ body {
      shadow ink, not toward a text colour — a palette whose "label on a filled
      button" is white would otherwise paint the track white at night. */
   --ds-surface-window: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-alias-bg-base) 96%,
     var(--ds-shadow-ink) 4%
   );
   --ds-surface-canvas: var(--dsw-alias-bg-base);
   --ds-surface-sidebar: transparent;
-  --ds-surface-1: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
-  --ds-surface-2: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
-  --ds-surface-3: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  --ds-surface-1: color-mix(in oklab, var(--dsw-alias-label-primary) 4%, transparent);
+  --ds-surface-2: color-mix(in oklab, var(--dsw-alias-label-primary) 7%, transparent);
+  --ds-surface-3: color-mix(in oklab, var(--dsw-alias-label-primary) 10%, transparent);
   --ds-surface-raised: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-alias-bg-base) 88%,
     var(--dsw-alias-label-primary-foreground) 12%
   );
   --ds-surface-inset: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-alias-bg-base) 97%,
     var(--dsw-alias-label-primary) 3%
   );
-  --ds-surface-hover: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
-  --ds-hairline: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
-  --ds-hairline-strong: color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
+  --ds-surface-hover: color-mix(in oklab, var(--dsw-alias-label-primary) 6%, transparent);
+  --ds-hairline: color-mix(in oklab, var(--dsw-alias-label-primary) 8%, transparent);
+  --ds-hairline-strong: color-mix(in oklab, var(--dsw-alias-label-primary) 14%, transparent);
 
   /* Glass: the material the floating surfaces are cut from. It is translucent
      so the pane's own light shows through, and always comes with a blur. */
-  --ds-glass: color-mix(in srgb, var(--dsw-alias-bg-base) 74%, transparent);
-  --ds-glass-strong: color-mix(in srgb, var(--dsw-alias-bg-base) 88%, transparent);
+  --ds-glass: color-mix(in oklab, var(--dsw-alias-bg-base) 74%, transparent);
+  --ds-glass-strong: color-mix(in oklab, var(--dsw-alias-bg-base) 88%, transparent);
   --ds-glass-blur: blur(24px) saturate(150%);
 
   /* Rim light: the top edge catches the light, the lower edge glows with it.
      This is the border replacement — an edge you can see is lit, not drawn. */
   --ds-edge-top: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-alias-label-primary-foreground) 62%,
     transparent
   );
-  --ds-edge-bottom: color-mix(in srgb, var(--ds-light) 30%, transparent);
-  --ds-rim: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
-  --ds-rim-strong: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
+  --ds-edge-bottom: color-mix(in oklab, var(--ds-light) 30%, transparent);
+  --ds-rim: 0 0 0 1px color-mix(in oklab, var(--dsw-alias-label-primary) 7%, transparent);
+  --ds-rim-strong: 0 0 0 1px color-mix(in oklab, var(--dsw-alias-label-primary) 12%, transparent);
   --ds-rim-lit:
     inset 0 1px 0 var(--ds-edge-top), inset 0 -1px 0 var(--ds-edge-bottom),
     var(--ds-rim);
@@ -681,86 +699,48 @@ body {
      the accent still reads against it. */
   --ds-bloom-key: radial-gradient(
     56% 48% at 82% -12%,
-    color-mix(in srgb, var(--ds-light) 20%, transparent),
+    color-mix(in oklab, var(--ds-light) 20%, transparent),
     transparent 74%
   );
   --ds-bloom-fill: radial-gradient(
     62% 54% at 26% 112%,
-    color-mix(in srgb, var(--ds-light) 24%, transparent),
+    color-mix(in oklab, var(--ds-light) 24%, transparent),
     transparent 72%
   );
   --ds-bloom: var(--ds-bloom-key);
 
-  --ds-tint-accent: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
-  --ds-tint-success: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);
-  --ds-tint-warn: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, transparent);
-  --ds-tint-error: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
+  --ds-tint-accent: color-mix(in oklab, var(--dsw-alias-state-business-primary) 10%, transparent);
+  --ds-tint-success: color-mix(in oklab, var(--dsw-alias-state-success-primary) 14%, transparent);
+  --ds-tint-warn: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 14%, transparent);
+  --ds-tint-error: color-mix(in oklab, var(--dsw-alias-state-error-primary) 12%, transparent);
 
-  /* Depth, rain-soft: a pane floats well above the track, a menu barely above
-     the pane. The light source sits high and to the left in day, low and to
-     the right at night, so the two climates cast in opposite directions. */
+  /* Depth is a closed ladder of five roles, and a shadow means exactly one
+     thing: this surface floats above another. Nothing else casts — a button
+     is flat, a selected row is a tint, a hairline is drawn with --ds-rim or an
+     inset rule. Each role is one step of the same idea, so a component picks
+     where it floats, not how hard:
+       soft     resting on a surface       a dock, a compact card
+       thumb    a small part in a track    a switch thumb, a pressed segment
+       raised   floating over content      a menu, a popover, a banner
+       canvas   a pane floating on the track
+       knob     the lit knob               the focused composer, an approval
+     The light source sits high and to the left in day, low and to the right
+     at night, so the two climates cast in opposite directions. */
   --ds-shadow-soft:
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 5%, transparent),
-    0 8px 22px color-mix(in srgb, var(--ds-shadow-ink) 6%, transparent);
+    0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 5%, transparent),
+    0 8px 22px color-mix(in oklab, var(--ds-shadow-ink) 6%, transparent);
+  --ds-shadow-thumb: 0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 16%, transparent);
   --ds-shadow-raised:
-    0 2px 4px color-mix(in srgb, var(--ds-shadow-ink) 7%, transparent),
-    0 14px 36px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent);
-  --ds-shadow-thumb:
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 12%, transparent),
-    0 2px 8px color-mix(in srgb, var(--ds-shadow-ink) 7%, transparent);
-  --ds-shadow-panel:
-    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 5%, transparent),
-    0 18px 44px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent);
+    0 2px 4px color-mix(in oklab, var(--ds-shadow-ink) 7%, transparent),
+    0 14px 36px color-mix(in oklab, var(--ds-shadow-ink) 10%, transparent);
   --ds-shadow-canvas:
-    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 5%, transparent),
-    0 28px 64px -32px color-mix(in srgb, var(--ds-shadow-ambient) 42%, transparent),
+    0 2px 6px color-mix(in oklab, var(--ds-shadow-ink) 5%, transparent),
+    0 28px 64px -32px color-mix(in oklab, var(--ds-shadow-ambient) 42%, transparent),
     var(--ds-rim-lit);
   --ds-shadow-knob:
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 6%, transparent),
-    0 18px 40px -18px color-mix(in srgb, var(--ds-shadow-ambient) 38%, transparent),
+    0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 6%, transparent),
+    0 18px 40px -18px color-mix(in oklab, var(--ds-shadow-ambient) 38%, transparent),
     var(--ds-rim-lit);
-
-  /* Button material: a key cut from the same stock as the switch. The lip is
-     the lit top edge, the shade is the underside, and the glow is the light
-     pooling beneath it. Pressing sinks into the shade; hovering lets the glow
-     spread. Three shadows, one per state — a component picks a state, not a
-     value. */
-  /* The interior light is a cream wash rising from the bottom edge — the
-     knob's glow, carried by the shadow rather than a layer, so it can animate
-     with the same transition as the elevation. */
-  --ds-btn-inner-light: color-mix(
-    in srgb,
-    var(--dsw-alias-label-primary-foreground) 42%,
-    transparent
-  );
-  --ds-shadow-button:
-    inset 0 1px 0 rgb(255 255 255 / 24%),
-    inset 0 -12px 20px -14px var(--ds-btn-inner-light),
-    inset 0 -1px 0 color-mix(in srgb, var(--ds-shadow-ink) 18%, transparent),
-    0 2px 4px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent),
-    0 10px 22px -12px color-mix(in srgb, var(--ds-light) 52%, transparent);
-  --ds-shadow-button-hover:
-    inset 0 1px 0 rgb(255 255 255 / 30%),
-    inset 0 -14px 24px -12px var(--ds-btn-inner-light),
-    inset 0 -1px 0 color-mix(in srgb, var(--ds-shadow-ink) 14%, transparent),
-    0 3px 6px color-mix(in srgb, var(--ds-shadow-ink) 12%, transparent),
-    0 16px 32px -12px color-mix(in srgb, var(--ds-light) 72%, transparent);
-  --ds-shadow-button-press:
-    inset 0 2px 5px color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent),
-    inset 0 -1px 0 rgb(255 255 255 / 10%),
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent);
-  --ds-shadow-key:
-    inset 0 1px 0 var(--ds-edge-top),
-    var(--ds-rim),
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 8%, transparent);
-  --ds-shadow-key-hover:
-    inset 0 1px 0 var(--ds-edge-top),
-    var(--ds-rim-strong),
-    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 10%, transparent),
-    0 10px 22px -16px color-mix(in srgb, var(--ds-light) 42%, transparent);
-  --ds-shadow-key-press:
-    inset 0 2px 4px color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent),
-    var(--ds-rim);
 
   /* One motion ladder. Interaction beats are the three rungs; glide is the
      geometry beat (a panel opening, a row expanding); calm is light — a theme
@@ -793,71 +773,36 @@ body {
 
 body[data-ds-dark-theme] {
   --ds-surface-window: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-alias-bg-base) 62%,
     var(--ds-shadow-ink) 38%
   );
   --ds-surface-raised: color-mix(
-    in srgb,
+    in oklab,
     var(--dsw-alias-bg-base) 93%,
     var(--dsw-alias-label-primary) 7%
   );
-  --ds-glass: color-mix(in srgb, var(--dsw-alias-bg-base) 66%, transparent);
-  --ds-glass-strong: color-mix(in srgb, var(--dsw-alias-bg-base) 84%, transparent);
+  --ds-glass: color-mix(in oklab, var(--dsw-alias-bg-base) 66%, transparent);
+  --ds-glass-strong: color-mix(in oklab, var(--dsw-alias-bg-base) 84%, transparent);
   --ds-edge-top: rgb(255 255 255 / 7%);
-  --ds-edge-bottom: color-mix(in srgb, var(--ds-light) 26%, transparent);
+  --ds-edge-bottom: color-mix(in oklab, var(--ds-light) 26%, transparent);
   --ds-rim: 0 0 0 1px rgb(255 255 255 / 5%);
   --ds-rim-strong: 0 0 0 1px rgb(255 255 255 / 10%);
   --ds-bloom: var(--ds-bloom-fill);
 
   --ds-shadow-soft:
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 32%, transparent),
-    0 10px 28px color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent);
+    0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 32%, transparent),
+    0 10px 28px color-mix(in oklab, var(--ds-shadow-ink) 26%, transparent);
+  --ds-shadow-thumb: 0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 48%, transparent);
   --ds-shadow-raised:
-    0 2px 5px color-mix(in srgb, var(--ds-shadow-ink) 38%, transparent),
-    0 18px 44px color-mix(in srgb, var(--ds-shadow-ink) 34%, transparent);
-  --ds-shadow-thumb:
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 40%, transparent),
-    0 2px 8px color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent);
-  --ds-shadow-panel:
-    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 34%, transparent),
-    0 22px 52px color-mix(in srgb, var(--ds-shadow-ink) 38%, transparent);
+    0 2px 5px color-mix(in oklab, var(--ds-shadow-ink) 38%, transparent),
+    0 18px 44px color-mix(in oklab, var(--ds-shadow-ink) 34%, transparent);
   --ds-shadow-canvas:
-    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 40%, transparent),
-      0 36px 84px -30px color-mix(in srgb, var(--ds-shadow-ink) 78%, transparent),
+    0 2px 6px color-mix(in oklab, var(--ds-shadow-ink) 40%, transparent),
+    0 36px 84px -30px color-mix(in oklab, var(--ds-shadow-ink) 78%, transparent),
     var(--ds-rim-lit);
   --ds-shadow-knob:
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 45%, transparent),
-      0 22px 48px -16px color-mix(in srgb, var(--ds-shadow-ink) 62%, transparent),
+    0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 45%, transparent),
+    0 22px 48px -16px color-mix(in oklab, var(--ds-shadow-ink) 62%, transparent),
     var(--ds-rim-lit);
-
-  --ds-btn-inner-light: rgb(255 255 255 / 30%);
-  --ds-shadow-button:
-    inset 0 1px 0 rgb(255 255 255 / 14%),
-    inset 0 -12px 20px -14px var(--ds-btn-inner-light),
-    inset 0 -1px 0 color-mix(in srgb, var(--ds-shadow-ink) 30%, transparent),
-    0 2px 4px color-mix(in srgb, var(--ds-shadow-ink) 30%, transparent),
-    0 10px 24px -10px color-mix(in srgb, var(--ds-light) 42%, transparent);
-  --ds-shadow-button-hover:
-    inset 0 1px 0 rgb(255 255 255 / 18%),
-    inset 0 -14px 24px -12px var(--ds-btn-inner-light),
-    inset 0 -1px 0 color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent),
-    0 3px 7px color-mix(in srgb, var(--ds-shadow-ink) 34%, transparent),
-    0 16px 34px -10px color-mix(in srgb, var(--ds-light) 62%, transparent);
-  --ds-shadow-button-press:
-    inset 0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 48%, transparent),
-    inset 0 -1px 0 rgb(255 255 255 / 6%),
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 30%, transparent);
-  --ds-shadow-key:
-    inset 0 1px 0 var(--ds-edge-top),
-    var(--ds-rim),
-    0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 26%, transparent);
-  --ds-shadow-key-hover:
-    inset 0 1px 0 var(--ds-edge-top),
-    var(--ds-rim-strong),
-    0 2px 6px color-mix(in srgb, var(--ds-shadow-ink) 30%, transparent),
-    0 10px 24px -16px color-mix(in srgb, var(--ds-light) 36%, transparent);
-  --ds-shadow-key-press:
-    inset 0 2px 4px color-mix(in srgb, var(--ds-shadow-ink) 38%, transparent),
-    var(--ds-rim);
 }

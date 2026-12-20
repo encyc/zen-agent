@@ -18,8 +18,7 @@
   padding: var(--ds-space-10) var(--ds-space-16);
   box-shadow:
     var(--ds-rim),
-    inset 0 1px 0 var(--ds-edge-top),
-    0 10px 24px -18px color-mix(in srgb, var(--ds-light) 40%, transparent);
+    inset 0 1px 0 var(--ds-edge-top);
   font-size: var(--dsh-content-font-size, 14px);
   line-height: 1.55;
   color: var(--dsw-alias-label-primary);
@@ -29,8 +28,7 @@
 
 .bubble[data-steering] {
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent),
-    0 10px 24px -18px color-mix(in srgb, var(--ds-light) 40%, transparent);
+    inset 0 0 0 1px color-mix(in oklab, var(--dsw-alias-state-business-primary) 55%, transparent);
 }
 
 .goalRow {
@@ -59,7 +57,7 @@
 .steerChip {
   padding: 0 var(--ds-space-7);
   border-radius: var(--ds-radius-full);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent);
   color: var(--dsw-alias-state-business-primary);
   font-size: var(--ds-font-11);
   line-height: var(--ds-leading-tight);

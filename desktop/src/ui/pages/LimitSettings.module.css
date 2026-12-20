@@ -77,12 +77,12 @@
   gap: var(--ds-space-5);
   height: 24px;
   border: 0;
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-control);
   padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
   flex: none;
 }
@@ -143,7 +143,7 @@
 
 .name {
   font-family: var(--ds-font-mono, ui-monospace, monospace);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -159,7 +159,7 @@
 .chipOverride {
   border-radius: var(--ds-radius-full);
   padding: var(--ds-space-1) var(--ds-space-7);
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, transparent);
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 18%, transparent);
   font-size: var(--ds-font-11);
   white-space: nowrap;
   max-width: 220px;
@@ -198,12 +198,12 @@
   width: 110px;
   height: 26px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-control);
   padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: var(--ds-font-mono, ui-monospace, monospace);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   text-align: right;
 }
 
@@ -211,12 +211,12 @@
   width: 130px;
   height: 26px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-control);
   padding: 0 var(--ds-space-6);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: var(--ds-font-mono, ui-monospace, monospace);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
 }
 
 .select:focus {
@@ -230,7 +230,7 @@
 }
 
 .input[aria-invalid='true'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 55%, transparent);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-error-primary) 55%, transparent);
   color: var(--dsw-alias-state-error-primary);
 }
 
@@ -241,12 +241,12 @@
 .reset {
   height: 26px;
   border: 0;
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-control);
   padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -263,31 +263,26 @@
 
 .editButton {
   height: 30px;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   padding: 0 var(--ds-space-12);
   border: 0;
   background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-primary-foreground);
-  box-shadow: var(--ds-shadow-button);
   font-weight: 600;
   font-family: inherit;
   font-size: var(--ds-font-13);
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft),
-    box-shadow var(--ds-motion-slow) var(--ds-ease-out);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
   cursor: pointer;
 }
 
 .editButton:hover:not(:disabled) {
   background: var(--dsw-alias-button-info-hover);
-  box-shadow: var(--ds-shadow-button-hover);
-  transform: translateY(-1px);
 }
 
 .editButton:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-button-press);
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.97);
 }
 
 .editButton:disabled {
@@ -298,7 +293,7 @@
 .cancelButton {
   height: 30px;
   border: 0;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   padding: 0 var(--ds-space-14);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
@@ -308,7 +303,7 @@
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .cancelButton:hover:not(:disabled) {
@@ -332,7 +327,7 @@
 }
 
 .error {
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  border: 1px solid color-mix(in oklab, var(--dsw-alias-state-error-primary) 35%, transparent);
   border-radius: var(--ds-radius-control);
   padding: var(--ds-space-8) var(--ds-space-10);
   color: var(--dsw-alias-state-error-primary);

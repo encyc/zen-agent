@@ -51,7 +51,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
 }
 
 .badge {
@@ -76,7 +76,7 @@
   border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -182,7 +182,7 @@
   border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
 }
 
 .dialogActions {
@@ -212,5 +212,5 @@
   border-bottom: 1px solid var(--dsw-alias-border-l3);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
 }

@@ -220,7 +220,7 @@
   line-height: var(--ds-leading-ui);
   text-align: start;
   cursor: pointer;
-  transition: background-color var(--ds-motion-fast) var(--ds-ease-out), box-shadow var(--ds-motion-fast) var(--ds-ease-out);
+  transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .option:hover {
@@ -302,7 +302,7 @@
   font-size: var(--ds-font-11);
   font-weight: 700;
   line-height: 1;
-  transition: background-color var(--ds-motion-fast) var(--ds-ease-out), box-shadow var(--ds-motion-fast) var(--ds-ease-out);
+  transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .option[role='checkbox'] .optionMark {
@@ -355,7 +355,7 @@
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 

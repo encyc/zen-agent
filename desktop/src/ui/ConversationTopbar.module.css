@@ -45,7 +45,6 @@ html[data-platform='darwin'] .brand {
   height: 24px;
   border-radius: var(--ds-radius-full);
   background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-thumb);
   color: var(--ds-mark-ink);
 }
 
@@ -74,8 +73,8 @@ html[data-platform='darwin'] .brand {
   flex: 0 1 auto;
   min-width: 0;
   color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-12);
-  line-height: var(--ds-font-12);
+  font-size: var(--ds-font-13);
+  line-height: var(--ds-font-13);
   white-space: nowrap;
 }
 
@@ -178,19 +177,19 @@ html[data-platform='darwin'] .brand {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .button:hover {
   background: var(--ds-surface-hover);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ds-light) 10%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--ds-light) 10%, transparent);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -204,7 +203,7 @@ html[data-platform='darwin'] .brand {
 
 .originChip {
   padding: var(--ds-space-2) var(--ds-space-8);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-13);
   border-radius: var(--ds-radius-full);
   background: var(--ds-tint-accent);
   color: var(--dsw-alias-state-business-primary);

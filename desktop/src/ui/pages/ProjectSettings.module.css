@@ -52,31 +52,26 @@
   gap: var(--ds-space-5);
   height: 28px;
   border: 0;
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   padding: 0 var(--ds-space-12);
   background: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-primary-foreground);
-  box-shadow: var(--ds-shadow-button);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   font-weight: 600;
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft),
-    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
-    transform var(--ds-motion-fast) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .addButton:hover:not(:disabled) {
   background: var(--dsw-alias-button-info-hover);
-  box-shadow: var(--ds-shadow-button-hover);
-  transform: translateY(-1px);
 }
 
 .addButton:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-button-press);
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.97);
 }
 
 .empty {
@@ -179,7 +174,7 @@
 
 .indexPath {
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -195,7 +190,7 @@
   padding: var(--ds-space-1) var(--ds-space-6);
   background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 14%, transparent);
   color: var(--dsw-alias-state-business-primary);
-  font-size: var(--ds-font-10);
+  font-size: var(--ds-font-11);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -223,7 +218,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -266,7 +261,7 @@
 .detailNote {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
 }
 
 /* -- stats --------------------------------------------------------------- */
@@ -289,7 +284,7 @@
 
 .stat dt {
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
 }
 
 .stat dd {
@@ -330,7 +325,7 @@
 .sectionNote {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: 1.5;
 }
 
@@ -394,7 +389,7 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -423,7 +418,7 @@
   min-width: 0;
   flex: 1 1 140px;
   color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -442,12 +437,12 @@
   gap: var(--ds-space-5);
   height: 26px;
   border: 0;
-  border-radius: var(--ds-radius-small);
+  border-radius: var(--ds-radius-control);
   padding: 0 var(--ds-space-8);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
-  font-size: var(--ds-font-12);
+  font-size: var(--ds-font-13);
   cursor: pointer;
 }
 
@@ -480,7 +475,7 @@
 .hint {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
+  font-size: var(--ds-font-12);
   line-height: 1.4;
 }
 
@@ -506,24 +501,19 @@
 .confirmAction {
   background: var(--dsw-alias-state-error-primary);
   color: var(--dsw-alias-bg-base);
-  box-shadow: var(--ds-shadow-button);
-  border-radius: var(--ds-radius-full);
+  border-radius: var(--ds-radius-control);
   font-weight: 600;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
-    box-shadow var(--ds-motion-slow) var(--ds-ease-out),
-    transform var(--ds-motion-slow) var(--ds-ease-spring-soft);
+    transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .confirmAction:hover:not(:disabled) {
   background: var(--dsw-alias-state-error-secondary);
-  box-shadow: var(--ds-shadow-button-hover);
-  transform: translateY(-1px);
 }
 
 .confirmAction:active:not(:disabled) {
-  box-shadow: var(--ds-shadow-button-press);
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.97);
 }
 
 .error {
