@@ -44,6 +44,7 @@ from zenagent.bot.spec import (
     StreamingSpec,
     load_bot_spec,
     load_bot_specs_from_dir,
+    resolve_default_bots_dir,
 )
 from zenagent.bot.store import BotStore, TicketDecision
 from zenagent.bot.triggers import TriggerScheduler
@@ -360,7 +361,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
 
 
 def _load_specs_for_up(config: Path | None, bot_id: str | None) -> tuple[list[BotSpec], Path]:
-    target = config if config is not None else DEFAULT_BOTS_DIR
+    target = config if config is not None else resolve_default_bots_dir()
     if target.is_file():
         specs = [load_bot_spec(target)]
     elif target.is_dir():
@@ -451,6 +452,13 @@ async def _run_gateway_until_signal(gateway: BotGateway) -> None:
 def _cmd_up(args: argparse.Namespace) -> int:
     try:
         specs, target = _load_specs_for_up(args.config, args.bot_id)
+        disabled = [s.metadata.id for s in specs if not s.metadata.enabled]
+        if disabled:
+            print(f"zen bot up: skipping disabled bots: {', '.join(disabled)}")
+        specs = [s for s in specs if s.metadata.enabled]
+        if not specs:
+            print("zen bot up: no enabled bots to start.")
+            return 0
         gateway, store, control_plane = assemble_gateway(
             specs,
             data_dir=args.data_dir,
