@@ -1,0 +1,309 @@
+/** Pure-helper workflow tests for the Desktop Bot Workbench drawers:
+ * (a) Editor secret-before-save flow & canonical BotSpec payload
+ * (b) Directory importer mode="llm" and mode="fallback" drafts, selection, shared skills & apply payload
+ * (c) Approval drawer state, busy disabling, and resolution handling
+ * Run with `node --test tests/botWorkbench.test.ts`. */
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  approvalDrawerState,
+  approvalMinutesLeft,
+  approvalRiskKey,
+  approvalSourceLabel,
+  buildApplyImportPayload,
+  buildCanonicalBotSpec,
+  createBotEditorForm,
+  initImportDraftSelections,
+  saveBotEditorFlow,
+  toggleImportDraftSelected,
+  toggleImportDraftSharedSkill,
+  updateImportDraftField,
+  type BotEditorForm,
+} from '../src/ui/bot/botDrawerHelpers.ts'
+import type {
+  BotApprovalTicket,
+  BotImportScanResult,
+  BotSummary,
+} from '../src/state/botStore.ts'
+import { emptyControl } from '../src/state/scheduleControl.ts'
+
+test('editor save flow calls setSecret before saveBot and never leaks plaintext secret', async () => {
+  const calls: Array<{ op: string; arg: unknown }> = []
+  const secretValue = 'super-secret-feishu-token-999'
+
+  const form: BotEditorForm = {
+    id: 'ops-bot',
+    name: 'Ops Bot',
+    description: 'Handles deployments',
+    enabled: true,
+    workspace_root: '/tmp/repo',
+    model: 'gpt-4.1',
+    system_prompt: 'You are an ops assistant.',
+    skills_enabled: true,
+    skills_allow_text: 'deploy, rollback',
+    extra_skill_dirs_text: '/tmp/extra-skills',
+    permission_mode: 'ask',
+    triggers: [
+      {
+        id: 'daily-check',
+        schedule: '0 9 * * *',
+        prompt: 'Check service health',
+        enabled: true,
+        unattended_policy: 'read_only',
+        deliver_channel_id: 'feishu-main',
+        deliver_target_id: 'oc_123',
+        control: { ...emptyControl(), kind: 'daily', at: '09:00' },
+      },
+    ],
+    channels: [
+      {
+        id: 'feishu-main',
+        type: 'feishu',
+        transport: 'websocket',
+        credentials_ref: '',
+        secret_key: 'feishu_ops_secret',
+        secret_value: secretValue,
+      },
+    ],
+  }
+
+  const res = await saveBotEditorFlow(form, {
+    async setSecret(key, value) {
+      calls.push({ op: 'secrets.set', arg: { key, value } })
+      return `secret://${key}`
+    },
+    async saveBot(spec) {
+      calls.push({ op: 'bots.save', arg: spec })
+      return { id: 'ops-bot', name: 'Ops Bot', enabled: true, spec }
+    },
+  })
+
+  assert.equal(res.ok, true)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0]?.op, 'secrets.set')
+  assert.equal(calls[1]?.op, 'bots.save')
+
+  const savedSpec = calls[1]?.arg as Record<string, unknown>
+  const serialized = JSON.stringify(savedSpec)
+  assert.equal(serialized.includes(secretValue), false, 'plaintext secret must never appear in bots.save payload')
+
+  const meta = savedSpec.metadata as Record<string, unknown>
+  assert.equal(meta.id, 'ops-bot')
+  assert.equal(meta.name, 'Ops Bot')
+  assert.equal(meta.enabled, true)
+
+  const runtime = savedSpec.runtime as Record<string, unknown>
+  assert.equal(runtime.model, 'gpt-4.1')
+  assert.equal(runtime.system_prompt, 'You are an ops assistant.')
+
+  const ws = savedSpec.workspace as Record<string, unknown>
+  assert.equal(ws.root, '/tmp/repo')
+
+  const caps = savedSpec.capabilities as Record<string, unknown>
+  assert.equal(caps.read_only, false)
+  const skills = caps.skills as Record<string, unknown>
+  assert.equal(skills.enabled, true)
+  assert.deepEqual(skills.allow, ['deploy', 'rollback'])
+  assert.deepEqual(skills.extra_dirs, ['/tmp/extra-skills'])
+
+  const interaction = savedSpec.interaction as Record<string, unknown>
+  const approval = interaction.approval as Record<string, unknown>
+  assert.equal(approval.mode, 'ask')
+
+  const triggers = savedSpec.triggers as Record<string, unknown>[]
+  assert.equal(triggers.length, 1)
+  assert.equal(triggers[0]?.schedule, '0 9 * * *')
+  assert.equal(triggers[0]?.unattended_policy, 'read_only')
+
+  const channels = savedSpec.channels as Record<string, unknown>[]
+  assert.equal(channels.length, 1)
+  assert.equal(channels[0]?.credentials_ref, 'secret://feishu_ops_secret')
+  assert.equal('secret_value' in (channels[0] ?? {}), false)
+})
+
+test('editor save flow aborts without calling saveBot if setSecret fails', async () => {
+  let saveCalled = false
+  const form = createBotEditorForm()
+  form.id = 'dt-bot'
+  form.name = 'DingTalk Bot'
+  form.channels = [
+    {
+      id: 'dt-1',
+      type: 'dingtalk',
+      transport: 'stream',
+      credentials_ref: '',
+      secret_key: 'dt_secret',
+      secret_value: 'plain-secret-must-not-save',
+    },
+  ]
+
+  const res = await saveBotEditorFlow(form, {
+    async setSecret() {
+      return null
+    },
+    async saveBot() {
+      saveCalled = true
+      return null
+    },
+  })
+
+  assert.equal(res.ok, false)
+  assert.equal(saveCalled, false)
+})
+
+test('buildCanonicalBotSpec maps read_only mode and auto approval mode cleanly', () => {
+  const existingBot: BotSummary = {
+    id: 'ro-bot',
+    name: 'RO Bot',
+    enabled: true,
+    spec: {
+      apiVersion: 'zenbot/v1',
+      kind: 'Bot',
+      metadata: { id: 'ro-bot', name: 'RO Bot', tenant_id: 't1', project_id: 'p1', version: 2, enabled: true, description: 'Read only' },
+      runtime: { model: 'claude-sonnet', system_prompt: 'Analyze' },
+      workspace: { root: '/work' },
+      capabilities: { read_only: true, skills: { enabled: true, allow: ['audit'], extra_dirs: [] } },
+      interaction: { approval: { mode: 'ask', timeout_sec: 300 } },
+      channels: [],
+      triggers: [],
+    },
+  }
+
+  const form = createBotEditorForm(existingBot)
+  assert.equal(form.permission_mode, 'read_only')
+
+  const specRo = buildCanonicalBotSpec(form, {}, existingBot.spec)
+  assert.equal((specRo.capabilities as Record<string, unknown>).read_only, true)
+  assert.equal(((specRo.metadata as Record<string, unknown>).tenant_id), 't1')
+
+  form.permission_mode = 'auto'
+  const specAuto = buildCanonicalBotSpec(form, {}, existingBot.spec)
+  assert.equal((specAuto.capabilities as Record<string, unknown>).read_only, false)
+  assert.equal(
+    ((specAuto.interaction as Record<string, unknown>).approval as Record<string, unknown>).mode,
+    'auto',
+  )
+})
+
+test('importer handles mode="llm" and mode="fallback", toggles selection/shared skills, and builds apply payload', () => {
+  const llmScan: BotImportScanResult = {
+    directory: '/tmp/skills',
+    mode: 'llm',
+    shared_skills: ['git-notes', 'logger'],
+    skills: [
+      { name: 'review', description: 'Code review', skill_dir: '/tmp/skills/review', file_path: '/tmp/skills/review/SKILL.md' },
+      { name: 'deploy', description: 'Deploy svc', skill_dir: '/tmp/skills/deploy', file_path: '/tmp/skills/deploy/SKILL.md' },
+      { name: 'git-notes', description: 'Git notes', skill_dir: '/tmp/skills/git-notes', file_path: '/tmp/skills/git-notes/SKILL.md' },
+    ],
+    drafts: [
+      {
+        id: 'reviewer',
+        name: 'Reviewer',
+        description: 'Reviews PRs',
+        system_prompt: 'Review carefully.',
+        skills_allow: ['review'],
+        extra_skill_dirs: ['/tmp/skills'],
+        workspace_root: '/tmp/skills',
+        read_only: true,
+      },
+      {
+        id: 'deployer',
+        name: 'Deployer',
+        description: 'Deploys services',
+        system_prompt: 'Deploy safely.',
+        skills_allow: ['deploy'],
+        extra_skill_dirs: ['/tmp/skills'],
+        workspace_root: '/tmp/skills',
+        read_only: true,
+      },
+    ],
+  }
+
+  let items = initImportDraftSelections(llmScan)
+  assert.equal(items.length, 2)
+  assert.deepEqual(items[0]?.sharedSkills, ['git-notes', 'logger'])
+
+  // Deselect deployer, toggle off 'logger' on reviewer, edit reviewer name
+  items = toggleImportDraftSelected(items, 1)
+  items = toggleImportDraftSharedSkill(items, 0, 'logger')
+  items = updateImportDraftField(items, 0, { name: 'Senior Reviewer', description: 'Strict PR reviewer' })
+
+  const payload = buildApplyImportPayload(items)
+  assert.equal(payload.length, 1)
+  assert.equal(payload[0]?.id, 'reviewer')
+  assert.equal(payload[0]?.name, 'Senior Reviewer')
+  assert.equal(payload[0]?.description, 'Strict PR reviewer')
+  assert.deepEqual(payload[0]?.skills_allow, ['review', 'git-notes'])
+
+  // Fallback mode
+  const fallbackScan: BotImportScanResult = {
+    directory: '/tmp/skills',
+    mode: 'fallback',
+    warning: 'LLM unavailable; fell back to 1:1 mapping',
+    shared_skills: [],
+    skills: [],
+    drafts: [
+      {
+        id: 'skill-a',
+        name: 'Skill A',
+        description: 'Fallback draft',
+        system_prompt: 'Use skill-a.',
+        skills_allow: ['skill-a'],
+        extra_skill_dirs: ['/tmp/skills'],
+        workspace_root: '/tmp/skills',
+        read_only: true,
+      },
+    ],
+  }
+  const fbItems = initImportDraftSelections(fallbackScan)
+  assert.equal(fbItems.length, 1)
+  const fbPayload = buildApplyImportPayload(fbItems)
+  assert.equal(fbPayload.length, 1)
+  assert.equal(fbPayload[0]?.id, 'skill-a')
+})
+
+test('approval drawer state disables while busy and clears pending state when resolved', () => {
+  const pendingTicket: BotApprovalTicket = {
+    ticket_id: 'tk-1',
+    trace_id: 'tr-1',
+    session_key: 't1:p1:ops-bot:feishu:oc_chat:th_1',
+    bot_id: 'ops-bot',
+    request_id: 'req-1',
+    tool_name: 'run_command',
+    args_preview: '{"cmd":"ls"}',
+    risk_level: 'high',
+    state: 'pending',
+    expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
+  }
+
+  assert.equal(approvalRiskKey('high'), 'high')
+  assert.equal(approvalRiskKey('medium'), 'medium')
+  assert.equal(approvalRiskKey('unknown'), 'low')
+  assert.equal(approvalSourceLabel(pendingTicket), 'feishu')
+  assert.equal(approvalMinutesLeft(pendingTicket.expires_at, Date.now()), 5)
+
+  const idleState = approvalDrawerState(pendingTicket, null, null)
+  assert.equal(idleState.found, true)
+  assert.equal(idleState.pending, true)
+  assert.equal(idleState.busy, false)
+  assert.equal(idleState.canDecide, true)
+
+  const busyState = approvalDrawerState(pendingTicket, 'tk-1', 'ticket:tk-1')
+  assert.equal(busyState.busy, true)
+  assert.equal(busyState.canDecide, false)
+
+  const resolvedTicket: BotApprovalTicket = {
+    ...pendingTicket,
+    state: 'approved',
+    decided_by: 'desktop-user',
+  }
+  const resolvedState = approvalDrawerState(resolvedTicket, null, null)
+  assert.equal(resolvedState.pending, false)
+  assert.equal(resolvedState.decided, true)
+  assert.equal(resolvedState.canDecide, false)
+
+  const missingState = approvalDrawerState(undefined, null, null)
+  assert.equal(missingState.found, false)
+  assert.equal(missingState.canDecide, false)
+})

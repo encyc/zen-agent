@@ -9,10 +9,14 @@ import {
   type BotWorkbenchDrawer,
 } from '../../state/botStore.ts'
 import { XIcon } from '../icons.tsx'
+import { BotApprovalDrawer } from './BotApprovalDrawer.tsx'
 import { BotDetailView } from './BotDetailView.tsx'
+import { BotEditorDrawer } from './BotEditorDrawer.tsx'
+import { BotImportDrawer } from './BotImportDrawer.tsx'
 import { BotRoster } from './BotRoster.tsx'
 import { BotRoomView } from './BotRoomView.tsx'
 import { BotTopBar } from './BotTopBar.tsx'
+import { BotTranscriptDrawer } from './BotTranscriptDrawer.tsx'
 import { isExternalEngine } from './botViewHelpers.ts'
 import css from './BotPage.module.css'
 
@@ -40,6 +44,7 @@ export function BotPage(): JSX.Element {
   const sessions = useBotStore((state) => state.sessions)
   const tickets = useBotStore((state) => state.tickets)
   const busyAction = useBotStore((state) => state.busyAction)
+  const busyTicket = useBotStore((state) => state.busyTicket)
   const notice = useBotStore((state) => state.notice)
 
   useEffect(() => {
@@ -143,7 +148,37 @@ export function BotPage(): JSX.Element {
               </button>
             </div>
             <div className={css.drawerBody} data-drawer-slot={drawer.kind}>
-              <p className={css.hint}>{t('bot.drawer.placeholder')}</p>
+              {drawer.kind === 'approval' && (
+                <BotApprovalDrawer
+                  ticketId={drawer.ticketId}
+                  tickets={tickets}
+                  busyTicket={busyTicket}
+                  busyAction={busyAction}
+                />
+              )}
+              {drawer.kind === 'transcript' && (
+                <BotTranscriptDrawer sessionKey={drawer.sessionKey} />
+              )}
+              {drawer.kind === 'editor' && (
+                <BotEditorDrawer
+                  botId={drawer.botId}
+                  bots={bots}
+                  onSaved={(saved) => {
+                    useBotStore.getState().selectView({ botId: saved.id })
+                    useBotStore.getState().closeDrawer()
+                  }}
+                  onDeleted={() => {
+                    useBotStore.getState().closeDrawer()
+                  }}
+                />
+              )}
+              {drawer.kind === 'importer' && (
+                <BotImportDrawer
+                  onApplied={() => {
+                    useBotStore.getState().closeDrawer()
+                  }}
+                />
+              )}
             </div>
           </aside>
         )}
