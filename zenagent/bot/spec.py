@@ -913,6 +913,16 @@ def build_runtime_config(
     if "skill_dirs" in profile_fields:
         profile_kwargs["skill_dirs"] = caps.skills.extra_dirs
 
+    runtime_system_prompt = spec.runtime.system_prompt
+    if (
+        runtime_system_prompt is not None
+        and (caps.skills.enabled or caps.context_files)
+        and "system_prompt_builder" in profile_fields
+    ):
+        prompt_text = runtime_system_prompt
+        profile_kwargs["system_prompt_builder"] = lambda _ctx, _p=prompt_text: _p
+        runtime_system_prompt = None
+
     profile = AgentProfile(**profile_kwargs)
 
     resolved_root = root if root is not None else spec.workspace.root
@@ -928,7 +938,7 @@ def build_runtime_config(
         read_only=caps.read_only if read_only is None else bool(read_only),
         sandbox_mode=sandbox_mode,
         mode=spec.interaction.approval.mode,
-        system_prompt=spec.runtime.system_prompt,
+        system_prompt=runtime_system_prompt,
         session_path=session_path,
         coding_scaffolding=spec.runtime.coding_scaffolding,
     )

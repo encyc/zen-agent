@@ -811,6 +811,7 @@ class InProcessBotHost:
         sender_uid: str = "desktop-user",
         sender_name: str = "You",
         trace_id: str = "",
+        images: Sequence[str] = (),
     ) -> dict[str, Any]:
         if self._mode == "external_bridge":
             raise RuntimeError("bot engine is running externally (external_bridge mode)")
@@ -826,6 +827,7 @@ class InProcessBotHost:
                 sender_uid=sender_uid,
                 sender_name=sender_name,
                 trace_id=trace_id,
+                images=images,
             )
         except Exception as exc:  # noqa: BLE001 - emit error without crashing RpcHost
             self._emit("bot_error", bot_id=default_bot_id or "room", error=str(exc))

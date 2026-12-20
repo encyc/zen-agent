@@ -142,6 +142,27 @@ function splitList(raw: string): string[] {
     .filter((s) => s !== '')
 }
 
+export function parseSkillsAllowText(raw: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of splitList(raw)) {
+    if (!seen.has(item)) {
+      seen.add(item)
+      out.push(item)
+    }
+  }
+  return out
+}
+
+export function toggleSkillInAllowText(raw: string, skillName: string): string {
+  const trimmed = skillName.trim()
+  if (!trimmed) return raw
+  const list = parseSkillsAllowText(raw)
+  const exists = list.includes(trimmed)
+  const next = exists ? list.filter((item) => item !== trimmed) : [...list, trimmed]
+  return next.join(', ')
+}
+
 const WEEKDAY_NAME_MAP: Record<string, number> = {
   mon: 1,
   tue: 2,

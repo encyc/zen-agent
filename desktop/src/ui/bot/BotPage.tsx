@@ -104,8 +104,8 @@ export function BotPage(): JSX.Element {
               triggers={triggers}
               sessions={sessions}
               isExternal={isExternal}
-              onSend={(text, mentions, defaultBotId) =>
-                useBotStore.getState().sendRoomMessage(text, mentions, defaultBotId)
+              onSend={(text, mentions, defaultBotId, images) =>
+                useBotStore.getState().sendRoomMessage(text, mentions, defaultBotId, images)
               }
               onOpenTranscript={(sessionKey) =>
                 useBotStore.getState().openDrawer({ kind: 'transcript', sessionKey })

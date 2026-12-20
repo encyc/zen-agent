@@ -174,7 +174,9 @@ async def test_build_runtime_config_mapping_and_tools_deny_hook() -> None:
     assert isinstance(options, RuntimeOptions)
     assert options.read_only is False
     assert options.coding_scaffolding is False
-    assert options.system_prompt == "你是研发值班助手。"
+    assert options.system_prompt is None
+    assert profile.system_prompt_builder is not None
+    assert profile.system_prompt_builder(None) == "你是研发值班助手。"
     assert options.session_path == "/tmp/sess.jsonl"
     assert options.mode == "ask"
     assert options.root == "/workspace/core-backend"

@@ -17,6 +17,12 @@ export function triggerIdOf(tr: BotTriggerSummary): string {
   return tr.trigger_id ?? tr.id ?? `${tr.bot_id ?? 'bot'}:${tr.schedule}`
 }
 
+/** Whether a bot is currently running (supports both `runtime_state` and legacy `state`). */
+export function isBotRunning(bot: BotSummary | null | undefined): boolean {
+  if (!bot) return false
+  return bot.runtime_state === 'running' || bot.state === 'running'
+}
+
 /** Whether the engine is in read-only external bridge mode (`zen bot up`). */
 export function isExternalEngine(status: BotEngineStatus | null): boolean {
   if (!status) return false

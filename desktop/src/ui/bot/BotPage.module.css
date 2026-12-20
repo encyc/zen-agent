@@ -517,6 +517,17 @@
   word-break: break-word;
 }
 
+.msgMarkdown {
+  font-size: var(--ds-font-13);
+  line-height: var(--ds-leading-text);
+  color: var(--dsw-alias-label-primary);
+  word-break: break-word;
+}
+
+.msgMarkdown[data-error='true'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
 .linkBtn {
   padding: 0;
   border: none;
@@ -861,6 +872,15 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+button.skillChip {
+  cursor: pointer;
+}
+
+button.skillChip:hover {
+  border-color: var(--ds-hairline-strong);
+  color: var(--dsw-alias-label-primary);
+}
+
 .rowCard {
   display: flex;
   align-items: center;
@@ -1017,6 +1037,194 @@
 
 /* ---- Inspector drawer inner styles ---- */
 
+.msgOpenHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--dsw-alias-label-caption);
+}
+
+.msgHeadBtn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.msgHeadBtn:hover .msgOpenHint {
+  color: var(--ds-accent);
+}
+
+.msgStatusTag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ds-surface-2);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.msgStatusTag[data-tone='error'] {
+  background: color-mix(in oklab, var(--dsw-alias-state-error-primary) 14%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.msgStatusTag[data-tone='ok'] {
+  background: color-mix(in oklab, var(--dsw-alias-state-success-primary) 12%, transparent);
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.msgStatusTag[data-tone='warning'] {
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 14%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.msgText[data-error='true'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.delegationCardBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--ds-hairline);
+  border-radius: 8px;
+  background: var(--ds-surface-canvas);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.delegationCardBtn:hover {
+  border-color: var(--ds-accent);
+}
+
+.transcriptBannerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.transcriptHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.transcriptErrorBox {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: color-mix(in oklab, var(--dsw-alias-state-error-primary) 10%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.transcriptMetaText {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-caption);
+}
+
+.transcriptDivider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--dsw-alias-label-caption);
+  border-top: 1px solid var(--ds-hairline);
+  padding-top: 6px;
+}
+
+.transcriptNotice {
+  font-size: 11.5px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--ds-surface-2);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.transcriptNotice[data-tone='error'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.transcriptToolItem {
+  border: 1px solid var(--ds-hairline);
+  border-radius: 7px;
+  background: var(--ds-surface-canvas);
+  overflow: hidden;
+}
+
+.transcriptToolHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.transcriptToolHead:hover {
+  background: var(--ds-surface-2);
+}
+
+.transcriptToolName {
+  font-weight: 500;
+}
+
+.transcriptToolSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--dsw-alias-label-caption);
+}
+
+.transcriptToolBody {
+  border-top: 1px solid var(--ds-hairline);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.transcriptToolPre {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.transcriptToolPre[data-error='true'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
 .drawerStack {
   display: grid;
   gap: var(--ds-space-12);
@@ -1094,6 +1302,25 @@
   word-break: break-word;
   max-height: 240px;
   overflow-y: auto;
+}
+
+.approvalDiffWrap {
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  overflow: hidden;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.inputWithBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-6);
+}
+
+.inputWithBtn .fieldInput {
+  flex: 1;
+  min-width: 0;
 }
 
 .drawerActions {

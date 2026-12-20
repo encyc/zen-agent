@@ -176,6 +176,8 @@ async def _op_room_send(ctx: _BotOpContext) -> dict[str, Any]:
     text = str(ctx.request.get("text") or "")
     raw_mentions = ctx.request.get("mentions")
     mentions = [str(m) for m in raw_mentions] if isinstance(raw_mentions, list) else ()
+    raw_images = ctx.request.get("images")
+    images = [str(img) for img in raw_images if isinstance(img, str) and img.strip()] if isinstance(raw_images, list) else ()
     default_bot_id = ctx.request.get("default_bot_id")
     sender_uid = str(ctx.request.get("sender_uid") or "desktop-user")
     sender_name = str(ctx.request.get("sender_name") or "You")
@@ -187,6 +189,7 @@ async def _op_room_send(ctx: _BotOpContext) -> dict[str, Any]:
         sender_uid=sender_uid,
         sender_name=sender_name,
         trace_id=trace_id,
+        images=images,
     )
 
 

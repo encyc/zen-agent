@@ -2,9 +2,11 @@
  * directory path input, LLM/fallback mode toggle, preview checklist with
  * editable names/descriptions/shared skills, and batch create button. */
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useT } from '../../i18n/locale.ts'
 import { useBotStore, type BotImportScanResult } from '../../state/botStore.ts'
+import { FolderIcon } from '../icons.tsx'
+import { pickProjectFolder } from '../sessions/fileDialog.ts'
 import {
   buildApplyImportPayload,
   initImportDraftSelections,
@@ -21,6 +23,7 @@ export interface BotImportDrawerProps {
 
 export function BotImportDrawer({ onApplied }: BotImportDrawerProps): JSX.Element {
   const t = useT()
+  const dirInputId = useId()
   const [directory, setDirectory] = useState('')
   const [useLlm, setUseLlm] = useState(true)
   const [scanning, setScanning] = useState(false)
@@ -67,15 +70,34 @@ export function BotImportDrawer({ onApplied }: BotImportDrawerProps): JSX.Elemen
 
   return (
     <div className={css.drawerStack}>
-      <label className={css.fieldGroup}>
-        <span className={css.fieldLabel}>{t('bot.import.directory')}</span>
-        <input
-          className={css.fieldInput}
-          value={directory}
-          placeholder={t('bot.import.directoryPlaceholder')}
-          onChange={(e) => setDirectory(e.target.value)}
-        />
-      </label>
+      <div className={css.fieldGroup}>
+        <label className={css.fieldLabel} htmlFor={dirInputId}>
+          {t('bot.import.directory')}
+        </label>
+        <div className={css.inputWithBtn}>
+          <input
+            id={dirInputId}
+            className={css.fieldInput}
+            value={directory}
+            placeholder={t('bot.import.directoryPlaceholder')}
+            onChange={(e) => setDirectory(e.target.value)}
+          />
+          <button
+            type="button"
+            className={css.actionBtn}
+            title={t('bot.editor.browse')}
+            aria-label={t('bot.editor.browse')}
+            onClick={() => {
+              void pickProjectFolder().then((picked) => {
+                if (picked) setDirectory(picked)
+              })
+            }}
+          >
+            <FolderIcon size={13} />
+            <span>{t('bot.editor.browse')}</span>
+          </button>
+        </div>
+      </div>
 
       <div className={css.modeToggleRow} role="group" aria-label="Import mode">
         <button

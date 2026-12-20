@@ -462,6 +462,7 @@ export interface BotStoreState {
     text: string,
     mentions?: string[],
     defaultBotId?: string,
+    images?: string[],
   ): Promise<boolean>
   runTriggerNow(triggerId: string, botId?: string): Promise<boolean>
   decideTicket(ticketId: string, decision: BotDecision): Promise<boolean>
@@ -1072,14 +1073,19 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
     text: string,
     mentions: string[] = [],
     defaultBotId?: string,
+    images?: string[],
   ): Promise<boolean> {
     set({ notice: null })
     try {
+      const cleanImages = Array.isArray(images)
+        ? images.filter((item) => typeof item === 'string' && item.trim() !== '')
+        : []
       const reply = await botSend({
         op: 'room.send',
         text,
         mentions,
         ...(defaultBotId ? { default_bot_id: defaultBotId } : {}),
+        ...(cleanImages.length > 0 ? { images: cleanImages } : {}),
       })
       if (reply.record && typeof reply.record === 'object') {
         set((state) =>

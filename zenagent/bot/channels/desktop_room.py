@@ -21,6 +21,7 @@ from zenagent.bot.protocol import (
     ChannelHealth,
     DeliveryReceipt,
     ExternalSender,
+    ImageBlock,
     InboundEnvelope,
     InteractionCallback,
     OutboundEnvelope,
@@ -47,8 +48,8 @@ DESKTOP_ROOM_CAPABILITIES = ChannelCapabilities(
 )
 
 
-def _serialize_card(card: RichCardIR) -> dict[str, Any]:
-    return {
+def _serialize_card(card: RichCardIR, *, session_key: str = "") -> dict[str, Any]:
+    data: dict[str, Any] = {
         "title": card.title,
         "status_badge": card.status_badge,
         "sections": [
@@ -73,6 +74,9 @@ def _serialize_card(card: RichCardIR) -> dict[str, Any]:
         "usage_hint": card.usage_hint,
         "markdown": card.to_markdown(),
     }
+    if session_key:
+        data["session_key"] = session_key
+    return data
 
 
 def _extract_card_body(card: RichCardIR) -> str:
@@ -158,6 +162,7 @@ class DesktopRoomAdapter:
         self._pending: dict[str, _PendingOutbound] = {}
         self._persisted_traces: dict[str, _PendingOutbound] = {}
         self._trace_bot_ids: dict[str, str] = {}
+        self._trace_session_keys: dict[str, str] = {}
 
     def _emit(self, payload: dict[str, Any]) -> None:
         try:
@@ -197,7 +202,19 @@ class DesktopRoomAdapter:
             )
 
         msg_id = envelope.target_message_id or f"room_{uuid.uuid4().hex[:12]}"
-        card_dict = _serialize_card(envelope.card) if envelope.card is not None else None
+        trace_id = (
+            envelope.card.trace_id
+            if envelope.card is not None and envelope.card.trace_id
+            else (envelope.idempotency_key.split(":", 1)[0] if envelope.idempotency_key else "")
+        )
+        card_dict = (
+            _serialize_card(
+                envelope.card,
+                session_key=self._trace_session_keys.get(trace_id, ""),
+            )
+            if envelope.card is not None
+            else None
+        )
         card_json = (
             json.dumps(card_dict, ensure_ascii=False) if card_dict is not None else None
         )
@@ -205,11 +222,6 @@ class DesktopRoomAdapter:
             envelope.text
             if envelope.text is not None
             else (_extract_card_body(envelope.card) if envelope.card is not None else "")
-        )
-        trace_id = (
-            envelope.card.trace_id
-            if envelope.card is not None and envelope.card.trace_id
-            else (envelope.idempotency_key.split(":", 1)[0] if envelope.idempotency_key else "")
         )
         status_badge = envelope.card.status_badge if envelope.card is not None else ""
         sender_name = envelope.card.title if envelope.card is not None else ""
@@ -284,10 +296,14 @@ class DesktopRoomAdapter:
         self._emit({"kind": "room_message", "message": room_message_to_dict(record)})
         return record
 
-    def register_trace_bot(self, trace_id: str, bot_id: str) -> None:
-        """Associate a trace id with its executing bot id for outbound attribution."""
+    def register_trace_bot(
+        self, trace_id: str, bot_id: str, *, session_key: str = ""
+    ) -> None:
+        """Associate a trace id with its executing bot id (and session key)."""
         if trace_id and bot_id:
             self._trace_bot_ids[trace_id] = bot_id
+        if trace_id and session_key:
+            self._trace_session_keys[trace_id] = session_key
 
     def finalize_trace(self, trace_id: str, *, bot_id: str = "") -> list[RoomMessageRecord]:
         """Persist any streamed outbound message for ``trace_id`` not yet committed."""
@@ -381,6 +397,7 @@ class DesktopRoomAdapter:
         sender_uid: str = "desktop-user",
         sender_name: str = "You",
         trace_id: str = "",
+        images: Sequence[str] = (),
     ) -> dict[str, Any]:
         """Persist a Desktop user message and dispatch it to targeted bot(s)."""
         resolved_trace = trace_id or uuid.uuid4().hex
@@ -410,6 +427,16 @@ class DesktopRoomAdapter:
         if context_prefix:
             raw_metadata["room_context_prefix"] = context_prefix
 
+        blocks: list[Any] = [TextBlock(text=text)] if text else []
+        for img in images:
+            clean = str(img).strip()
+            if not clean:
+                continue
+            if clean.startswith(("data:", "http://", "https://")):
+                blocks.append(ImageBlock(url=clean))
+            else:
+                blocks.append(ImageBlock(file_path=clean))
+
         envelope = InboundEnvelope(
             event_id=event_id,
             channel_type="web",
@@ -419,7 +446,7 @@ class DesktopRoomAdapter:
             sender=ExternalSender(platform_uid=sender_uid, display_name=sender_name),
             message_id=event_id,
             mentions=resolved_mentions,
-            content_blocks=[TextBlock(text=text)] if text else [],
+            content_blocks=blocks,
             raw_metadata=raw_metadata,
             trace_id=resolved_trace,
         )

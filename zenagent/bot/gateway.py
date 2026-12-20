@@ -209,17 +209,52 @@ async def _default_turn_runner(ctx: TurnContext) -> None:
         task.add_done_callback(pending_tasks.discard)
 
     unsub = runtime.agent.subscribe(_on_event)
+    image_blocks = [
+        block
+        for block in getattr(ctx.envelope, "content_blocks", ())
+        if getattr(block, "kind", None) == "image"
+    ]
+    from zenagent.usage_hook import usage_scope
+
     try:
-        submitted = chat.submit(ctx.prompt)
-        if asyncio.iscoroutine(submitted):
-            await submitted
-        abort_waiter = asyncio.create_task(ctx.abort_token.wait())
-        idle_waiter = asyncio.create_task(chat.wait_for_idle())
-        done, pending = await asyncio.wait(
-            {abort_waiter, idle_waiter},
-            timeout=float(ctx.spec.runtime.turn_timeout_sec),
-            return_when=asyncio.FIRST_COMPLETED,
-        )
+        with usage_scope(
+            source="bot",
+            session_id=ctx.session_key,
+            bot_id=ctx.spec.metadata.id,
+        ):
+            if image_blocks:
+                from zenagent.attachments import (
+                    read_image_argument,
+                    read_image_data_url,
+                )
+
+                loaded_images = []
+                for block in image_blocks:
+                    url = getattr(block, "url", None)
+                    file_path = getattr(block, "file_path", None)
+                    try:
+                        if isinstance(url, str) and url.startswith("data:"):
+                            loaded_images.append(read_image_data_url(url))
+                        elif isinstance(file_path, str) and file_path:
+                            loaded_images.append(read_image_argument(Path(file_path)))
+                    except (OSError, ValueError):
+                        logger.warning("Failed to load bot image attachment")
+                submitted = (
+                    chat.submit(ctx.prompt, images=loaded_images)
+                    if loaded_images
+                    else chat.submit(ctx.prompt)
+                )
+            else:
+                submitted = chat.submit(ctx.prompt)
+            if asyncio.iscoroutine(submitted):
+                await submitted
+            abort_waiter = asyncio.create_task(ctx.abort_token.wait())
+            idle_waiter = asyncio.create_task(chat.wait_for_idle())
+            done, pending = await asyncio.wait(
+                {abort_waiter, idle_waiter},
+                timeout=float(ctx.spec.runtime.turn_timeout_sec),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
         if abort_waiter in done or not done:
             chat.abort()
             await idle_waiter
@@ -957,7 +992,14 @@ class BotGateway:
         )
         register_trace_bot = getattr(adapter, "register_trace_bot", None)
         if callable(register_trace_bot):
-            register_trace_bot(item.trace_id, spec.metadata.id)
+            try:
+                register_trace_bot(
+                    item.trace_id,
+                    spec.metadata.id,
+                    session_key=item.match.session_key,
+                )
+            except TypeError:
+                register_trace_bot(item.trace_id, spec.metadata.id)
         self._emit_event(
             "bot_state",
             bot_id=spec.metadata.id,
@@ -1336,7 +1378,14 @@ class BotGateway:
             )
             register_trace_bot = getattr(adapter, "register_trace_bot", None)
             if callable(register_trace_bot):
-                register_trace_bot(envelope.trace_id, spec.metadata.id)
+                try:
+                    register_trace_bot(
+                        envelope.trace_id,
+                        spec.metadata.id,
+                        session_key=session_key,
+                    )
+                except TypeError:
+                    register_trace_bot(envelope.trace_id, spec.metadata.id)
             self._emit_event(
                 "bot_state",
                 bot_id=spec.metadata.id,
@@ -1799,10 +1848,26 @@ class BotGateway:
 
         if cmd.name == "model":
             if cmd.args:
-                self._model_overrides[key] = cmd.args
                 slot = self._slots.get(key)
-                if slot is not None:
+                if slot is not None and slot.runtime is not None:
+                    from zenagent.app.models import apply_model_switch
+
+                    switch = apply_model_switch(
+                        slot.runtime.agent,
+                        slot.runtime.catalog,
+                        slot.runtime.guard,
+                        cmd.args,
+                    )
+                    if not switch.ok:
+                        await self._send_text(
+                            target,
+                            f"切换模型失败：{switch.reason or cmd.args}",
+                            trace_id=trace_id,
+                            suffix="model",
+                        )
+                        return
                     slot.model_override = cmd.args
+                self._model_overrides[key] = cmd.args
                 await self._send_text(
                     target, f"已切换当前会话模型为 `{cmd.args}`。", trace_id=trace_id, suffix="model"
                 )

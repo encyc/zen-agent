@@ -1,9 +1,12 @@
+/* eslint-disable jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events */
 /** Collaboration Room center view: top ScheduleRail for today's bot triggers,
  * live streaming message feed with collapsible tool bars and nested delegation
  * cards, and the @mention + default triage composer. */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import clsx from 'clsx'
 import { useLocale, useT } from '../../i18n/locale.ts'
+import { openExternal } from '../../rpc/client.ts'
 import type {
   BotDelegationEvent,
   BotRoomMessage,
@@ -12,7 +15,13 @@ import type {
   BotTriggerSummary,
 } from '../../state/botStore.ts'
 import { ScheduleRail } from '../automations/ScheduleRail.tsx'
-import { ChevronDownIcon, ChevronRightIcon, SendArrowUpIcon } from '../icons.tsx'
+import { useMarkdown } from '../chat/markdown.ts'
+import { externalLinkAction } from '../chat/markdownLinks.ts'
+import chatCss from '../chat/AssistantNodeView.module.css'
+import { copyText } from '../clipboard.ts'
+import { BotIcon, ChevronDownIcon, ChevronRightIcon, PanelRightIcon } from '../icons.tsx'
+import { StateDot, TextShimmer } from '../primitives.tsx'
+import { BotComposer } from './BotComposer.tsx'
 import {
   RAIL_SPAN_SEC,
   botTriggersToRailEntries,
@@ -29,7 +38,7 @@ export interface BotRoomViewProps {
   triggers: BotTriggerSummary[]
   sessions: BotSessionSummary[]
   isExternal: boolean
-  onSend(text: string, mentions: string[], defaultBotId?: string): Promise<boolean>
+  onSend(text: string, mentions: string[], defaultBotId?: string, images?: string[]): Promise<boolean>
   onOpenTranscript(sessionKey: string): void
 }
 
@@ -46,20 +55,6 @@ function sourceBadge(
   if (s === 'user' || s === 'desktop_user') return { label: t('bot.room.source.user'), tone: 'user' }
   if (s === 'desktop' || s === 'web') return { label: t('bot.room.source.desktop'), tone: 'desktop' }
   return null
-}
-
-function extractMentions(text: string, bots: BotSummary[]): string[] {
-  const known = new Set(bots.map((b) => b.id))
-  const found: string[] = []
-  const re = /@([a-zA-Z0-9_-]+)/g
-  let match: RegExpExecArray | null
-  while ((match = re.exec(text)) !== null) {
-    const id = match[1]
-    if (id && known.has(id) && !found.includes(id)) {
-      found.push(id)
-    }
-  }
-  return found
 }
 
 function formatClock(iso: string | undefined): string {
@@ -83,9 +78,9 @@ export function BotRoomView({
   const enabledBots = useMemo(() => bots.filter((b) => b.enabled !== false), [bots])
   const [defaultBotId, setDefaultBotId] = useState<string>('')
   const [draft, setDraft] = useState('')
-  const [sending, setSending] = useState(false)
-  const [mentionQuery, setMentionQuery] = useState<string | null>(null)
+  const feedRef = useRef<HTMLDivElement | null>(null)
   const feedEndRef = useRef<HTMLDivElement | null>(null)
+  const stickToBottomRef = useRef(true)
 
   const resolvedDefaultBot =
     defaultBotId && enabledBots.some((b) => b.id === defaultBotId)
@@ -98,9 +93,24 @@ export function BotRoomView({
     return () => window.clearInterval(timer)
   }, [])
 
+  const lastMsg = roomMessages[roomMessages.length - 1]
+  const lastStreaming = Boolean(lastMsg?.streaming)
+  const tailSignal = `${roomMessages.length}:${lastMsg?.id ?? ''}:${lastMsg?.text.length ?? 0}:${lastMsg?.delegations?.length ?? 0}`
+
+  const handleFeedScroll = (): void => {
+    const el = feedRef.current
+    if (!el) return
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight
+    stickToBottomRef.current = gap <= 72
+  }
+
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [roomMessages.length])
+    if (!stickToBottomRef.current) return
+    feedEndRef.current?.scrollIntoView({
+      behavior: lastStreaming ? 'auto' : 'smooth',
+      block: 'end',
+    })
+  }, [tailSignal, lastStreaming])
 
   const tz = useMemo(() => {
     try {
@@ -136,35 +146,20 @@ export function BotRoomView({
     }
   }
 
-  const handleDraftChange = (value: string): void => {
-    setDraft(value)
-    const match = /(?:^|\s)@([a-zA-Z0-9_-]*)$/.exec(value)
-    setMentionQuery(match ? match[1] ?? '' : null)
-  }
+  const [sending, setSending] = useState(false)
 
-  const mentionCandidates = useMemo(() => {
-    if (mentionQuery === null) return []
-    const q = mentionQuery.toLowerCase()
-    return enabledBots.filter(
-      (b) => b.id.toLowerCase().includes(q) || (b.name ?? '').toLowerCase().includes(q),
-    )
-  }, [enabledBots, mentionQuery])
-
-  const insertMention = (botId: string): void => {
-    setDraft((prev) => prev.replace(/@([a-zA-Z0-9_-]*)$/, `@${botId} `))
-    setMentionQuery(null)
-  }
-
-  const submit = async (): Promise<void> => {
-    const text = draft.trim()
-    if (!text || sending || isExternal) return
+  const handleComposerSend = async (
+    text: string,
+    mentions: string[],
+    defaultId?: string,
+    images?: string[],
+  ): Promise<boolean> => {
+    stickToBottomRef.current = true
     setSending(true)
-    const mentions = extractMentions(text, enabledBots)
-    const ok = await onSend(text, mentions, mentions.length === 0 ? resolvedDefaultBot || undefined : undefined)
-    setSending(false)
-    if (ok) {
-      setDraft('')
-      setMentionQuery(null)
+    try {
+      return await onSend(text, mentions, defaultId, images)
+    } finally {
+      setSending(false)
     }
   }
 
@@ -184,7 +179,7 @@ export function BotRoomView({
 
       {isExternal && <div className={css.readonlyBanner}>{t('bot.room.readonlyBanner')}</div>}
 
-      <div className={css.roomFeed}>
+      <div className={css.roomFeed} ref={feedRef} onScroll={handleFeedScroll}>
         {roomMessages.length === 0 ? (
           <div className={css.roomEmpty}>
             <h2 className={css.roomEmptyTitle}># {t('bot.room.title')}</h2>
@@ -206,74 +201,35 @@ export function BotRoomView({
       </div>
 
       <div className={css.composerWrap}>
-        {mentionQuery !== null && mentionCandidates.length > 0 && (
-          <ul className={css.mentionMenu} role="listbox">
-            {mentionCandidates.map((bot) => (
-              <li key={bot.id}>
-                <button
-                  type="button"
-                  className={css.mentionOption}
-                  onClick={() => insertMention(bot.id)}
-                >
-                  <span className={css.mentionId}>@{bot.id}</span>
-                  <span className={css.meta}>{bot.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <div className={css.composerBar}>
-          <div className={css.composerMeta}>
-            <label className={css.triageLabel}>
-              <span>{t('bot.room.defaultTriage')}</span>
-              <select
-                className={css.triageSelect}
-                value={resolvedDefaultBot}
-                onChange={(e) => setDefaultBotId(e.target.value)}
-                disabled={enabledBots.length === 0 || isExternal}
-              >
-                {enabledBots.length === 0 && <option value="">—</option>}
-                {enabledBots.map((bot) => (
-                  <option key={bot.id} value={bot.id}>
-                    {bot.name || bot.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className={css.mentionHint}>{t('bot.room.mentionHint')}</span>
-          </div>
-
-          <div className={css.composerRow}>
-            <textarea
-              className={css.composerInput}
-              rows={2}
-              value={draft}
-              disabled={isExternal || sending}
-              placeholder={t('bot.room.composer.placeholder')}
-              onChange={(e) => handleDraftChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  void submit()
-                }
-              }}
-            />
-            <button
-              type="button"
-              className={css.sendBtn}
-              disabled={isExternal || sending || !draft.trim()}
-              onClick={() => void submit()}
-              aria-label={t('bot.room.composer.send')}
-            >
-              <SendArrowUpIcon size={14} />
-              <span>{t('bot.room.composer.send')}</span>
-            </button>
-          </div>
-        </div>
+        <BotComposer
+          bots={bots}
+          enabledBots={enabledBots}
+          defaultBotId={resolvedDefaultBot}
+          onDefaultBotChange={setDefaultBotId}
+          draft={draft}
+          onDraftChange={setDraft}
+          onSend={handleComposerSend}
+          isExternal={isExternal}
+          sending={sending}
+        />
       </div>
     </div>
   )
+}
+
+function cardStatusDot(
+  msg: BotRoomMessage,
+): 'running' | 'ok' | 'error' | 'warning' | 'idle' {
+  if (msg.streaming) return 'running'
+  const raw =
+    msg.card && typeof msg.card.status_badge === 'string'
+      ? msg.card.status_badge.toLowerCase()
+      : ''
+  if (raw === 'error' || raw === 'failed') return 'error'
+  if (raw === 'aborted' || raw === 'awaiting_approval') return 'warning'
+  if (raw === 'running' || raw === 'streaming') return 'running'
+  if (raw === 'done' || raw === 'completed' || raw === 'ok') return 'ok'
+  return msg.source === 'bot' ? 'idle' : 'ok'
 }
 
 function RoomMessageItem({
@@ -299,30 +255,110 @@ function RoomMessageItem({
     msg.card && typeof msg.card.session_key === 'string' && msg.card.session_key
       ? msg.card.session_key
       : undefined
+  const dotState = cardStatusDot(msg)
+  const statusBadge =
+    msg.card && typeof msg.card.status_badge === 'string' ? msg.card.status_badge : ''
+  const isError = dotState === 'error'
+  const isBotCard = msg.source === 'bot' || Boolean(msg.bot_id)
+  const activeTool = msg.streaming && tools.length > 0 ? tools[tools.length - 1] : undefined
+  const cardClickable = Boolean(sessionKey && isBotCard)
+  const mdLabels = useMemo(
+    () => ({ copy: t('chat.copy'), copied: t('chat.copied') }),
+    [t],
+  )
+  const markdownHtml = useMarkdown(isBotCard ? msg.text : '', mdLabels)
+
+  const handleMarkdownClick = (event: MouseEvent<HTMLDivElement>): void => {
+    const target = event.target
+    if (!(target instanceof HTMLElement)) return
+    const anchor = target.closest<HTMLAnchorElement>('a[href]')
+    if (anchor !== null) {
+      const href = anchor.getAttribute('href')
+      const action = externalLinkAction(href)
+      if (action !== null) {
+        event.preventDefault()
+        if (action === 'browser' && href !== null) {
+          void openExternal(href).catch(() => {})
+        }
+        return
+      }
+    }
+    const button = target.closest<HTMLElement>('[data-copy-code]')
+    if (button === null) return
+    const code = button.closest('.md-code-block')?.querySelector('code')
+    if (code === null || code === undefined) return
+    void copyText(code.textContent ?? '').then((ok) => {
+      if (!ok) return
+      button.dataset.copied = 'true'
+      window.setTimeout(() => {
+        delete button.dataset.copied
+      }, 1500)
+    })
+  }
+
+  const headerContent = (
+    <>
+      {isBotCard && <StateDot state={dotState} size={7} />}
+      <span className={css.msgSender}>{botName}</span>
+      {badge && (
+        <span className={css.sourceBadge} data-tone={badge.tone}>
+          {badge.label}
+        </span>
+      )}
+      {msg.streaming ? (
+        <TextShimmer className={css.streamingTag}>
+          {activeTool ? activeTool : t('bot.room.streaming')}
+        </TextShimmer>
+      ) : (
+        isBotCard &&
+        statusBadge && (
+          <span className={css.msgStatusTag} data-tone={dotState}>
+            {statusBadge}
+          </span>
+        )
+      )}
+      {time && <span className={css.msgTime}>{time}</span>}
+      {sessionKey && (
+        <span className={css.msgOpenHint}>
+          <PanelRightIcon size={12} />
+          <span>{t('bot.room.viewTranscript')}</span>
+        </span>
+      )}
+    </>
+  )
 
   return (
-    <li className={css.msgItem} data-source={msg.source}>
-      <div className={css.msgHead}>
-        <span className={css.msgSender}>{botName}</span>
-        {badge && (
-          <span className={css.sourceBadge} data-tone={badge.tone}>
-            {badge.label}
-          </span>
-        )}
-        {msg.streaming && <span className={css.streamingTag}>{t('bot.room.streaming')}</span>}
-        {time && <span className={css.msgTime}>{time}</span>}
-        {sessionKey && (
-          <button
-            type="button"
-            className={css.linkBtn}
-            onClick={() => onOpenTranscript(sessionKey)}
-          >
-            {t('bot.room.viewTranscript')}
-          </button>
-        )}
-      </div>
+    <li
+      className={css.msgItem}
+      data-source={msg.source}
+      data-status={dotState}
+    >
+      {cardClickable ? (
+        <button
+          type="button"
+          className={css.msgHeadBtn}
+          onClick={() => onOpenTranscript(sessionKey!)}
+        >
+          {headerContent}
+        </button>
+      ) : (
+        <div className={css.msgHead}>{headerContent}</div>
+      )}
 
-      {msg.text && <div className={css.msgText}>{msg.text}</div>}
+      {msg.text &&
+        (isBotCard ? (
+          <div
+            className={clsx(css.msgMarkdown, chatCss.markdown)}
+            data-error={isError ? 'true' : undefined}
+            data-selectable
+            onClick={handleMarkdownClick}
+            dangerouslySetInnerHTML={{ __html: markdownHtml }}
+          />
+        ) : (
+          <div className={css.msgText} data-error={isError ? 'true' : undefined}>
+            {msg.text}
+          </div>
+        ))}
 
       {tools.length > 0 && (
         <div className={css.toolsWrap}>
@@ -387,10 +423,26 @@ function DelegationCard({
           ? 'bot.room.delegation.blocked'
           : 'bot.room.delegation.running'
 
-  return (
-    <div className={css.delegationCard} data-status={raw}>
+  const dotState: 'running' | 'ok' | 'error' | 'warning' =
+    raw === 'completed' || raw === 'done' || raw === 'ok'
+      ? 'ok'
+      : raw === 'failed' || raw === 'error'
+        ? 'error'
+        : raw === 'blocked' || raw === 'denied'
+          ? 'warning'
+          : 'running'
+  const isRunning = dotState === 'running'
+
+  const inner = (
+    <>
+      <BotIcon size={13} />
+      <StateDot state={dotState} size={7} />
       <span className={css.delegationTitle}>
-        {t('bot.room.delegation.label', { target: targetName })}
+        {isRunning ? (
+          <TextShimmer>{t('bot.room.delegation.label', { target: targetName })}</TextShimmer>
+        ) : (
+          t('bot.room.delegation.label', { target: targetName })
+        )}
       </span>
       <span className={css.delegationStatus} data-status={raw}>
         {t(statusKey)}
@@ -401,15 +453,27 @@ function DelegationCard({
         </span>
       )}
       {delegation.session_key && (
-        <button
-          type="button"
-          className={css.linkBtn}
-          onClick={() => onOpenTranscript(delegation.session_key!)}
-        >
-          {t('bot.room.viewTranscript')}
-        </button>
+        <span className={css.msgOpenHint}>
+          <PanelRightIcon size={12} />
+          <span>{t('bot.room.viewTranscript')}</span>
+        </span>
       )}
       {delegation.error && <span className={css.delegationErr}>{delegation.error}</span>}
+    </>
+  )
+
+  return delegation.session_key ? (
+    <button
+      type="button"
+      className={css.delegationCardBtn}
+      data-status={raw}
+      onClick={() => onOpenTranscript(delegation.session_key!)}
+    >
+      {inner}
+    </button>
+  ) : (
+    <div className={css.delegationCard} data-status={raw}>
+      {inner}
     </div>
   )
 }

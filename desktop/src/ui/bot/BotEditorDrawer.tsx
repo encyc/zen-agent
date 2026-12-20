@@ -2,14 +2,19 @@
  * Any plaintext Feishu/DingTalk secret input is saved via `secrets.set` FIRST,
  * and only the resulting `secret://<key>` reference is written into `saveBot`. */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useT } from '../../i18n/locale.ts'
 import { useBotStore, type BotSummary } from '../../state/botStore.ts'
+import { useCatalogStore, useSkillsStore } from '../../state/stores.ts'
 import { emptyControl } from '../../state/scheduleControl.ts'
 import { ScheduleField } from '../automations/ScheduleField.tsx'
+import { FolderIcon } from '../icons.tsx'
+import { pickProjectFolder } from '../sessions/fileDialog.ts'
 import {
   createBotEditorForm,
+  parseSkillsAllowText,
   saveBotEditorFlow,
+  toggleSkillInAllowText,
   triggerScheduleString,
   type BotChannelDraft,
   type BotEditorForm,
@@ -32,10 +37,17 @@ export function BotEditorDrawer({
   onDeleted,
 }: BotEditorDrawerProps): JSX.Element {
   const t = useT()
+  const modelListId = useId()
+  const catalogModels = useCatalogStore((s) => s.models)
+  const discoveredSkills = useSkillsStore((s) => s.skills)
   const existing = botId ? bots.find((b) => b.id === botId) : undefined
   const [form, setForm] = useState<BotEditorForm>(() => createBotEditorForm(existing))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const selectedSkills = useMemo(
+    () => new Set(parseSkillsAllowText(form.skills_allow_text)),
+    [form.skills_allow_text],
+  )
 
   useEffect(() => {
     setForm(createBotEditorForm(existing))
@@ -162,24 +174,54 @@ export function BotEditorDrawer({
         />
       </label>
 
-      <label className={css.fieldGroup}>
-        <span className={css.fieldLabel}>{t('bot.editor.workspace')}</span>
-        <input
-          className={css.fieldInput}
-          value={form.workspace_root}
-          placeholder="/path/to/workspace"
-          onChange={(e) => patch({ workspace_root: e.target.value })}
-        />
-      </label>
+      <div className={css.fieldGroup}>
+        <label className={css.fieldLabel} htmlFor={`${modelListId}-ws`}>
+          {t('bot.editor.workspace')}
+        </label>
+        <div className={css.inputWithBtn}>
+          <input
+            id={`${modelListId}-ws`}
+            className={css.fieldInput}
+            value={form.workspace_root}
+            placeholder="/path/to/workspace"
+            onChange={(e) => patch({ workspace_root: e.target.value })}
+          />
+          <button
+            type="button"
+            className={css.actionBtn}
+            title={t('bot.editor.browse')}
+            aria-label={t('bot.editor.browse')}
+            onClick={() => {
+              void pickProjectFolder().then((picked) => {
+                if (picked) patch({ workspace_root: picked })
+              })
+            }}
+          >
+            <FolderIcon size={13} />
+            <span>{t('bot.editor.browse')}</span>
+          </button>
+        </div>
+      </div>
 
       <label className={css.fieldGroup}>
         <span className={css.fieldLabel}>{t('bot.editor.model')}</span>
         <input
           className={css.fieldInput}
+          list={modelListId}
           value={form.model}
           placeholder={t('bot.editor.modelPlaceholder')}
           onChange={(e) => patch({ model: e.target.value })}
         />
+        <datalist id={modelListId}>
+          {catalogModels.map((m) => {
+            const fullId = `${m.provider}/${m.id}`
+            return (
+              <option key={fullId} value={fullId}>
+                {m.id} ({m.provider})
+              </option>
+            )
+          })}
+        </datalist>
       </label>
 
       <label className={css.fieldGroup}>
@@ -201,6 +243,35 @@ export function BotEditorDrawer({
           />
           <span className={css.fieldLabel}>{t('bot.editor.skillsEnabled')}</span>
         </label>
+        {discoveredSkills.length > 0 && (
+          <div className={css.fieldGroup}>
+            <span className={css.meta}>{t('bot.editor.discoveredSkills')}</span>
+            <div className={css.chipRow}>
+              {discoveredSkills.map((sk) => {
+                const active = selectedSkills.has(sk.name)
+                return (
+                  <button
+                    key={sk.name}
+                    type="button"
+                    className={active ? css.skillChipActive : css.skillChip}
+                    aria-pressed={active}
+                    title={sk.description || sk.path}
+                    onClick={() =>
+                      patch({
+                        skills_allow_text: toggleSkillInAllowText(
+                          form.skills_allow_text,
+                          sk.name,
+                        ),
+                      })
+                    }
+                  >
+                    {sk.name}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
         <input
           className={css.fieldInput}
           value={form.skills_allow_text}

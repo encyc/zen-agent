@@ -42,22 +42,24 @@ SKILL_GLOBS: tuple[str, ...] = (
 )
 
 _READ_ONLY_TOOLS: tuple[str, ...] = (
-    "read",
+    "read_file",
+    "read_image",
     "grep",
-    "find",
-    "ls",
-    "skill",
+    "glob",
+    "list_dir",
+    "read_skill",
     DELEGATE_TOOL_NAME,
 )
 _WRITE_TOOLS: tuple[str, ...] = (
-    "read",
+    "read_file",
+    "read_image",
     "grep",
-    "find",
-    "ls",
-    "edit",
-    "write",
+    "glob",
+    "list_dir",
+    "edit_file",
+    "write_file",
     "bash",
-    "skill",
+    "read_skill",
     DELEGATE_TOOL_NAME,
 )
 
