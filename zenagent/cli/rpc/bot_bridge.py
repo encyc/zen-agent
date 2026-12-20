@@ -41,8 +41,9 @@ async def bot_dispatch(host: Any, request: dict[str, Any], request_id: Any) -> N
     not grow with the bot bridge's branches.
     """
     op = str(request.get("op") or "")
+    bot_host = getattr(host, "_bot_host", None)
     try:
-        payload = await _bot_payload(request, op)
+        payload = await _bot_payload(request, op, bot_host=bot_host)
     except _BotBridgeError as exc:
         host._send(
             {
@@ -53,7 +54,7 @@ async def bot_dispatch(host: Any, request: dict[str, Any], request_id: Any) -> N
             }
         )
         return
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         host._send(
             {
                 "type": "result",
@@ -68,12 +69,116 @@ async def bot_dispatch(host: Any, request: dict[str, Any], request_id: Any) -> N
 # -- the work ---------------------------------------------------------------
 
 
-async def _bot_payload(request: dict[str, Any], op: str) -> dict[str, Any]:
-    db_path = Path(str(request.get("db") or _default_db_path())).expanduser()
-    socket_path = Path(str(request.get("socket") or _default_socket_path())).expanduser()
+def _require_bot_host(bot_host: Any, op: str) -> Any:
+    if bot_host is None:
+        raise _BotBridgeError(
+            "bot_host_unavailable",
+            f"op {op!r} requires an active InProcessBotHost",
+        )
+    return bot_host
+
+
+async def _bot_payload(
+    request: dict[str, Any], op: str, *, bot_host: Any = None
+) -> dict[str, Any]:
+    explicit_db = request.get("db")
+    explicit_socket = request.get("socket")
+    default_db = bot_host.db_path if bot_host is not None else _default_db_path()
+    default_socket = bot_host.socket_path if bot_host is not None else _default_socket_path()
+    db_path = Path(str(explicit_db or default_db)).expanduser()
+    socket_path = Path(str(explicit_socket or default_socket)).expanduser()
 
     if op == "status":
+        if bot_host is not None and not explicit_socket:
+            return bot_host.status_dict()
         return await asyncio.to_thread(_bot_status, socket_path)
+    if op == "engine.start":
+        return await _require_bot_host(bot_host, op).start()
+    if op == "engine.stop":
+        grace = request.get("grace_sec")
+        grace_sec = float(grace) if isinstance(grace, (int, float)) else 10.0
+        return await _require_bot_host(bot_host, op).stop(grace_sec=grace_sec)
+    if op == "bots.list":
+        return await asyncio.to_thread(_require_bot_host(bot_host, op).bots_list)
+    if op == "bots.save":
+        spec_dict = request.get("spec")
+        if not isinstance(spec_dict, dict):
+            raise _BotBridgeError("invalid_spec", "spec object is required")
+        return await asyncio.to_thread(_require_bot_host(bot_host, op).bots_save, spec_dict)
+    if op == "bots.delete":
+        bot_id = str(request.get("bot_id") or "").strip()
+        return await asyncio.to_thread(_require_bot_host(bot_host, op).bots_delete, bot_id)
+    if op == "bots.toggle":
+        bot_id = str(request.get("bot_id") or "").strip()
+        enabled = request.get("enabled")
+        if not isinstance(enabled, bool):
+            raise _BotBridgeError("invalid_enabled", "enabled boolean is required")
+        return await asyncio.to_thread(
+            _require_bot_host(bot_host, op).bots_toggle, bot_id, enabled
+        )
+    if op == "secrets.set":
+        key = str(request.get("key") or "")
+        value = request.get("value")
+        if not isinstance(value, str):
+            raise _BotBridgeError("invalid_secret", "value string is required")
+        ref = await asyncio.to_thread(_require_bot_host(bot_host, op).set_secret, key, value)
+        return {"ref": ref}
+    if op == "import.scan_directory":
+        directory = str(request.get("directory") or "").strip()
+        if not directory:
+            raise _BotBridgeError("missing_directory", "directory is required")
+        use_llm = bool(request.get("use_llm", True))
+        timeout_raw = request.get("timeout_sec")
+        timeout_sec = float(timeout_raw) if isinstance(timeout_raw, (int, float)) else 15.0
+        return await _require_bot_host(bot_host, op).import_scan_directory(
+            directory, use_llm=use_llm, timeout_sec=timeout_sec
+        )
+    if op == "import.apply":
+        drafts = request.get("drafts")
+        if not isinstance(drafts, list):
+            raise _BotBridgeError("invalid_drafts", "drafts list is required")
+        model = str(request.get("model") or "")
+        return await asyncio.to_thread(
+            _require_bot_host(bot_host, op).import_apply, drafts, model=model
+        )
+    if op == "room.send":
+        text = str(request.get("text") or "")
+        raw_mentions = request.get("mentions")
+        mentions = (
+            [str(m) for m in raw_mentions]
+            if isinstance(raw_mentions, list)
+            else ()
+        )
+        default_bot_id = request.get("default_bot_id")
+        sender_uid = str(request.get("sender_uid") or "desktop-user")
+        sender_name = str(request.get("sender_name") or "You")
+        trace_id = str(request.get("trace_id") or "")
+        return await _require_bot_host(bot_host, op).room_send(
+            text,
+            mentions=mentions,
+            default_bot_id=str(default_bot_id) if default_bot_id else None,
+            sender_uid=sender_uid,
+            sender_name=sender_name,
+            trace_id=trace_id,
+        )
+    if op == "room.history":
+        limit_raw = request.get("limit")
+        limit = int(limit_raw) if isinstance(limit_raw, int) and limit_raw > 0 else 50
+        before_raw = request.get("before_id")
+        before_id = int(before_raw) if isinstance(before_raw, int) else None
+        return await asyncio.to_thread(
+            _require_bot_host(bot_host, op).room_history,
+            limit=limit,
+            before_id=before_id,
+        )
+    if op == "triggers.list":
+        return await asyncio.to_thread(_require_bot_host(bot_host, op).triggers_list)
+    if op == "triggers.run_now":
+        bot_id = str(request.get("bot_id") or "").strip()
+        trigger_id = str(request.get("trigger_id") or "").strip()
+        if not bot_id or not trigger_id:
+            raise _BotBridgeError("missing_trigger", "bot_id and trigger_id are required")
+        return await _require_bot_host(bot_host, op).triggers_run_now(bot_id, trigger_id)
     if op == "sessions.list":
         return await asyncio.to_thread(_bot_sessions_list, db_path)
     if op == "sessions.read":
@@ -83,11 +188,27 @@ async def _bot_payload(request: dict[str, Any], op: str) -> dict[str, Any]:
         )
     if op == "approvals.list":
         state = str(request.get("state") or "pending")
+        if bot_host is not None and not explicit_socket and not explicit_db:
+            inproc_res = bot_host.approvals_list_in_process(state)
+            if inproc_res is not None:
+                return inproc_res
         return await asyncio.to_thread(_bot_approvals_list, socket_path, db_path, state)
     if op == "approvals.decide":
         ticket_id = str(request.get("ticket_id") or "").strip()
         decision = str(request.get("decision") or "allow").strip()
         actor_id = str(request.get("actor_id") or "desktop-user").strip() or "desktop-user"
+        if not ticket_id:
+            raise _BotBridgeError("missing_ticket_id", "ticket_id is required")
+        if decision not in _DECISION_MAP:
+            raise _BotBridgeError(
+                "invalid_decision", f"decision must be allow|always|deny, got {decision!r}"
+            )
+        if bot_host is not None and not explicit_socket:
+            inproc_res = await bot_host.approvals_decide_in_process(
+                ticket_id, decision, actor_id
+            )
+            if inproc_res is not None:
+                return inproc_res
         return await _bot_approvals_decide(socket_path, ticket_id, decision, actor_id)
     raise _BotBridgeError("unknown_op", f"unknown bot op {op!r}")
 
