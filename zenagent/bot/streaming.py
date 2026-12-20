@@ -68,6 +68,7 @@ class AdaptiveThrottler:
         self._tool_index: dict[str, int] = {}
         self._status_badge = "thinking"
         self._usage_hint = ""
+        self._last_error: str | None = None
 
         self._message_id: str | None = None
         self._has_flushed = False
@@ -144,6 +145,11 @@ class AdaptiveThrottler:
         etype = event.type
         if etype == "message_update":
             return await self._on_message_update(event)
+        if etype == "message_end":
+            err = getattr(event.message, "error_message", None) if event.message is not None else None
+            if isinstance(err, str) and err.strip():
+                self._last_error = err.strip()
+            return None
         if etype == "tool_execution_start":
             self._status_badge = "running"
             self._record_tool(
@@ -166,10 +172,14 @@ class AdaptiveThrottler:
                 self._status_badge = "aborted"
             elif event.termination == "error":
                 self._status_badge = "error"
-                detail = (event.detail or "").strip()
-                if detail and not self.text.strip():
-                    self._text_parts.append(f"⚠️ 执行失败：{detail}")
-                    self._text_len += len(detail)
+                detail = (event.detail or self._last_error or "").strip()
+                if detail:
+                    err_line = f"⚠️ 执行失败：{detail}"
+                    if err_line not in self.text:
+                        prefix = "\n\n" if self.text.strip() else ""
+                        chunk = f"{prefix}{err_line}"
+                        self._text_parts.append(chunk)
+                        self._text_len += len(chunk)
             else:
                 self._status_badge = "done"
             if event.turns is not None:
@@ -194,6 +204,12 @@ class AdaptiveThrottler:
                 self._thinking_parts.append(delta)
             if not self._has_flushed:
                 return await self.flush()
+        if ae.type == "error":
+            err = getattr(ae.partial, "error_message", None)
+            if not err and event.message is not None:
+                err = getattr(event.message, "error_message", None)
+            if isinstance(err, str) and err.strip():
+                self._last_error = err.strip()
         return None
 
     def _record_tool(

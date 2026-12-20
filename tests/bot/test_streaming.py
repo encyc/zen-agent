@@ -204,3 +204,35 @@ async def test_429_backoff_and_degrade_without_crashing():
     # Final flush still delivers terminal state
     r_final = await th.on_event(AgentEvent(type="agent_end", termination="stop"))
     assert r_final is not None and r_final.ok
+
+
+@pytest.mark.asyncio
+async def test_error_message_from_message_end_rendered_on_error_card() -> None:
+    adapter = _FakeAdapter()
+    target = DeliveryTarget(channel_id="mock-1", chat_id="c1")
+    th = AdaptiveThrottler(
+        adapter,
+        target,
+        title="c-risk-monthly-report",
+        trace_id="t-err",
+        mode="card_patch",
+    )
+
+    err_msg = AssistantMessage(
+        content=[],
+        provider="deepseek",
+        model="deepseek-flash",
+        usage=Usage(),
+        stop_reason="error",
+        error_message="HTTPStatusError: Client error '402 Payment Required': Insufficient Balance",
+        timestamp=0,
+    )
+    await th.on_event(AgentEvent(type="message_end", message=err_msg))
+    receipt = await th.on_event(AgentEvent(type="agent_end", termination="error", detail=None))
+
+    assert receipt is not None and receipt.ok
+    assert th.status_badge == "error"
+    final_card = adapter.sent[-1].card
+    assert final_card is not None
+    assert final_card.status_badge == "error"
+    assert any("402 Payment Required" in s.content for s in final_card.sections)

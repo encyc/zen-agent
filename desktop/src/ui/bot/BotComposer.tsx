@@ -6,8 +6,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useT } from '../../i18n/locale.ts'
 import { useBotStore, type BotSummary } from '../../state/botStore.ts'
 import { useCatalogStore, useSettingsStore, useStatusStore } from '../../state/stores.ts'
-import { loadPrefs, prefModelLabel } from '../../state/prefs.ts'
-import { chipModel } from '../../state/modelChip.ts'
+import { loadPrefs } from '../../state/prefs.ts'
 import type { Mode } from '../../rpc/types.ts'
 import {
   ComposerAttachments,
@@ -165,14 +164,12 @@ export function BotComposer({
 
   const targetSpec = targetBot?.spec
   const savedPrefs = globalStatus === null ? loadPrefs() : null
-  const fallbackModel = chipModel(globalStatus, globalStatus === null ? prefModelLabel(savedPrefs?.model ?? null) : null)
   const explicitModel = botModelFromSpec(targetSpec)
   const modelLabel = useMemo(() => {
-    const raw = explicitModel ?? fallbackModel
-    if (!raw) return null
-    const hit = catalogModels.find((m) => `${m.provider}/${m.id}` === raw || m.id === raw)
-    return hit ? `${hit.id}` : raw.split('/').pop() ?? raw
-  }, [explicitModel, fallbackModel, catalogModels])
+    if (!explicitModel) return null
+    const hit = catalogModels.find((m) => `${m.provider}/${m.id}` === explicitModel || m.id === explicitModel)
+    return hit ? `${hit.id}` : explicitModel.split('/').pop() ?? explicitModel
+  }, [explicitModel, catalogModels])
 
   const thinking = botThinkingFromSpec(targetSpec) ?? globalStatus?.thinking ?? savedPrefs?.thinking ?? null
   const mode: Mode = botModeFromSpec(targetSpec)
@@ -409,7 +406,7 @@ export function BotComposer({
                 disabled={isExternal || targetBot === null}
                 onClick={() => setMenu((m) => (m === 'model' ? null : 'model'))}
               >
-                <span>{modelLabel ?? t('menu.model')}</span>
+                <span>{modelLabel ?? t('bot.detail.defaultModel')}</span>
                 {thinking && thinking !== 'off' && <span className={inputCss.dim}> · {thinking}</span>}
                 <ChevronDownIcon size={12} />
               </button>

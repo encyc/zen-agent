@@ -376,10 +376,35 @@ async def test_hot_reload_idle_reap_and_approval_roundtrip(tmp_path: Path):
 
         # Hot reload updates spec
         spec_doc["metadata"]["name"] = "OpsBot-v2"
+        spec_doc["runtime"] = {"model": "opencode-go/deepseek-v4.1-flash"}
         spec_file.write_text(json.dumps(spec_doc), encoding="utf-8")
         changes = gw.reload_specs()
         assert len(changes) == 1 and changes[0].kind == "updated"
         assert gw.router.get_bot("ops-bot").metadata.name == "OpsBot-v2"  # type: ignore[union-attr]
+
+        # Next turn after spec update must respawn the warm slot with the new spec
+        old_slot = next(iter(gw.slots.values()))
+        await gw.handle_inbound(_env("ap-2", "check model"))
+        await asyncio.sleep(0.03)
+        t2 = gw.store.list_tickets(state="pending")[0]
+        await gw.handle_interaction(
+            InteractionCallback(
+                callback_id="cb-ap-2",
+                channel_type="mock",
+                account_id="mock-1",
+                chat_id="c1",
+                message_id=t2.card_message_id or "",
+                actor=ExternalSender(platform_uid="u_admin", display_name="Admin"),
+                action_type="approval.allow",
+                ticket_id=t2.ticket_id,
+                nonce=t2.nonce,
+            )
+        )
+        await asyncio.sleep(0.05)
+        new_slot = next(iter(gw.slots.values()))
+        assert new_slot is not old_slot
+        assert new_slot.spec_snapshot is not None
+        assert new_slot.spec_snapshot.runtime.model == "opencode-go/deepseek-v4.1-flash"
 
         # Idle slot reaped after WARM_S (900s)
         now += 901.0

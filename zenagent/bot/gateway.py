@@ -97,6 +97,8 @@ class BotSlot:
     policy_prev_gate_read_only: bool | None = None
     #: Usage total last written to usage_daily for this slot.
     usage_recorded: tuple[int, int, float] | None = None
+    #: BotSpec snapshot this slot was built against; used to invalidate warm slots on reload.
+    spec_snapshot: BotSpec | None = None
 
     async def close(self) -> None:
         """Release runtime resources held by this slot."""
@@ -1789,11 +1791,20 @@ class BotGateway:
     ) -> BotSlot:
         existing = self._slots.touch(session_key)
         if existing is not None:
-            return existing
+            if (
+                existing.spec_snapshot is not None
+                and existing.spec_snapshot != spec
+                and not existing.busy
+            ):
+                await self._slots.drop(session_key)
+                existing = None
+            else:
+                return existing
 
         async def _build(_allocated_key: str) -> BotSlot:
             slot = await self._slot_factory(spec, session_key, session_path)
             slot.key = session_key
+            slot.spec_snapshot = spec
             if session_key in self._model_overrides:
                 slot.model_override = self._model_overrides[session_key]
             return slot
