@@ -52,20 +52,39 @@
   transition: none;
 }
 
-/* No stacking context here: the sidebar's fixed overlays (the notification
+/* No stacking context here: the rail's fixed overlays (the notification
  * popover) have to escape above the conversation pane. */
 .sidebarCol {
   position: relative;
   min-width: 0;
   min-height: 0;
+  display: flex;
   overflow: hidden;
   grid-column: 1;
+}
+
+.railCol {
+  flex: none;
+  min-height: 0;
+  width: var(--ds-rail-width);
+}
+
+/* The panel takes whatever the track leaves beside the rail: its own width
+ * while open, zero while folded. It keeps its content mounted, so unfolding is
+ * the track widening over a list that is already there. */
+.panelCol {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* The panes name their own columns instead of relying on auto-placement. The
  * fullscreen solve keeps three tracks (see AppFrame.tsx) with the first two
  * collapsed to zero so the track list stays interpolable; without these, the
- * rail — the only child left in fullscreen — would be seated in that empty
+ * work rail — the only pane left in fullscreen — would be seated in that empty
  * first track and painted at width 0. `.rightbarCol`'s own rule carries it. */
 
 /* The conversation pane. It is the "knob" of the shell: a rounded solid that
@@ -93,11 +112,12 @@
 }
 
 /* Whichever surface ends up leftmost takes the frame's 8px inset: the
-   conversation pane when the rail is collapsed, the rail itself in the work
-   panel's fullscreen. Both otherwise carry a 0/2px left margin that only ever
-   meant "the gap above a sidebar" — left behind alone it reads as a pane
-   jammed into the window while its other edges float. */
-.frame[data-sidebar-collapsed] .centerCol,
+ * conversation pane in a frame without a destination rail (a detached session
+ * window), the work rail in the work panel's fullscreen. Both otherwise carry
+ * a 0/2px left margin that only ever meant "the gap above the rail" — left
+ * behind alone it reads as a pane jammed into the window while its other
+ * edges float. */
+.frame:not([data-rail]) .centerCol,
 .frame[data-fullscreen] .rightbarCol {
   margin-left: var(--ds-space-8);
 }

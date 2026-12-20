@@ -11,12 +11,19 @@ export interface BrandConfig {
 }
 
 export interface ShellFeaturesConfig {
-  /** Show the sidebar "New chat" action. Defaults to true. */
+  /** Show the panel header's "New session" action — and with it the ⌘N
+   * binding, which would otherwise do what the hidden button does. Defaults
+   * to true. */
   newChatButton?: boolean
-  /** Show the sidebar "Automations" nav row. Defaults to true. */
+  /** Show the Automations destination on the rail. Defaults to true. */
   automationsNav?: boolean
-  /** Show the sidebar "Plugins" nav row. Defaults to true. */
+  /** Show the built-in Plugins entry in the overview launcher — and, once
+   * `pluginsRail` pins it, on the rail. Defaults to true. */
   pluginsNav?: boolean
+  /** Pin Plugins to the destination rail. Off by default: Plugins is a
+   * section of Settings, and the rail is for places, not for sections of
+   * one of them. */
+  pluginsRail?: boolean
   /** Builtin rightbar tab kinds to keep (undefined = all). */
   builtinRightbarTabs?: readonly string[]
   /** Builtin settings tab ids to keep (undefined = all). */

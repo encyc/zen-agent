@@ -1,0 +1,83 @@
+/* The rail is a tinted strip of the track, not a pane: it runs flush from
+ * under the topbar to the window's bottom edge, and it carries no rule on
+ * either side — the tint is what separates it from the panel. */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-10);
+  height: 100%;
+  padding: var(--ds-space-8) 0;
+  background: var(--ds-surface-1);
+}
+
+/* A 32px tile under a 48px rail leaves 8 on each side — the same inset the
+ * panes float on. On macOS the topbar hands its corner to the traffic
+ * lights, so the mark lives here instead; elsewhere the topbar has it, once. */
+.brand {
+  display: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--ds-mark-ink);
+}
+
+html[data-platform='darwin'] .brand {
+  display: grid;
+}
+
+.destinations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.item {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--ds-radius-control);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    transform var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.item:hover {
+  background: var(--dsw-specific-sidebar-nav-item-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.item:active {
+  transform: scale(0.94);
+}
+
+/* The open destination is a flat filled tile — the same fill a selected nav
+ * row has always taken, only square. Nothing lifts: the rail is one surface,
+ * and a raised key on it would read as a second panel. */
+.item[aria-current='page'] {
+  background: var(--dsw-specific-sidebar-nav-item-active-accent);
+  color: var(--dsw-alias-label-primary);
+}
+
+.item:focus-visible {
+  outline: 2px solid
+    color-mix(in oklab, var(--dsw-alias-state-business-primary) 72%, transparent);
+  outline-offset: 2px;
+}
+
+/* Bell above the cog. The bottom padding, the gap and one tile add up to the
+ * footer height, so the bell's top edge lines up with the panel's footer. */
+.foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-4);
+  margin-top: auto;
+}

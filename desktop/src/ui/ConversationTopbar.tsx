@@ -16,7 +16,7 @@ import {
   SearchIcon,
 } from './icons'
 import { captureChatState } from './pages/navigation'
-import { PixelDial } from './PixelDial'
+import { BrandMark } from './BrandMark'
 import { ZenWordmark } from './ZenWordmark'
 import { Tooltip } from './primitives'
 import { useShellConfig } from '../shell/index.ts'
@@ -24,7 +24,6 @@ import css from './ConversationTopbar.module.css'
 
 interface ConversationTopbarProps {
   collapsed: boolean
-  sidebarWidth: number
   /** A detached session window has no sidebar: the toggle seat stays hidden. */
   detached?: boolean
   /** Optional static title (e.g. Automations view) replacing the session crumb. */
@@ -37,14 +36,6 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
   const shellConfig = useShellConfig()
   const TopbarRight = shellConfig.slots?.topbarRight
   const brand = shellConfig.brand
-  const rawLogo = brand?.logo
-  const BrandLogo = typeof rawLogo === 'function' ? rawLogo : null
-  const brandLogo =
-    rawLogo === undefined
-      ? <PixelDial size={16} />
-      : BrandLogo !== null
-        ? <BrandLogo size={16} />
-        : (rawLogo as React.ReactNode)
   const sessions = useSessionStore((state) => state.sessions)
   const currentPath = useSessionStore((state) => state.currentPath)
   const current = sessions.find((session) => session.path === currentPath) ?? null
@@ -100,14 +91,17 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
       data-tauri-drag-region
       data-collapsed={props.collapsed || undefined}
     >
+      {/* The seat is exactly the frame's left track — rail plus panel, as the
+          frame solved it (a narrow window clamps the panel) — so the title
+          cluster keeps the pane edge beside it. */}
       <div
         className={css.sidebarSlot}
-        style={sidebarExpanded ? { width: props.sidebarWidth } : undefined}
+        style={sidebarExpanded ? { width: 'var(--ds-left-track)' } : undefined}
         data-tauri-drag-region
       >
         <div className={css.brand} data-tauri-drag-region>
           <div className={css.brandMark} aria-hidden>
-            {brandLogo}
+            <BrandMark size={16} />
           </div>
           {brand?.title !== undefined ? (
             <span className={css.titleStatic}>{brand.title}</span>

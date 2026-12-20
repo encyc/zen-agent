@@ -24,6 +24,28 @@ function trimFraction(value: string): string {
   return value.replace(/0+$/, '').replace(/\.$/, '')
 }
 
+/** The same age for a trailing slot on a one-line row: no "ago", no words
+ * longer than the number beside them ("now", "5m", "Dec 3" / "刚刚", "5 分钟",
+ * "12/3"). The full phrase stays available as the row's tooltip. */
+export function formatAgeCompact(
+  epochSeconds: number | undefined,
+  locale: 'zh' | 'en',
+  now = Date.now(),
+): string {
+  if (!epochSeconds) return ''
+  const abs = Math.abs(epochSeconds * 1000 - now)
+  const zh = locale === 'zh'
+  if (abs < 60_000) return zh ? '刚刚' : 'now'
+  if (abs < 3_600_000) return `${Math.max(1, Math.round(abs / 60_000))}${zh ? ' 分钟' : 'm'}`
+  if (abs < 86_400_000) return `${Math.max(1, Math.round(abs / 3_600_000))}${zh ? ' 小时' : 'h'}`
+  if (abs < 30 * 86_400_000) return `${Math.max(1, Math.round(abs / 86_400_000))}${zh ? ' 天' : 'd'}`
+  const date = new Date(epochSeconds * 1000)
+  // zh-CN's numeric date always carries the year ("2026/12/3"), which is one
+  // number more than the slot has room for.
+  if (zh) return `${date.getMonth() + 1}/${date.getDate()}`
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
 /** Epoch seconds → a relative label ("3m ago", "昨天"), empty when unknown. */
 export function formatAge(epochSeconds: number | undefined, locale: 'zh' | 'en'): string {
   if (!epochSeconds) return ''

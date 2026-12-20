@@ -1,5 +1,6 @@
 /** App shell: theme presenter, connection gate (welcome → boot → frame →
- * exit banner). Keyboard: Cmd/Ctrl+B toggles the sidebar, like dsh. */
+ * exit banner). Keyboard: Cmd/Ctrl+B folds the panel down to the rail, like
+ * dsh's sidebar toggle; Cmd/Ctrl+N starts a session. */
 
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { showShellWindow } from './state/windowShow.ts'
@@ -17,7 +18,10 @@ import { useViewModeStore } from './state/viewMode'
 import { useT } from './i18n/locale'
 import type { T } from './i18n/messages.ts'
 import { AppFrame } from './ui/AppFrame'
+import { Rail } from './ui/Rail'
 import { Sidebar } from './ui/Sidebar'
+import { BrandMark } from './ui/BrandMark'
+import { showConversation } from './state/viewNav'
 import { SessionView } from './ui/trace/SessionView'
 import { InputBar } from './ui/composer/InputBar'
 import { restoreChatState } from './ui/pages/navigation'
@@ -33,7 +37,6 @@ import { listenSessionDetached } from './state/detachWindow'
 import { parseBootOverride } from './state/bootMode'
 import { SessionPanes } from './ui/panes/SessionPanes'
 import { SIDEBAR_DEFAULT, RIGHTBAR_DEFAULT, clampChatWidth } from './ui/columns'
-import { PixelDial } from './ui/PixelDial'
 import { useShellConfig, useShellSlots } from './shell/index.ts'
 import css from './App.module.css'
 
@@ -95,6 +98,9 @@ function stripText(
 export function App() {
   const t = useT()
   const slots = useShellSlots()
+  // ⌘N is the panel head's "+" written as a key: a shell that hides the
+  // action hides the binding with it.
+  const newChatEnabled = useShellConfig().features?.newChatButton !== false
   const connection = useAppStore((state) => state.connection)
   const projectRoot = useAppStore((state) => state.project)
   const switching = useAppStore((state) => state.switching)
@@ -257,6 +263,15 @@ export function App() {
         event.preventDefault()
         usePaletteStore.getState().openPalette()
       }
+      // Not on the settings page, which is a page rather than the frame, and
+      // not in a detached session window, whose one session is the point.
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'n') {
+        event.preventDefault()
+        if (!newChatEnabled || bootOverride !== null) return
+        if (useSettingsStore.getState().view === 'settings') return
+        showConversation()
+        void useAppStore.getState().newSession()
+      }
       // While the palette is open it owns Enter and Escape.
       if (usePaletteStore.getState().open) return
       if (event.key === 'Escape' && useAppStore.getState().busy) {
@@ -272,7 +287,7 @@ export function App() {
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [collapsed, setCollapsed])
+  }, [collapsed, setCollapsed, newChatEnabled, bootOverride])
 
   if (connection === 'idle') {
     return <BootScreen />
@@ -311,12 +326,12 @@ export function App() {
         topbar={
           <ConversationTopbar
             collapsed={collapsed}
-            sidebarWidth={sidebarWidth}
             detached={bootOverride !== null}
             pageTitle={t(view === 'bot' ? 'panel.bot.title' : 'panel.automations.title')}
             onToggleSidebar={() => setCollapsed(!collapsed)}
           />
         }
+        rail={bootOverride === null ? <Rail /> : undefined}
         sidebar={bootOverride === null ? <Sidebar /> : null}
         rightbar={
           <Suspense fallback={null}>
@@ -355,11 +370,11 @@ export function App() {
           topbar={
             <ConversationTopbar
               collapsed={collapsed}
-              sidebarWidth={sidebarWidth}
               detached={bootOverride !== null}
               onToggleSidebar={() => setCollapsed(!collapsed)}
             />
           }
+          rail={bootOverride === null ? <Rail /> : undefined}
           sidebar={bootOverride === null ? <Sidebar /> : null}
           rightbar={
             <Suspense fallback={null}>
@@ -460,21 +475,13 @@ function ComposerDock() {
 
 function BootScreen() {
   const t = useT()
-  const rawLogo = useShellConfig().brand?.logo
-  const BrandLogo = typeof rawLogo === 'function' ? rawLogo : null
-  const logoNode =
-    rawLogo === undefined
-      ? <PixelDial size={64} />
-      : BrandLogo !== null
-        ? <BrandLogo size={64} />
-        : (rawLogo as React.ReactNode)
   return (
     <div className={css.bootScreen}>
       {/* The one moment the shell is allowed to perform: the dial assembles
           while the runtime comes up, then the conversation takes the stage. */}
       <div className={css.bootMark} aria-hidden>
         <span className={css.bootBloom} />
-        {logoNode}
+        <BrandMark size={64} />
       </div>
       <span>{t('connection.starting')}</span>
     </div>

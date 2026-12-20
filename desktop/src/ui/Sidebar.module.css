@@ -1,72 +1,43 @@
+/* The panel beside the rail. It is not a pane: it sits on the window track
+ * like the rail does, and what separates it from the rail is the rail's tint,
+ * not a rule. Inside, hierarchy is carried by type weight and by two
+ * hairlines' worth of guide — one under a project header, one above the
+ * footer's status — never by boxes. */
+
 .root {
   display: flex;
   flex-direction: column;
+  min-height: 0;
   height: 100%;
   background: var(--ds-surface-sidebar);
 }
 
-/* The header doubles as the macOS traffic-light seat. pi hides the wordmark
-   on macOS so the lights own the corner; the collapse button stays put. */
-.header {
+/* ---- head: the panel's name and its one action ---------------------------- */
+
+.head {
   display: flex;
   align-items: center;
   gap: var(--ds-space-8);
   height: var(--ds-toolbar-height);
-  padding: 0 var(--ds-space-10) 0 var(--ds-space-14);
+  padding: 0 var(--ds-space-8) 0 var(--ds-space-12);
   flex: none;
 }
 
-html[data-platform='darwin'] .header {
-  padding-left: var(--ds-space-78);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-8);
+.title {
   flex: 1;
   min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ds-font-13);
+  line-height: var(--ds-leading-compact);
+  font-weight: 600;
+  letter-spacing: -0.005em;
   color: var(--dsw-alias-label-primary);
 }
 
-html[data-platform='darwin'] .brand {
-  display: none;
-}
-
-/* The brand sits on a tiny lit disc — the switch's knob at rest. */
-.brandMark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--ds-radius-full);
-  background:
-    radial-gradient(80% 70% at 50% 118%, color-mix(in oklab, var(--ds-light) 24%, transparent), transparent 72%),
-    var(--ds-surface-raised);
-  color: var(--ds-mark-ink);
-}
-
-.brandMark img,
-.brandMark svg {
-  display: block;
-  width: 18px;
-  height: 18px;
-}
-
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-2);
-  margin-left: auto;
-  flex: none;
-}
-
-html[data-platform='darwin'] .headerActions {
-  margin-left: 0;
-}
-
-.iconButton {
+.create {
   display: grid;
   place-items: center;
   width: 28px;
@@ -83,23 +54,116 @@ html[data-platform='darwin'] .headerActions {
     transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
-.iconButton:hover {
-  background: var(--ds-surface-2);
-  box-shadow: 0 0 0 4px color-mix(in oklab, var(--ds-light) 9%, transparent);
+.create:hover {
+  background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
 }
 
-.iconButton:active {
+.create:active {
   transform: scale(0.9);
 }
 
-.sectionToolbar {
+/* ---- filter --------------------------------------------------------------- *
+ * A quiet field: it narrows the list below it in place and offers nothing
+ * else. The topbar's glass (⌘K) is the keyboard door to sessions and
+ * commands; this one is for eyes that are already on the list. */
+
+.searchWrap {
+  position: relative;
+  flex: none;
+  margin: 0 var(--ds-space-8) var(--ds-space-6);
+}
+
+.searchIcon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--dsw-alias-label-caption);
+  pointer-events: none;
+}
+
+.search {
+  width: 100%;
+  height: var(--ds-space-30);
+  padding: 0 var(--ds-space-30);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-1);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: var(--ds-font-13);
+  outline: none;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    border-color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.search::placeholder {
+  color: var(--dsw-alias-label-caption);
+}
+
+.search:hover {
+  background: var(--ds-surface-2);
+}
+
+.search:focus-visible {
+  border-color: var(--ds-hairline-strong);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-rim);
+}
+
+.searchClear {
+  position: absolute;
+  right: var(--ds-space-4);
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--ds-radius-micro);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.searchClear:hover {
+  background: var(--dsw-specific-sidebar-nav-item-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* ---- body ----------------------------------------------------------------- */
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 var(--ds-space-8) var(--ds-space-8);
+}
+
+/* ---- section heads -------------------------------------------------------- *
+ * A section is a label with a chevron. Its actions wait for the pointer or
+ * the keyboard: the head is read far more often than it is used. */
+
+.sectionHead {
   display: flex;
   align-items: center;
   gap: var(--ds-space-4);
-  min-height: 30px;
-  padding: var(--ds-space-4) var(--ds-space-12) var(--ds-space-2);
-  flex: none;
+  height: 28px;
+  margin-top: var(--ds-space-4);
+}
+
+.sectionHead:first-child {
+  margin-top: var(--ds-space-2);
+}
+
+/* A head without a chevron (the pinned rows do not fold) still lines its
+ * label up with the ones that have one. */
+.sectionHead > .sectionLabel {
+  padding-left: var(--ds-space-16);
 }
 
 .sectionToggle {
@@ -108,14 +172,14 @@ html[data-platform='darwin'] .headerActions {
   gap: var(--ds-space-4);
   flex: 1;
   min-width: 0;
-  height: 22px;
-  margin-left: calc(-1 * var(--ds-space-4));
-  padding: 0 var(--ds-space-4);
+  height: 24px;
+  padding: 0 var(--ds-space-4) 0 0;
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .sectionToggle:hover {
@@ -145,14 +209,22 @@ html[data-platform='darwin'] .headerActions {
   color: var(--dsw-alias-label-caption);
 }
 
-.toolbarActions {
+.sectionActions {
   display: flex;
   align-items: center;
   gap: var(--ds-space-2);
   flex: none;
+  opacity: 0;
+  transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
 }
 
-.toolbarButton {
+.sectionHead:hover .sectionActions,
+.sectionHead:focus-within .sectionActions,
+.sectionActions[data-open] {
+  opacity: 1;
+}
+
+.sectionButton {
   display: grid;
   place-items: center;
   width: 22px;
@@ -168,80 +240,35 @@ html[data-platform='darwin'] .headerActions {
     transform var(--ds-motion-fast) var(--ds-ease-out);
 }
 
-.toolbarButton:hover {
+.sectionButton:hover {
   background: var(--dsw-specific-sidebar-nav-item-hover);
   color: var(--dsw-alias-label-primary);
 }
 
-.toolbarButton:active {
+.sectionButton:active {
   transform: scale(0.88);
 }
 
-.pinned {
-  flex: none;
+.menuAnchor {
+  position: relative;
 }
 
-.pinnedList {
-  max-height: min(233px, 30vh);
-  overflow-y: auto;
-  padding: 0 var(--ds-space-8) var(--ds-space-4);
-}
-
-.sessions {
-  flex: none;
-}
-
-.searchWrap {
-  padding: var(--ds-space-2) var(--ds-space-12) var(--ds-space-6);
-  flex: none;
-}
-
-.search {
-  width: 100%;
-  height: 30px;
-  padding: 0 var(--ds-space-10);
+.exportMenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: var(--ds-z-menu);
+  display: flex;
+  flex-direction: column;
+  min-width: 184px;
+  padding: var(--ds-space-5);
   border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-1);
-  color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-13);
-  outline: none;
-  transition:
-    background-color var(--ds-motion-fast) var(--ds-ease-out),
-    border-color var(--ds-motion-fast) var(--ds-ease-out);
-}
-
-.search::placeholder {
-  color: var(--dsw-alias-label-caption);
-}
-
-.search:hover {
-  background: var(--ds-surface-2);
-}
-
-.search:focus-visible {
-  border-color: var(--ds-hairline-strong);
+  border-radius: var(--ds-radius-card);
   background: var(--ds-surface-raised);
-  outline: 1px solid var(--ds-hairline-strong);
+  box-shadow: var(--ds-shadow-raised);
 }
 
-.standaloneList {
-  padding: 0 var(--ds-space-8) var(--ds-space-2);
-}
-
-.sectionEmpty {
-  padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-8);
-  font-size: var(--ds-font-12);
-  line-height: var(--ds-leading-compact);
-  color: var(--dsw-alias-label-caption);
-}
-
-.projectList {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 var(--ds-space-8) var(--ds-space-8);
-}
+/* ---- project groups ------------------------------------------------------- */
 
 .projectGroup {
   margin-bottom: var(--ds-space-2);
@@ -250,16 +277,17 @@ html[data-platform='darwin'] .headerActions {
 .projectHeader {
   display: flex;
   align-items: center;
+  height: 30px;
 }
 
 .projectToggle {
   display: flex;
   align-items: center;
-  gap: var(--ds-space-6);
+  gap: var(--ds-space-3);
   flex: 1;
   min-width: 0;
   height: 30px;
-  padding: 0 var(--ds-space-8);
+  padding: 0 var(--ds-space-6) 0 var(--ds-space-8);
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -288,7 +316,7 @@ html[data-platform='darwin'] .headerActions {
 }
 
 .projectName {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -296,6 +324,16 @@ html[data-platform='darwin'] .headerActions {
   text-align: left;
   font-weight: 600;
   letter-spacing: -0.005em;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* A folded project keeps its size visible: the count is what is inside. */
+.projectCount {
+  flex: none;
+  margin-left: var(--ds-space-6);
+  font-size: var(--ds-font-12);
+  color: var(--dsw-alias-label-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 .projectActions {
@@ -330,21 +368,70 @@ html[data-platform='darwin'] .headerActions {
   color: var(--dsw-alias-label-primary);
 }
 
+/* The rows hang off their header on a guide: one hairline from under the
+ * chevron to the last row, and a short tick into each row. It replaces the
+ * folder icon the header used to carry — the tree draws itself now. The
+ * indents step by eight: section label 16, project name 24, row 32. */
 .projectBody {
-  padding-bottom: var(--ds-space-2);
+  position: relative;
+  padding-bottom: var(--ds-space-4);
+}
+
+.projectBody::before {
+  content: '';
+  position: absolute;
+  left: 13.5px;
+  top: -8px;
+  /* The body ends in 4px of padding under a 32px row: stop at its middle. */
+  bottom: 20px;
+  width: 1px;
+  background: var(--ds-hairline-strong);
+}
+
+/* With a "more" row last, the line ends at that row's middle instead. */
+.projectBody[data-more]::before {
+  bottom: 17px;
+}
+
+.projectBody[data-empty]::before {
+  display: none;
+}
+
+.projectBody .sessionRow::before,
+.projectBody .loadMore::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  width: 10px;
+  height: 1px;
+  background: var(--ds-hairline-strong);
+}
+
+.sectionEmpty {
+  padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-8) var(--ds-space-32);
+  font-size: var(--ds-font-12);
+  line-height: var(--ds-leading-compact);
+  color: var(--dsw-alias-label-caption);
 }
 
 .loadMore {
-  width: 100%;
+  position: relative;
+  display: block;
   height: 26px;
-  margin: var(--ds-space-2) 0;
+  margin: var(--ds-space-2) 0 0;
+  padding: 0 var(--ds-space-6) 0 var(--ds-space-32);
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-caption);
   font-family: inherit;
-  font-size: var(--ds-font-13);
+  font-size: var(--ds-font-12);
+  text-align: left;
   cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .loadMore:hover {
@@ -352,15 +439,19 @@ html[data-platform='darwin'] .headerActions {
   color: var(--dsw-alias-label-secondary);
 }
 
-/* A row is a piece of paper laid on the track: it has no outline until it is
-   hovered, and the selected one is lifted rather than filled. */
+/* ---- session rows --------------------------------------------------------- *
+ * One line each: a title, and at the far end an age that gives way to the
+ * row's menu when the pointer arrives. No icon per row — a column of
+ * identical speech bubbles says nothing the list's own heading has not. The
+ * open row is a flat fill: the list is one surface, and lifting one row of
+ * it would make a card out of a cursor. */
+
 .sessionRow {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--ds-space-8);
-  height: 42px;
-  margin-bottom: var(--ds-space-1);
+  gap: var(--ds-space-6);
+  height: 32px;
   padding: 0 var(--ds-space-6) 0 var(--ds-space-8);
   border-radius: var(--ds-radius-control);
   cursor: pointer;
@@ -370,29 +461,27 @@ html[data-platform='darwin'] .headerActions {
     color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
+.pinnedRows {
+  max-height: 224px;
+  overflow-y: auto;
+}
+
+.pinned .sessionRow {
+  padding-left: var(--ds-space-16);
+}
+
+.projectBody .sessionRow {
+  padding-left: var(--ds-space-32);
+}
+
 .sessionRow:hover {
   background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
 }
 
 .sessionRow[data-current] {
-  background: var(--ds-surface-raised);
-  box-shadow: var(--ds-rim);
+  background: var(--dsw-specific-sidebar-nav-item-active-accent);
   color: var(--dsw-alias-label-primary);
-}
-
-/* The current row is a tint, not a lifted card; the only light on it is the
-   two-pixel bar on its leading edge. */
-.sessionRow[data-current]::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 2px;
-  height: 16px;
-  transform: translateY(-50%);
-  border-radius: var(--ds-radius-full);
-  background: var(--dsw-alias-state-business-primary);
 }
 
 .sessionRow[data-blocked] {
@@ -404,43 +493,6 @@ html[data-platform='darwin'] .headerActions {
   background: transparent;
 }
 
-.sessionIcon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.sessionRow[data-current] .sessionIcon {
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.sessionMeta {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.sessionTitle {
-  font-size: var(--ds-font-13);
-  line-height: var(--ds-leading-compact);
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sessionSub {
-  font-size: var(--ds-font-12);
-  line-height: var(--ds-leading-compact);
-  color: var(--dsw-alias-label-caption);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .sessionLineage {
   display: inline-grid;
   place-items: center;
@@ -448,18 +500,50 @@ html[data-platform='darwin'] .headerActions {
   color: var(--dsw-alias-label-caption);
 }
 
-.sessionPin {
-  flex: none;
+.sessionText {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ds-space-6);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sessionTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ds-font-13);
+  line-height: var(--ds-leading-compact);
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Only a pinned row carries its project: it sits outside the group that
+ * would otherwise say where it lives. */
+.sessionProject {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-caption);
 }
 
+.sessionProject::before {
+  content: '·';
+  margin-right: var(--ds-space-4);
+}
+
 /* A live run, on every affected row. The halo is the same success tint the
-  project header used to carry, now scoped to the session that is actually
-  running. */
+ * project header used to carry, now scoped to the session that is actually
+ * running. */
 .sessionRunning {
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-state-success-primary);
   box-shadow: 0 0 0 3px var(--ds-tint-success);
@@ -478,12 +562,29 @@ html[data-platform='darwin'] .headerActions {
 
 .sessionPending {
   flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--ds-space-18);
+  height: var(--ds-space-18);
+  padding: 0 var(--ds-space-5);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-surface-2);
+  color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-11);
   line-height: var(--ds-leading-compact);
-  padding: 0 var(--ds-space-6);
-  border-radius: var(--ds-radius-full);
-  background: var(--dsw-alias-interactive-bg-hover);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sessionTime {
+  flex: none;
+  min-width: 20px;
+  font-size: var(--ds-font-12);
   color: var(--dsw-alias-label-caption);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .renameInput {
@@ -494,35 +595,58 @@ html[data-platform='darwin'] .headerActions {
   border-radius: var(--ds-radius-control);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
+  font-family: inherit;
   font-size: var(--ds-font-13);
   font-weight: 500;
   outline: 1px solid var(--dsw-alias-border-l4);
 }
 
+/* The menu key takes the age's place rather than pushing it: the row never
+ * changes width under the pointer. Only the key's own keyboard focus counts —
+ * `:focus-within` would also fire for a row that was merely clicked, and the
+ * row you are reading would be the one row without its age. */
 .rowMenuTrigger {
+  position: absolute;
+  right: var(--ds-space-2);
+  top: 50%;
+  transform: translateY(-50%);
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  flex: none;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: var(--ds-radius-micro);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
   opacity: 0;
+  transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .sessionRow:hover .rowMenuTrigger,
-.sessionRow:focus-within .rowMenuTrigger,
-.rowMenuTrigger:focus-visible {
+.rowMenuTrigger:focus-visible,
+.rowMenuTrigger[aria-expanded='true'] {
   opacity: 1;
+}
+
+.sessionRow:hover .sessionTime,
+.sessionRow:has(.rowMenuTrigger:focus-visible) .sessionTime,
+.sessionRow:has(.rowMenuTrigger[aria-expanded='true']) .sessionTime {
+  opacity: 0;
+}
+
+/* While the menu is open the row's end stays its key's, pointer or not. */
+.rowMenuTrigger[aria-expanded='true'] {
+  background: var(--dsw-specific-sidebar-nav-item-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .rowMenuTrigger:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
+
+/* ---- floating menus (also ProjectMenu) ------------------------------------ */
 
 .menu {
   position: fixed;
@@ -557,6 +681,7 @@ html[data-platform='darwin'] .headerActions {
   border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
+  font-family: inherit;
   font-size: var(--ds-font-13);
   text-align: left;
   cursor: pointer;
@@ -581,7 +706,7 @@ html[data-platform='darwin'] .headerActions {
 }
 
 /* The delete confirmation's one-line explanation: the menu is narrow, so the
-   count of what moves to the trash wraps instead of widening the panel. */
+ * count of what moves to the trash wraps instead of widening the panel. */
 .menuHint {
   max-width: 220px;
   padding: var(--ds-space-6) var(--ds-space-10);
@@ -589,6 +714,8 @@ html[data-platform='darwin'] .headerActions {
   font-size: var(--ds-font-11);
   line-height: 1.35;
 }
+
+/* ---- empty ---------------------------------------------------------------- */
 
 .empty {
   display: flex;
@@ -598,57 +725,41 @@ html[data-platform='darwin'] .headerActions {
   padding: var(--ds-space-32) var(--ds-space-12);
   color: var(--dsw-alias-label-caption);
   font-size: var(--ds-font-12);
+  text-align: center;
 }
 
-/* The foot of the rail: the icon row, with the version pushed to the far edge. */
+/* ---- footer --------------------------------------------------------------- *
+ * The panel's status line, on the window's bottom inset so it shares a
+ * baseline with the rail's keys. */
+
 .footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--ds-space-6);
-  /* Pin the foot when the scrollable project list is folded away. */
   flex: none;
-  margin: auto var(--ds-space-10) var(--ds-space-8);
-  padding: var(--ds-space-6) var(--ds-space-2) var(--ds-space-4);
+  height: var(--ds-sidebar-footer-height);
+  margin-top: auto;
+  padding: 0 var(--ds-space-8) var(--ds-space-8);
 }
 
-.settingsButton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-8);
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding: 0 var(--ds-space-8);
-  border: none;
-  border-radius: var(--ds-radius-control);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-13);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out);
-}
-
-.settingsButton:hover {
-  background: var(--ds-surface-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.footerActions {
+.footerStatus {
   display: flex;
   align-items: center;
-  gap: var(--ds-space-2);
-  flex: none;
+  gap: var(--ds-space-6);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ds-font-12);
+  color: var(--dsw-alias-label-caption);
+  white-space: nowrap;
 }
 
 .footerButton {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  flex: none;
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -667,102 +778,4 @@ html[data-platform='darwin'] .headerActions {
 
 .footerButton:active {
   transform: scale(0.9);
-}
-
-.version {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
-  font-variant-numeric: tabular-nums;
-}
-
-.exportAnchor {
-  position: relative;
-}
-
-.exportMenu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: var(--ds-z-menu);
-  display: flex;
-  flex-direction: column;
-  width: 184px;
-  padding: var(--ds-space-5);
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-card);
-  background: var(--ds-surface-raised);
-  box-shadow: var(--ds-shadow-raised);
-}
-
-/* Primary new-conversation button and quick nav rows at the top of the rail. */
-.navWrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-6);
-  padding: var(--ds-space-2) var(--ds-space-10) var(--ds-space-10);
-}
-
-.newChatButton {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-8);
-  width: 100%;
-  height: 34px;
-  padding: 0 var(--ds-space-10);
-  border: none;
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-2);
-  color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-13);
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color var(--ds-motion-fast) var(--ds-ease-out),
-    transform var(--ds-motion-fast) var(--ds-ease-out);
-}
-
-.newChatButton:hover {
-  background: var(--ds-surface-3);
-}
-
-.newChatButton:active {
-  transform: scale(0.99);
-}
-
-.navList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-2);
-}
-
-.navRow {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-8);
-  width: 100%;
-  height: 32px;
-  padding: 0 var(--ds-space-10);
-  border: none;
-  border-radius: var(--ds-radius-control);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-13);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out);
-}
-
-.navRow:hover {
-  background: var(--ds-surface-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.navRowActive {
-  background: var(--ds-surface-raised);
-  box-shadow: var(--ds-rim);
-  color: var(--dsw-alias-label-primary);
-  font-weight: 500;
 }

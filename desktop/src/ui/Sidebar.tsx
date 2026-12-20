@@ -1,130 +1,123 @@
-/** The sidebar shell: primary new-conversation action, quick nav rows
- * (Automations / Plugins), the conversation body, and the footer. Top window
- * controls live in the unified app banner above the three columns. */
+/** The panel beside the rail: its name and one action in the head, a filter
+ * that narrows the list in place, the list itself, and a status line at the
+ * foot. Top window controls live in the topbar above; destinations live on
+ * the rail to the left — this column is only what the open destination has
+ * to show, which for now is the session list in every view. */
 
+import { useState } from 'react'
 import { useAppStore } from '../state/appStore'
 import { useSettingsStore } from '../state/stores'
 import { showConversation } from '../state/viewNav'
 import { useT } from '../i18n/locale'
-import { Tooltip } from './primitives'
+import { StateDot, Tooltip } from './primitives'
 import {
-  ActivityIcon,
-  BotIcon,
   MonitorIcon,
   MoonIcon,
   PlusIcon,
-  SettingsIcon,
+  SearchIcon,
   SunIcon,
+  XIcon,
 } from './icons'
-import { Notifications } from './Notifications'
-import { captureChatState } from './pages/navigation'
 import { SidebarCoding } from './SidebarCoding'
 import { useShellConfig } from '../shell/index.ts'
+import { useActivityStore } from '../state/sessionActivity.ts'
 import css from './Sidebar.module.css'
 
 export function Sidebar() {
   const config = useShellConfig()
+  const showNewChat = config.features?.newChatButton !== false
   const SidebarBody = config.slots?.sidebarBody
   const SidebarFooter = config.slots?.sidebarFooter
+  const [query, setQuery] = useState('')
+  // The filter belongs to the default list. A shell that brings its own body
+  // brings its own way into it.
+  const ownBody = SidebarBody === undefined
 
   return (
     <div className={css.root} data-shell-sidebar>
-      <TopNav />
-
-      {SidebarBody !== undefined ? (
-        <SidebarBody defaultBody={<SidebarCoding />} />
+      <Head showNewChat={showNewChat} />
+      {ownBody && <Filter value={query} onChange={setQuery} />}
+      {ownBody ? (
+        <SidebarCoding query={query} />
       ) : (
-        <SidebarCoding />
+        <SidebarBody defaultBody={<SidebarCoding query="" />} />
       )}
-
       {SidebarFooter !== undefined && <SidebarFooter />}
-
       <Footer />
     </div>
   )
 }
 
-function TopNav() {
+function Head({ showNewChat }: { showNewChat: boolean }) {
   const t = useT()
-  const features = useShellConfig().features
-  const showNewChat = features?.newChatButton !== false
-  const showAutomations = features?.automationsNav !== false
-  const showPlugins = features?.pluginsNav !== false
-  const view = useSettingsStore((state) => state.view)
-  const setView = useSettingsStore((state) => state.setView)
-  const openSettings = useSettingsStore((state) => state.openSettings)
   const newSession = useAppStore((state) => state.newSession)
-  const automationsActive = view === 'automations'
-  const botActive = view === 'bot'
-
-  if (!showNewChat && !showAutomations && !showPlugins) {
-    return null
-  }
-
   return (
-    <div className={css.navWrap}>
+    <div className={css.head}>
+      <h2 className={css.title}>{t('sidebar.sessions')}</h2>
+      {/* The tip opens below the key, like the topbar's own: above it is the
+          topbar row, and the panel clips what tries to reach into it. */}
       {showNewChat && (
-        <button
-          type="button"
-          className={css.newChatButton}
-          data-sidebar-new
-          onClick={() => {
-            showConversation()
-            void newSession()
-          }}
-        >
-          <PlusIcon size={14} />
-          <span>{t('sidebar.new')}</span>
-        </button>
-      )}
-
-      {(showAutomations || showPlugins) && (
-        <div className={css.navList}>
-          {showAutomations && (
-            <button
-              type="button"
-              className={automationsActive ? `${css.navRow} ${css.navRowActive}` : css.navRow}
-              data-sidebar-nav="automations"
-              aria-current={automationsActive ? 'page' : undefined}
-              onClick={() => {
-                captureChatState()
-                setView('automations')
-              }}
-            >
-              <ActivityIcon size={14} />
-              <span>{t('panel.automations.title')}</span>
-            </button>
-          )}
-
+        <Tooltip label={`${t('sidebar.new')} ⌘N`} side="bottom" align="end">
           <button
             type="button"
-            className={botActive ? `${css.navRow} ${css.navRowActive}` : css.navRow}
-            data-sidebar-nav="bot"
-            aria-current={botActive ? 'page' : undefined}
+            className={css.create}
+            data-sidebar-new
+            aria-label={t('sidebar.new')}
             onClick={() => {
-              captureChatState()
-              setView('bot')
+              showConversation()
+              void newSession()
             }}
           >
-            <BotIcon size={14} />
-            <span>{t('panel.bot.title')}</span>
+            <PlusIcon size={14} />
           </button>
+        </Tooltip>
+      )}
+    </div>
+  )
+}
 
-          {showPlugins && (
-            <button
-              type="button"
-              className={css.navRow}
-              data-sidebar-nav="plugins"
-              onClick={() => {
-                captureChatState()
-                openSettings('plugins')
-              }}
-            >
-              <BotIcon size={14} />
-              <span>{t('panel.overview.plugins')}</span>
-            </button>
-          )}
-        </div>
+function Filter({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange(query: string): void
+}) {
+  const t = useT()
+  return (
+    <div className={css.searchWrap}>
+      <SearchIcon size={13} className={css.searchIcon} />
+      <input
+        className={css.search}
+        type="text"
+        inputMode="search"
+        aria-label={t('sidebar.search')}
+        placeholder={t('sidebar.search')}
+        value={value}
+        spellCheck={false}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return
+          // Escape clears the filter before it reaches App's listener, where
+          // an idle Escape means "stop the run".
+          event.stopPropagation()
+          if (value === '') {
+            event.currentTarget.blur()
+            return
+          }
+          event.preventDefault()
+          onChange('')
+        }}
+      />
+      {value !== '' && (
+        <button
+          type="button"
+          className={css.searchClear}
+          aria-label={t('sidebar.clearSearch')}
+          onClick={() => onChange('')}
+        >
+          <XIcon size={12} />
+        </button>
       )}
     </div>
   )
@@ -132,13 +125,9 @@ function TopNav() {
 
 function Footer() {
   const t = useT()
-  const openSettings = useSettingsStore((state) => state.openSettings)
   const theme = useSettingsStore((state) => state.theme)
   const setTheme = useSettingsStore((state) => state.setTheme)
-  const onOpenSettings = () => {
-    captureChatState()
-    openSettings('appearance')
-  }
+  const running = useActivityStore((state) => Object.keys(state.running).length)
 
   // One compact button that walks the three climates; the settings card owns
   // the full switch.
@@ -156,28 +145,28 @@ function Footer() {
 
   return (
     <div className={css.footer} data-sidebar-footer>
-      <button
-        type="button"
-        className={css.settingsButton}
-        aria-label={t('settings.title')}
-        onClick={onOpenSettings}
-      >
-        <SettingsIcon size={14} />
-        <span>{t('settings.title')}</span>
-      </button>
-      <div className={css.footerActions}>
-        <Tooltip label={`${t('menu.theme')}: ${themeLabel}`}>
-          <button
-            type="button"
-            className={css.footerButton}
-            aria-label={`${t('menu.theme')}: ${themeLabel}`}
-            onClick={() => setTheme(nextTheme)}
-          >
-            {themeIcon}
-          </button>
-        </Tooltip>
-        <Notifications />
-      </div>
+      {/* A count, not a dot per row: the rows say which; this says how many
+          are still going when the list has scrolled past them. It carries no
+          `data-session-running` — that marker is a row's, and a spec counts
+          it. */}
+      <span className={css.footerStatus} data-sidebar-running={running > 0 ? running : undefined}>
+        {running > 0 && (
+          <>
+            <StateDot state="running" size={6} />
+            {t('sidebar.runningCount', { count: running })}
+          </>
+        )}
+      </span>
+      <Tooltip label={`${t('menu.theme')}: ${themeLabel}`} align="end">
+        <button
+          type="button"
+          className={css.footerButton}
+          aria-label={`${t('menu.theme')}: ${themeLabel}`}
+          onClick={() => setTheme(nextTheme)}
+        >
+          {themeIcon}
+        </button>
+      </Tooltip>
     </div>
   )
 }

@@ -320,6 +320,16 @@ export function BotIcon(props: IconProps) {
   )
 }
 
+/** A puzzle piece with two knobs and one notch: the one tool in the family
+ * that is not an action or a surface. */
+export function PluginIcon(props: IconProps) {
+  return (
+    <svg {...base(props.size, props.className, props.style)}>
+      <path d="M6.5 2.75a1.25 1.25 0 0 1 2.5 0V3.5h2A1.5 1.5 0 0 1 12.5 5v2h.75a1.25 1.25 0 0 1 0 2.5h-.75v2a1.5 1.5 0 0 1-1.5 1.5h-2v-.75a1.25 1.25 0 0 0-2.5 0v.75h-2A1.5 1.5 0 0 1 3.5 11.5v-2h.75a1.25 1.25 0 0 0 0-2.5H3.5V5A1.5 1.5 0 0 1 5 3.5h1.5Z" />
+    </svg>
+  )
+}
+
 export function ActivityIcon(props: IconProps) {
   return (
     <svg {...base(props.size, props.className, props.style)}>
