@@ -33,6 +33,7 @@ APP_SUBPACKAGE_MODULES = {
         "skill.py",
         "slash_args.py",
         "subagent.py",
+        "swarm.py",
         "types.py",
     },
     "goal": {"__init__.py", "chat.py", "runner.py", "state.py", "verifier.py"},
@@ -97,6 +98,7 @@ APP_ROOT_MODULES = {
     "subagent_runs.py",
     "subagent_tracker.py",
     "support.py",
+    "swarm_wiring.py",
     "views.py",
     "workspace.py",
 }
@@ -406,4 +408,19 @@ def test_subagent_never_imports_app_or_cli():
         )
         assert not bad, (
             f"{path.relative_to(REPO)} violates subagent-only-downward invariant: {bad}"
+        )
+
+
+def test_swarm_never_imports_app_or_cli():
+    swarm_dir = APP_DIR.parent / "swarm"
+    assert swarm_dir.is_dir(), "zenagent/swarm package must exist"
+    for path in sorted(swarm_dir.rglob("*.py")):
+        mods = _imported_modules(path.read_text())
+        bad = sorted(
+            m
+            for m in mods
+            if m.startswith(("zenagent.app", "zenagent.bot", "zenagent.cli"))
+        )
+        assert not bad, (
+            f"{path.relative_to(REPO)} violates swarm-only-downward invariant: {bad}"
         )

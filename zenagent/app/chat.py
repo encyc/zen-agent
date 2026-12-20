@@ -29,6 +29,7 @@ from zenagent.app.support import (
     model_id_of,
     model_window_of,
 )
+from zenagent.app.swarm_wiring import AppSwarmBridge
 from zenagent.app.views import (
     JobLogView,
     JobView,
@@ -98,6 +99,9 @@ class ChatController:
         self._builder = TranscriptBuilder()
         #: Subagent transcripts, sidebar rows and spend (see SubagentTracker).
         self._subagents = SubagentTracker(self._notify)
+        #: On-demand Coding Swarm bridge (inactive until `/swarm` or restore).
+        self.swarm = AppSwarmBridge(runtime, chat=self)
+        runtime.swarm = self.swarm  # type: ignore[attr-defined]
         #: Pending user input, in creation order: ``queue`` entries wait for the
         #: run to end, ``steer`` entries are injected at the next step boundary.
         self._pending_queue = PendingQueue()
@@ -312,6 +316,7 @@ class ChatController:
         ``images`` overrides the pending attachment list; otherwise whatever was
         attached with ``/image`` rides along and is cleared once the run starts.
         """
+        self.swarm.interrupt_coordinator_wait()
         pending = self._attachments.take(images)
         if self._running or self._compacting:
             self.queue_follow_up(text, pending)
@@ -322,6 +327,14 @@ class ChatController:
         # A new user turn gets a fresh wakeup budget.
         self.runtime.agent.reset_wake_budget()
         self._task = asyncio.create_task(self._run(text, pending))
+
+    def submit_swarm_event(self, text: str) -> bool:
+        """Start a Coordinator turn for a trusted ``<swarm-board-event>`` when idle."""
+        if self._running or self._compacting or self._task is not None:
+            return False
+        self._running = True
+        self._task = asyncio.create_task(self._run(text))
+        return True
 
     # -- goal loop -----------------------------------------------------------
 
@@ -518,6 +531,7 @@ class ChatController:
         """
         if not text.strip():
             return
+        self.swarm.interrupt_coordinator_wait()
         if not self.runtime.agent.is_streaming:
             self.queue_follow_up(text)
             return
@@ -584,6 +598,7 @@ class ChatController:
         # A compaction is not an agent run: aborting the agent would leave the
         # summarizer streaming and the session blocked for its whole duration.
         self.cancel_compaction()
+        self.swarm.interrupt_coordinator_wait()
         self.runtime.agent.abort()
         self._notify()
 
@@ -852,6 +867,8 @@ class ChatController:
                 # A goal set while the previous run was busy starts here; the
                 # goal loop never owns the controller while a user task is set.
                 goal_chat.maybe_continue_goal(self)
+                if self._task is None:
+                    self.swarm.drain_coordinator_wake()
 
     def _demote_steering(self) -> None:
         """Turn undelivered steering into visible queue entries (nothing lost)."""

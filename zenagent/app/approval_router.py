@@ -10,15 +10,39 @@ arithmetic.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 __all__ = [
     "ApprovalEntry",
     "ApprovalRouter",
+    "approval_agent_id",
     "approval_event",
     "approval_event_for",
     "register_approval",
+    "scoped_approval_agent",
 ]
+
+_APPROVAL_AGENT_ID: ContextVar[str | None] = ContextVar(
+    "zenagent_approval_agent_id", default=None
+)
+
+
+def approval_agent_id() -> str | None:
+    """Return the task-local approval agent id override, if any."""
+    return _APPROVAL_AGENT_ID.get()
+
+
+@contextmanager
+def scoped_approval_agent(agent_id: str) -> Iterator[None]:
+    """Bind ``agent_id`` (e.g. ``swarm:<name>``) for approvals raised in this task."""
+    token = _APPROVAL_AGENT_ID.set(agent_id)
+    try:
+        yield
+    finally:
+        _APPROVAL_AGENT_ID.reset(token)
 
 
 @dataclass
@@ -119,7 +143,7 @@ def approval_event_for(
         args,
         verdict,
         run_id=getattr(runtime, "current_run_id", None) if runtime else None,
-        agent_id=str(scope.get("agentId") or "main"),
+        agent_id=_APPROVAL_AGENT_ID.get() or str(scope.get("agentId") or "main"),
         work_item_id=scope.get("workItemId"),
         task_id=scope.get("taskId"),
         args_truncated=args_truncated,
@@ -134,7 +158,7 @@ def register_approval(router, server, request_id: str, future) -> None:
         ApprovalEntry(
             request_id=request_id,
             project=str(getattr(server, "project", "") or ""),
-            agent_id=str(scope.get("agentId") or "main"),
+            agent_id=_APPROVAL_AGENT_ID.get() or str(scope.get("agentId") or "main"),
             run_id=getattr(runtime, "current_run_id", None) if runtime else None,
             work_item_id=scope.get("workItemId"),
             task_id=scope.get("taskId"),

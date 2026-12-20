@@ -11,6 +11,7 @@ from pathlib import Path
 
 from zenagent.project import project_sessions_dir
 from zenagent.subagent.store import trash_subagent_dir
+from zenagent.swarm.store import trash_swarm_dir
 
 __all__ = ["trash_project_sessions"]
 
@@ -40,4 +41,5 @@ def trash_project_sessions(root: str | Path) -> int:
             continue  # a session we cannot move survives, visibly
         moved += 1
         trash_subagent_dir(path, trash)
+        trash_swarm_dir(path, trash)
     return moved

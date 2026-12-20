@@ -32,6 +32,7 @@ from zenagent.export import export_session
 from zenagent.i18n import t
 from zenagent.subagent.registry import get_subagent_manager
 from zenagent.subagent.store import carry_subagent_dir, trash_subagent_dir
+from zenagent.swarm.store import trash_swarm_dir
 
 __all__ = [
     "SessionEntry",
@@ -479,6 +480,7 @@ class SessionManager:
                 destination = trash / f"{target.stem}-{time.strftime('%H%M%S')}.jsonl"
             target.replace(destination)
         trash_subagent_dir(target, trash)
+        trash_swarm_dir(target, trash)
         if self.runtime.session.path == target:
             self.runtime.use_new_session()
             self.runtime.agent.replace_messages([])

@@ -16,6 +16,7 @@ from zenagent.app.commands.desktop import desktop_command, desktop_mcp_line
 from zenagent.app.commands.goal import run_goal_command
 from zenagent.app.commands.restore import run_restore_command
 from zenagent.app.commands.subagent import run_subagents_command
+from zenagent.app.commands.swarm import run_swarm_command
 from zenagent.app.commands.types import CommandResult
 from zenagent.app.compaction_chat import CompactionRefused
 from zenagent.app.links import extract_links, parse_index
@@ -830,6 +831,18 @@ async def _subagents(services: AppServices, argument: str) -> CommandResult:
     return CommandResult(message=await run_subagents_command(argument))
 
 
+@_command("swarm")
+async def _swarm(services: AppServices, argument: str) -> CommandResult:
+    """Activate or control the session's Coding Swarm."""
+    return CommandResult(
+        message=await run_swarm_command(
+            argument,
+            services.chat.swarm,
+            submit_objective=services.chat.submit,
+        )
+    )
+
+
 @_command("copy")
 async def _copy(services: AppServices, argument: str) -> CommandResult:
     """Copy the argument (or the last answer, or link <n> of it) to the clipboard."""
@@ -1071,6 +1084,7 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _lang,
         _jobs,
         _subagents,
+        _swarm,
         _copy,
         _urls,
         _open,
