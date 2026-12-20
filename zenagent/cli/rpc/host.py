@@ -49,6 +49,10 @@ from zenagent.cli.rpc.ops_session import (
     _optional_count,
     disk_transcript,
 )
+from zenagent.cli.rpc.ops_swarm import (
+    attach_host_swarm_listener,
+    shutdown_host_swarms,
+)
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.cli.rpc.slot_pool import reap_idle_loop
 from zenagent.cli.rpc.terminal import TerminalError, TerminalSession, clamp_dim
@@ -145,6 +149,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         #: Typed approval correlation for every resident slot.
         self._approvals = ApprovalRouter()
         self._terminal = TerminalSession(self._send)
+        attach_host_swarm_listener(self, initial)
 
     # -- introspection ------------------------------------------------------
 
@@ -243,7 +248,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             if holder is not None and holder.server.sessions is not None:
                 await self._session_list(holder, request, request_id)
                 return True
-        if kind in ("runs", "automations", "bot", "ext"):
+        if kind in ("runs", "automations", "bot", "ext", "swarm_snapshot", "swarm_post", "swarm_member_transcript", "swarm_action"):
             return await dispatch_host_async_op(self, kind, request, request_id)
         if kind == "approval":
             decision = request.get("decision")
@@ -733,6 +738,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             key=key,
         )
         slot.server.approval_router = self._approvals
+        attach_host_swarm_listener(self, slot)
         await prepare_new_slot(self, slot)
         return slot
 
@@ -847,6 +853,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         self._terminal.close()
         await stop_bot_host(self)
         await close_host_browsers(self)
+        await shutdown_host_swarms(self)
         await self.slots.close_all()
         self._approvals.clear()
 

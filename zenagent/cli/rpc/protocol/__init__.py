@@ -195,13 +195,13 @@ from zenagent.cli.rpc.protocol._core import (
     shape as shape,
 )
 from zenagent.cli.rpc.protocol._host import (
-    HOST_OPS as HOST_OPS,
+    HOST_OPS as _BASE_HOST_OPS,
 )
 from zenagent.cli.rpc.protocol._host import (
     HOST_PARTIAL as HOST_PARTIAL,
 )
 from zenagent.cli.rpc.protocol._host import (
-    HOST_SHAPES as HOST_SHAPES,
+    HOST_SHAPES as _BASE_HOST_SHAPES,
 )
 from zenagent.cli.rpc.protocol._host import (
     AutomationsRequest as AutomationsRequest,
@@ -209,9 +209,33 @@ from zenagent.cli.rpc.protocol._host import (
 from zenagent.cli.rpc.protocol._host import (
     BotRequest as BotRequest,
 )
+from zenagent.cli.rpc.protocol._swarm import (
+    SWARM_EVENT_TYPES as SWARM_EVENT_TYPES,
+)
+from zenagent.cli.rpc.protocol._swarm import (
+    SWARM_OPS as SWARM_OPS,
+)
+from zenagent.cli.rpc.protocol._swarm import (
+    SWARM_SHAPES as SWARM_SHAPES,
+)
+from zenagent.cli.rpc.protocol._swarm import (
+    SwarmActionRequest as SwarmActionRequest,
+)
+from zenagent.cli.rpc.protocol._swarm import (
+    SwarmMemberTranscriptRequest as SwarmMemberTranscriptRequest,
+)
+from zenagent.cli.rpc.protocol._swarm import (
+    SwarmPostRequest as SwarmPostRequest,
+)
+from zenagent.cli.rpc.protocol._swarm import (
+    SwarmSnapshotRequest as SwarmSnapshotRequest,
+)
 from zenagent.cli.rpc.protocol._views import (
     SHAPES as SHAPES,
 )
+
+HOST_SHAPES: dict[str, dict] = {**_BASE_HOST_SHAPES, **SWARM_SHAPES}
+HOST_OPS: dict[str, OpSpec] = {**_BASE_HOST_OPS, **SWARM_OPS}
 
 _ENVELOPE_ONLY = (
     "shutdown",

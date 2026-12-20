@@ -122,6 +122,14 @@ def _slot_has_running_subagent(slot: RuntimeSlot) -> bool:
         return False
 
 
+def _slot_has_running_swarm(slot: RuntimeSlot) -> bool:
+    swarm = getattr(slot.runtime, "swarm", None)
+    if swarm is None:
+        return False
+    working = getattr(swarm, "has_working_members", False)
+    return bool(working() if callable(working) else working)
+
+
 async def sweep_idle_slots(host, now: float | None = None) -> int:
     """Close every unclaimed slot that has been idle past ``WARM_S``.
 
@@ -133,7 +141,12 @@ async def sweep_idle_slots(host, now: float | None = None) -> int:
     moment = time.monotonic() if now is None else now
     closed = 0
     for slot in list(host.slots.values()):
-        if slot.busy or slot_is_claimed(host, slot) or _slot_has_running_subagent(slot):
+        if (
+            slot.busy
+            or slot_is_claimed(host, slot)
+            or _slot_has_running_subagent(slot)
+            or _slot_has_running_swarm(slot)
+        ):
             _idle_since.pop(slot.key, None)
             continue
         since = _idle_since.setdefault(slot.key, moment)
