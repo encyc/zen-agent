@@ -17,10 +17,14 @@ import {
 import type {
   AgentEventFrame,
   ServerFrame,
+  SwarmBoardMessage,
+  SwarmMemberRecord,
+  SwarmSnapshotView,
   Usage,
 } from '../rpc/types.ts'
 import { useChatStore } from './chatStore.ts'
 import { useBrowserStore } from './browserStore.ts'
+import { useSwarmStore } from './swarmStore.ts'
 import { createDeltaCoalescer } from './deltaCoalescer.ts'
 import { applySubagentFrame } from './subagentLive.ts'
 import { wireAutomationEvents } from './automationNav.ts'
@@ -101,6 +105,9 @@ useSessionStore.subscribe((state, prev) => {
   if (state.currentPath !== prev.currentPath) {
     primaryBufferedSession = null
     deltaCoalescer.clear(PRIMARY_TARGET)
+    if (wiredClient !== null && state.currentPath !== null && state.currentPath !== '') {
+      void useSwarmStore.getState().loadSnapshot(wiredClient, state.currentPath)
+    }
   }
 })
 
@@ -221,6 +228,43 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
     // deltaCoalescer, or useChatStore so 46 KB JPEG frames never enter chat
     // stores and background sessions never hijack the visible panel.
     if (event.type === 'ext_event') return
+    if (
+      event.type === 'swarm_state' ||
+      event.type === 'swarm_member_update' ||
+      event.type === 'swarm_board_message' ||
+      event.type === 'swarm_member_stream'
+    ) {
+      const eventSession =
+        typeof event.session_path === 'string' && event.session_path !== ''
+          ? event.session_path
+          : session ?? useSessionStore.getState().currentPath
+      if (eventSession !== null && eventSession !== '') {
+        const swarm = useSwarmStore.getState()
+        if (event.type === 'swarm_state') {
+          swarm.applySwarmState(eventSession, event as unknown as SwarmSnapshotView, {
+            allowAutoOpen:
+              frameBelongsTo(frame, handling.get().project) &&
+              frameSessionBelongsTo(frame, useSessionStore.getState().currentPath),
+          })
+        } else if (event.type === 'swarm_member_update') {
+          swarm.applyMemberUpdate(eventSession, event as unknown as SwarmMemberRecord)
+        } else if (event.type === 'swarm_board_message') {
+          swarm.applyBoardMessage(eventSession, event as unknown as SwarmBoardMessage)
+        } else if (
+          event.type === 'swarm_member_stream' &&
+          typeof event.member === 'string' &&
+          event.event !== null &&
+          typeof event.event === 'object'
+        ) {
+          swarm.applyMemberStream(
+            eventSession,
+            event.member,
+            event.event as Record<string, unknown>,
+          )
+        }
+      }
+      return
+    }
     if (event.type === 'browser') {
       if (event.kind === 'state') {
         if (
@@ -270,6 +314,8 @@ export function handleFrame(frame: ServerFrame, handling: FrameHandling): void {
         reason: event.reason ?? null,
         project,
         session,
+        agentId:
+          typeof event.agentId === 'string' && event.agentId !== '' ? event.agentId : null,
       })
       return
     }

@@ -21,8 +21,9 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { useStatusStore, useWorkPanelStore } from '../../state/stores'
+import { useSessionStore, useStatusStore, useWorkPanelStore } from '../../state/stores'
 import { useBrowserStore } from '../../state/browserStore'
+import { useSwarmStore } from '../../state/swarmStore'
 import { useT } from '../../i18n/locale'
 import {
   RIGHTBAR_DEFAULT,
@@ -70,6 +71,9 @@ const GitPanel = lazy(() =>
 const BrowserPanel = lazy(() =>
   import('./BrowserPanel').then((module) => ({ default: module.BrowserPanel })),
 )
+const SwarmPanel = lazy(() =>
+  import('./SwarmPanel').then((module) => ({ default: module.SwarmPanel })),
+)
 
 export interface RightPanelProps {
   width: number
@@ -99,6 +103,27 @@ function GlobeIcon({ size = 14 }: { size?: number }) {
     >
       <circle cx="8" cy="8" r="6" />
       <path d="M2.2 8h11.6M8 2a9.5 9.5 0 0 1 0 12M8 2a9.5 9.5 0 0 0 0 12" />
+    </svg>
+  )
+}
+
+function SwarmIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <circle cx="8" cy="3.5" r="2" />
+      <circle cx="3.5" cy="12" r="2" />
+      <circle cx="12.5" cy="12" r="2" />
+      <path d="M6.8 5.2 4.6 10.2M9.2 5.2l2.2 5M5.5 12h5" />
     </svg>
   )
 }
@@ -139,6 +164,10 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
   )
   const allowedTabIds = new Set<string>(launcherItems.map((entry) => entry.id))
   const status = useStatusStore((state) => state.status)
+  const currentSession = useSessionStore((state) => state.currentPath)
+  const hasSwarm = useSwarmStore((state) =>
+    currentSession !== null && state.sessions[currentSession] !== undefined,
+  )
   const tabs = useWorkPanelStore((state) => state.tabs)
   const activeId = useWorkPanelStore((state) => state.activeId)
   const homeOpen = useWorkPanelStore((state) => state.homeOpen)
@@ -161,9 +190,15 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
     return () => document.removeEventListener('mousedown', close)
   }, [launcher])
 
-  const visibleTabs = tabs.filter(
-    (tab) => tab.kind === 'subagent' || allowedTabIds.has(tab.kind),
+  const baseVisibleTabs = tabs.filter(
+    (tab) =>
+      tab.kind === 'subagent' ||
+      (tab.kind === 'swarm' ? hasSwarm : allowedTabIds.has(tab.kind)),
   )
+  const visibleTabs =
+    hasSwarm && !baseVisibleTabs.some((tab) => tab.kind === 'swarm')
+      ? [...baseVisibleTabs, { id: 'swarm', kind: 'swarm' as const }]
+      : baseVisibleTabs
   const activeTab = visibleTabs.find((tab) => tab.id === activeId) ?? visibleTabs[0]
   const subagentName = (callId: string | undefined, fallback: string | undefined) =>
     status?.subagents?.find((entry) => entry.call_id === callId)?.name ||
@@ -172,6 +207,7 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
 
   const labelFor = (tab: (typeof tabs)[number]): string => {
     if (tab.kind === 'subagent') return subagentName(tab.callId, tab.name)
+    if (tab.kind === 'swarm') return t('panel.swarm')
     const custom = customTabs.find((entry) => entry.id === tab.kind)
     if (custom !== undefined) return resolveText(custom.label, custom.id)
     const tool = TOOL_TABS.find((entry) => entry.kind === tab.kind)
@@ -179,6 +215,7 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
   }
 
   const iconFor = (kind: string) => {
+    if (kind === 'swarm') return SwarmIcon
     const custom = customTabs.find((entry) => entry.id === kind)
     if (custom !== undefined) return custom.icon
     const tool = TOOL_TABS.find((entry) => entry.kind === kind)
@@ -299,7 +336,7 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
                   aria-selected={selected}
                   className={css.tab}
                   title={label}
-                  onClick={() => activate(tab.id)}
+                  onClick={() => (tab.kind === 'swarm' ? showTab('swarm') : activate(tab.id))}
                 >
                   <Icon size={13} />
                   <span className={css.tabLabel}>{label}</span>
@@ -407,6 +444,9 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
               )
             }
             if (activeTab.kind === 'terminal') return null
+            if (activeTab.kind === 'swarm' && hasSwarm) {
+              return <SwarmPanel />
+            }
             if (activeTab.kind === 'subagent') {
               return (
                 <SubagentTranscript

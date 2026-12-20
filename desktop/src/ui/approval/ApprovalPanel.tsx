@@ -10,7 +10,7 @@ import { useT } from '../../i18n/locale'
 import { StateDot } from '../primitives'
 import { DiffBlock } from '../rightbar/DiffBlock'
 import { inertProps, usePresence, PRESENCE_LEAVE_MS } from '../presence'
-import { parseApprovalPreview } from './approvalPreview'
+import { parseApprovalPreview, swarmApprovalMember } from './approvalPreview'
 import css from './ApprovalPanel.module.css'
 
 export function ApprovalPanel() {
@@ -76,6 +76,8 @@ export function ApprovalPanel() {
     void approve(shown.requestId, decision)
   }
 
+  const swarmMember = swarmApprovalMember(shown.agentId)
+
   return (
     <div
       className={css.root}
@@ -87,6 +89,11 @@ export function ApprovalPanel() {
         <div className={css.strip}>
           <StateDot state="warning" />
           <span>{t('approval.waiting')}</span>
+          {swarmMember !== null && (
+            <span className={css.agentBadge} data-swarm-member={swarmMember}>
+              {t('swarm.approval.source', { name: swarmMember })}
+            </span>
+          )}
           <span className={css.hint}>{t('approval.hint')}</span>
         </div>
         <div className={css.body} data-selectable>
