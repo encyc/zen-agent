@@ -508,6 +508,9 @@ const shots = [
     state: { ...baseState, title: 'zen-agent' },
     async run(page) {
       await page.locator('[data-rail-item="automations"]').click()
+      // Off the rail key, so its hover tip is not in the shot: the panel
+      // shows the task list, the center the day's rail.
+      await page.mouse.move(900, 860)
       await page.waitForTimeout(900)
     },
   },

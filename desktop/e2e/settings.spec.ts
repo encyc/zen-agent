@@ -73,7 +73,7 @@ test('settings replaces the shell and returns to chat', async ({ page }) => {
   await page.getByRole('button', { name: '返回' }).click()
   await expect(page.locator('[data-shell-composer]')).toBeVisible()
 
-  // The footer keeps the previous theme cycle next to the settings cog.
+  // The rail's foot keeps the previous theme cycle, above the settings cog.
   await expect(page.getByRole('button', { name: '外观: 深色' })).toBeVisible()
   await page.getByRole('button', { name: '外观: 深色' }).click()
   await expect(page.getByRole('button', { name: '外观: 跟随系统' })).toBeVisible()
