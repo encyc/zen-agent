@@ -37,6 +37,7 @@ class AgentProfile:
     extra_prompt: str = ""
     system_prompt_builder: Callable[[PromptBuildContext], str] | None = None
     skill_filter: Callable[[Any], bool] | None = None
+    skill_dirs: tuple[str, ...] = ()
     model_override: str | None = None
     thinking_override: str | None = None
     before_tool_call: Callable[..., Any] | None = None

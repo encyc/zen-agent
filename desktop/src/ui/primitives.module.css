@@ -178,6 +178,14 @@
   top: calc(100% + 6px);
 }
 
+/* Beside its host, for a column of icon-only buttons: the rail has no room
+ * above or below a 32px tile, and its name has to clear the tile's width. */
+.tooltipHost[data-side='right'] .tooltip {
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
 .tooltipHost[data-align='end'] .tooltip {
   left: auto;
   right: 0;

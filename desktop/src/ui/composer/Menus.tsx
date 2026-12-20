@@ -55,10 +55,12 @@ const THINKING_LEVELS = ['off', 'low', 'medium', 'high', 'max']
 export function ModelMenu({
   thinking,
   onThinkingPick,
+  onModelPick,
   onClose,
 }: {
   thinking: string | null
   onThinkingPick(level: string): void
+  onModelPick?(model: string): void
   onClose(): void
 }) {
   const t = useT()
@@ -111,7 +113,9 @@ export function ModelMenu({
           onClick={() => {
             // Send the row's provider too: the same id can exist under
             // several providers, and a bare id resolves to the wrong one.
-            void setModel(`${model.provider}/${model.id}`)
+            const fullId = `${model.provider}/${model.id}`
+            if (onModelPick !== undefined) onModelPick(fullId)
+            else void setModel(fullId)
             onClose()
           }}
         >

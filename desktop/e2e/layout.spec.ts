@@ -1,11 +1,18 @@
-/** Shell layout and the session sidebar: the project rail, sidebar
- * height and collapse, zen-workspace filtering, pinned/project groups,
- * row menus (pin, rename, delete, fork, export), the context ring card
- * and the collapsible session/project sections. */
+/** Shell layout and the session sidebar: the destination rail and the panel
+ * beside it, the panel's height and fold, zen-workspace filtering, pinned and
+ * project groups, row menus (pin, rename, delete, fork, export), the context
+ * ring card and the collapsible project sections. */
 
 import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
-import { boot, initialState, presetState, sidebarKey } from './harness.ts'
+import {
+  boot,
+  initialState,
+  newSessionKey,
+  openMoreActions,
+  presetState,
+  sidebarKey,
+} from './harness.ts'
 
 test('a new project joins the rail and can be deleted', async ({ page }) => {
   await boot(page, initialState({ running: false, dialogSelection: '/work/newproj' }))
@@ -132,9 +139,9 @@ test('collapsing the sidebar gives the conversation the full width', async ({ pa
   assert.ok(open.x > 0, `center starts at ${open.x}`)
 
   await page.getByRole('button', { name: 'toggle sidebar' }).click()
-  // The pane floats inside an 8px frame even with no sidebar — and with the
-  // rail gone both of its edges carry that inset, so "full width" means
-  // "the frame is the only thing left", not a flush edge on the left.
+  // Folding takes the panel and leaves the rail: the pane floats 2px off the
+  // rail's 48 and keeps the frame's 8px inset on its other edges. The rail
+  // stays so every destination is still one click away.
   const viewport = page.viewportSize()
   assert.ok(viewport !== null)
   await expect
@@ -142,10 +149,102 @@ test('collapsing the sidebar gives the conversation the full width', async ({ pa
       const box = await center.boundingBox()
       return box === null ? '' : `${Math.round(box.x)}x${Math.round(box.width)}`
     })
-    .toBe(`8x${viewport.width - 16}`)
+    .toBe(`50x${viewport.width - 58}`)
+  await expect(page.locator('[data-rail-nav]')).toBeVisible()
+  await expect(page.locator('[data-shell-sidebar]')).toHaveCount(1)
+  await expect
+    .poll(async () => (await page.locator('[data-shell-sidebar]').boundingBox())?.width ?? -1)
+    .toBe(0)
 
   await page.keyboard.press(sidebarKey)
   await expect.poll(async () => (await center.boundingBox())?.x ?? -1).toBe(Math.round(open.x))
+})
+test('the rail stays when the panel folds, and its sessions key unfolds the list', async ({
+  page,
+}) => {
+  await boot(page, initialState())
+  // Four keys on the rail, none of them a nav row: three destinations and
+  // settings. Notifications is the bell above it and is not a destination.
+  const keys = page.locator('[data-rail-nav] [data-rail-item]')
+  await expect(keys).toHaveCount(4)
+  await expect(page.locator('[data-rail-item="chat"]')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('[data-rail-item="plugins"]')).toHaveCount(0)
+
+  await page.keyboard.press(sidebarKey)
+  await expect(page.locator('[data-rail-nav]')).toBeVisible()
+  // The panel is folded, not unmounted: it keeps no width, and what it holds
+  // is clipped out of the viewport rather than gone from the DOM.
+  await expect
+    .poll(async () => (await page.locator('[data-shell-sidebar]').boundingBox())?.width ?? -1)
+    .toBe(0)
+  await expect(page.locator('[data-sidebar-new]')).not.toBeInViewport()
+
+  // Already the open destination: the one thing left for it to do is bring
+  // the list back.
+  await page.locator('[data-rail-item="chat"]').click()
+  await expect(page.locator('[data-sidebar-new]')).toBeInViewport()
+})
+test('⌘N starts a session from the keyboard, from the board too', async ({ page }) => {
+  await boot(page, initialState())
+  await page.keyboard.press(newSessionKey)
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__ZEN_E2E__.calls.some((call) => call.type === 'session' && call.op === 'new'),
+      ),
+    )
+    .toBe(true)
+
+  // The rail names where you are; a new session is a chat, so ⌘N leaves the
+  // board for it, exactly as the panel head's "+" does.
+  await page.locator('[data-rail-item="automations"]').click()
+  await expect(page.locator('[data-automations-page]')).toBeVisible()
+  await expect(page.locator('[data-rail-item="automations"]')).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await page.locator('[data-sidebar-new]').click()
+  await expect(page.locator('[data-automations-page]')).toHaveCount(0)
+  await expect(page.locator('[data-rail-item="chat"]')).toHaveAttribute('aria-current', 'page')
+})
+test('the panel filter narrows the list in place, and its Escape only clears it', async ({
+  page,
+}) => {
+  await boot(page, initialState())
+  const filter = page.getByRole('textbox', { name: '搜索会话' })
+  // A run is live throughout: an Escape spent on the filter must not reach
+  // the shell's "stop the run".
+  const cancels = () =>
+    page.evaluate(() =>
+      window.__ZEN_E2E__.calls.some((call) => call.type === 'cancel'),
+    )
+
+  await filter.fill('另一个')
+  await expect(page.locator('[data-session-path]')).toHaveCount(2)
+  await expect(page.locator('[data-project-group="q"]')).toBeVisible()
+  await expect(page.locator('[data-session-path="/sessions/a.jsonl"]')).toHaveCount(0)
+
+  // A folded project opens for a match it holds: hidden is not "no match".
+  await filter.press('Escape')
+  await expect(filter).toHaveValue('')
+  const foldedRows = page.locator('[data-project-group="p"] [data-session-path]:visible')
+  await page.getByRole('button', { name: '项目 p' }).click()
+  await expect(foldedRows).toHaveCount(0)
+  await filter.fill('修复登录')
+  await expect(page.locator('[data-session-path="/sessions/a.jsonl"]')).toBeVisible()
+  // The fold is the filter's to override, not the project's to lose.
+  await filter.press('Escape')
+  await expect(foldedRows).toHaveCount(0)
+
+  await filter.fill('没有这个词')
+  await expect(page.getByText('没有匹配的会话')).toBeVisible()
+  await page.getByRole('button', { name: '清除搜索' }).click()
+  await expect(filter).toHaveValue('')
+  // …and the fold the filter had opened is the project's again.
+  await expect(foldedRows).toHaveCount(0)
+  await page.getByRole('button', { name: '项目 p' }).click()
+  await expect(page.locator('[data-session-path="/sessions/a.jsonl"]')).toBeVisible()
+  assert.equal(await cancels(), false)
 })
 test('the sidebar lists old zen-owned sessions as ordinary coding rows', async ({ page }) => {
   const row = (path: string, title: string, current: boolean) => ({
@@ -196,8 +295,8 @@ test('a filtered, collapsed project stays collapsed and loads more on demand', a
   const header = page.getByRole('button', { name: '项目 p' })
   const visibleRows = page.locator('[data-sidebar-project-group="p"] [data-session-path]:visible')
   await expect(visibleRows).toHaveCount(10)
-  await expect(page.getByRole('button', { name: '加载更多（2）' })).toBeVisible()
-  await page.getByRole('button', { name: '加载更多（2）' }).click()
+  await expect(page.getByRole('button', { name: '显示另外 2 条' })).toBeVisible()
+  await page.getByRole('button', { name: '显示另外 2 条' }).click()
   await expect(visibleRows).toHaveCount(12)
 
   await header.click()
@@ -382,9 +481,10 @@ test('delete needs two clicks on the same row', async ({ page }) => {
     )
     .toBe(true)
 })
-test('the footer opens a session file and exports a chosen format', async ({ page }) => {
+test('the projects head opens a session file and exports a chosen format', async ({ page }) => {
   await boot(page, initialState({ dialogSelection: '/tmp/imported.jsonl' }))
-  await page.getByRole('button', { name: '打开会话文件…' }).click()
+  await openMoreActions(page)
+  await page.getByRole('menuitem', { name: '打开会话文件…' }).click()
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -395,7 +495,7 @@ test('the footer opens a session file and exports a chosen format', async ({ pag
     )
     .toBe(true)
 
-  await page.getByRole('button', { name: '导出会话' }).click()
+  await openMoreActions(page)
   await page.getByRole('menuitem', { name: '导出为 HTML' }).click()
   await expect
     .poll(() =>
@@ -414,7 +514,7 @@ test('the footer opens a session file and exports a chosen format', async ({ pag
 })
 test('a failed export surfaces in the notice banner', async ({ page }) => {
   await boot(page, initialState({ failExport: true }))
-  await page.getByRole('button', { name: '导出会话' }).click()
+  await openMoreActions(page)
   await page.getByRole('menuitem', { name: '导出为 Markdown' }).click()
   // The banner belongs to the composer dock: it must clear the floating plate
   // instead of being painted underneath it at the window's bottom edge.
@@ -429,7 +529,8 @@ test('a failed export surfaces in the notice banner', async ({ page }) => {
 })
 test('a cancelled open dialog sends no import', async ({ page }) => {
   await boot(page, initialState({ dialogSelection: null }))
-  await page.getByRole('button', { name: '打开会话文件…' }).click()
+  await openMoreActions(page)
+  await page.getByRole('menuitem', { name: '打开会话文件…' }).click()
   assert.equal(
     await page.evaluate(() =>
       window.__ZEN_E2E__.calls.some((call) => call.type === 'session' && call.op === 'import'),
@@ -476,7 +577,7 @@ test('escaping a row menu neither cancels the run nor traps the keyboard', async
     false,
   )
 
-  await page.getByRole('button', { name: '导出会话' }).click()
+  await openMoreActions(page)
   await expect(page.getByRole('menuitem', { name: '导出为 HTML' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)

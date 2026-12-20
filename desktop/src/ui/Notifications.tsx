@@ -1,5 +1,5 @@
 /** Local notification feed: every notice the app shows also lands here, so the
- * footer bell can reopen action errors after the banner is gone. A waiting
+ * rail's bell can reopen action errors after the banner is gone. A waiting
  * release rides the same bell: the offer needs a click, not a strip above the
  * composer. */
 

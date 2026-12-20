@@ -24,6 +24,7 @@ matches the release tag; older history is in the repository tags and commits.
 
 ### Changed
 
+- **桌面侧栏改为「图标列 + 面板」两列**（`desktop/src/ui/Rail.tsx`、`Sidebar.tsx`、`SidebarCoding.tsx`、`AppFrame.tsx`、`columns.ts`）：窗口左缘新增 48px 的目的地图标列——会话、自动化、Bot，底部是通知与设置，macOS 上顶部带品牌标记；原侧栏成为它右边的面板（默认 280，范围 240–520），标题行是「会话」与新建键，其下是就地过滤框和单行会话列表（标题 + 行尾紧凑时间，悬停时让位给行菜单），项目用引导线代替文件夹图标，折叠的项目显示条数；「打开会话文件 / 导出」收进项目分区的「更多操作」菜单，重复的新建入口与随旧结构失效的样式一并移除。⌘B 现在只折叠面板、保留图标列；⌘N 新建会话（设置页与分离会话窗口除外）。对下游壳：`features.pluginsNav` 只管 Overview 启动器里的插件入口，插件不再默认出现在侧栏，新增 `features.pluginsRail`（默认关）把它钉到图标列；`slots.sidebarBody` / `slots.sidebarFooter` 落在面板上；顶栏左槽宽度改读 `AppFrame` 发布的 `--ds-left-track`。
 - **MCP 默认权限收紧**：依赖服务端 `readOnlyHint` 自动放行的只读/plan 会话需要改为显式审批；这是安全修复，不是行为兼容保留。
 - **子进程环境去敏范围扩大**：以 `_TOKEN` / `_PASSPHRASE` 结尾的被继承环境变量会被剥离；自定义工具若依赖此类 token，应通过 `ZENAGENT_PASSTHROUGH_ENV` 或对应工具的 passthrough 显式放行。
 - **架构治理与门禁**：现行架构叙事纳入 `zenagent/bot/`（七层依赖、模块表与文件索引），`docs/arch-gov` 与旧交互式架构图标记 SUPERSEDED；README、中文 README、file-map、RPC SDK 与 frontend-matrix 的命令数统一为 60；`check_shape` 对 `cx>30` 但未登记的函数直接判红并补齐 14 条既有债务登记；`check.sh` 安装 `[bot]` extra，CI 矩阵补 Python 3.12，tag/手工发布前重跑同一门禁。

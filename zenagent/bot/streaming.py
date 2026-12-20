@@ -162,7 +162,16 @@ class AdaptiveThrottler:
             )
             return await self.flush(transition=True)
         if etype == "agent_end":
-            self._status_badge = "aborted" if event.termination == "aborted" else "done"
+            if event.termination == "aborted":
+                self._status_badge = "aborted"
+            elif event.termination == "error":
+                self._status_badge = "error"
+                detail = (event.detail or "").strip()
+                if detail and not self.text.strip():
+                    self._text_parts.append(f"⚠️ 执行失败：{detail}")
+                    self._text_len += len(detail)
+            else:
+                self._status_badge = "done"
             if event.turns is not None:
                 self._usage_hint = f"turns:{event.turns}"
             return await self.flush(final=True)

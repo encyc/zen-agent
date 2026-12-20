@@ -102,6 +102,26 @@ class FileBackend:
 
 
 @dataclass(frozen=True)
+class JsonSecretsFileBackend:
+    """Resolve ``name`` from a ``0o600`` JSON key->value secrets file."""
+
+    path: Path
+
+    def get(self, name: str) -> str | None:
+        if not self.path.is_file():
+            return None
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if isinstance(data, dict):
+            val = data.get(name)
+            if isinstance(val, str) and val:
+                return val
+        return None
+
+
+@dataclass(frozen=True)
 class KeychainBackend:
     """Resolve ``name`` from the macOS Keychain via the ``security`` CLI."""
 
@@ -416,6 +436,7 @@ __all__ = [
     "REDACTED",
     "EnvBackend",
     "FileBackend",
+    "JsonSecretsFileBackend",
     "KeychainBackend",
     "KmsSecretBackend",
     "SecretBackend",

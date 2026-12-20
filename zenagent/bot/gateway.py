@@ -209,17 +209,52 @@ async def _default_turn_runner(ctx: TurnContext) -> None:
         task.add_done_callback(pending_tasks.discard)
 
     unsub = runtime.agent.subscribe(_on_event)
+    image_blocks = [
+        block
+        for block in getattr(ctx.envelope, "content_blocks", ())
+        if getattr(block, "kind", None) == "image"
+    ]
+    from zenagent.usage_hook import usage_scope
+
     try:
-        submitted = chat.submit(ctx.prompt)
-        if asyncio.iscoroutine(submitted):
-            await submitted
-        abort_waiter = asyncio.create_task(ctx.abort_token.wait())
-        idle_waiter = asyncio.create_task(chat.wait_for_idle())
-        done, pending = await asyncio.wait(
-            {abort_waiter, idle_waiter},
-            timeout=float(ctx.spec.runtime.turn_timeout_sec),
-            return_when=asyncio.FIRST_COMPLETED,
-        )
+        with usage_scope(
+            source="bot",
+            session_id=ctx.session_key,
+            bot_id=ctx.spec.metadata.id,
+        ):
+            if image_blocks:
+                from zenagent.attachments import (
+                    read_image_argument,
+                    read_image_data_url,
+                )
+
+                loaded_images = []
+                for block in image_blocks:
+                    url = getattr(block, "url", None)
+                    file_path = getattr(block, "file_path", None)
+                    try:
+                        if isinstance(url, str) and url.startswith("data:"):
+                            loaded_images.append(read_image_data_url(url))
+                        elif isinstance(file_path, str) and file_path:
+                            loaded_images.append(read_image_argument(Path(file_path)))
+                    except (OSError, ValueError):
+                        logger.warning("Failed to load bot image attachment")
+                submitted = (
+                    chat.submit(ctx.prompt, images=loaded_images)
+                    if loaded_images
+                    else chat.submit(ctx.prompt)
+                )
+            else:
+                submitted = chat.submit(ctx.prompt)
+            if asyncio.iscoroutine(submitted):
+                await submitted
+            abort_waiter = asyncio.create_task(ctx.abort_token.wait())
+            idle_waiter = asyncio.create_task(chat.wait_for_idle())
+            done, pending = await asyncio.wait(
+                {abort_waiter, idle_waiter},
+                timeout=float(ctx.spec.runtime.turn_timeout_sec),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
         if abort_waiter in done or not done:
             chat.abort()
             await idle_waiter
@@ -272,11 +307,76 @@ class _DelegateToolShim:
         )
 
 
+_PEER_ROSTER_START = "<!-- zen-peer-roster:start -->"
+_PEER_ROSTER_END = "<!-- zen-peer-roster:end -->"
+
+
 def _delegation_allowed(spec: BotSpec) -> bool:
     caps = spec.capabilities
     if DELEGATE_TOOL_NAME in caps.tools_deny:
         return False
     return caps.tools_allow is None or DELEGATE_TOOL_NAME in caps.tools_allow
+
+
+def _build_peer_roster_block(spec: BotSpec, peers: Sequence[BotSpec]) -> str:
+    """Format enabled same-tenant peer bots for system-prompt discovery."""
+    lines: list[str] = []
+    for peer in peers:
+        if peer.metadata.id == spec.metadata.id:
+            continue
+        if not peer.metadata.enabled:
+            continue
+        if peer.metadata.tenant_id != spec.metadata.tenant_id:
+            continue
+        parts = [f"- id: `{peer.metadata.id}`", f"name: {peer.metadata.name}"]
+        if peer.metadata.description:
+            parts.append(f"description: {peer.metadata.description}")
+        if peer.capabilities.skills.enabled:
+            skills = list(peer.capabilities.skills.allow or ())
+            if skills:
+                parts.append(f"skills: {', '.join(skills)}")
+        lines.append(" | ".join(parts))
+    if not lines:
+        return ""
+    return (
+        f"{_PEER_ROSTER_START}\n"
+        "You can delegate specialized tasks to these peer bots using `delegate_to_bot`:\n"
+        + "\n".join(lines)
+        + f"\n{_PEER_ROSTER_END}"
+    )
+
+
+def _strip_peer_roster(prompt: str) -> str:
+    start = prompt.find(_PEER_ROSTER_START)
+    if start == -1:
+        return prompt
+    end = prompt.find(_PEER_ROSTER_END, start)
+    if end == -1:
+        return prompt[:start].rstrip()
+    before = prompt[:start].rstrip()
+    after = prompt[end + len(_PEER_ROSTER_END) :].lstrip()
+    if before and after:
+        return f"{before}\n\n{after}"
+    return before or after
+
+
+def _inject_peer_roster(slot: BotSlot, gateway: BotGateway, spec: BotSpec) -> None:
+    """Idempotently inject or remove the peer bot roster in ``agent.system_prompt``."""
+    runtime = slot.runtime
+    if runtime is None:
+        return
+    agent = getattr(runtime, "agent", None)
+    if agent is None or not hasattr(agent, "system_prompt"):
+        return
+    base = _strip_peer_roster(str(agent.system_prompt or ""))
+    if not _delegation_allowed(spec):
+        agent.system_prompt = base
+        return
+    block = _build_peer_roster_block(spec, gateway.router.list_bots())
+    if not block:
+        agent.system_prompt = base
+        return
+    agent.system_prompt = f"{base}\n\n{block}" if base else block
 
 
 def _install_delegation_tool(
@@ -288,6 +388,7 @@ def _install_delegation_tool(
     unattended_policy: str | None = None,
 ) -> None:
     """Attach one ``delegate_to_bot`` tool bound to ``slot.delegation_holder``."""
+    _inject_peer_roster(slot, gateway, spec)
     runtime = slot.runtime
     if runtime is None or getattr(runtime, "agent", None) is None:
         return
@@ -372,6 +473,7 @@ class BotGateway:
         slot_factory: SlotFactory | None = None,
         turn_runner: TurnRunner | None = None,
         role_resolver: Callable[[str, str], Sequence[str]] | None = None,
+        event_listener: Callable[[dict[str, Any]], None] | None = None,
         warm_s: float = WARM_S,
         reap_interval_sec: float = 60.0,
         watch_interval_sec: float = 2.0,
@@ -385,6 +487,7 @@ class BotGateway:
         self._slots: SlotRegistry[BotSlot] = SlotRegistry()
         self._sessions: dict[str, _SessionState] = {}
         self._role_resolver = role_resolver
+        self._event_listener = event_listener
         self._approvals = approval_service or ApprovalService(
             self._store,
             adapter_resolver=self.get_adapter,
@@ -450,6 +553,19 @@ class BotGateway:
 
     def disable_triggers(self) -> None:
         self._triggers_enabled = False
+
+    def set_event_listener(self, listener: Callable[[dict[str, Any]], None] | None) -> None:
+        """Attach or replace the structured runtime event listener."""
+        self._event_listener = listener
+
+    def _emit_event(self, kind: str, **payload: Any) -> None:
+        listener = self._event_listener
+        if listener is None:
+            return
+        try:
+            listener({"kind": kind, **payload})
+        except Exception:
+            logger.debug("event_listener raised for kind=%s", kind, exc_info=True)
 
     # ------------------------------------------------------------- lifecycle
 
@@ -546,6 +662,11 @@ class BotGateway:
                     "status": "disconnected",
                     "detail": str(exc),
                 }
+            self._emit_event(
+                "channel_health",
+                account_id=account_id,
+                **adapter_health[account_id],
+            )
         pending_tickets = self._store.list_tickets(state="pending")
         return {
             "running": self._started and not self._stopping,
@@ -619,7 +740,16 @@ class BotGateway:
         ):
             return
         if callback.action_type.startswith("approval."):
-            await self._approvals.handle_interaction(callback)
+            result = await self._approvals.handle_interaction(callback)
+            if result.ticket is not None and (result.ok or result.reason == "expired"):
+                self._emit_event(
+                    "approval_updated",
+                    ticket_id=result.ticket.ticket_id,
+                    action_type=callback.action_type,
+                    bot_id=result.ticket.bot_id,
+                    state=result.ticket.state,
+                    decided_by=result.ticket.decided_by,
+                )
 
     # ------------------------------------------------------ inbound pipeline
 
@@ -723,6 +853,15 @@ class BotGateway:
 
         role = self._sender_role(channel.id, envelope.sender.platform_uid)
         prompt = format_prompt_envelope(envelope, role=role)
+        if envelope.raw_metadata.get("desktop_room"):
+            prefix = envelope.raw_metadata.get("room_context_prefix")
+            if not isinstance(prefix, str) or not prefix:
+                adapter = self.get_adapter(channel.id)
+                build_prefix = getattr(adapter, "build_shared_context_prefix", None)
+                if callable(build_prefix):
+                    prefix = str(build_prefix() or "")
+            if prefix:
+                prompt = f"{prefix}\n\n{prompt}" if prompt else prefix
         item = _QueuedTurn(
             match=match,
             envelope=envelope,
@@ -851,6 +990,23 @@ class BotGateway:
             event_type="turn.started",
             summary=f"turn started for {item.sender_uid}",
         )
+        register_trace_bot = getattr(adapter, "register_trace_bot", None)
+        if callable(register_trace_bot):
+            try:
+                register_trace_bot(
+                    item.trace_id,
+                    spec.metadata.id,
+                    session_key=item.match.session_key,
+                )
+            except TypeError:
+                register_trace_bot(item.trace_id, spec.metadata.id)
+        self._emit_event(
+            "bot_state",
+            bot_id=spec.metadata.id,
+            session_key=item.match.session_key,
+            trace_id=item.trace_id,
+            state="running",
+        )
         ctx = TurnContext(
             spec=spec,
             channel=channel,
@@ -863,6 +1019,8 @@ class BotGateway:
             abort_token=abort_token,
             confirm_callback=confirm_cb,
         )
+        final_state = "idle"
+        final_error: str | None = None
         try:
             await self._turn_runner(ctx)
             await throttler.flush(final=True)
@@ -876,6 +1034,7 @@ class BotGateway:
                 detail={"aborted": abort_token.aborted, "degraded": throttler.degraded},
             )
         except asyncio.CancelledError:
+            final_state = "cancelled"
             abort_token.abort()
             self._store.append_audit_log(
                 trace_id=item.trace_id,
@@ -886,6 +1045,8 @@ class BotGateway:
             )
             raise
         except Exception as exc:
+            final_state = "error"
+            final_error = str(exc)
             logger.warning("turn failed (trace=%s): %s", item.trace_id, exc, exc_info=True)
             self._store.append_audit_log(
                 trace_id=item.trace_id,
@@ -901,11 +1062,31 @@ class BotGateway:
                 suffix="err",
             )
         finally:
+            finalize_trace = getattr(adapter, "finalize_trace", None)
+            if callable(finalize_trace):
+                try:
+                    finalize_trace(item.trace_id, bot_id=spec.metadata.id)
+                except Exception:
+                    logger.warning(
+                        "finalize_trace failed for adapter %s (trace=%s)",
+                        adapter.account_id,
+                        item.trace_id,
+                        exc_info=True,
+                    )
             slot.busy = False
             slot.last_used_at = self._clock()
             state.active_sender_uid = None
             state.abort_token = None
             state.active_slot = None
+            payload: dict[str, Any] = {
+                "bot_id": spec.metadata.id,
+                "session_key": item.match.session_key,
+                "trace_id": item.trace_id,
+                "state": final_state,
+            }
+            if final_error is not None:
+                payload["error"] = final_error
+            self._emit_event("bot_state", **payload)
 
     # ---------------------------------------------- triggers & delegation
 
@@ -1195,6 +1376,24 @@ class BotGateway:
                 summary=f"trigger {envelope.trigger_id} ({envelope.origin}) started",
                 detail={"policy": policy, "idempotency_key": envelope.idempotency_key},
             )
+            register_trace_bot = getattr(adapter, "register_trace_bot", None)
+            if callable(register_trace_bot):
+                try:
+                    register_trace_bot(
+                        envelope.trace_id,
+                        spec.metadata.id,
+                        session_key=session_key,
+                    )
+                except TypeError:
+                    register_trace_bot(envelope.trace_id, spec.metadata.id)
+            self._emit_event(
+                "bot_state",
+                bot_id=spec.metadata.id,
+                session_key=session_key,
+                trace_id=envelope.trace_id,
+                state="running",
+                trigger_id=envelope.trigger_id,
+            )
         except BaseException:
             if slot.delegation_holder is not None:
                 slot.delegation_holder.ctx = None
@@ -1249,6 +1448,17 @@ class BotGateway:
                 adapter=adapter,
             )
         finally:
+            finalize_trace = getattr(adapter, "finalize_trace", None)
+            if callable(finalize_trace):
+                try:
+                    finalize_trace(envelope.trace_id, bot_id=spec.metadata.id)
+                except Exception:
+                    logger.warning(
+                        "finalize_trace failed for adapter %s (trace=%s)",
+                        adapter.account_id,
+                        envelope.trace_id,
+                        exc_info=True,
+                    )
             if slot.delegation_holder is not None:
                 slot.delegation_holder.ctx = None
             self._reset_unattended_policy(slot)
@@ -1256,6 +1466,14 @@ class BotGateway:
             slot.last_used_at = self._clock()
             state.abort_token = None
             state.active_slot = None
+            self._emit_event(
+                "bot_state",
+                bot_id=spec.metadata.id,
+                session_key=session_key,
+                trace_id=envelope.trace_id,
+                state="idle" if outcome == "completed" else ("cancelled" if outcome == "cancelled" else "error"),
+                trigger_id=envelope.trigger_id,
+            )
         return outcome
 
     def _first_adapter(self) -> ChannelAdapter | None:
@@ -1343,6 +1561,15 @@ class BotGateway:
         """Run one child turn for ``delegate_to_bot`` in an isolated session slot."""
         spec = self._router.get_bot(target_spec.metadata.id) or target_spec
         if spec.metadata.tenant_id != parent_spec.metadata.tenant_id:
+            self._emit_event(
+                "delegation_event",
+                trace_id=ctx.trace_id,
+                parent_bot_id=parent_spec.metadata.id,
+                target_bot_id=spec.metadata.id,
+                session_key=session_key,
+                status="unauthorized",
+                error="cross-tenant delegation is not allowed",
+            )
             return {
                 "status": "unauthorized",
                 "target_bot_id": spec.metadata.id,
@@ -1352,6 +1579,15 @@ class BotGateway:
                 "error": "cross-tenant delegation is not allowed",
             }
         if self._quota.check(spec).allowed is False:
+            self._emit_event(
+                "delegation_event",
+                trace_id=ctx.trace_id,
+                parent_bot_id=parent_spec.metadata.id,
+                target_bot_id=spec.metadata.id,
+                session_key=session_key,
+                status="budget_exhausted",
+                error="target bot daily budget exhausted",
+            )
             return {
                 "status": "budget_exhausted",
                 "target_bot_id": spec.metadata.id,
@@ -1464,6 +1700,14 @@ class BotGateway:
         start_tokens = before_tokens()
         timed_out = False
         error: str | None = None
+        self._emit_event(
+            "delegation_event",
+            trace_id=ctx.trace_id,
+            parent_bot_id=parent_spec.metadata.id,
+            target_bot_id=spec.metadata.id,
+            session_key=session_key,
+            status="started",
+        )
         try:
             await asyncio.wait_for(self._turn_runner(turn), timeout=max(0.01, timeout_sec))
             await throttler.flush(final=True)
@@ -1504,6 +1748,17 @@ class BotGateway:
         }
         if error is not None:
             out["error"] = error
+        del_payload: dict[str, Any] = {
+            "trace_id": ctx.trace_id,
+            "parent_bot_id": parent_spec.metadata.id,
+            "target_bot_id": spec.metadata.id,
+            "session_key": session_key,
+            "status": status,
+            "tokens_used": used,
+        }
+        if error is not None:
+            del_payload["error"] = error
+        self._emit_event("delegation_event", **del_payload)
         return out
 
     @staticmethod
@@ -1593,10 +1848,26 @@ class BotGateway:
 
         if cmd.name == "model":
             if cmd.args:
-                self._model_overrides[key] = cmd.args
                 slot = self._slots.get(key)
-                if slot is not None:
+                if slot is not None and slot.runtime is not None:
+                    from zenagent.app.models import apply_model_switch
+
+                    switch = apply_model_switch(
+                        slot.runtime.agent,
+                        slot.runtime.catalog,
+                        slot.runtime.guard,
+                        cmd.args,
+                    )
+                    if not switch.ok:
+                        await self._send_text(
+                            target,
+                            f"切换模型失败：{switch.reason or cmd.args}",
+                            trace_id=trace_id,
+                            suffix="model",
+                        )
+                        return
                     slot.model_override = cmd.args
+                self._model_overrides[key] = cmd.args
                 await self._send_text(
                     target, f"已切换当前会话模型为 `{cmd.args}`。", trace_id=trace_id, suffix="model"
                 )

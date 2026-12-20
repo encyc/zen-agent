@@ -143,6 +143,9 @@
   --ds-toolbar-height: 46px;
   --ds-topbar-height: var(--ds-toolbar-height);
   --ds-sidebar-footer-height: 44px;
+  /* The destination rail beside the panel. `RAIL_WIDTH` in ui/columns.ts is
+     the same number on the layout side; tokens.test.ts keeps them equal. */
+  --ds-rail-width: 48px;
 
   --dsh-font-family-text-default: var(--ds-font-family-sans);
   --dsw-font-family: var(--dsh-font-family-text-default);

@@ -19,6 +19,11 @@ from zenagent.bot.channels.base import (
     require_optional_dependency,
     resolve_channel_credentials,
 )
+from zenagent.bot.channels.desktop_room import (
+    DESKTOP_ROOM_CAPABILITIES,
+    DesktopRoomAdapter,
+    room_message_to_dict,
+)
 from zenagent.bot.channels.dingtalk import (
     DEFAULT_DINGTALK_API_BASE,
     DINGTALK_CAPABILITIES,
@@ -46,6 +51,7 @@ from zenagent.bot.channels.web import (
 __all__ = [
     "DEFAULT_DINGTALK_API_BASE",
     "DEFAULT_FEISHU_API_BASE",
+    "DESKTOP_ROOM_CAPABILITIES",
     "DINGTALK_CAPABILITIES",
     "FEISHU_CAPABILITIES",
     "MOCK_CAPABILITIES",
@@ -54,6 +60,7 @@ __all__ = [
     "ChannelAdapterError",
     "ChannelAdapterFactory",
     "ChannelConfig",
+    "DesktopRoomAdapter",
     "DingTalkChannelAdapter",
     "FeishuChannelAdapter",
     "InteractionHandler",
@@ -76,4 +83,5 @@ __all__ = [
     "render_feishu_card",
     "require_optional_dependency",
     "resolve_channel_credentials",
+    "room_message_to_dict",
 ]

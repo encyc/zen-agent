@@ -62,24 +62,24 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/AppFrame.module.css',
-    line: 86,
+    line: 105,
     value: 'background-color var(--ds-motion-calm) var(--ds-ease-out), margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft)',
     reason:
       'rides the pane glide: the pane edge follows the column track it sits in',
   },
   {
     file: 'desktop/src/ui/AppFrame.module.css',
-    line: 116,
+    line: 136,
     value: 'margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft)',
     reason:
       'rides the pane glide: the pane edge follows the column track it sits in',
   },
   {
     file: 'desktop/src/ui/ConversationTopbar.module.css',
-    line: 20,
-    value: 'width var(--ds-motion-glide) var(--ds-ease-spring-soft)',
+    line: 23,
+    value: 'width var(--ds-motion-glide) var(--ds-ease-settle)',
     reason:
-      'the topbar slot tracks the sidebar glide; it has to follow the track it sits over',
+      "rides the pane glide: the topbar seat is the left track under it, on the frame's own curve",
   },
   {
     file: 'desktop/src/ui/ask/AskCard.module.css',

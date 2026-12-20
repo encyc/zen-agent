@@ -2696,9 +2696,28 @@ export interface HostBotStatusRequest {
   session_key?: string /** junk tolerated server-side (default applied). */
   state?: string /** junk tolerated server-side (default applied). */
   limit?: number
+  before_id?: number
   ticket_id?: string /** junk tolerated server-side (default applied). */
   decision?: string /** junk tolerated server-side (default applied). */
   actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
 }
 
 export interface HostBotStatusResult {
@@ -2706,7 +2725,534 @@ export interface HostBotStatusResult {
   id: string
   ok: boolean
   running: boolean
+  mode?: string
   source?: string
+  bots_dir?: string
+  data_dir?: string
+  channels?: Record<string, unknown>
+  pending_tickets?: number
+  last_error?: string | null
+}
+
+export interface HostBotEngineStartRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotEngineStartResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  running: boolean
+  mode: string
+  source?: string
+  channels?: Record<string, unknown>
+}
+
+export interface HostBotEngineStopRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotEngineStopResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  running: boolean
+  mode: string
+  source?: string
+}
+
+export interface HostBotBotsListRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotBotsListResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  bots: Array<Record<string, unknown>>
+  bots_dir: string
+}
+
+export interface HostBotBotsSaveRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotBotsSaveResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  bot: Record<string, unknown>
+  path: string
+}
+
+export interface HostBotBotsDeleteRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotBotsDeleteResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  bot_id: string
+  deleted: boolean
+}
+
+export interface HostBotBotsToggleRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotBotsToggleResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  bot: Record<string, unknown>
+  path: string
+}
+
+export interface HostBotSecretsSetRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotSecretsSetResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  ref: string
+}
+
+export interface HostBotImportScanDirectoryRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotImportScanDirectoryResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  directory: string
+  mode: string
+  warning?: string | null
+  shared_skills: Array<string>
+  skills: Array<Record<string, unknown>>
+  drafts: Array<Record<string, unknown>>
+}
+
+export interface HostBotImportApplyRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotImportApplyResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  saved: Array<string>
+  count: number
+  bots_dir: string
+}
+
+export interface HostBotRoomSendRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotRoomSendResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  message_id?: number
+  envelope_id?: string
+  trace_id?: string
+  mentions?: Array<string>
+  record?: Record<string, unknown>
+  error?: string
+}
+
+export interface HostBotRoomHistoryRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotRoomHistoryResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  messages: Array<Record<string, unknown>>
+}
+
+export interface HostBotTriggersListRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotTriggersListResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  triggers: Array<Record<string, unknown>>
+  source: string
+}
+
+export interface HostBotTriggersRunNowRequest {
+  op: string
+  db?: string /** junk tolerated server-side (default applied). */
+  socket?: string /** junk tolerated server-side (default applied). */
+  session_key?: string /** junk tolerated server-side (default applied). */
+  state?: string /** junk tolerated server-side (default applied). */
+  limit?: number
+  before_id?: number
+  ticket_id?: string /** junk tolerated server-side (default applied). */
+  decision?: string /** junk tolerated server-side (default applied). */
+  actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostBotTriggersRunNowResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  triggered: boolean
+  run_id?: string
+  bot_id: string
+  trigger_id: string
+  state?: string
+  trace_id?: string
 }
 
 export interface HostBotSessionsListRequest {
@@ -2716,9 +3262,28 @@ export interface HostBotSessionsListRequest {
   session_key?: string /** junk tolerated server-side (default applied). */
   state?: string /** junk tolerated server-side (default applied). */
   limit?: number
+  before_id?: number
   ticket_id?: string /** junk tolerated server-side (default applied). */
   decision?: string /** junk tolerated server-side (default applied). */
   actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
 }
 
 export interface HostBotSessionsListResult {
@@ -2735,9 +3300,28 @@ export interface HostBotSessionsReadRequest {
   session_key: string
   state?: string /** junk tolerated server-side (default applied). */
   limit?: number
+  before_id?: number
   ticket_id?: string /** junk tolerated server-side (default applied). */
   decision?: string /** junk tolerated server-side (default applied). */
   actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
 }
 
 export interface HostBotSessionsReadResult {
@@ -2759,9 +3343,28 @@ export interface HostBotApprovalsListRequest {
   session_key?: string /** junk tolerated server-side (default applied). */
   state?: string /** junk tolerated server-side (default applied). */
   limit?: number
+  before_id?: number
   ticket_id?: string /** junk tolerated server-side (default applied). */
   decision?: string /** junk tolerated server-side (default applied). */
   actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
 }
 
 export interface HostBotApprovalsListResult {
@@ -2779,9 +3382,28 @@ export interface HostBotApprovalsDecideRequest {
   session_key?: string /** junk tolerated server-side (default applied). */
   state?: string /** junk tolerated server-side (default applied). */
   limit?: number
+  before_id?: number
   ticket_id: string
   decision?: string /** junk tolerated server-side (default applied). */
   actor_id?: string /** junk tolerated server-side (default applied). */
+  bot_id?: string /** junk tolerated server-side (default applied). */
+  trigger_id?: string /** junk tolerated server-side (default applied). */
+  enabled?: boolean /** junk tolerated server-side (treated as false). */
+  grace_sec?: number
+  spec?: Record<string, unknown>
+  key?: string /** junk tolerated server-side (default applied). */
+  value?: string /** junk tolerated server-side (default applied). */
+  directory?: string /** junk tolerated server-side (default applied). */
+  use_llm?: boolean /** junk tolerated server-side (treated as false). */
+  timeout_sec?: number
+  drafts?: Array<Record<string, unknown>>
+  model?: string /** junk tolerated server-side (default applied). */
+  text?: string /** junk tolerated server-side (default applied). */
+  mentions?: Array<string>
+  default_bot_id?: string /** junk tolerated server-side (default applied). */
+  sender_uid?: string /** junk tolerated server-side (default applied). */
+  sender_name?: string /** junk tolerated server-side (default applied). */
+  trace_id?: string /** junk tolerated server-side (default applied). */
 }
 
 export interface HostBotApprovalsDecideResult {
@@ -2795,6 +3417,19 @@ export interface HostBotApprovalsDecideResult {
 
 export type HostBotRequest =
   | HostBotStatusRequest
+  | HostBotEngineStartRequest
+  | HostBotEngineStopRequest
+  | HostBotBotsListRequest
+  | HostBotBotsSaveRequest
+  | HostBotBotsDeleteRequest
+  | HostBotBotsToggleRequest
+  | HostBotSecretsSetRequest
+  | HostBotImportScanDirectoryRequest
+  | HostBotImportApplyRequest
+  | HostBotRoomSendRequest
+  | HostBotRoomHistoryRequest
+  | HostBotTriggersListRequest
+  | HostBotTriggersRunNowRequest
   | HostBotSessionsListRequest
   | HostBotSessionsReadRequest
   | HostBotApprovalsListRequest

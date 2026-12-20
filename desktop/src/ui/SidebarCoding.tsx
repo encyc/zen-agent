@@ -1,9 +1,10 @@
-/** The coding sidebar body: pinned sessions and the project groups (zen-agent
- * sessions always belong to a project; there is no project-less section) —
- * with search and file actions, and collapsible project groups paginated ten
- * rows at a time. Session rows keep the dsh pattern: hover-revealed menu
- * trigger, inline rename, two-step delete. Rendered inside the sidebar shell,
- * which owns the brand header, the mode switcher and the footer. */
+/** The panel's list: pinned sessions and the project groups (zen-agent
+ * sessions always belong to a project; there is no project-less section),
+ * with file actions, a filter, and collapsible groups paginated ten rows at
+ * a time. One line per session — a title, and an age that yields to the row's
+ * menu under the pointer; the dsh pattern of hover-revealed menu, inline
+ * rename and two-step delete stays. Rendered inside the panel, which owns the
+ * head, the filter field and the footer. */
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -33,14 +34,11 @@ import { ProjectMenu } from './ProjectMenu'
 import {
   ChatIcon,
   ChevronDownIcon,
-  FileIcon,
-  FolderIcon,
   ForkIcon,
   MoreIcon,
-  PinIcon,
   PlusIcon,
 } from './icons'
-import { formatAge } from './format'
+import { formatAge, formatAgeCompact } from './format'
 import { pickProjectFolder, pickSessionFileToOpen } from './sessions/fileDialog'
 import { useActivityStore } from '../state/sessionActivity.ts'
 import css from './Sidebar.module.css'
@@ -72,7 +70,12 @@ function readClosedSections(): string[] {
   }
 }
 
-export function SidebarCoding() {
+export function SidebarCoding({
+  query,
+}: {
+  /** The panel's filter, as typed. An empty string lists everything. */
+  query: string
+}) {
   const t = useT()
   const sessions = useSessionStore((state) => state.sessions)
   const currentPath = useSessionStore((state) => state.currentPath)
@@ -101,13 +104,16 @@ export function SidebarCoding() {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
 
+  // A filter opens everything: a match behind a fold, or past a page, is no
+  // match. Sections keep their remembered state for when the filter clears.
+  const filtering = query.trim() !== ''
   const { pinned, projects } = useMemo(() => {
-    const sections = sessionSections(sessions, '')
+    const sections = sessionSections(sessions, query)
     return {
       pinned: sections.pinned,
-      projects: mergeProjects(sections.projects, projectEntries, ''),
+      projects: mergeProjects(sections.projects, projectEntries, query),
     }
-  }, [sessions, projectEntries])
+  }, [sessions, projectEntries, query])
   const current = sessions.find((session) => session.path === currentPath) ?? null
   const menuSession = menu === null ? null : sessions.find((session) => session.path === menu.path) ?? null
   const empty = pinned.length === 0 && projects.length === 0
@@ -170,7 +176,7 @@ export function SidebarCoding() {
       return next
     })
   }
-  const projectsClosed = closedSections.includes('projects')
+  const projectsClosed = !filtering && closedSections.includes('projects')
 
   const commitRename = (path: string, title: string) => {
     setEditing(null)
@@ -214,14 +220,11 @@ export function SidebarCoding() {
       key={session.path}
       path={session.path}
       title={session.title || session.name}
-      messages={session.messages}
       updatedAt={session.updated_at}
-      model={session.model}
       project={session.project}
       derivedFrom={session.derived_from}
       showProject={showProject}
       current={session.path === currentPath}
-      pinned={session.pinned === true}
       blocked={isBlockedSession(session, currentPath)}
       pending={session.path === currentPath ? pending : 0}
       editing={editing === session.path}
@@ -253,9 +256,11 @@ export function SidebarCoding() {
 
   const renderProject = (group: SidebarProjectGroup) => {
     const projectRoot = group.root !== '' ? group.root : (group.path ?? '')
-    const collapsed = collapsedProjects.includes(group.project)
+    const collapsed = !filtering && collapsedProjects.includes(group.project)
     const pages = projectPages[group.project] ?? 1
-    const rows = group.sessions.slice(0, projectRowCount(group.sessions.length, pages))
+    const rows = filtering
+      ? group.sessions
+      : group.sessions.slice(0, projectRowCount(group.sessions.length, pages))
     const hidden = group.sessions.length - rows.length
     return (
       <section
@@ -279,8 +284,12 @@ export function SidebarCoding() {
               className={css.projectChevron}
               data-collapsed={collapsed || undefined}
             />
-            <FolderIcon size={13} />
             <span className={css.projectName}>{group.project}</span>
+            {/* A folded group keeps its size in view: the count is what the
+                guide would have shown. */}
+            {collapsed && (
+              <span className={css.projectCount}>{group.sessions.length}</span>
+            )}
           </button>
           {group.path !== null && (
             <span className={css.projectActions}>
@@ -314,6 +323,8 @@ export function SidebarCoding() {
           hidden={collapsed}
           aria-hidden={collapsed || undefined}
           {...(collapsed ? ({ inert: '' } as Record<string, string>) : {})}
+          data-empty={rows.length === 0 || undefined}
+          data-more={hidden > 0 || undefined}
         >
           {rows.map((session) => renderRow(session))}
           {rows.length === 0 && (
@@ -340,16 +351,21 @@ export function SidebarCoding() {
 
   return (
     <>
+    <div className={css.body}>
       {pinned.length > 0 && (
         <section className={css.pinned} data-sidebar-section="pinned" aria-labelledby="pinned-label">
-          <div className={css.sectionToolbar}>
-            <span id="pinned-label" className={css.sectionLabel}>{t('sidebar.pinned')}</span>
+          <div className={css.sectionHead}>
+            <span id="pinned-label" className={css.sectionLabel}>
+              {t('sidebar.pinned')}
+            </span>
           </div>
-          <div className={css.pinnedList}>{pinned.map((session) => renderRow(session, true))}</div>
+          {/* Pins are the rows you keep coming back to, not the list: enough
+              of them stay in view to reach, and the rest scroll inside. */}
+          <div className={css.pinnedRows}>{pinned.map((session) => renderRow(session, true))}</div>
         </section>
       )}
 
-      <div className={css.sectionToolbar} data-sidebar-section="projects">
+      <div className={css.sectionHead} data-sidebar-section="projects">
         <button
           type="button"
           className={css.sectionToggle}
@@ -366,29 +382,22 @@ export function SidebarCoding() {
           />
           <span className={css.sectionLabel}>{t('sidebar.projects')}</span>
         </button>
-        <SessionTools />
-        <Tooltip label={t('sidebar.newProject')}>
-          <button
-            type="button"
-            className={css.toolbarButton}
-            aria-label={t('sidebar.newProject')}
-            onClick={() => void createProject()}
-          >
-            <PlusIcon size={13} />
-          </button>
-        </Tooltip>
+        <SectionActions onCreateProject={() => void createProject()} />
       </div>
       {!projectsClosed && (
-        <div className={css.projectList}>
+        <div>
           {projects.map(renderProject)}
           {empty && (
+            // No second "clear" here: the field's own key is the one way back,
+            // and two controls with one name is a menu, not a courtesy.
             <div className={css.empty}>
               <ChatIcon size={16} />
-              <span>{t('sidebar.empty')}</span>
+              <span>{t(filtering ? 'sidebar.noMatches' : 'sidebar.empty')}</span>
             </div>
           )}
         </div>
       )}
+    </div>
 
       {menu !== null && menuSession !== null &&
         createPortal(
@@ -522,27 +531,31 @@ export function SidebarCoding() {
   )
 }
 
-function SessionTools() {
+/** The section head's two keys, shown when the head is pointed at or
+ * keyboarded into: a new project, and everything rarer — opening a session
+ * file, exporting the open one — behind one menu. */
+function SectionActions({ onCreateProject }: { onCreateProject(): void }) {
   const t = useT()
   const importSession = useAppStore((state) => state.importSession)
   const exportSession = useAppStore((state) => state.exportSession)
-  const [exportOpen, setExportOpen] = useState(false)
-  const exportRef = useRef<HTMLDivElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const anchorRef = useRef<HTMLSpanElement | null>(null)
 
   useDismiss({
-    inside: [exportRef],
-    active: exportOpen,
-    onDismiss: () => setExportOpen(false),
+    inside: [anchorRef],
+    active: open,
+    onDismiss: () => setOpen(false),
     captureEscape: true,
   })
 
   const openFile = async () => {
+    setOpen(false)
     const path = await pickSessionFileToOpen()
     if (path !== null) await importSession(path)
   }
 
   const exportAs = async (format: 'md' | 'html') => {
-    setExportOpen(false)
+    setOpen(false)
     const path = await exportSession(format)
     if (path !== null) {
       useNoticeStore.getState().show({ kind: 'info', text: t('session.exported', { path }) })
@@ -550,32 +563,40 @@ function SessionTools() {
   }
 
   return (
-    <div className={css.toolbarActions}>
-      <Tooltip label={t('sidebar.import')}>
+    <span className={css.sectionActions}>
+      <Tooltip label={t('sidebar.newProject')} align="end">
         <button
           type="button"
-          className={css.toolbarButton}
-          aria-label={t('sidebar.import')}
-          onClick={() => void openFile()}
+          className={css.sectionButton}
+          aria-label={t('sidebar.newProject')}
+          onClick={onCreateProject}
         >
-          <FolderIcon size={13} />
+          <PlusIcon size={13} />
         </button>
       </Tooltip>
-      <div className={css.exportAnchor} ref={exportRef}>
-        <Tooltip label={t('sidebar.export')}>
+      <span className={css.menuAnchor} ref={anchorRef}>
+        <Tooltip label={t('sidebar.moreActions')} align="end" hidden={open}>
           <button
             type="button"
-            className={css.toolbarButton}
-            aria-label={t('sidebar.export')}
+            className={css.sectionButton}
+            aria-label={t('sidebar.moreActions')}
             aria-haspopup="menu"
-            aria-expanded={exportOpen}
-            onClick={() => setExportOpen((value) => !value)}
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
           >
-            <FileIcon size={13} />
+            <MoreIcon size={13} />
           </button>
         </Tooltip>
-        {exportOpen && (
+        {open && (
           <div className={css.exportMenu} role="menu" data-export-menu>
+            <button
+              type="button"
+              role="menuitem"
+              className={css.menuItem}
+              onClick={() => void openFile()}
+            >
+              {t('sidebar.import')}
+            </button>
             <button
               type="button"
               role="menuitem"
@@ -594,35 +615,20 @@ function SessionTools() {
             </button>
           </div>
         )}
-      </div>
-      <Tooltip label={t('sidebar.new')}>
-        <button
-          type="button"
-          className={css.toolbarButton}
-          aria-label={t('sidebar.new')}
-          onClick={() => {
-            showConversation()
-            void useAppStore.getState().newSession()
-          }}
-        >
-          <PlusIcon size={14} />
-        </button>
-      </Tooltip>
-    </div>
+      </span>
+    </span>
   )
 }
 
 function SessionRow(props: {
   path: string
   title: string
-  messages: number
   updatedAt?: number
-  model?: string
   project?: string
   derivedFrom?: string
+  /** A pinned row sits outside its group, so it names the project itself. */
   showProject: boolean
   current: boolean
-  pinned: boolean
   blocked: boolean
   pending: number
   editing: boolean
@@ -643,14 +649,10 @@ function SessionRow(props: {
   // session. The activity store is the source of truth, so the dot clears on
   // the run's own end (or its prompt reply) rather than on the next poll.
   const running = useActivityStore((state) => state.running[props.path] !== undefined)
-  const sub = [
-    `${props.messages} ${t('session.messages')}`,
-    props.showProject ? props.project ?? '' : '',
-    props.model ?? '',
-    sessionTime ? formatAge(props.updatedAt, locale) : '',
-  ]
-    .filter((part) => part !== '')
-    .join(' · ')
+  // The slot takes the short form; the sentence ("3 hours ago") stays on it.
+  const age = sessionTime ? formatAgeCompact(props.updatedAt, locale) : ''
+  const ageTitle = sessionTime ? formatAge(props.updatedAt, locale) : ''
+  const pendingTitle = props.pending > 0 ? t('session.pending', { count: props.pending }) : ''
   return (
     <div
       className={css.sessionRow}
@@ -670,10 +672,14 @@ function SessionRow(props: {
         }
       }}
     >
-      <div className={css.sessionIcon}>
-        <ChatIcon size={14} />
-      </div>
-      <div className={css.sessionMeta}>
+      {/* Only the exception gets a glyph: a session that forked from another.
+          Every other row is its title. */}
+      {props.derivedFrom && (
+        <span className={css.sessionLineage} title={lineage ?? undefined}>
+          <ForkIcon size={11} />
+        </span>
+      )}
+      <span className={css.sessionText}>
         {props.editing ? (
           <RenameInput
             value={props.title}
@@ -684,8 +690,10 @@ function SessionRow(props: {
         ) : (
           <span className={css.sessionTitle}>{props.title}</span>
         )}
-        <span className={css.sessionSub}>{sub}</span>
-      </div>
+        {props.showProject && props.project !== undefined && props.project !== '' && (
+          <span className={css.sessionProject}>{props.project}</span>
+        )}
+      </span>
       {running && (
         <span
           className={css.sessionRunning}
@@ -696,16 +704,11 @@ function SessionRow(props: {
         />
       )}
       {props.current && props.pending > 0 && (
-        <span className={css.sessionPending}>{t('session.pending', { count: props.pending })}</span>
-      )}
-      {props.derivedFrom && (
-        <span className={css.sessionLineage} title={lineage ?? undefined}>
-          <ForkIcon size={10} />
+        <span className={css.sessionPending} title={pendingTitle} aria-label={pendingTitle}>
+          {props.pending}
         </span>
       )}
-      {props.pinned && (
-        <span className={css.sessionPin}><PinIcon size={11} /></span>
-      )}
+      {age !== '' && <span className={css.sessionTime} title={ageTitle}>{age}</span>}
       <button
         type="button"
         className={css.rowMenuTrigger}

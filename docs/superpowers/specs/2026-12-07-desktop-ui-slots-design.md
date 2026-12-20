@@ -80,7 +80,11 @@ export interface ShellFeaturesConfig {
   /** 允许显示的内置设置 Tab（如 ['appearance', 'models', 'conversation', 'about']）；undefined 表示全部允许。 */
   builtinSettingsTabs?: readonly string[]
 }
+```
 
+> **2026-12-20 更新（图标列）**：侧栏拆成了「目的地图标列（`Rail.tsx`）+ 面板（`Sidebar.tsx`）」，上面三个开关的含义随之收窄，以 `desktop/src/shell/types.ts` 的注释为准：`newChatButton` 管面板标题行的新建键与 ⌘N；`automationsNav` 管图标列上的「自动化」目的地；`pluginsNav` 只管 Overview 启动器里的「插件」入口——插件不再默认出现在侧栏，新增 `pluginsRail?: boolean`（默认 `false`）把它钉到图标列。`slots.sidebarBody` / `slots.sidebarFooter` 落在面板上。
+
+```ts
 export interface ZenShellConfig {
   appId?: string
   brand?: BrandConfig

@@ -33,6 +33,7 @@ TicketDecision = Literal["approved", "approved_session", "denied"]
 PermissionDecision = Literal["allow", "always", "deny"]
 
 _VALID_DECISIONS = frozenset({"approved", "approved_session", "denied"})
+_MAX_ROOM_MESSAGES = 500
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS event_dedup (
@@ -120,6 +121,20 @@ CREATE TABLE IF NOT EXISTS usage_daily (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (day, bot_id)
 );
+
+CREATE TABLE IF NOT EXISTS room_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    trace_id TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL,
+    sender_id TEXT NOT NULL DEFAULT '',
+    sender_name TEXT NOT NULL DEFAULT '',
+    bot_id TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    card_json TEXT,
+    parent_message_id INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_room_messages_trace ON room_messages (trace_id, id);
 """
 
 
@@ -266,6 +281,26 @@ class AuditLogEntry:
         return json.loads(self.detail_json) if self.detail_json else {}
 
 
+@dataclass(frozen=True)
+class RoomMessageRecord:
+    """One persisted message in the Desktop Collaboration Room timeline."""
+
+    id: int
+    trace_id: str
+    source: str
+    sender_id: str
+    sender_name: str
+    bot_id: str
+    text: str
+    card_json: str | None
+    parent_message_id: int | None
+    created_at: datetime
+
+    @property
+    def card(self) -> dict[str, Any] | None:
+        return json.loads(self.card_json) if self.card_json else None
+
+
 # ------------------------------------------------------------- helper parsers
 
 
@@ -388,6 +423,22 @@ def _row_to_audit(row: sqlite3.Row) -> AuditLogEntry:
         event_type=row["event_type"],
         summary=row["summary"],
         detail_json=row["detail_json"],
+        created_at=_parse_dt(row["created_at"]) or _utc_now(),
+    )
+
+
+def _row_to_room_message(row: sqlite3.Row) -> RoomMessageRecord:
+    parent_raw = row["parent_message_id"]
+    return RoomMessageRecord(
+        id=int(row["id"]),
+        trace_id=row["trace_id"],
+        source=row["source"],
+        sender_id=row["sender_id"],
+        sender_name=row["sender_name"],
+        bot_id=row["bot_id"],
+        text=row["text"],
+        card_json=row["card_json"],
+        parent_message_id=int(parent_raw) if parent_raw is not None else None,
         created_at=_parse_dt(row["created_at"]) or _utc_now(),
     )
 
@@ -1172,12 +1223,92 @@ class BotStore:
             ).fetchone()
         return _row_to_usage_daily(row) if row is not None else None
 
+    # -------------------------------------------------------- room_messages
+
+    def append_room_message(
+        self,
+        *,
+        source: str,
+        text: str,
+        sender_id: str = "",
+        sender_name: str = "",
+        bot_id: str = "",
+        trace_id: str = "",
+        card_json: str | None = None,
+        parent_message_id: int | None = None,
+        created_at: datetime | None = None,
+        max_rows: int = _MAX_ROOM_MESSAGES,
+    ) -> RoomMessageRecord:
+        """Append a message to the Collaboration Room timeline and cap stored rows."""
+        ts = _utc_now(created_at)
+        ts_s = _fmt_dt(ts)
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                cur = self._conn.execute(
+                    """
+                    INSERT INTO room_messages (
+                        trace_id, source, sender_id, sender_name, bot_id,
+                        text, card_json, parent_message_id, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        trace_id,
+                        source,
+                        sender_id,
+                        sender_name,
+                        bot_id,
+                        text,
+                        card_json,
+                        parent_message_id,
+                        ts_s,
+                    ),
+                )
+                row_id = int(cur.lastrowid or 0)
+                if max_rows > 0:
+                    self._conn.execute(
+                        "DELETE FROM room_messages WHERE id NOT IN ("
+                        "SELECT id FROM room_messages ORDER BY id DESC LIMIT ?"
+                        ")",
+                        (int(max_rows),),
+                    )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+        return RoomMessageRecord(
+            id=row_id,
+            trace_id=trace_id,
+            source=source,
+            sender_id=sender_id,
+            sender_name=sender_name,
+            bot_id=bot_id,
+            text=text,
+            card_json=card_json,
+            parent_message_id=parent_message_id,
+            created_at=ts,
+        )
+
+    def list_room_messages(self, limit: int = 100) -> list[RoomMessageRecord]:
+        """Return the most recent ``limit`` room messages in chronological order."""
+        if limit <= 0:
+            return []
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM ("
+                "SELECT * FROM room_messages ORDER BY id DESC LIMIT ?"
+                ") ORDER BY id ASC",
+                (int(limit),),
+            ).fetchall()
+        return [_row_to_room_message(r) for r in rows]
+
 
 __all__ = [
     "ApprovalTicket",
     "AuditLogEntry",
     "BotStore",
     "PermissionDecision",
+    "RoomMessageRecord",
     "SessionRouteRecord",
     "TicketDecision",
     "TicketDecisionResult",

@@ -13,9 +13,10 @@ desktop/
 │   ├── state/      zustand stores: chat assembly, status, sessions, composer…
 │   ├── i18n/       zh/en chrome strings
 │   └── ui/
-│       ├── AppFrame.tsx          three-column grid + drag handles (dsh AppFrame)
-│       ├── columns.ts            dsh column solve (CENTER_MIN/SIDEBAR_*/RIGHTBAR_*)
-│       ├── Sidebar.tsx           brand row + session browser + footer
+│       ├── AppFrame.tsx          left track + center + right, drag handles (dsh AppFrame)
+│       ├── columns.ts            column solve (RAIL_WIDTH/CENTER_MIN/SIDEBAR_*/RIGHTBAR_*)
+│       ├── Rail.tsx              destination rail: sessions · Automations · Bot, bell, settings
+│       ├── Sidebar.tsx           the panel beside it: head, filter, session list, footer
 │       ├── chat/                 ChatView, user bubble, assistant markdown,
 │       │                         thinking row, tool card, notices, usage rows
 │       ├── composer/             InputBar capsule, slash menu, docks, menus
@@ -58,7 +59,7 @@ cannot do is attest where it came from.
 
 Updates are checked in the background after launch (cached for an hour, silent
 on failure) and can be turned off in Settings → Conversation. When a new
-version exists, the sidebar notification bell offers *Update and restart*; the
+version exists, the rail's notification bell offers *Update and restart*; the
 button stays hidden while a turn is running or an approval is waiting, because
 installing restarts the app. The `.deb` cannot self-update — download the new
 package.
@@ -80,6 +81,7 @@ notes say "no update signature" must be downloaded manually.
 | `body[data-ds-dark-theme]` tokens | same attribute + same token names in `tokens.css` |
 | ApprovalPanel composer takeover | same pattern, decision = `allow`/`always`/`deny` |
 | Composer input machine (steer/follow-up/queue) | Enter steers while running, Ctrl/Cmd+Enter continues the same turn, Esc interrupts |
+| One sidebar column | A destination rail (sessions, Automations, Bot; bell and settings at its foot) with a panel beside it. ⌘B folds the panel and leaves the rail; ⌘N starts a session |
 | OS notification surface | `tauri-plugin-notification` registered in `src-tauri/src/lib.rs` with the `notification:default` capability; the run-finished notice is scheduled only while the window is in the background |
 
 ## RPC surface used
@@ -209,8 +211,9 @@ its width belongs to the content.
 
 The one ornament is the pixel dial (`src/ui/PixelDial.tsx`): a 15 × 15 field of
 7px rounded cells that resolves into a moon at night and a sun by day. It marks
-the boot and the sidebar brand; the theme flip scatters and reassembles its
-cells on the spring curve.
+the boot and, on macOS, the top of the destination rail (elsewhere the topbar
+brand carries it); the theme flip scatters and reassembles its cells on the
+spring curve.
 
 ## Design tokens and the style guards
 
