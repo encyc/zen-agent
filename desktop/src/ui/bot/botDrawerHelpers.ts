@@ -104,6 +104,8 @@ export interface BotTriggerDraft {
   deliver_channel_id: string
   deliver_target_id: string
   control: ScheduleControl
+  timezone?: string
+  raw?: Record<string, unknown>
 }
 
 export interface BotEditorForm {
@@ -139,16 +141,104 @@ function splitList(raw: string): string[] {
     .filter((s) => s !== '')
 }
 
-function controlFromTriggerSchedule(schedule: string): ScheduleControl {
+const WEEKDAY_NAME_MAP: Record<string, number> = {
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+  sat: 6,
+  sun: 7,
+}
+
+function parseWeekdayToken(raw: string): number[] {
+  const days = new Set<number>()
+  for (const partRaw of raw.split(',')) {
+    const part = partRaw.trim().toLowerCase()
+    if (!part) continue
+    if (part.includes('-')) {
+      const [loStr = '', hiStr = ''] = part.split('-', 2)
+      const lo = WEEKDAY_NAME_MAP[loStr] ?? Number(loStr)
+      const hi = WEEKDAY_NAME_MAP[hiStr] ?? Number(hiStr)
+      if (Number.isInteger(lo) && Number.isInteger(hi) && lo >= 1 && hi <= 7 && lo <= hi) {
+        for (let d = lo; d <= hi; d += 1) days.add(d)
+      }
+    } else {
+      const val = WEEKDAY_NAME_MAP[part] ?? Number(part)
+      if (Number.isInteger(val) && val >= 1 && val <= 7) days.add(val)
+    }
+  }
+  return [...days].sort((a, b) => a - b)
+}
+
+function pad2(value: string | number): string {
+  return String(value).padStart(2, '0')
+}
+
+export function controlFromTriggerSchedule(schedule: string): ScheduleControl {
   const trimmed = schedule.trim()
   if (!trimmed) return emptyControl()
+
+  const everyMin = /^every\s+(\d+)m(?:in)?$/i.exec(trimmed)
+  if (everyMin) {
+    return controlFromSchedule({ kind: 'interval', every: Number(everyMin[1]), unit: 'minute', at_minute: 0 })
+  }
+
+  const everyHour = /^every\s+(\d+)h(?:our)?(?:@(\d{1,2}))?$/i.exec(trimmed)
+  if (everyHour) {
+    return controlFromSchedule({
+      kind: 'interval',
+      every: Number(everyHour[1]),
+      unit: 'hour',
+      at_minute: everyHour[2] !== undefined ? Number(everyHour[2]) : 0,
+    })
+  }
+
+  const daily = /^daily\s+(\d{1,2}):(\d{2})$/i.exec(trimmed)
+  if (daily) {
+    return controlFromSchedule({ kind: 'daily', at: `${pad2(daily[1]!)}:${daily[2]}` })
+  }
+
+  const weekly = /^weekly\s+([\w,+-]+)@(\d{1,2}):(\d{2})$/i.exec(trimmed)
+  if (weekly) {
+    const days = parseWeekdayToken(weekly[1]!)
+    return controlFromSchedule({
+      kind: 'weekly',
+      days: days.length > 0 ? days : [1, 2, 3, 4, 5],
+      at: `${pad2(weekly[2]!)}:${weekly[3]}`,
+    })
+  }
+
+  const monthly = /^monthly\s+(last|\d{1,2})@(\d{1,2}):(\d{2})$/i.exec(trimmed)
+  if (monthly) {
+    const dayRaw = monthly[1]!.toLowerCase()
+    return controlFromSchedule({
+      kind: 'monthly',
+      day: dayRaw === 'last' ? 'last' : Number(dayRaw),
+      at: `${pad2(monthly[2]!)}:${monthly[3]}`,
+    })
+  }
+
+  const once = /^once\s+(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})$/i.exec(trimmed)
+  if (once) {
+    return controlFromSchedule({
+      kind: 'once',
+      on: `${once[1]} ${pad2(once[2]!)}:${once[3]}`,
+    })
+  }
+
+  const prefixedCron = /^cron\s+(.*)$/i.exec(trimmed)
+  if (prefixedCron) {
+    return controlFromSchedule({ kind: 'cron', expr: prefixedCron[1]!.trim() })
+  }
+
   const parts = trimmed.split(/\s+/)
   if (parts.length === 5) {
     const [min, hour, dom, mon, dow] = parts
     if (dom === '*' && mon === '*' && dow === '*' && /^\d+$/.test(hour!) && /^\d+$/.test(min!)) {
       return controlFromSchedule({
         kind: 'daily',
-        at: `${hour!.padStart(2, '0')}:${min!.padStart(2, '0')}`,
+        at: `${pad2(hour!)}:${pad2(min!)}`,
       })
     }
     if (
@@ -161,7 +251,7 @@ function controlFromTriggerSchedule(schedule: string): ScheduleControl {
       return controlFromSchedule({
         kind: 'weekly',
         days: dow!.split(',').map((d) => Number(d)).filter((d) => d >= 1 && d <= 7),
-        at: `${hour!.padStart(2, '0')}:${min!.padStart(2, '0')}`,
+        at: `${pad2(hour!)}:${pad2(min!)}`,
       })
     }
   }
@@ -174,28 +264,38 @@ export function triggerScheduleString(control: ScheduleControl): string {
       const every = Math.max(1, Math.floor(Number(control.every) || 5))
       if (control.unit === 'hour') {
         const atMinute = Math.min(59, Math.max(0, Math.floor(Number(control.atMinute) || 0)))
-        return `${atMinute} */${every} * * *`
+        return atMinute > 0 ? `every ${every}h@${atMinute}` : `every ${every}h`
       }
-      return `*/${every} * * * *`
+      return `every ${every}m`
     }
     case 'daily': {
       const [hh = '09', mm = '00'] = control.at.split(':')
-      return `${Number(mm)} ${Number(hh)} * * *`
+      return `daily ${pad2(hh)}:${pad2(mm)}`
     }
     case 'weekly': {
       const [hh = '09', mm = '00'] = control.at.split(':')
       const days = control.days.length > 0 ? [...control.days].sort((a, b) => a - b).join(',') : '1'
-      return `${Number(mm)} ${Number(hh)} * * ${days}`
+      return `weekly ${days}@${pad2(hh)}:${pad2(mm)}`
     }
     case 'monthly': {
       const [hh = '09', mm = '00'] = control.at.split(':')
-      const dom = control.day === 'last' ? 'L' : String(Number(control.day) || 1)
-      return `${Number(mm)} ${Number(hh)} ${dom} * *`
+      const dom = control.day === 'last' ? 'last' : String(Number(control.day) || 1)
+      return `monthly ${dom}@${pad2(hh)}:${pad2(mm)}`
     }
-    case 'once':
-      return control.on.trim()
+    case 'once': {
+      const on = control.on.trim()
+      return on ? `once ${on}` : ''
+    }
     case 'cron':
       return control.expr.trim()
+  }
+}
+
+function defaultTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
   }
 }
 
@@ -246,6 +346,8 @@ export function createBotEditorForm(bot?: BotSummary): BotEditorForm {
       deliver_channel_id: asStr(deliver?.channel_id),
       deliver_target_id: asStr(deliver?.target_id),
       control: controlFromTriggerSchedule(schedule),
+      timezone: asStr(tr.timezone) || undefined,
+      raw: { ...tr },
     }
   })
 
@@ -316,10 +418,11 @@ export function buildCanonicalBotSpec(
             }
           : null
       return {
+        ...(tr.raw ?? {}),
         id: tr.id.trim() || `trigger-${idx + 1}`,
-        type: 'cron',
+        type: asStr(tr.raw?.type, 'cron'),
         schedule,
-        timezone: 'UTC',
+        timezone: tr.timezone || asStr(tr.raw?.timezone) || defaultTimezone(),
         prompt: tr.prompt,
         deliver_to: deliver,
         unattended_policy: tr.unattended_policy || 'read_only',
@@ -355,12 +458,12 @@ export function buildCanonicalBotSpec(
     },
     runtime: {
       ...prevRuntime,
-      model: form.model.trim(),
+      model: form.model.trim() || null,
       system_prompt: form.system_prompt,
     },
     workspace: {
       ...prevWorkspace,
-      root: form.workspace_root.trim(),
+      root: form.workspace_root.trim() || null,
     },
     capabilities: {
       ...prevCaps,
@@ -389,6 +492,7 @@ export async function saveBotEditorFlow(
   deps: {
     setSecret(key: string, value: string): Promise<string | null>
     saveBot(spec: Record<string, unknown>): Promise<BotSummary | null>
+    getNotice?: () => string | null
   },
   existingSpec?: Record<string, unknown>,
 ): Promise<{
@@ -414,7 +518,7 @@ export async function saveBotEditorFlow(
       return {
         ok: false,
         bot: null,
-        error: `Failed to store secret for channel "${chId}".`,
+        error: deps.getNotice?.() || `Failed to store secret for channel "${chId}".`,
         secretRefs,
       }
     }
@@ -436,7 +540,12 @@ export async function saveBotEditorFlow(
 
   const bot = await deps.saveBot(spec)
   if (!bot) {
-    return { ok: false, bot: null, error: 'Failed to save Bot.', secretRefs }
+    return {
+      ok: false,
+      bot: null,
+      error: deps.getNotice?.() || 'Failed to save Bot.',
+      secretRefs,
+    }
   }
   return { ok: true, bot, secretRefs }
 }

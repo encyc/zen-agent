@@ -108,6 +108,7 @@ export function BotEditorDrawer({
       {
         setSecret: (key, value) => store.setSecret(key, value),
         saveBot: (spec) => store.saveBot(spec),
+        getNotice: () => useBotStore.getState().notice,
       },
       existing?.spec,
     )

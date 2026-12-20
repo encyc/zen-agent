@@ -13,11 +13,13 @@ import {
   approvalSourceLabel,
   buildApplyImportPayload,
   buildCanonicalBotSpec,
+  controlFromTriggerSchedule,
   createBotEditorForm,
   initImportDraftSelections,
   saveBotEditorFlow,
   toggleImportDraftSelected,
   toggleImportDraftSharedSkill,
+  triggerScheduleString,
   updateImportDraftField,
   type BotEditorForm,
 } from '../src/ui/bot/botDrawerHelpers.ts'
@@ -306,4 +308,115 @@ test('approval drawer state disables while busy and clears pending state when re
   const missingState = approvalDrawerState(undefined, null, null)
   assert.equal(missingState.found, false)
   assert.equal(missingState.canDecide, false)
+})
+
+test('empty model and workspace_root serialize to null', () => {
+  const form = createBotEditorForm()
+  form.id = 'minimal-bot'
+  form.name = 'Minimal'
+  form.model = '   '
+  form.workspace_root = ''
+
+  const spec = buildCanonicalBotSpec(form, {})
+  const runtime = spec.runtime as Record<string, unknown>
+  const workspace = spec.workspace as Record<string, unknown>
+  assert.equal(runtime.model, null)
+  assert.equal(workspace.root, null)
+})
+
+test('triggerScheduleString and controlFromTriggerSchedule round-trip all Schedule.parse kinds', () => {
+  const cases: Array<{ expected: string; kind: string }> = [
+    { expected: 'once 2026-12-31 23:59', kind: 'once' },
+    { expected: 'monthly last@09:30', kind: 'monthly' },
+    { expected: 'every 90m', kind: 'interval' },
+    { expected: 'every 24h@15', kind: 'interval' },
+    { expected: 'daily 08:05', kind: 'daily' },
+    { expected: 'weekly 1,3,5@14:00', kind: 'weekly' },
+    { expected: '15 10 * * 1-5', kind: 'cron' },
+  ]
+
+  for (const tc of cases) {
+    const control = controlFromTriggerSchedule(tc.expected)
+    assert.equal(control.kind, tc.kind, `kind mismatch for ${tc.expected}`)
+    assert.equal(triggerScheduleString(control), tc.expected, `round-trip mismatch for ${tc.expected}`)
+  }
+})
+
+test('saveBotEditorFlow surfaces backend notice on setSecret and saveBot failures', async () => {
+  const form = createBotEditorForm()
+  form.id = 'err-bot'
+  form.channels = [
+    {
+      id: 'feishu-1',
+      type: 'feishu',
+      transport: 'websocket',
+      credentials_ref: '',
+      secret_key: 'k1',
+      secret_value: 'secret-val',
+    },
+  ]
+
+  const secretFail = await saveBotEditorFlow(form, {
+    async setSecret() {
+      return null
+    },
+    async saveBot() {
+      return null
+    },
+    getNotice: () => 'Keychain locked: permission denied',
+  })
+  assert.equal(secretFail.ok, false)
+  assert.equal(secretFail.error, 'Keychain locked: permission denied')
+
+  const saveFail = await saveBotEditorFlow(form, {
+    async setSecret(key) {
+      return `secret://${key}`
+    },
+    async saveBot() {
+      return null
+    },
+    getNotice: () => 'BotSpecError: invalid trigger schedule',
+  })
+  assert.equal(saveFail.ok, false)
+  assert.equal(saveFail.error, 'BotSpecError: invalid trigger schedule')
+})
+
+test('editing triggers preserves existing timezone, concurrency, and quiet_hours', () => {
+  const existingBot: BotSummary = {
+    id: 'tz-bot',
+    name: 'TZ Bot',
+    enabled: true,
+    spec: {
+      apiVersion: 'zenbot/v1',
+      kind: 'Bot',
+      metadata: { id: 'tz-bot', name: 'TZ Bot', enabled: true },
+      runtime: { model: null, system_prompt: '' },
+      workspace: { root: null },
+      capabilities: { read_only: true, skills: { enabled: true, allow: null, extra_dirs: [] } },
+      interaction: { approval: { mode: 'ask' } },
+      channels: [],
+      triggers: [
+        {
+          id: 'morning-report',
+          type: 'cron',
+          schedule: 'daily 09:00',
+          timezone: 'Asia/Shanghai',
+          concurrency: 'skip',
+          quiet_hours: { start: '22:00', end: '07:00' },
+          prompt: 'Send summary',
+          deliver_to: { channel_id: 'feishu-1', target_id: 'oc_999' },
+          unattended_policy: 'read_only',
+          enabled: true,
+        },
+      ],
+    },
+  }
+
+  const form = createBotEditorForm(existingBot)
+  const spec = buildCanonicalBotSpec(form, {}, existingBot.spec)
+  const triggers = spec.triggers as Record<string, unknown>[]
+  assert.equal(triggers.length, 1)
+  assert.equal(triggers[0]?.timezone, 'Asia/Shanghai')
+  assert.equal(triggers[0]?.concurrency, 'skip')
+  assert.deepEqual(triggers[0]?.quiet_hours, { start: '22:00', end: '07:00' })
 })
