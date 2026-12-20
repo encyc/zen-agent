@@ -309,3 +309,95 @@ def test_apply_bot_drafts_writes_valid_specs_and_sanitizes_ids(tmp_path: Path) -
     assert second.capabilities.read_only is False
     assert second.capabilities.tools_allow is not None
     assert "delegate_to_bot" in second.capabilities.tools_allow
+
+
+def test_default_llm_completer_returns_text_on_done(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from zenagent.events import AssistantEvent
+    from zenagent.types import AssistantMessage, TextContent, Usage
+
+    fake_model = SimpleNamespace(provider="mock", id="mock-model", api="mock-api")
+
+    async def fake_stream(model, messages, tools, options):
+        msg = AssistantMessage(
+            content=[TextContent(text='{"bots": '), TextContent(text="[]}")],
+            provider="mock",
+            model="mock-model",
+            usage=Usage(),
+            stop_reason="stop",
+            timestamp=0,
+        )
+        yield AssistantEvent(type="done", partial=msg, reason="stop")
+
+    monkeypatch.setattr(importer, "stream_fn_for", lambda model: fake_stream)
+    out = asyncio.run(
+        importer._default_llm_completer("prompt", resolved=(fake_model, "sk-test"))
+    )
+    assert out == '{"bots": []}'
+
+
+def test_default_llm_completer_raises_on_stream_error_and_preserves_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from zenagent.events import AssistantEvent
+    from zenagent.types import AssistantMessage, Usage
+
+    _write_skill(tmp_path, "skills/one", "---\nname: one\ndescription: Skill one\n---\n")
+    fake_model = SimpleNamespace(provider="mock", id="mock-model", api="mock-api")
+    resolve_calls = 0
+
+    def fake_resolve():
+        nonlocal resolve_calls
+        resolve_calls += 1
+        return (fake_model, "sk-test")
+
+    async def fake_error_stream(model, messages, tools, options):
+        msg = AssistantMessage(
+            content=[],
+            provider="mock",
+            model="mock-model",
+            usage=Usage(),
+            stop_reason="error",
+            timestamp=0,
+            error_message="HTTP 401 unauthorized",
+        )
+        yield AssistantEvent(type="error", partial=msg, reason="error")
+
+    monkeypatch.setattr(importer, "_resolve_default_model_and_key", fake_resolve)
+    monkeypatch.setattr(importer, "stream_fn_for", lambda model: fake_error_stream)
+
+    with pytest.raises(RuntimeError, match="HTTP 401 unauthorized"):
+        asyncio.run(
+            importer._default_llm_completer("prompt", resolved=(fake_model, "sk-test"))
+        )
+
+    result = asyncio.run(scan_directory_for_bots(tmp_path, use_llm=True))
+    assert result.mode == "fallback"
+    assert result.warning is not None
+    assert "HTTP 401 unauthorized" in result.warning
+    assert "invalid JSON" not in result.warning
+    assert resolve_calls == 1
+
+
+def test_resolve_default_model_and_key_allows_empty_string_for_keyless_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from zenagent import config as zen_config
+    from zenagent.app import support as app_support
+    from zenagent.providers import catalog as zen_catalog
+
+    fake_model = SimpleNamespace(provider="ollama", id="llama3", api="openai-completions")
+    monkeypatch.setattr(zen_config, "load_user_config", lambda: SimpleNamespace(default_model=None))
+    monkeypatch.setattr(zen_catalog, "load_catalog", lambda: {"ollama": SimpleNamespace()})
+    monkeypatch.setattr(zen_config, "apply_user_config", lambda cat, cfg, warnings: cat)
+    monkeypatch.setattr(app_support, "resolve_model", lambda cat, model_id: fake_model)
+    monkeypatch.setattr(app_support, "api_key_for", lambda cat, model: "")
+
+    resolved = importer._resolve_default_model_and_key()
+    assert resolved == (fake_model, "")
+

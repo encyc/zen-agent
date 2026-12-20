@@ -359,18 +359,22 @@ def _resolve_default_model_and_key() -> tuple[Any, str] | None:
         else:
             model = resolve_model(catalog, None)
         api_key = api_key_for(catalog, model)
-        if not api_key:
+        if api_key is None:
             return None
         return model, api_key
     except Exception:  # noqa: BLE001 - missing config/model falls back cleanly
         return None
 
 
-async def _default_llm_completer(prompt: str) -> str:
-    resolved = _resolve_default_model_and_key()
-    if resolved is None:
+async def _default_llm_completer(
+    prompt: str,
+    *,
+    resolved: tuple[Any, str] | None = None,
+) -> str:
+    target = resolved if resolved is not None else _resolve_default_model_and_key()
+    if target is None:
         raise _NoCredentialsError("no default LLM provider/model credentials configured")
-    model, api_key = resolved
+    model, api_key = target
     now = now_ms()
     request: list[Message] = [
         SystemMessage(content=_SYSTEM_PROMPT, timestamp=now),
@@ -384,13 +388,14 @@ async def _default_llm_completer(prompt: str) -> str:
     )
     stream = stream_fn_for(model)
     async for event in safe_stream(stream, model, request, [], options):
-        if event.type != "done":
-            continue
-        return "".join(
-            block.text
-            for block in event.partial.content
-            if isinstance(block, TextContent)
-        )
+        if event.type == "done":
+            return "".join(
+                block.text
+                for block in event.partial.content
+                if isinstance(block, TextContent)
+            )
+        if event.type == "error":
+            raise RuntimeError(event.partial.error_message or "LLM stream error")
     return ""
 
 
@@ -427,7 +432,8 @@ async def scan_directory_for_bots(
         )
 
     if llm_completer is None:
-        if _resolve_default_model_and_key() is None:
+        resolved = _resolve_default_model_and_key()
+        if resolved is None:
             return ImportScanResult(
                 directory=resolved_dir,
                 mode="fallback",
@@ -436,7 +442,11 @@ async def scan_directory_for_bots(
                 drafts=fallback_drafts,
                 warning="No configured LLM credentials available; fell back to 1:1 skill mapping.",
             )
-        completer: Callable[[str], Awaitable[str]] = _default_llm_completer
+
+        async def _completer(prompt_text: str) -> str:
+            return await _default_llm_completer(prompt_text, resolved=resolved)
+
+        completer: Callable[[str], Awaitable[str]] = _completer
     else:
         completer = llm_completer
 
