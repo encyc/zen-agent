@@ -21,6 +21,7 @@ from zenagent.swarm.workspace import DirtyWorkspaceError
 __all__ = [
     "SWARM_RPC_OPS",
     "attach_host_swarm_listener",
+    "detach_slot_swarm_listeners",
     "dispatch_swarm_op",
     "shutdown_host_swarms",
 ]
@@ -36,9 +37,10 @@ SWARM_RPC_OPS: frozenset[str] = frozenset(
     }
 )
 
-# Per-host mapping of slot -> unsubscribe callback so listeners attach once and
-# tear down cleanly on host.close().
-_HOST_UNSUBS: WeakKeyDictionary[Any, dict[str, Callable[[], None]]] = (
+# Per-host mapping of slot instance -> unsubscribe callback so listeners attach
+# once per slot object (even when slot keys are reused) and tear down cleanly
+# on slot.close() or host.close().
+_HOST_UNSUBS: WeakKeyDictionary[Any, WeakKeyDictionary[Any, Callable[[], None]]] = (
     WeakKeyDictionary()
 )
 
@@ -53,8 +55,11 @@ def attach_host_swarm_listener(host: Any, slot: Any) -> None:
     if not callable(subscribe):
         return
 
-    unsubs = _HOST_UNSUBS.setdefault(host, {})
-    if slot.key in unsubs:
+    unsubs = _HOST_UNSUBS.get(host)
+    if unsubs is None:
+        unsubs = WeakKeyDictionary()
+        _HOST_UNSUBS[host] = unsubs
+    if slot in unsubs:
         return
 
     def _on_swarm_event(event_type: str, payload: dict[str, Any]) -> None:
@@ -70,24 +75,36 @@ def attach_host_swarm_listener(host: Any, slot: Any) -> None:
                 "project": project,
                 "session": session_path,
                 "event": {
+                    **payload,
                     "type": event_type,
                     "session_path": session_path,
-                    **payload,
                 },
             }
         )
 
     unsub = subscribe(_on_swarm_event)
     if callable(unsub):
-        unsubs[slot.key] = unsub
+        unsubs[slot] = unsub
+
+
+def detach_slot_swarm_listeners(slot: Any) -> None:
+    """Detach any host Swarm event listeners registered for ``slot``."""
+    if slot is None:
+        return
+    for unsubs in list(_HOST_UNSUBS.values()):
+        unsub = unsubs.pop(slot, None)
+        if callable(unsub):
+            with suppress(Exception):
+                unsub()
 
 
 async def shutdown_host_swarms(host: Any) -> None:
     """Gracefully shut down active Swarms across all resident slots and detach listeners."""
-    unsubs = _HOST_UNSUBS.pop(host, {})
-    for unsub in list(unsubs.values()):
-        with suppress(Exception):
-            unsub()
+    unsubs = _HOST_UNSUBS.pop(host, None)
+    if unsubs is not None:
+        for unsub in list(unsubs.values()):
+            with suppress(Exception):
+                unsub()
 
     for slot in list(host.slots.values()):
         bridge = getattr(getattr(slot, "runtime", None), "swarm", None)

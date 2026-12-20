@@ -19,6 +19,7 @@ from zenagent.app.runtime.core import Runtime, RuntimeOptions
 from zenagent.app.safety import GuardPolicy
 from zenagent.app.sessions.manager import SessionManager
 from zenagent.cli.rpc.host import RpcHost
+from zenagent.cli.rpc.ops_swarm import attach_host_swarm_listener
 from zenagent.cli.rpc.slot import RuntimeSlot
 from zenagent.cli.rpc.slot_pool import (
     WARM_S,
@@ -404,12 +405,78 @@ async def test_slot_pool_protects_slot_with_running_swarm(tmp_path: Path) -> Non
         assert _slot_has_running_swarm(slot_a) is False
 
         # Now idle sweep starts clock at t=2000 and reaps after WARM_S
+        slot_a_session_path = slot_a.runtime.session.path
         assert await sweep_idle_slots(host, now=2000.0) == 0
         assert await sweep_idle_slots(host, now=2000.0 + WARM_S + 1.0) == 1
         assert slot_a.key not in host.slots
+
+        # Reaping a waiting swarm slot must shut down its worker tasks and persist stopped state
+        assert not slot_a.runtime.swarm.session._tasks
+        persisted = SwarmStore(swarm_dir(slot_a_session_path)).load_state()
+        assert persisted is not None
+        assert persisted.members["builder"].state == "stopped"
     finally:
         release.set()
         _idle_since.clear()
+        await host.close()
+
+
+async def test_slot_key_reuse_preserves_swarm_event_streaming(tmp_path: Path) -> None:
+    repo = tmp_path / "proj"
+    repo.mkdir()
+    writes: list[dict[str, Any]] = []
+
+    slot_a = _make_slot(repo, session_name="a.jsonl", writes=writes)
+    slot_b = _make_slot(repo, session_name="b.jsonl", writes=writes)
+    host = _make_host(slot_a, writes=writes)
+
+    async def _build_b(key: str) -> RuntimeSlot:
+        slot_b.key = key
+        return slot_b
+
+    await host.slots.spawn(base=slot_a.project_key, build=_build_b)
+    host.slots.activate(slot_b)
+
+    try:
+        reused_key = slot_a.key
+        # Drop slot_a -> closes slot_a and frees its registry key
+        await host.slots.drop(reused_key)
+        assert reused_key not in host.slots
+
+        # Spawn slot_c reusing the exact same slot key
+        slot_c = _make_slot(repo, session_name="c.jsonl", writes=writes)
+
+        async def _build_c(key: str) -> RuntimeSlot:
+            slot_c.key = key
+            return slot_c
+
+        spawned = await host.slots.spawn(base=slot_a.project_key, build=_build_c)
+        assert spawned is slot_c
+        assert slot_c.key == reused_key
+        attach_host_swarm_listener(host, slot_c)
+
+        writes.clear()
+        await slot_c.runtime.swarm.activate("Reused key swarm")
+        assert slot_c.runtime.swarm.session is not None
+        await slot_c.runtime.swarm.session.post("user", "hello reused slot")
+
+        board_events = _swarm_events(writes, "swarm_board_message")
+        assert board_events
+        assert board_events[-1]["event"]["session_path"] == slot_c.session_path
+        assert board_events[-1]["event"]["text"] == "hello reused slot"
+
+        # Payload keys must not clobber reserved event type or session_path
+        writes.clear()
+        await slot_c.runtime.swarm.on_swarm_event(
+            "swarm_member_stream",
+            {"type": "clobber", "session_path": "/wrong", "delta": "hi"},
+        )
+        stream_events = _swarm_events(writes, "swarm_member_stream")
+        assert len(stream_events) == 1
+        assert stream_events[0]["event"]["type"] == "swarm_member_stream"
+        assert stream_events[0]["event"]["session_path"] == slot_c.session_path
+        assert stream_events[0]["event"]["delta"] == "hi"
+    finally:
         await host.close()
 
 
