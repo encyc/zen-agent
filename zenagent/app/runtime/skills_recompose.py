@@ -78,11 +78,17 @@ def effective_skill_roots(
     *,
     default_roots_fn: Any = None,
 ) -> list[Path]:
-    """Skill discovery roots for ``runtime``, honoring ``ZenAppSpec``."""
+    """Skill discovery roots for ``runtime``, honoring ``ZenAppSpec`` and ``AgentProfile``."""
     options = getattr(runtime, "_options", None)
     app = getattr(options, "app", None)
     include_shared = app.include_shared_agent_skills if app is not None else True
     app_roots = [Path(p) for p in app.skill_roots] if app is not None else []
+    profile = getattr(runtime, "profile", None)
+    profile_roots = [
+        Path(d).expanduser()
+        for d in getattr(profile, "skill_dirs", ())
+        if d
+    ]
     if default_roots_fn is None:
         import sys
 
@@ -100,6 +106,7 @@ def effective_skill_roots(
     return [
         *base_roots,
         *app_roots,
+        *profile_roots,
         *runtime._plugin_skill_roots,
     ]
 

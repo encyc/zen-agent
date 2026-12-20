@@ -45,9 +45,28 @@ class BotRequest(WireRequest):
         "session_key": Field(STRING_LAX),
         "state": Field(STRING_LAX),
         "limit": Field(INT, required=False),
+        "before_id": Field(INT, required=False),
         "ticket_id": Field(STRING_LAX),
         "decision": Field(STRING_LAX),
         "actor_id": Field(STRING_LAX),
+        "bot_id": Field(STRING_LAX),
+        "trigger_id": Field(STRING_LAX),
+        "enabled": Field(BOOL_LAX),
+        "grace_sec": Field(FLOAT, required=False),
+        "spec": Field(record(ANY), required=False),
+        "key": Field(STRING_LAX),
+        "value": Field(STRING_LAX),
+        "directory": Field(STRING_LAX),
+        "use_llm": Field(BOOL_LAX),
+        "timeout_sec": Field(FLOAT, required=False),
+        "drafts": Field(list_of(record(ANY)), required=False),
+        "model": Field(STRING_LAX),
+        "text": Field(STRING_LAX),
+        "mentions": Field(list_of(STRING), required=False),
+        "default_bot_id": Field(STRING_LAX),
+        "sender_uid": Field(STRING_LAX),
+        "sender_name": Field(STRING_LAX),
+        "trace_id": Field(STRING_LAX),
     }
 
 
@@ -386,7 +405,79 @@ HOST_OPS: dict[str, OpSpec] = {
     "bot": OpSpec("bot", BotRequest, {}, subs={
         "status": OpSpec("bot", BotRequest, {
             "running": Field(BOOL),
+            "mode": Field(STRING, optional=True),
             "source": Field(STRING, optional=True),
+            "bots_dir": Field(STRING, optional=True),
+            "data_dir": Field(STRING, optional=True),
+            "channels": Field(record(ANY), optional=True),
+            "pending_tickets": Field(INT, optional=True),
+            "last_error": Field(STRING, optional=True, nullable=True),
+        }, ok_mutable=True),
+        "engine.start": OpSpec("bot", BotRequest, {
+            "running": Field(BOOL),
+            "mode": Field(STRING),
+            "source": Field(STRING, optional=True),
+            "channels": Field(record(ANY), optional=True),
+        }, ok_mutable=True),
+        "engine.stop": OpSpec("bot", BotRequest, {
+            "running": Field(BOOL),
+            "mode": Field(STRING),
+            "source": Field(STRING, optional=True),
+        }, ok_mutable=True),
+        "bots.list": OpSpec("bot", BotRequest, {
+            "bots": Field(list_of(record(ANY))),
+            "bots_dir": Field(STRING),
+        }, ok_mutable=True),
+        "bots.save": OpSpec("bot", BotRequest, {
+            "bot": Field(record(ANY)),
+            "path": Field(STRING),
+        }, ok_mutable=True),
+        "bots.delete": OpSpec("bot", BotRequest, {
+            "bot_id": Field(STRING),
+            "deleted": Field(BOOL),
+        }, ok_mutable=True),
+        "bots.toggle": OpSpec("bot", BotRequest, {
+            "bot": Field(record(ANY)),
+            "path": Field(STRING),
+        }, ok_mutable=True),
+        "secrets.set": OpSpec("bot", BotRequest, {
+            "ref": Field(STRING),
+        }, ok_mutable=True),
+        "import.scan_directory": OpSpec("bot", BotRequest, {
+            "directory": Field(STRING),
+            "mode": Field(STRING),
+            "warning": Field(STRING, optional=True, nullable=True),
+            "shared_skills": Field(list_of(STRING)),
+            "skills": Field(list_of(record(ANY))),
+            "drafts": Field(list_of(record(ANY))),
+        }, ok_mutable=True),
+        "import.apply": OpSpec("bot", BotRequest, {
+            "saved": Field(list_of(STRING)),
+            "count": Field(INT),
+            "bots_dir": Field(STRING),
+        }, ok_mutable=True),
+        "room.send": OpSpec("bot", BotRequest, {
+            "message_id": Field(INT, optional=True),
+            "envelope_id": Field(STRING, optional=True),
+            "trace_id": Field(STRING, optional=True),
+            "mentions": Field(list_of(STRING), optional=True),
+            "record": Field(record(ANY), optional=True),
+            "error": Field(STRING, optional=True),
+        }, ok_mutable=True),
+        "room.history": OpSpec("bot", BotRequest, {
+            "messages": Field(list_of(record(ANY))),
+        }, ok_mutable=True),
+        "triggers.list": OpSpec("bot", BotRequest, {
+            "triggers": Field(list_of(record(ANY))),
+            "source": Field(STRING),
+        }, ok_mutable=True),
+        "triggers.run_now": OpSpec("bot", BotRequest, {
+            "triggered": Field(BOOL),
+            "run_id": Field(STRING, optional=True),
+            "bot_id": Field(STRING),
+            "trigger_id": Field(STRING),
+            "state": Field(STRING, optional=True),
+            "trace_id": Field(STRING, optional=True),
         }, ok_mutable=True),
         "sessions.list": OpSpec("bot", BotRequest, {
             "sessions": Field(list_of(ref("BotSessionRoute"))),

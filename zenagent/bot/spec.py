@@ -21,6 +21,8 @@ from zenagent.bot.protocol import ChannelType
 
 API_VERSION = "zenbot/v1"
 SPEC_KIND = "BotSpec"
+DEFAULT_USER_BOTS_DIR: Path = Path("~/.zenagent/bots")
+_SPEC_SUFFIXES = frozenset({".yaml", ".yml", ".json"})
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _CREDENTIAL_SCHEMES = ("secret://", "env:", "file:")
 
@@ -53,6 +55,8 @@ class BotMetadata:
     tenant_id: str = "default"
     project_id: str = "default"
     version: str = "0.1.0"
+    enabled: bool = True
+    description: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,7 @@ class BotRuntimeSpec:
 class SkillsCapabilitySpec:
     enabled: bool = False
     allow: tuple[str, ...] | None = None
+    extra_dirs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -264,12 +269,19 @@ def _parse_metadata(raw: Mapping[str, Any]) -> BotMetadata:
     name = m.get("name") or bot_id
     if not isinstance(name, str) or not name.strip():
         raise BotSpecError("metadata.name must be a non-empty string")
+    raw_desc = m.get("description", "")
+    if raw_desc is None:
+        raw_desc = ""
+    if not isinstance(raw_desc, str):
+        raise BotSpecError("metadata.description must be a string")
     return BotMetadata(
         id=bot_id,
         name=name.strip(),
         tenant_id=str(m.get("tenant_id", "default")),
         project_id=str(m.get("project_id", "default")),
         version=str(m.get("version", "0.1.0")),
+        enabled=bool(m.get("enabled", True)),
+        description=raw_desc,
     )
 
 
@@ -307,6 +319,7 @@ def _parse_capabilities(raw: Mapping[str, Any]) -> BotCapabilitiesSpec:
         skills=SkillsCapabilitySpec(
             enabled=bool(sk.get("enabled", False)),
             allow=_as_str_tuple(sk.get("allow"), "capabilities.skills.allow", allow_none=True),
+            extra_dirs=_as_str_tuple(sk.get("extra_dirs"), "capabilities.skills.extra_dirs") or (),
         ),
         mcp=McpCapabilitySpec(
             enabled=bool(mc.get("enabled", False)),
@@ -551,6 +564,14 @@ def load_bot_spec_dict(data: Mapping[str, Any]) -> BotSpec:
     )
 
 
+def _import_yaml() -> Any | None:
+    try:
+        import yaml  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    return yaml
+
+
 def load_bot_spec_text(text: str, *, source: str = "<string>") -> BotSpec:
     """Parse a ``BotSpec`` from JSON or YAML text."""
     stripped = text.strip()
@@ -562,13 +583,12 @@ def load_bot_spec_text(text: str, *, source: str = "<string>") -> BotSpec:
         except json.JSONDecodeError as exc:
             raise BotSpecError(f"{source}: invalid JSON: {exc}") from exc
         return load_bot_spec_dict(parsed)
-    try:
-        import yaml  # type: ignore[import-not-found]
-    except ImportError as exc:
+    yaml = _import_yaml()
+    if yaml is None:
         raise BotSpecError(
             f"{source}: YAML BotSpec requires PyYAML; install optional bot dependencies "
             "with `uv sync --extra bot` (or `pip install pyyaml`), or use JSON format"
-        ) from exc
+        )
     try:
         parsed = yaml.safe_load(stripped)
     except Exception as exc:
@@ -591,9 +611,187 @@ def load_bot_specs_from_dir(directory: Path | str) -> list[BotSpec]:
         return []
     specs: list[BotSpec] = []
     for path in sorted(base.iterdir()):
-        if path.is_file() and path.suffix.lower() in {".yaml", ".yml", ".json"}:
+        if path.is_file() and path.suffix.lower() in _SPEC_SUFFIXES:
             specs.append(load_bot_spec(path))
     return specs
+
+
+def resolve_default_bots_dir(cwd: Path | None = None) -> Path:
+    """Return ``./.zenagent/bots`` when it exists and contains specs, else ``~/.zenagent/bots``."""
+    base = Path(cwd) if cwd is not None else Path.cwd()
+    local = base / ".zenagent" / "bots"
+    if local.is_dir() and any(
+        p.is_file() and p.suffix.lower() in _SPEC_SUFFIXES for p in local.iterdir()
+    ):
+        return local
+    return DEFAULT_USER_BOTS_DIR.expanduser()
+
+
+def bot_spec_to_dict(spec: BotSpec) -> dict[str, Any]:
+    """Serialize a ``BotSpec`` into a plain ``zenbot/v1`` JSON/YAML-compatible dict."""
+    meta = spec.metadata
+    rt = spec.runtime
+    caps = spec.capabilities
+    ws = spec.workspace
+    inter = spec.interaction
+    gov = spec.governance
+    return {
+        "apiVersion": spec.api_version,
+        "kind": spec.kind,
+        "metadata": {
+            "id": meta.id,
+            "name": meta.name,
+            "tenant_id": meta.tenant_id,
+            "project_id": meta.project_id,
+            "version": meta.version,
+            "enabled": meta.enabled,
+            "description": meta.description,
+        },
+        "runtime": {
+            "model": rt.model,
+            "fallback_models": list(rt.fallback_models),
+            "system_prompt": rt.system_prompt,
+            "coding_scaffolding": rt.coding_scaffolding,
+            "max_turns": rt.max_turns,
+            "turn_timeout_sec": rt.turn_timeout_sec,
+            "thinking": rt.thinking,
+        },
+        "capabilities": {
+            "profile_kind": caps.profile_kind,
+            "read_only": caps.read_only,
+            "tools_allow": list(caps.tools_allow) if caps.tools_allow is not None else None,
+            "tools_deny": list(caps.tools_deny),
+            "skills": {
+                "enabled": caps.skills.enabled,
+                "allow": list(caps.skills.allow) if caps.skills.allow is not None else None,
+                "extra_dirs": list(caps.skills.extra_dirs),
+            },
+            "mcp": {
+                "enabled": caps.mcp.enabled,
+                "servers": list(caps.mcp.servers) if caps.mcp.servers is not None else None,
+            },
+            "plugins": caps.plugins,
+            "context_files": caps.context_files,
+            "templates": caps.templates,
+        },
+        "workspace": {
+            "mode": ws.mode,
+            "root": ws.root,
+            "sandbox": {
+                "enabled": ws.sandbox.enabled,
+                "allow_network": ws.sandbox.allow_network,
+            },
+        },
+        "channels": [
+            {
+                "id": ch.id,
+                "type": ch.type,
+                "transport": ch.transport,
+                "credentials_ref": ch.credentials_ref,
+                "routing": {
+                    "dm_policy": ch.routing.dm_policy,
+                    "group_policy": ch.routing.group_policy,
+                    "session_scope": ch.routing.session_scope,
+                    "keywords": list(ch.routing.keywords),
+                },
+            }
+            for ch in spec.channels
+        ],
+        "interaction": {
+            "streaming": {
+                "mode": inter.streaming.mode,
+                "throttle_ms": inter.streaming.throttle_ms,
+                "min_delta_chars": inter.streaming.min_delta_chars,
+            },
+            "concurrency": {
+                "per_session": inter.concurrency.per_session,
+                "max_queue_depth": inter.concurrency.max_queue_depth,
+            },
+            "approval": {
+                "mode": inter.approval.mode,
+                "timeout_sec": inter.approval.timeout_sec,
+                "approver_roles": list(inter.approval.approver_roles),
+                "approver_users": list(inter.approval.approver_users),
+            },
+        },
+        "triggers": [
+            {
+                "id": tr.id,
+                "type": tr.type,
+                "schedule": tr.schedule,
+                "timezone": tr.timezone,
+                "concurrency": tr.concurrency,
+                "quiet_hours": tr.quiet_hours,
+                "prompt": tr.prompt,
+                "deliver_to": (
+                    {
+                        "channel_id": tr.deliver_to.channel_id,
+                        "target_id": tr.deliver_to.target_id,
+                    }
+                    if tr.deliver_to is not None
+                    else None
+                ),
+                "unattended_policy": tr.unattended_policy,
+                "enabled": tr.enabled,
+            }
+            for tr in spec.triggers
+        ],
+        "governance": {
+            "acl": {
+                "allowed_users": list(gov.acl.allowed_users),
+                "allowed_chats": list(gov.acl.allowed_chats),
+            },
+            "rate_limit": {
+                "per_user_rpm": gov.rate_limit.per_user_rpm,
+                "per_chat_rpm": gov.rate_limit.per_chat_rpm,
+            },
+            "budget": {
+                "max_tokens_per_run": gov.budget.max_tokens_per_run,
+                "max_daily_usd": gov.budget.max_daily_usd,
+            },
+            "delegation": {
+                "max_hops": gov.delegation.max_hops,
+            },
+        },
+    }
+
+
+def save_bot_spec(spec: BotSpec, directory: Path, *, prefer_yaml: bool = True) -> Path:
+    """Persist ``spec`` as ``.yaml`` when PyYAML is available, else ``.json``."""
+    if not _ID_RE.match(spec.metadata.id):
+        raise BotSpecError(f"invalid bot id {spec.metadata.id!r}")
+    target_dir = Path(directory).expanduser()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    data = bot_spec_to_dict(spec)
+    yaml = _import_yaml() if prefer_yaml else None
+    if yaml is not None:
+        out = target_dir / f"{spec.metadata.id}.yaml"
+        content = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+    else:
+        out = target_dir / f"{spec.metadata.id}.json"
+        content = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    out.write_text(content, encoding="utf-8")
+    for ext in _SPEC_SUFFIXES:
+        candidate = target_dir / f"{spec.metadata.id}{ext}"
+        if candidate != out and candidate.is_file():
+            candidate.unlink()
+    return out
+
+
+def delete_bot_spec(bot_id: str, directory: Path) -> bool:
+    """Delete any spec file for ``bot_id`` under ``directory``; return whether removed."""
+    if not _ID_RE.match(bot_id):
+        raise BotSpecError(f"invalid bot id {bot_id!r}")
+    target_dir = Path(directory).expanduser()
+    if not target_dir.is_dir():
+        return False
+    removed = False
+    for ext in _SPEC_SUFFIXES:
+        candidate = target_dir / f"{bot_id}{ext}"
+        if candidate.is_file():
+            candidate.unlink()
+            removed = True
+    return removed
 
 
 # ----------------------------------------------------------- runtime builder
@@ -709,8 +907,11 @@ def build_runtime_config(
         "mcp": caps.mcp.enabled,
         "context_files": caps.context_files,
     }
-    if "mcp_servers_allow" in _profile_field_names():
+    profile_fields = _profile_field_names()
+    if "mcp_servers_allow" in profile_fields:
         profile_kwargs["mcp_servers_allow"] = caps.mcp.servers
+    if "skill_dirs" in profile_fields:
+        profile_kwargs["skill_dirs"] = caps.skills.extra_dirs
 
     profile = AgentProfile(**profile_kwargs)
 
@@ -810,6 +1011,7 @@ class BotSpecWatcher:
 
 __all__ = [
     "API_VERSION",
+    "DEFAULT_USER_BOTS_DIR",
     "SPEC_KIND",
     "AclSpec",
     "ApprovalSpec",
@@ -835,10 +1037,14 @@ __all__ = [
     "TriggerDeliverySpec",
     "TriggerSpec",
     "WorkspaceSpec",
+    "bot_spec_to_dict",
     "build_runtime_config",
+    "delete_bot_spec",
     "load_bot_spec",
     "load_bot_spec_dict",
     "load_bot_spec_text",
     "load_bot_specs_from_dir",
     "make_tools_deny_hook",
+    "resolve_default_bots_dir",
+    "save_bot_spec",
 ]
