@@ -705,16 +705,16 @@ class BotGateway:
         ):
             return
         if callback.action_type.startswith("approval."):
-            await self._approvals.handle_interaction(callback)
-            ticket = self._store.get_ticket(callback.ticket_id) if callback.ticket_id else None
-            self._emit_event(
-                "approval_updated",
-                ticket_id=callback.ticket_id,
-                action_type=callback.action_type,
-                bot_id=ticket.bot_id if ticket is not None else "",
-                state=ticket.state if ticket is not None else "",
-                decided_by=ticket.decided_by if ticket is not None else callback.actor.platform_uid,
-            )
+            result = await self._approvals.handle_interaction(callback)
+            if result.ticket is not None and (result.ok or result.reason == "expired"):
+                self._emit_event(
+                    "approval_updated",
+                    ticket_id=result.ticket.ticket_id,
+                    action_type=callback.action_type,
+                    bot_id=result.ticket.bot_id,
+                    state=result.ticket.state,
+                    decided_by=result.ticket.decided_by,
+                )
 
     # ------------------------------------------------------ inbound pipeline
 
@@ -1022,7 +1022,15 @@ class BotGateway:
         finally:
             finalize_trace = getattr(adapter, "finalize_trace", None)
             if callable(finalize_trace):
-                finalize_trace(item.trace_id, bot_id=spec.metadata.id)
+                try:
+                    finalize_trace(item.trace_id, bot_id=spec.metadata.id)
+                except Exception:
+                    logger.warning(
+                        "finalize_trace failed for adapter %s (trace=%s)",
+                        adapter.account_id,
+                        item.trace_id,
+                        exc_info=True,
+                    )
             slot.busy = False
             slot.last_used_at = self._clock()
             state.active_sender_uid = None

@@ -14,6 +14,7 @@ from zenagent.bot.protocol import (
     DeliveryTarget,
     ExternalSender,
     InboundEnvelope,
+    InteractionCallback,
     TextBlock,
 )
 from zenagent.bot.spec import BotSpec, load_bot_spec_dict
@@ -277,13 +278,27 @@ def test_desktop_room_routing_mentions_and_default_bot(tmp_path: Path) -> None:
                 assert seen[0][0] == "bot-a"
                 assert "check status" in seen[0][1]
 
-                # Wait for reply persistence
+                # Wait for reply persistence and verify no duplicate final message
                 await _wait_until(
                     lambda: any(
                         m.source == "bot" and "reply from bot-a" in m.text
                         for m in store.list_room_messages()
                     )
                 )
+                bot_a_replies = [
+                    m
+                    for m in store.list_room_messages()
+                    if m.source == "bot" and m.bot_id == "bot-a" and "reply from bot-a" in m.text
+                ]
+                assert len(bot_a_replies) == 1
+                bot_a_events = [
+                    e
+                    for e in events
+                    if e.get("kind") == "room_message"
+                    and e.get("message", {}).get("source") == "bot"
+                    and e.get("message", {}).get("bot_id") == "bot-a"
+                ]
+                assert len(bot_a_events) == 1
 
                 # Route unmentioned message to default_bot_id
                 await room.submit_user_message(
@@ -496,3 +511,156 @@ async def _wait_until(predicate: Any, timeout: float = 2.0) -> None:
             return
         await asyncio.sleep(0.02)
     raise AssertionError("condition not met before timeout")
+
+
+def test_chunked_mode_dedups_final_room_message(tmp_path: Path) -> None:
+    async def _run() -> None:
+        events: list[dict[str, Any]] = []
+        bot = _make_spec("chunk-bot", name="Chunk Bot", streaming_mode="chunked")
+
+        async def _runner(ctx: TurnContext) -> None:
+            await ctx.throttler.on_event(_text_delta("part 1 "))
+            await ctx.throttler.on_event(_text_delta("part 2"))
+            await ctx.throttler.on_event(AgentEvent(type="agent_end", termination="completed"))
+
+        with BotStore(tmp_path / "gw.db") as store:
+            room = DesktopRoomAdapter(store, events.append)
+            gw = BotGateway(
+                [bot],
+                store=store,
+                data_dir=tmp_path,
+                slot_factory=_make_slot_factory(),
+                turn_runner=_runner,
+                event_listener=events.append,
+            )
+            gw.disable_triggers()
+            gw.register_adapter(room)
+            await gw.start()
+            try:
+                await room.submit_user_message("@chunk-bot go")
+                await _wait_until(
+                    lambda: any(
+                        e.get("kind") == "bot_state" and e.get("state") == "idle"
+                        for e in events
+                    )
+                )
+                bot_msgs = [m for m in store.list_room_messages() if m.source == "bot"]
+                assert len(bot_msgs) == 1
+                assert "part 1 part 2" in bot_msgs[0].text
+                assert not room._pending
+                assert not room._persisted_traces
+            finally:
+                await gw.stop()
+
+    asyncio.run(_run())
+
+
+def test_gateway_approval_updated_payload_and_rejection(tmp_path: Path) -> None:
+    async def _run() -> None:
+        events: list[dict[str, Any]] = []
+        bot = _make_spec("ops-bot", name="Ops Bot")
+        with BotStore(tmp_path / "gw.db") as store:
+            room = DesktopRoomAdapter(store, events.append)
+            gw = BotGateway(
+                [bot],
+                store=store,
+                data_dir=tmp_path,
+                event_listener=events.append,
+            )
+            gw.disable_triggers()
+            gw.register_adapter(room)
+            await gw.start()
+            try:
+                ticket = store.create_ticket(
+                    trace_id="tr-app",
+                    session_key="s1",
+                    bot_id="ops-bot",
+                    request_id="req-1",
+                    tool_name="bash",
+                    args_preview="ls",
+                    risk_level="high",
+                    allowed_approvers={"users": ["admin-1"], "roles": []},
+                    channel_target={"channel_id": "desktop-room", "chat_id": "desktop-room"},
+                )
+
+                # Unauthorized actor -> no approval_updated event
+                bad_cb = InteractionCallback(
+                    callback_id="cb-bad",
+                    channel_type="web",
+                    account_id="desktop-room",
+                    chat_id="desktop-room",
+                    message_id="m1",
+                    actor=ExternalSender(platform_uid="stranger"),
+                    action_type="approval.allow",
+                    payload={"ticket_id": ticket.ticket_id, "nonce": ticket.nonce},
+                )
+                await gw.handle_interaction(bad_cb)
+                assert not [e for e in events if e.get("kind") == "approval_updated"]
+
+                # Payload-only ticket_id/nonce with authorized actor -> emits approval_updated
+                good_cb = InteractionCallback(
+                    callback_id="cb-good",
+                    channel_type="web",
+                    account_id="desktop-room",
+                    chat_id="desktop-room",
+                    message_id="m1",
+                    actor=ExternalSender(platform_uid="admin-1"),
+                    action_type="approval.allow",
+                    payload={"ticket_id": ticket.ticket_id, "nonce": ticket.nonce},
+                )
+                await gw.handle_interaction(good_cb)
+                updated = [e for e in events if e.get("kind") == "approval_updated"]
+                assert len(updated) == 1
+                assert updated[0]["ticket_id"] == ticket.ticket_id
+                assert updated[0]["bot_id"] == "ops-bot"
+                assert updated[0]["state"] == "approved"
+                assert updated[0]["decided_by"] == "admin-1"
+            finally:
+                await gw.stop()
+
+    asyncio.run(_run())
+
+
+def test_gateway_finalize_trace_failure_still_cleans_up_slot(tmp_path: Path) -> None:
+    async def _run() -> None:
+        events: list[dict[str, Any]] = []
+        slots: dict[str, BotSlot] = {}
+        bot = _make_spec("safe-bot", name="Safe Bot")
+
+        async def _runner(ctx: TurnContext) -> None:
+            await ctx.throttler.on_event(_text_delta("hello"))
+            await ctx.throttler.on_event(AgentEvent(type="agent_end", termination="completed"))
+
+        with BotStore(tmp_path / "gw.db") as store:
+            room = DesktopRoomAdapter(store, events.append)
+
+            def _boom(_trace_id: str, *, bot_id: str = "") -> list[RoomMessageRecord]:
+                raise RuntimeError("boom in finalize_trace")
+
+            room.finalize_trace = _boom  # type: ignore[method-assign]
+            gw = BotGateway(
+                [bot],
+                store=store,
+                data_dir=tmp_path,
+                slot_factory=_make_slot_factory(slots),
+                turn_runner=_runner,
+                event_listener=events.append,
+            )
+            gw.disable_triggers()
+            gw.register_adapter(room)
+            await gw.start()
+            try:
+                await room.submit_user_message("@safe-bot hi")
+                await _wait_until(
+                    lambda: any(
+                        e.get("kind") == "bot_state"
+                        and e.get("bot_id") == "safe-bot"
+                        and e.get("state") == "idle"
+                        for e in events
+                    )
+                )
+                assert slots["safe-bot"].busy is False
+            finally:
+                await gw.stop()
+
+    asyncio.run(_run())

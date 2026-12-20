@@ -156,6 +156,7 @@ class DesktopRoomAdapter:
         self._on_interaction: Callable[[InteractionCallback], Awaitable[None]] | None = None
         self._healthy = False
         self._pending: dict[str, _PendingOutbound] = {}
+        self._persisted_traces: dict[str, _PendingOutbound] = {}
         self._trace_bot_ids: dict[str, str] = {}
 
     def _emit(self, payload: dict[str, Any]) -> None:
@@ -180,6 +181,8 @@ class DesktopRoomAdapter:
         self._on_message = None
         self._on_interaction = None
         self._pending.clear()
+        self._persisted_traces.clear()
+        self._trace_bot_ids.clear()
 
     async def health(self) -> ChannelHealth:
         if self._healthy:
@@ -215,6 +218,11 @@ class DesktopRoomAdapter:
         if envelope.mode == "delete":
             self._pending.pop(msg_id, None)
             return DeliveryReceipt(status="ok", message_id=msg_id)
+
+        if is_final and envelope.card is not None and trace_id:
+            existing = self._persisted_traces.get(trace_id)
+            if existing is not None and existing.text == text:
+                return DeliveryReceipt(status="ok", message_id=existing.message_id)
 
         entry = self._pending.get(msg_id)
         if entry is None:
@@ -253,6 +261,11 @@ class DesktopRoomAdapter:
 
         if is_final and entry.persisted_row_id is None:
             self._persist_pending(entry)
+            if entry.trace_id and envelope.card is not None:
+                self._persisted_traces[entry.trace_id] = entry
+                for old_id, old_entry in list(self._pending.items()):
+                    if old_id != msg_id and old_entry.trace_id == entry.trace_id:
+                        self._pending.pop(old_id, None)
 
         return DeliveryReceipt(status="ok", message_id=msg_id)
 
@@ -277,14 +290,24 @@ class DesktopRoomAdapter:
             self._trace_bot_ids[trace_id] = bot_id
 
     def finalize_trace(self, trace_id: str, *, bot_id: str = "") -> list[RoomMessageRecord]:
-        """Persist any streamed outbound messages for ``trace_id`` not yet committed."""
-        persisted: list[RoomMessageRecord] = []
-        for msg_id, entry in list(self._pending.items()):
-            if entry.trace_id != trace_id:
-                continue
-            if entry.persisted_row_id is None and (entry.text or entry.card_json):
-                persisted.append(self._persist_pending(entry, bot_id=bot_id))
+        """Persist any streamed outbound message for ``trace_id`` not yet committed."""
+        already_persisted = self._persisted_traces.pop(trace_id, None) is not None
+        matching: list[tuple[str, _PendingOutbound]] = [
+            (msg_id, entry)
+            for msg_id, entry in list(self._pending.items())
+            if entry.trace_id == trace_id
+        ]
+        for msg_id, _ in matching:
             self._pending.pop(msg_id, None)
+        persisted: list[RoomMessageRecord] = []
+        if not already_persisted:
+            unpersisted = [
+                entry
+                for _, entry in matching
+                if entry.persisted_row_id is None and (entry.text or entry.card_json)
+            ]
+            if unpersisted:
+                persisted.append(self._persist_pending(unpersisted[-1], bot_id=bot_id))
         self._trace_bot_ids.pop(trace_id, None)
         return persisted
 
