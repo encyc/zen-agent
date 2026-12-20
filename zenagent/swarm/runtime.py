@@ -44,8 +44,6 @@ MAX_HELPER_DEPTH = 2
 class SwarmWorkerAgent(Protocol):
     """Minimal Agent interface required by SwarmSession for worker execution."""
 
-    model: Any
-
     @property
     def messages(self) -> list[Message]: ...
 
@@ -168,6 +166,7 @@ class SwarmSession:
         self._agents: dict[str, SwarmWorkerAgent] = {}
         self._cancel_events: dict[str, asyncio.Event] = {}
         self._leases: dict[str, WorkspaceLeaseInfo] = {}
+        self._pending_reload: set[str] = set()
         self._coordinator_waiting = False
         self._coordinator_wait_event: asyncio.Event | None = None
         self._coordinator_interrupted = False
@@ -459,7 +458,27 @@ class SwarmSession:
                 if cancel_ev.is_set() or record.state in ("killed", "stopped"):
                     break
 
-                park_since = max(seen_seq, record.last_post_seq, record.parked_since)
+                if member_name in self._pending_reload:
+                    self._pending_reload.discard(member_name)
+                    reloaded_history = sanitize_resumed_messages(
+                        self._store.load_member_messages(member_name)
+                    )
+                    agent = await _maybe_await(
+                        self._callbacks.create_worker_agent(
+                            record,
+                            system_prompt=build_worker_prompt(record, initial_brief),
+                            tools=tools,
+                            messages=reloaded_history,
+                        )
+                    )
+                    self._agents[member_name] = agent
+                    next_prompt = (
+                        f"System: Your model has been switched to {record.model}. "
+                        "Your full conversation history is preserved; resume any unfinished work."
+                    )
+                    continue
+
+                park_since = max(seen_seq, record.parked_since)
                 msgs = await self.wait_for_board(
                     member_name, since=park_since, mentions_only=True
                 )
@@ -593,22 +612,27 @@ class SwarmSession:
         self._save_state()
         await self._emit("swarm_member_update", rec.to_json())
 
-        abort_task: asyncio.Task[None] | None = None
+        local_cancel = asyncio.Event()
+        bridge_tasks: list[asyncio.Task[None]] = [
+            asyncio.create_task(self._bridge_event(cancel_ev, local_cancel))
+        ]
         if abort is not None:
-            abort_task = asyncio.create_task(self._bridge_abort(abort, cancel_ev))
+            bridge_tasks.append(
+                asyncio.create_task(self._bridge_abort(abort, local_cancel))
+            )
 
         try:
             msgs = await self._board.wait_for(
                 caller,
                 since=since,
                 mentions_only=mentions_only,
-                cancel_event=cancel_ev,
+                cancel_event=local_cancel,
             )
         finally:
-            if abort_task is not None:
-                abort_task.cancel()
+            for task in bridge_tasks:
+                task.cancel()
                 with suppress(asyncio.CancelledError):
-                    await abort_task
+                    await task
 
         if rec.state == "waiting" and not cancel_ev.is_set():
             rec.state = "working"
@@ -656,6 +680,12 @@ class SwarmSession:
         if self._coordinator_interrupted and not msgs:
             return self._board.read(since=since, limit=100)
         return msgs
+
+    async def _bridge_event(
+        self, source: asyncio.Event, target: asyncio.Event
+    ) -> None:
+        await source.wait()
+        target.set()
 
     async def _bridge_abort(
         self, abort: AbortToken, cancel_ev: asyncio.Event
@@ -750,8 +780,7 @@ class SwarmSession:
             await self._emit("swarm_member_update", rec.to_json())
 
             if target == caller:
-                if target in self._agents:
-                    self._agents[target].model = resolved
+                self._pending_reload.add(target)
                 switched.append(target)
                 continue
 
@@ -818,11 +847,16 @@ class SwarmSession:
             return f"Member {name!r} is already killed."
 
         lease = await self._lease_for(rec)
-        # Dirty worktree guard runs BEFORE terminating the member so work is never lost.
-        cleanup_summary = await self._workspace_manager.cleanup(lease, force=force)
-        self._leases.pop(name, None)
+        # Two-phase kill: check dirty state before stopping; stop worker before deleting worktree.
+        if not force and rec.workspace in ("share", "branch") and rec.worktree_path:
+            is_dirty, *_ = await self._workspace_manager.inspect_dirty(lease)
+            if is_dirty:
+                await self._workspace_manager.cleanup(lease, force=False)
 
         await self._stop_worker_task(name, new_state="killed")
+        cleanup_summary = await self._workspace_manager.cleanup(lease, force=True)
+        self._leases.pop(name, None)
+
         await self._emit("swarm_member_update", rec.to_json())
         await self.post(
             caller,

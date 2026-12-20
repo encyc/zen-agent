@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from zenagent.events import AbortToken
 from zenagent.swarm.board import BoardStore
 from zenagent.swarm.prompts import build_coordinator_prompt, build_worker_prompt
 from zenagent.swarm.runtime import SwarmSession
@@ -623,5 +624,159 @@ async def test_restart_normalizes_active_members_to_stopped_and_close_locks_swar
         assert reloaded.snapshot().status == "closed"
         with pytest.raises(RuntimeError, match="closed"):
             await reloaded.add_members("coordinator", name="beta", brief="Too late")
+    finally:
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_worker_receives_mention_posted_before_its_own_post_during_turn(
+    tmp_path: Path,
+) -> None:
+    """Critical #1 regression: @worker posted mid-turn before worker's own post must not be skipped."""
+    in_turn = asyncio.Event()
+    proceed = asyncio.Event()
+    session_holder: list[SwarmSession] = []
+
+    async def worker_prompt(agent: FakeWorkerAgent, _text: str) -> None:
+        if len(agent.prompts_received) == 1:
+            in_turn.set()
+            await proceed.wait()
+            # Worker posts its own status (seq=3) AFTER coordinator posted @worker (seq=2).
+            await session_holder[0].post("worker", "Finished step 1")
+
+    cb = FakeCallbacks(on_prompt=worker_prompt)
+    session, _ = _make_session(tmp_path, cb)
+    session_holder.append(session)
+    try:
+        await session.add_members("coordinator", name="worker", brief="Start step 1")
+        await in_turn.wait()
+
+        # Coordinator posts @worker at seq=2 while worker is still running turn 1.
+        missed = await session.post("coordinator", "@worker also handle edge case X")
+        assert missed.seq == 2
+
+        proceed.set()
+        # Worker finishes turn 1 (posting seq=3) and MUST immediately wake for seq=2.
+        await _wait_until(
+            lambda: len(cb.created_agents["worker"][0].prompts_received) >= 2
+            and {m.name: m for m in session.status_records()}["worker"].state == "waiting"
+        )
+        second_prompt = cb.created_agents["worker"][0].prompts_received[1]
+        assert "also handle edge case X" in second_prompt
+    finally:
+        proceed.set()
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_worker_self_model_switch_rebuilds_agent_instead_of_mutating_model_attr(
+    tmp_path: Path,
+) -> None:
+    """Critical #2 regression: self-switching model must rebuild agent via create_worker_agent."""
+    session_holder: list[SwarmSession] = []
+
+    async def self_switching_prompt(agent: FakeWorkerAgent, _text: str) -> None:
+        if agent.model == "openai/gpt-5":
+            await session_holder[0].switch_model(
+                "solo", name=None, model="anthropic/claude-sonnet-4"
+            )
+            # Original agent's .model attribute must NOT be mutated in-place.
+            assert agent.model == "openai/gpt-5"
+
+    cb = FakeCallbacks(on_prompt=self_switching_prompt)
+    session, _ = _make_session(tmp_path, cb)
+    session_holder.append(session)
+    try:
+        await session.add_members("coordinator", name="solo", brief="Work then upgrade")
+        await _wait_until(
+            lambda: len(cb.created_agents.get("solo", [])) == 2
+            and {m.name: m for m in session.status_records()}["solo"].state == "waiting"
+        )
+        first_agent, second_agent = cb.created_agents["solo"]
+        assert first_agent.model == "openai/gpt-5"
+        assert second_agent.model == "anthropic/claude-sonnet-4"
+        assert len(second_agent.messages) >= 4
+        assert any("switched" in p.lower() for p in second_agent.prompts_received)
+    finally:
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_kill_member_stops_worker_before_deleting_worktree(
+    tmp_path: Path,
+) -> None:
+    """Important #3 regression: kill_member stops worker task before calling workspace cleanup."""
+    order: list[str] = []
+    started = asyncio.Event()
+    gate = asyncio.Event()
+
+    class TrackingWorkspaceManager(SwarmWorkspaceManager):
+        async def cleanup(self, lease: Any, *, force: bool = False) -> str:
+            order.append(f"cleanup:force={force}")
+            return "cleaned"
+
+    async def slow_prompt(agent: FakeWorkerAgent, _text: str) -> None:
+        started.set()
+        try:
+            await gate.wait()
+        except asyncio.CancelledError:
+            order.append("worker_cancelled")
+            raise
+
+    cb = FakeCallbacks(on_prompt=slow_prompt)
+    root = tmp_path / "swarm_data"
+    store = SwarmStore(root)
+    board = BoardStore(store.board_path)
+    session = SwarmSession(
+        swarm_id="swarm-kill-order",
+        base_dir=tmp_path,
+        store=store,
+        board=board,
+        workspace_manager=TrackingWorkspaceManager(),
+        callbacks=cb,
+    )
+    try:
+        await session.add_members("coordinator", name="runner", brief="Run forever")
+        await started.wait()
+        await session.kill_member("coordinator", name="runner", force=True)
+        assert order[0] == "worker_cancelled"
+        assert order[1] == "cleanup:force=True"
+    finally:
+        gate.set()
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_wait_for_board_single_turn_abort_does_not_poison_member_cancel_event(
+    tmp_path: Path,
+) -> None:
+    """Minor #4 regression: aborting one swarm_wait must not poison subsequent waits."""
+    session, _ = _make_session(tmp_path)
+    try:
+        await session.add_members("coordinator", name="w", brief="Init")
+        await _wait_until(
+            lambda: {m.name: m for m in session.status_records()}["w"].state == "waiting"
+        )
+        head = session.board.head_seq()
+
+        # Abort one wait_for_board call.
+        token = AbortToken()
+        wait_task = asyncio.create_task(
+            session.wait_for_board("w", since=head, mentions_only=True, abort=token)
+        )
+        await asyncio.sleep(0.03)
+        token.abort()
+        res1 = await asyncio.wait_for(wait_task, timeout=0.5)
+        assert res1 == []
+
+        # A subsequent wait_for_board without abort must still block and wake on @w.
+        wait_task2 = asyncio.create_task(
+            session.wait_for_board("w", since=head, mentions_only=True)
+        )
+        await asyncio.sleep(0.03)
+        assert not wait_task2.done()
+        posted = await session.post("coordinator", "@w still alive")
+        res2 = await asyncio.wait_for(wait_task2, timeout=0.5)
+        assert any(m.seq == posted.seq for m in res2)
     finally:
         await session.shutdown()
