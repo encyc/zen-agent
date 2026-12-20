@@ -20,17 +20,25 @@ from zenagent.swarm.types import (
     parse_mentions,
     validate_member_name,
 )
+from zenagent.swarm.workspace import (
+    DirtyWorkspaceError,
+    SwarmWorkspaceManager,
+    WorkspaceLeaseInfo,
+)
 
 __all__ = [
     "SWARMS_DIRNAME",
     "BoardMessage",
     "BoardStore",
+    "DirtyWorkspaceError",
     "MemberRecord",
     "MemberState",
     "SwarmSnapshot",
     "SwarmState",
     "SwarmStatus",
     "SwarmStore",
+    "SwarmWorkspaceManager",
+    "WorkspaceLeaseInfo",
     "WorkspaceMode",
     "parse_mentions",
     "swarm_dir",
