@@ -1040,16 +1040,16 @@ button.skillChip:hover {
 .msgOpenHint {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ds-space-4);
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--ds-font-11);
   color: var(--dsw-alias-label-caption);
 }
 
 .msgHeadBtn {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--ds-space-6);
   width: 100%;
   padding: 0;
   border: 0;
@@ -1064,9 +1064,9 @@ button.skillChip:hover {
 }
 
 .msgStatusTag {
-  font-size: 10.5px;
-  padding: 1px 6px;
-  border-radius: 999px;
+  font-size: var(--ds-font-11);
+  padding: var(--ds-space-2) var(--ds-space-6);
+  border-radius: var(--ds-radius-full);
   background: var(--ds-surface-2);
   color: var(--dsw-alias-label-secondary);
 }
@@ -1093,12 +1093,12 @@ button.skillChip:hover {
 .delegationCardBtn {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-8);
   flex-wrap: wrap;
   width: 100%;
-  padding: 7px 10px;
+  padding: var(--ds-space-6) var(--ds-space-10);
   border: 1px solid var(--ds-hairline);
-  border-radius: 8px;
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-canvas);
   color: inherit;
   text-align: left;
@@ -1107,122 +1107,6 @@ button.skillChip:hover {
 
 .delegationCardBtn:hover {
   border-color: var(--ds-accent);
-}
-
-.transcriptBannerRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.transcriptHead {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-
-.transcriptErrorBox {
-  margin: 4px 0 0;
-  padding: 6px 8px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  word-break: break-word;
-  background: color-mix(in oklab, var(--dsw-alias-state-error-primary) 10%, transparent);
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.transcriptMetaText {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--dsw-alias-label-caption);
-}
-
-.transcriptDivider {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  color: var(--dsw-alias-label-caption);
-  border-top: 1px solid var(--ds-hairline);
-  padding-top: 6px;
-}
-
-.transcriptNotice {
-  font-size: 11.5px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--ds-surface-2);
-  color: var(--dsw-alias-label-secondary);
-}
-
-.transcriptNotice[data-tone='error'] {
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.transcriptToolItem {
-  border: 1px solid var(--ds-hairline);
-  border-radius: 7px;
-  background: var(--ds-surface-canvas);
-  overflow: hidden;
-}
-
-.transcriptToolHead {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  text-align: left;
-}
-
-.transcriptToolHead:hover {
-  background: var(--ds-surface-2);
-}
-
-.transcriptToolName {
-  font-weight: 500;
-}
-
-.transcriptToolSummary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--dsw-alias-label-caption);
-}
-
-.transcriptToolBody {
-  border-top: 1px solid var(--ds-hairline);
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.transcriptToolPre {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.4;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 220px;
-  overflow: auto;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.transcriptToolPre[data-error='true'] {
-  color: var(--dsw-alias-state-error-primary);
 }
 
 .drawerStack {
