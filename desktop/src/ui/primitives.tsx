@@ -49,7 +49,8 @@ export function Button({
 }
 
 /** dsh-style tooltip: a delayed native-title fallback is not acceptable for
- * the composer, so this renders a real CSS tooltip on hover/focus. */
+ * the composer, so this renders a real CSS tooltip on hover, or on a focus
+ * the keyboard placed — not on the focus a click leaves behind. */
 export function Tooltip({
   label,
   children,

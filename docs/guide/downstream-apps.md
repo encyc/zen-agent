@@ -266,17 +266,17 @@ createRoot(document.getElementById('root')!).render(<ZenShellApp config={config}
 
 左侧是两列，不是一个侧栏：
 
-- **图标列**（`desktop/src/ui/Rail.tsx`）钉在窗口左缘，宽 48：会话、自动化、Bot 三个目的地，底部是通知与设置。⌘B 折叠的是它右边的面板，图标列始终保留，所以任何状态下每个目的地都只差一次点击。
-- **面板**（`desktop/src/ui/Sidebar.tsx`）默认宽 280（可在 240–520 之间拖动）：标题行「会话」与新建键（⌘N）、过滤框、会话列表、运行状态与主题键。
+- **图标列**（`desktop/src/ui/Rail.tsx`）钉在窗口左缘，宽 48：会话、自动化、Bot 三个目的地，底部从上到下是通知、外观切换（浅色 → 深色 → 跟随系统）与设置。⌘B 折叠的是它右边的面板，图标列始终保留，所以任何状态下每个目的地都只差一次点击。
+- **面板**（`desktop/src/ui/Sidebar.tsx`）默认宽 280（可在 240–520 之间拖动），显示图标列所选目的地的列表：会话是会话列表（标题行「会话」与新建键、过滤框），自动化是按紧急程度分组的任务列表（标题行「自动化」与创建键），Bot 是待审批、协作大厅与团队成员（标题行「Bot」与新建键）。三个列表共用同一套标题行、过滤框和状态行；点击图标列上当前的目的地会展开折叠的面板。中间区域随面板的选择变化：自动化页默认是 24 小时时间轨、需要关注的任务及其失败缘由、通知与模板，选中任务后换成任务详情。
 
-`features` 决定图标列上有什么：`newChatButton` 管面板标题行的新建键（连同 ⌘N），`automationsNav` 管「自动化」目的地，`pluginsRail` 把「插件」钉到图标列（默认不钉——它是设置里的一个分区；`pluginsNav` 只管 Overview 启动器里的插件入口）。Bot 目的地目前始终显示。分离的会话窗口与右栏全屏不带图标列，也不带面板。
+`features` 决定图标列上有什么：`newChatButton` 管会话面板标题行的新建键（连同 ⌘N），`automationsNav` 管「自动化」目的地，`pluginsRail` 把「插件」钉到图标列（默认不钉——它是设置里的一个分区；`pluginsNav` 只管 Overview 启动器里的插件入口）。Bot 目的地目前始终显示。分离的会话窗口与右栏全屏不带图标列，也不带面板。
 
 | 槽位 / Hook | 作用 |
 |---|---|
 | `slots.startupGate` | 包裹就绪后的主视图；返回引导界面可拦截主界面挂载，返回 `children` 放行 |
 | `slots.topbarRight` | 注入顶部栏右侧（账号/余额/同步状态徽章） |
-| `slots.sidebarBody` | 替换面板的列表区，接收 `{ defaultBody }`（默认会话列表）；替换后不再显示默认过滤框 |
-| `slots.sidebarFooter` | 注入面板底部（默认的运行状态与主题键上方） |
+| `slots.sidebarBody` | 替换面板的列表区，接收 `{ defaultBody }`（默认会话列表）；替换后不再显示默认过滤框，且面板在每个视图都显示下游的列表——不再随图标列的目的地切换 |
+| `slots.sidebarFooter` | 注入面板底部（默认状态行的上方） |
 | `slots.rightbarTabs` | 注入右栏 Tab、Overview 入口与 `+` 启动器（支持覆盖同名内置 Tab） |
 | `slots.settingsSections` | 向设置页注入新分区与新分组（可覆盖同名内置设置项） |
 | `slots.chatInlineRenderer` | 在工具行或助手回复中渲染结构化表单/领域卡片 |

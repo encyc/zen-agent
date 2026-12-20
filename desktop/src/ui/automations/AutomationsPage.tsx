@@ -1,54 +1,37 @@
-/** The automations board. It is a timetable before it is a list: the 24-hour
- * rail answers "when", the groups answer "what needs me" in that order, and
- * every row carries one verb plus a menu. The page replaces the conversation,
- * so it brings its own way back and its own invitation when it is empty. */
+/** The Automations overview: the day's timetable, what the last rounds left
+ * behind, and the way into a new task. The list of tasks lives in the panel
+ * beside the rail — it is what picks the profile that replaces this page — so
+ * the center answers "when" (the 24-hour rail), names the tasks that need
+ * someone and why, carries a round's notices and refusals, and invites a
+ * template when nothing is scheduled yet. */
 
 import { useEffect, useMemo, useState } from 'react'
+import type { AutomationTaskView } from '../../rpc/types.ts'
 import {
-  filterCounts,
-  filterTasks,
+  failureNote,
   groupTasks,
   nextDueTask,
+  rowTime,
   scheduleRail,
-  schedulerActionsEnabled,
   tzLabel,
-  type Filter,
-  type TaskGroup,
 } from '../../state/automationsView.ts'
 import {
   taskStatus,
   useAutomationsStore,
 } from '../../state/automationsStore.ts'
+import type { TaskStatus } from '../../state/automationsStore.ts'
+import { useAutomationsSelection } from '../../state/automationsSelection.ts'
 import { useSettingsStore } from '../../state/stores'
 import { useAppStore } from '../../state/appStore.ts'
-import { showConversation } from '../../state/viewNav.ts'
 import { useT } from '../../i18n/locale'
 import { findKey, type MessageKey, type T } from '../../i18n/messages'
-import { ArrowLeftIcon, PlusIcon, RefreshIcon, SearchIcon, WarningIcon } from '../icons'
-import { TaskRow } from './TaskRow'
+import { WarningIcon } from '../icons'
 import { ScheduleRail } from './ScheduleRail'
 import { NoticeBar } from './NoticeBar'
 import { TaskDetailPage } from './TaskDetailPage'
 import { AUTOMATION_TEMPLATES } from './templates'
-import { useStuckHead } from './useStuckHead'
 import css from './AutomationsPage.module.css'
-
-const FILTERS: Array<{ key: Filter; label: MessageKey }> = [
-  { key: 'all', label: 'automations.all' },
-  { key: 'running', label: 'automations.filterRunning' },
-  { key: 'done', label: 'automations.filterDone' },
-  { key: 'failed', label: 'automations.filterFailed' },
-]
-
-/** One key per group, so the header cannot fall back to an empty string the
- * way a `.find()?.label ?? ''` can: the record is exhaustive by type. */
-const GROUP_LABELS: Record<TaskGroup, MessageKey> = {
-  live: 'automations.groupLive',
-  attention: 'automations.groupAttention',
-  upcoming: 'automations.groupUpcoming',
-  paused: 'automations.groupPaused',
-  finished: 'automations.groupFinished',
-}
+import rowCss from './TaskRow.module.css'
 
 /** A template names its copy by convention (`automations.template.<id>.<part>`
  * with the id camel-cased). The ids are data, so the key is assembled at
@@ -65,29 +48,71 @@ const renderCopy = (key: MessageKey | undefined, t: T, fallback: string): string
 
 const RAIL_SPAN = 86_400
 
+/** The list's「需要关注」group, said aloud: the panel's row is one line and
+ * keeps the reason for its tooltip, so the overview is where a failed round
+ * explains itself. Newest failure first, as the panel orders them; a row
+ * opens the profile, where the round can be run again. */
+function AttentionCard(props: {
+  tasks: AutomationTaskView[]
+  statusOf: (task: AutomationTaskView) => TaskStatus
+  now: number
+  locale: 'zh' | 'en'
+  onOpen(taskId: string): void
+}) {
+  const t = useT()
+  if (props.tasks.length === 0) return null
+  return (
+    <section className={css.attention} data-automations-attention>
+      <div className={css.attentionHead}>
+        <h2 className={css.attentionTitle}>{t('automations.groupAttention')}</h2>
+        <span className={css.attentionCount}>{props.tasks.length}</span>
+      </div>
+      {props.tasks.map((task) => {
+        const status = props.statusOf(task)
+        const time = rowTime(task, status, props.now, props.locale)
+        const failure = failureNote(task, status)
+        return (
+          <button
+            key={task.id}
+            type="button"
+            className={css.attentionRow}
+            data-attention-task={task.id}
+            onClick={() => props.onOpen(task.id)}
+          >
+            <span className={rowCss.mark} data-state={time.tone} aria-hidden />
+            <span className={css.attentionText}>
+              <span className={css.attentionName}>{task.title}</span>
+              {failure !== '' && <span className={css.attentionNote}>{failure}</span>}
+            </span>
+            <span className={css.attentionTime} data-tone={time.tone}>
+              {time.primary}
+              {time.secondary !== '' && ` · ${time.secondary}`}
+            </span>
+          </button>
+        )
+      })}
+    </section>
+  )
+}
+
 export function AutomationsPage() {
   const t = useT()
   const locale = useSettingsStore((state) => state.locale)
   const tasks = useAutomationsStore((state) => state.tasks)
   const schedulerActive = useAutomationsStore((state) => state.schedulerActive)
+  const requested = useAutomationsStore((state) => state.requested)
   const warnings = useAutomationsStore((state) => state.warnings)
   const error = useAutomationsStore((state) => state.error)
-  const requested = useAutomationsStore((state) => state.requested)
   const refresh = useAutomationsStore((state) => state.refresh)
-  const runNow = useAutomationsStore((state) => state.runNow)
-  const setEnabled = useAutomationsStore((state) => state.setEnabled)
-  const remove = useAutomationsStore((state) => state.remove)
-  const stop = useAutomationsStore((state) => state.stop)
   const clearError = useAutomationsStore((state) => state.clearError)
-  const [filter, setFilter] = useState<Filter>('all')
-  const [query, setQuery] = useState('')
+  const selection = useAutomationsSelection((state) => state.selection)
+  const openTask = useAutomationsSelection((state) => state.openTask)
+  const close = useAutomationsSelection((state) => state.close)
   const [now, setNow] = useState(() => Date.now() / 1000)
   const [keepAwake, setKeepAwake] = useState<boolean | null>(null)
-  const [detail, setDetail] = useState<string | 'new' | null>(null)
-  const [templateId, setTemplateId] = useState<string | undefined>(undefined)
-  const { stuck, onScroll } = useStuckHead()
 
-  // A 1s tick keeps the live row's clock honest without push traffic.
+  // A 1s tick keeps the rail's live marker and "next" honest without push
+  // traffic.
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now() / 1000), 1000)
     return () => clearInterval(timer)
@@ -98,6 +123,10 @@ export function AutomationsPage() {
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  // Leaving the destination closes what it had open, as the board's own
+  // choice closed when it unmounted.
+  useEffect(() => () => close(), [close])
 
   // The keep-awake preference lives server-side (`prefs` op), read once.
   useEffect(() => {
@@ -131,44 +160,23 @@ export function AutomationsPage() {
       .catch(() => setKeepAwake(!value)) // a lost write snaps back, visibly
   }
 
-  const backToChat = showConversation
-
-  const openRun = (taskId: string) => {
-    const task = tasks.find((candidate) => candidate.id === taskId)
-    const session = task?.current?.run?.session
-    if (task === undefined || session === undefined || session === '') return
-    void import('../../state/automationNav.ts').then((module) =>
-      module.openAutomationRun(task.project, session),
-    )
-  }
-
-  const openNew = (template?: string) => {
-    setTemplateId(template)
-    setDetail('new')
-  }
-
-  const counts = filterCounts(tasks, requested)
-  const statusOf = (task: (typeof tasks)[number]) => taskStatus(task, requested[task.id])
-  const visible = useMemo(
-    () => filterTasks(tasks, filter, query, requested),
-    [tasks, filter, query, requested],
-  )
-  const groups = useMemo(() => {
-    const statusOf = (task: (typeof tasks)[number]) => taskStatus(task, requested[task.id])
-    return groupTasks(visible, statusOf)
-  }, [visible, requested])
   const railEntries = useMemo(() => scheduleRail(tasks, now, RAIL_SPAN), [tasks, now])
   const next = useMemo(() => nextDueTask(tasks, now), [tasks, now])
+  // The same derivation and order the panel's list uses, so a task is never
+  // "needs attention" in one place and "upcoming" in the other.
+  const attention = useMemo(() => {
+    const statusOf = (task: AutomationTaskView) => taskStatus(task, requested[task.id])
+    return groupTasks(tasks, statusOf).find((group) => group.group === 'attention')?.tasks ?? []
+  }, [tasks, requested])
   const tz = tzLabel(-new Date().getTimezoneOffset())
 
-  if (detail !== null) {
+  if (selection !== null) {
     return (
       <TaskDetailPage
-        taskId={detail === 'new' ? null : detail}
-        templateId={templateId}
+        taskId={selection.kind === 'task' ? selection.taskId : null}
+        templateId={selection.kind === 'new' ? selection.templateId : undefined}
         onBack={() => {
-          setDetail(null)
-          setTemplateId(undefined)
+          close()
           void refresh()
         }}
       />
@@ -176,41 +184,8 @@ export function AutomationsPage() {
   }
 
   return (
-    <div className={css.page} data-automations-page onScroll={onScroll}>
+    <div className={css.page} data-automations-page>
       <div className={css.frame}>
-        <div className={css.stickyHead} data-stuck={stuck || undefined}>
-          <button type="button" className={css.backLink} data-back-to-chat onClick={backToChat}>
-            <ArrowLeftIcon size={13} />
-            {t('automations.backToChat')}
-          </button>
-
-          <header className={css.header}>
-            <div className={css.titleBlock}>
-              <h1 className={css.title}>{t('automations.title')}</h1>
-            </div>
-            <div className={css.headerActions}>
-              <button
-                type="button"
-                className={css.ghost}
-                data-automations-refresh
-                onClick={() => void refresh()}
-              >
-                <RefreshIcon size={13} />
-                {t('automations.refresh')}
-              </button>
-              <button
-                type="button"
-                className={css.primary}
-                data-automations-create
-                onClick={() => openNew()}
-              >
-                <PlusIcon size={13} />
-                {t('automations.create')}
-              </button>
-            </div>
-          </header>
-        </div>
-
         <p className={css.lede}>{t('automations.subtitle')}</p>
 
         {error !== null && (
@@ -242,7 +217,7 @@ export function AutomationsPage() {
                 module.openAutomationRun(task.project, session),
               )
             } else {
-              setDetail(taskId)
+              openTask(taskId)
             }
           }}
         />
@@ -265,7 +240,9 @@ export function AutomationsPage() {
                   type="button"
                   className={css.templateCard}
                   data-automation-template={template.id}
-                  onClick={() => openNew(template.id)}
+                  onClick={() =>
+                    useAutomationsSelection.getState().startCreate(template.id)
+                  }
                 >
                   <span className={css.templateTitle}>
                     {renderCopy(templateKey(template.id, 'title'), t, template.title[locale])}
@@ -280,106 +257,32 @@ export function AutomationsPage() {
               type="button"
               className={css.blankLink}
               data-automations-blank
-              onClick={() => openNew()}
+              onClick={() => useAutomationsSelection.getState().startCreate()}
             >
               {t('automations.blankTask')}
             </button>
           </section>
         ) : (
           <>
-            <ScheduleRail
-              entries={railEntries}
-              next={next}
-              now={now}
-              span={RAIL_SPAN}
-              locale={locale}
-              tz={tz}
-              onOpen={(taskId) => setDetail(taskId)}
-            />
-
-            <div className={css.toolbar}>
-              <div className={css.filters} role="group" aria-label={t('automations.filters')}>
-                {FILTERS.map((entry) => (
-                  <button
-                    key={entry.key}
-                    type="button"
-                    aria-pressed={filter === entry.key}
-                    className={filter === entry.key ? css.filterActive : css.filter}
-                    data-automation-filter={entry.key}
-                    onClick={() => setFilter(entry.key)}
-                  >
-                    {t(entry.label)}
-                    <span className={css.filterCount}>{counts[entry.key]}</span>
-                  </button>
-                ))}
-              </div>
-              <label className={css.search}>
-                <SearchIcon size={13} />
-                <input
-                  className={css.searchInput}
-                  data-automations-search
-                  type="search"
-                  aria-label={t('automations.search')}
-                  placeholder={t('automations.search')}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </label>
+            <div className={css.timetable}>
+              <ScheduleRail
+                entries={railEntries}
+                next={next}
+                now={now}
+                span={RAIL_SPAN}
+                locale={locale}
+                tz={tz}
+                onOpen={openTask}
+              />
             </div>
 
-            {visible.length === 0 ? (
-              <div className={css.nomatch} data-automations-nomatch>
-                <span>{t('automations.noMatch')}</span>
-                <button
-                  type="button"
-                  className={css.textButton}
-                  data-automations-clear-filters
-                  onClick={() => {
-                    setFilter('all')
-                    setQuery('')
-                  }}
-                >
-                  {t('automations.clearFilters')}
-                </button>
-              </div>
-            ) : (
-              <div className={filter === 'all' ? css.list : `${css.list} ${css.listFlat}`}>
-                {groups.map((group) => (
-                  <section
-                    key={group.group}
-                    className={css.group}
-                    data-task-group={group.group}
-                    aria-label={t(GROUP_LABELS[group.group])}
-                  >
-                    {filter === 'all' && (
-                      <header className={css.groupHead}>
-                        <span className={css.groupLabel}>
-                          {t(GROUP_LABELS[group.group])}
-                        </span>
-                        <span className={css.groupCount}>{group.tasks.length}</span>
-                        <span className={css.groupRule} aria-hidden />
-                      </header>
-                    )}
-                    {group.tasks.map((task) => (
-                      <TaskRow
-                        key={task.id}
-                        task={task}
-                        status={statusOf(task)}
-                        now={now}
-                        locale={locale}
-                        schedulerActive={schedulerActionsEnabled(schedulerActive)}
-                        onOpen={(taskId) => setDetail(taskId)}
-                        onRun={(taskId) => void runNow(taskId)}
-                        onView={(task) => openRun(task.id)}
-                        onStop={(taskId) => void stop(taskId)}
-                        onToggle={(taskId, enabled) => void setEnabled(taskId, enabled)}
-                        onDelete={(taskId) => void remove(taskId)}
-                      />
-                    ))}
-                  </section>
-                ))}
-              </div>
-            )}
+            <AttentionCard
+              tasks={attention}
+              statusOf={(task) => taskStatus(task, requested[task.id])}
+              now={now}
+              locale={locale}
+              onOpen={openTask}
+            />
 
             <section className={css.templates} data-automations-templates>
               <span className={css.templatesLabel}>{t('automations.templates')}</span>
@@ -390,7 +293,9 @@ export function AutomationsPage() {
                     type="button"
                     className={css.templateChip}
                     data-automation-template={template.id}
-                    onClick={() => openNew(template.id)}
+                    onClick={() =>
+                      useAutomationsSelection.getState().startCreate(template.id)
+                    }
                   >
                     {renderCopy(templateKey(template.id, 'title'), t, template.title[locale])}
                   </button>

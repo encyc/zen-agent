@@ -23,6 +23,42 @@ export function isBotRunning(bot: BotSummary | null | undefined): boolean {
   return bot.runtime_state === 'running' || bot.state === 'running'
 }
 
+export type BotRosterState = 'running' | 'waiting_approval' | 'error' | 'disabled' | 'idle'
+
+/** The one state a roster row shows. Waiting on a person outranks a running
+ * round — the approval is the thing only the user can move forward — and a
+ * disabled bot is disabled whatever its runtime last said. */
+export function botRosterState(
+  bot: BotSummary,
+  pendingBotIds: ReadonlySet<string>,
+): BotRosterState {
+  if (bot.enabled === false) return 'disabled'
+  if (pendingBotIds.has(bot.id)) return 'waiting_approval'
+  const raw = (bot.runtime_state ?? '').toLowerCase()
+  if (raw === 'waiting_approval') return 'waiting_approval'
+  if (raw === 'running' || raw === 'busy' || raw === 'thinking') return 'running'
+  if (raw === 'error' || raw === 'failed') return 'error'
+  return 'idle'
+}
+
+/** The clock of a bot's next scheduled round (HH:mm), or null when no enabled
+ * trigger of its own is due. The row shows this one time; the day's rail in
+ * the room has the rest. */
+export function nextRunLabel(botId: string, triggers: BotTriggerSummary[]): string | null {
+  let bestMs = Infinity
+  for (const tr of triggers) {
+    if (tr.bot_id !== botId || tr.enabled === false) continue
+    const ms = parseTriggerTimeMs(triggerNextRunRaw(tr))
+    if (ms !== null && ms < bestMs) {
+      bestMs = ms
+    }
+  }
+  if (!Number.isFinite(bestMs)) return null
+  const date = new Date(bestMs)
+  if (Number.isNaN(date.getTime())) return null
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
 /** Whether the engine is in read-only external bridge mode (`zen bot up`). */
 export function isExternalEngine(status: BotEngineStatus | null): boolean {
   if (!status) return false

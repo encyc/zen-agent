@@ -1,6 +1,7 @@
-/** The Bot Command Center page: three-column layout (top status bar, left
- * roster & attention rail, center Collaboration Room / Bot detail view, and
- * right inspector drawer slot wired by Task 7). */
+/** The Bot Command Center page: a status bar, then the Collaboration Room or
+ * a bot's detail, with the inspector drawer beside it. The roster that
+ * chooses between room and bot is the panel beside the rail (SidebarBots), so
+ * the page starts where that choice has been made. */
 
 import { useEffect } from 'react'
 import { useT, type MessageKey } from '../../i18n/locale.ts'
@@ -13,7 +14,6 @@ import { BotApprovalDrawer } from './BotApprovalDrawer.tsx'
 import { BotDetailView } from './BotDetailView.tsx'
 import { BotEditorDrawer } from './BotEditorDrawer.tsx'
 import { BotImportDrawer } from './BotImportDrawer.tsx'
-import { BotRoster } from './BotRoster.tsx'
 import { BotRoomView } from './BotRoomView.tsx'
 import { BotTopBar } from './BotTopBar.tsx'
 import { BotTranscriptDrawer } from './BotTranscriptDrawer.tsx'
@@ -85,17 +85,6 @@ export function BotPage(): JSX.Element {
       )}
 
       <div className={css.body} data-has-drawer={drawer !== null || undefined}>
-        <BotRoster
-          bots={bots}
-          tickets={tickets}
-          triggers={triggers}
-          selectedView={selectedView}
-          onSelectView={(view) => useBotStore.getState().selectView(view)}
-          onOpenTicket={(ticketId) =>
-            useBotStore.getState().openDrawer({ kind: 'approval', ticketId })
-          }
-        />
-
         <main className={css.center}>
           {selectedView === 'room' ? (
             <BotRoomView

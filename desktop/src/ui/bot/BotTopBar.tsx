@@ -1,10 +1,10 @@
 /** Top status bar for the Bot Command Center: engine pill, active bot count,
- * Feishu/DingTalk channel health dots with error tooltips, and primary actions. */
+ * Feishu/DingTalk channel health dots with error tooltips, and primary actions.
+ * It carries no way back: the rail's sessions key is that, in every view. */
 
 import { useT } from '../../i18n/locale.ts'
 import type { BotChannelHealth, BotEngineStatus, BotSummary } from '../../state/botStore.ts'
-import { showConversation } from '../../state/viewNav.ts'
-import { ArrowLeftIcon, FolderIcon, PlayIcon, PlusIcon, StopIcon } from '../icons.tsx'
+import { FolderIcon, PlayIcon, PlusIcon, StopIcon } from '../icons.tsx'
 import { channelTone, isExternalEngine } from './botViewHelpers.ts'
 import css from './BotPage.module.css'
 
@@ -107,15 +107,6 @@ export function BotTopBar({
   return (
     <header className={css.topBar}>
       <div className={css.topBarLeft}>
-        <button
-          type="button"
-          className={css.iconBtn}
-          onClick={() => showConversation()}
-          title={t('bot.back')}
-          aria-label={t('bot.back')}
-        >
-          <ArrowLeftIcon size={14} />
-        </button>
         <h1 className={css.topBarTitle}>{t('bot.topbar.title')}</h1>
 
         <span className={css.statusPill} data-tone={engineTone}>

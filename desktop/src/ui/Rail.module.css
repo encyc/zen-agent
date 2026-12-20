@@ -72,8 +72,9 @@ html[data-platform='darwin'] .brand {
   outline-offset: 2px;
 }
 
-/* Bell above the cog. The bottom padding, the gap and one tile add up to the
- * footer height, so the bell's top edge lines up with the panel's footer. */
+/* Bell, theme, cog. The bottom padding, the gap and one tile add up to the
+ * footer height, so the key above the cog starts where the panel's footer
+ * does. */
 .foot {
   display: flex;
   flex-direction: column;

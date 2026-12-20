@@ -1,8 +1,8 @@
-/** One row on the dispatch board. The row answers what it is, when it fires
- * next and how the last round ended; the title is a stretched link into the
- * profile, and the right-hand controls carry the round's verbs. Destructive
- * work asks inline (a menu cannot hold a two-step confirmation open), so
- * deleting never happens on a single mistaken click. */
+/** One task on the panel's list. The row answers what it is, when its next
+ * round is and how the last one ended; the title opens the profile, and the
+ * pointer brings out the round's one verb plus a menu. Destructive work asks
+ * inline — in the row itself, where a menu cannot hold a two-step
+ * confirmation open — so deleting never happens on a single mistaken click. */
 
 import { useEffect, useState } from 'react'
 import type { AutomationTaskView } from '../../rpc/types.ts'
@@ -15,15 +15,10 @@ import {
   statusTone,
 } from '../../state/automationsView.ts'
 import { useT } from '../../i18n/locale'
-import { StopIcon, TrashIcon } from '../icons'
+import { StopIcon, TrashIcon, WarningIcon } from '../icons'
 import { ActionMenu } from './ActionMenu'
-import css from './TaskRow.module.css'
-
-/** The last path segment, for the project column. */
-function projectName(path: string): string {
-  const parts = path.split(/[/\\]/).filter((part) => part !== '')
-  return parts[parts.length - 1] ?? path
-}
+import css from '../Sidebar.module.css'
+import rowCss from './TaskRow.module.css'
 
 export function TaskRow(props: {
   task: AutomationTaskView
@@ -31,9 +26,11 @@ export function TaskRow(props: {
   now: number
   locale: 'zh' | 'en'
   schedulerActive: boolean
+  /** The profile beside the list is this task's. */
+  current?: boolean
   onOpen(taskId: string): void
   onRun(taskId: string): void
-  onView(task: AutomationTaskView): void
+  onView(taskId: string): void
   onStop(taskId: string): void
   onToggle(taskId: string, enabled: boolean): void
   onDelete(taskId: string): void
@@ -54,102 +51,94 @@ export function TaskRow(props: {
     return () => clearTimeout(timer)
   }, [confirming])
 
+  // The row is one line; the instruction, the schedule and the last failure
+  // it left out are its tooltip.
+  const hint = [
+    task.prompt.replace(/\s+/g, ' ').trim(),
+    scheduleText(task.schedule, props.locale),
+    failure,
+  ]
+    .filter((part) => part !== '')
+    .join('\n')
+
   return (
     <article
       className={css.row}
+      data-verbs
       data-task-card={task.id}
       data-state={time.tone}
       data-tone={tone}
       data-live={live !== null || undefined}
       data-paused={paused || undefined}
+      data-current={props.current || undefined}
+      title={hint}
     >
-      <span className={css.mark} data-state={time.tone} aria-hidden />
-
-      <div className={css.body}>
-        <div className={css.titleLine}>
+      {confirming ? (
+        <div
+          className={rowCss.confirm}
+          data-card-confirm
+          role="group"
+          aria-label={t('automations.deletePrompt')}
+          aria-live="polite"
+        >
+          <span className={rowCss.confirmIcon}>
+            <WarningIcon size={13} />
+          </span>
+          <span className={rowCss.confirmText}>{t('automations.deletePrompt')}</span>
           <button
             type="button"
-            className={css.titleLink}
+            className={rowCss.danger}
+            data-card-delete
+            onClick={() => {
+              setConfirming(false)
+              props.onDelete(task.id)
+            }}
+          >
+            {t('automations.delete')}
+          </button>
+          <button
+            type="button"
+            className={rowCss.ghost}
+            data-card-cancel-delete
+            onClick={() => setConfirming(false)}
+          >
+            {t('automations.cancel')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            className={rowCss.open}
             data-card-open
             onClick={() => props.onOpen(task.id)}
           >
-            {task.title}
+            <span className={rowCss.mark} data-state={time.tone} aria-hidden />
+            <span className={css.rowTitle}>{task.title}</span>
+            {live !== null && (
+              <span className={rowCss.tag} data-tone={tone}>
+                {t(statusKey(props.status))}
+              </span>
+            )}
           </button>
-          {live !== null && (
-            <span className={css.tag} data-tone={tone}>
-              {t(statusKey(props.status))}
-            </span>
-          )}
-        </div>
-        <p className={css.prompt} title={task.prompt}>
-          {task.prompt.replace(/\s+/g, ' ').trim()}
-        </p>
-        <div className={css.meta}>
-          <span className={css.metaItem}>{scheduleText(task.schedule, props.locale)}</span>
-          <span className={css.metaItem}>
-            {task.permission === 'read-only' ? t('automations.readOnly') : t('automations.auto')}
+          <span className={css.rowTime} data-tone={time.tone}>
+            {time.primary}
           </span>
-          <span className={`${css.metaItem} ${css.metaProject}`} title={task.project}>
-            {projectName(task.project)}
-          </span>
-        </div>
-        {failure !== '' && (
-          <p className={css.failure} data-card-failure>
-            {failure}
-          </p>
-        )}
-      </div>
-
-      <div className={css.when} data-tone={time.tone}>
-        <span className={css.whenPrimary}>{time.primary}</span>
-        {time.secondary !== '' && <span className={css.whenSecondary}>{time.secondary}</span>}
-      </div>
-
-      <div className={css.actions}>
-        {confirming ? (
-          <div
-            className={css.confirm}
-            data-card-confirm
-            role="group"
-            aria-label={t('automations.deletePrompt')}
-            aria-live="polite"
-          >
-            <span className={css.confirmText}>{t('automations.deletePrompt')}</span>
-            <button
-              type="button"
-              className={css.dangerButton}
-              data-card-delete
-              onClick={() => {
-                setConfirming(false)
-                props.onDelete(task.id)
-              }}
-            >
-              {t('automations.delete')}
-            </button>
-            <button
-              type="button"
-              className={css.ghostButton}
-              data-card-cancel-delete
-              onClick={() => setConfirming(false)}
-            >
-              {t('automations.cancel')}
-            </button>
-          </div>
-        ) : (
-          <>
+          <div className={css.rowActions}>
             {live !== null ? (
               <button
                 type="button"
-                className={css.quickPrimary}
+                className={css.rowVerb}
+                data-live
                 data-card-view
-                onClick={() => props.onView(task)}
+                onClick={() => props.onView(task.id)}
               >
                 {t('automations.view')}
               </button>
             ) : (
               <button
                 type="button"
-                className={css.quick}
+                className={css.rowVerb}
                 data-card-run
                 disabled={!enabled}
                 title={enabled ? undefined : t('automations.schedulerInactive')}
@@ -160,6 +149,7 @@ export function TaskRow(props: {
             )}
             <ActionMenu
               label={t('automations.more')}
+              buttonClassName={css.rowMenuTrigger}
               triggerData={{ 'data-card-menu': task.id }}
               items={[
                 {
@@ -194,9 +184,9 @@ export function TaskRow(props: {
                 },
               ]}
             />
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </article>
   )
 }

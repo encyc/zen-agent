@@ -1,5 +1,6 @@
-/* Three-column Bot Command Center: Lumen / Linear paper-quiet aesthetic
- * built strictly from existing design tokens. */
+/* The Bot Command Center: Lumen / Linear paper-quiet aesthetic built strictly
+ * from existing design tokens. The roster that used to be this page's left
+ * column is the panel beside the rail (Sidebar.module.css). */
 
 .shell {
   display: flex;
@@ -185,7 +186,7 @@
   white-space: nowrap;
 }
 
-/* ---- Three-column body ---- */
+/* ---- body: the work, then the inspector drawer beside it ---- */
 
 .body {
   position: relative;
@@ -193,194 +194,6 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-}
-
-/* ---- Left roster rail ---- */
-
-.roster {
-  width: 232px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-10);
-  padding: var(--ds-space-12);
-  border-right: 1px solid var(--ds-hairline);
-  background: var(--ds-surface-raised);
-  overflow-y: auto;
-}
-
-.attentionBox {
-  border: 1px solid var(--dsw-alias-state-warn-primary);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-1);
-  overflow: hidden;
-}
-
-.attentionHead {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-6);
-  width: 100%;
-  padding: var(--ds-space-6) var(--ds-space-8);
-  border: none;
-  background: transparent;
-  color: var(--dsw-alias-state-warn-primary);
-  font-family: inherit;
-  font-size: var(--ds-font-12);
-  font-weight: 600;
-  cursor: pointer;
-  text-align: left;
-}
-
-.attentionTitle {
-  flex: 1;
-  min-width: 0;
-}
-
-.attentionChevron {
-  display: inline-flex;
-  opacity: 0.8;
-}
-
-.attentionList {
-  list-style: none;
-  margin: 0;
-  padding: 0 var(--ds-space-6) var(--ds-space-6);
-  display: grid;
-  gap: var(--ds-space-4);
-}
-
-.attentionItem {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-2);
-  width: 100%;
-  padding: var(--ds-space-6) var(--ds-space-8);
-  border: 1px solid var(--ds-hairline);
-  border-radius: var(--ds-radius-small);
-  background: var(--ds-surface-raised);
-  text-align: left;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.attentionItem:hover {
-  border-color: var(--dsw-alias-state-warn-primary);
-}
-
-.attentionTool {
-  font-size: var(--ds-font-12);
-  font-weight: 500;
-  color: var(--dsw-alias-label-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.attentionMeta {
-  font-size: var(--ds-font-11);
-  color: var(--dsw-alias-label-secondary);
-}
-
-.rosterNav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
-}
-
-.rosterSectionHead {
-  margin-top: var(--ds-space-10);
-  padding: var(--ds-space-2) var(--ds-space-8);
-  font-size: var(--ds-font-11);
-  font-weight: 600;
-  color: var(--dsw-alias-label-caption);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.rosterList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--ds-space-2);
-}
-
-.rosterItem,
-.rosterItemActive {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-8);
-  width: 100%;
-  padding: var(--ds-space-6) var(--ds-space-8);
-  border: 1px solid transparent;
-  border-radius: var(--ds-radius-control);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font-family: inherit;
-  font-size: var(--ds-font-13);
-  cursor: pointer;
-  text-align: left;
-}
-
-.rosterItem:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--ds-surface-1);
-}
-
-.rosterItemActive {
-  color: var(--dsw-alias-label-primary);
-  border-color: var(--ds-hairline);
-  background: var(--ds-surface-1);
-  font-weight: 500;
-}
-
-.rosterItemLabel,
-.rosterName {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rosterMeta {
-  font-size: var(--ds-font-11);
-  color: var(--dsw-alias-label-caption);
-  font-variant-numeric: tabular-nums;
-  flex: none;
-}
-
-.rosterEmpty {
-  margin: var(--ds-space-4) var(--ds-space-8);
-  font-size: var(--ds-font-12);
-  color: var(--dsw-alias-label-secondary);
-  line-height: var(--ds-leading-text);
-}
-
-.rosterDot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--ds-radius-full);
-  background: var(--dsw-alias-label-tertiary);
-  flex: none;
-}
-
-.rosterDot[data-state='running'] {
-  background: var(--dsw-alias-state-success-primary);
-  box-shadow: 0 0 0 3px var(--ds-tint-success);
-}
-
-.rosterDot[data-state='waiting_approval'] {
-  background: var(--dsw-alias-state-warn-primary);
-}
-
-.rosterDot[data-state='error'] {
-  background: var(--dsw-alias-state-error-primary);
-}
-
-.rosterDot[data-state='disabled'] {
-  opacity: 0.35;
 }
 
 /* ---- Center column ---- */

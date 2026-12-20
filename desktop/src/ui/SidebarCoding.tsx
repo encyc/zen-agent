@@ -655,7 +655,7 @@ function SessionRow(props: {
   const pendingTitle = props.pending > 0 ? t('session.pending', { count: props.pending }) : ''
   return (
     <div
-      className={css.sessionRow}
+      className={css.row}
       data-session-path={props.path}
       data-current={props.current || undefined}
       data-blocked={props.blocked || undefined}
@@ -679,7 +679,7 @@ function SessionRow(props: {
           <ForkIcon size={11} />
         </span>
       )}
-      <span className={css.sessionText}>
+      <span className={css.rowText}>
         {props.editing ? (
           <RenameInput
             value={props.title}
@@ -688,7 +688,7 @@ function SessionRow(props: {
             onCancel={props.onCancelRename}
           />
         ) : (
-          <span className={css.sessionTitle}>{props.title}</span>
+          <span className={css.rowTitle}>{props.title}</span>
         )}
         {props.showProject && props.project !== undefined && props.project !== '' && (
           <span className={css.sessionProject}>{props.project}</span>
@@ -708,7 +708,7 @@ function SessionRow(props: {
           {props.pending}
         </span>
       )}
-      {age !== '' && <span className={css.sessionTime} title={ageTitle}>{age}</span>}
+      {age !== '' && <span className={css.rowTime} title={ageTitle}>{age}</span>}
       <button
         type="button"
         className={css.rowMenuTrigger}

@@ -192,8 +192,12 @@
   transform: none;
 }
 
+/* The pointer names a key, and so does the keyboard. A focus that came from
+ * a click does not: the tip would stay pinned over what the click opened — a
+ * rail key's name over the first row of the list it just switched to — until
+ * the focus moved on. */
 .tooltipHost:hover .tooltip,
-.tooltipHost:focus-within .tooltip {
+.tooltipHost:has(:focus-visible) .tooltip {
   opacity: 1;
 }
 

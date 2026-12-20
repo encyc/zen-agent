@@ -1,9 +1,9 @@
 /** The destination rail: the narrow column at the left edge of the window.
  * It names the places the shell has — sessions, Automations, Bot — and keeps
- * the two keys that are there in every view (notifications, settings) at its
- * foot. It stays put when the panel folds, so every destination is one click
- * away in any state; the panel beside it is whatever the open destination
- * has to show. */
+ * the keys that are there in every view (notifications, the theme cycle,
+ * settings) at its foot. It stays put when the panel folds, so every
+ * destination is one click away in any state; the panel beside it is whatever
+ * the open destination has to show. */
 
 import type { ComponentType } from 'react'
 import { useSettingsStore } from '../state/stores'
@@ -19,8 +19,11 @@ import {
   ActivityIcon,
   BotIcon,
   ChatIcon,
+  MonitorIcon,
+  MoonIcon,
   PluginIcon,
   SettingsIcon,
+  SunIcon,
 } from './icons'
 import css from './Rail.module.css'
 
@@ -37,9 +40,26 @@ export function Rail() {
   const view = useSettingsStore((state) => state.view)
   const setView = useSettingsStore((state) => state.setView)
   const openSettings = useSettingsStore((state) => state.openSettings)
+  const theme = useSettingsStore((state) => state.theme)
+  const setTheme = useSettingsStore((state) => state.setTheme)
   const collapsed = useSettingsStore((state) => state.sidebarCollapsed)
   const setCollapsed = useSettingsStore((state) => state.setSidebarCollapsed)
   const items = railItems(features)
+
+  // One compact key that walks the three climates; the settings card owns the
+  // full switch. It sits on the rail, above the cog, because it is true in
+  // every destination — not one panel's to carry.
+  const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'auto' : 'light'
+  const themeLabel =
+    theme === 'light' ? t('theme.light') : theme === 'dark' ? t('theme.dark') : t('theme.auto')
+  const themeIcon =
+    theme === 'light' ? (
+      <SunIcon size={16} />
+    ) : theme === 'dark' ? (
+      <MoonIcon size={16} />
+    ) : (
+      <MonitorIcon size={16} />
+    )
 
   const open = (item: RailItem) => {
     if (item.id === 'plugins') {
@@ -48,10 +68,9 @@ export function Rail() {
       return
     }
     if (view === item.id) {
-      // Already there. For sessions the list is the destination, so a folded
-      // panel is the one thing left to open; the work surfaces keep the fold
-      // until their own lists move in beside them.
-      if (item.id === 'chat' && collapsed) setCollapsed(false)
+      // Already there. A destination's list is what the panel shows, so a
+      // folded panel is the one thing left to open.
+      if (collapsed) setCollapsed(false)
       return
     }
     captureChatState()
@@ -89,6 +108,17 @@ export function Rail() {
       </div>
       <div className={css.foot}>
         <Notifications />
+        <Tooltip label={`${t('menu.theme')}: ${themeLabel}`} side="right">
+          <button
+            type="button"
+            className={css.item}
+            data-rail-item="theme"
+            aria-label={`${t('menu.theme')}: ${themeLabel}`}
+            onClick={() => setTheme(nextTheme)}
+          >
+            {themeIcon}
+          </button>
+        </Tooltip>
         <Tooltip label={t('settings.title')} side="right">
           <button
             type="button"

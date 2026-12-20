@@ -15,8 +15,12 @@ desktop/
 │   └── ui/
 │       ├── AppFrame.tsx          left track + center + right, drag handles (dsh AppFrame)
 │       ├── columns.ts            column solve (RAIL_WIDTH/CENTER_MIN/SIDEBAR_*/RIGHTBAR_*)
-│       ├── Rail.tsx              destination rail: sessions · Automations · Bot, bell, settings
-│       ├── Sidebar.tsx           the panel beside it: head, filter, session list, footer
+│       ├── Rail.tsx              destination rail: sessions · Automations · Bot; bell, theme, settings
+│       ├── Sidebar.tsx           the panel beside it: the open destination's list + status
+│       ├── PanelParts.tsx        the head and filter every destination's panel is built from
+│       ├── SidebarCoding.tsx     sessions: pinned, projects on guide lines
+│       ├── SidebarAutomations.tsx  tasks by urgency; the row picks the profile beside it
+│       ├── SidebarBots.tsx       approvals, the room, the team; picks what the Bot page shows
 │       ├── chat/                 ChatView, user bubble, assistant markdown,
 │       │                         thinking row, tool card, notices, usage rows
 │       ├── composer/             InputBar capsule, slash menu, docks, menus
@@ -81,7 +85,7 @@ notes say "no update signature" must be downloaded manually.
 | `body[data-ds-dark-theme]` tokens | same attribute + same token names in `tokens.css` |
 | ApprovalPanel composer takeover | same pattern, decision = `allow`/`always`/`deny` |
 | Composer input machine (steer/follow-up/queue) | Enter steers while running, Ctrl/Cmd+Enter continues the same turn, Esc interrupts |
-| One sidebar column | A destination rail (sessions, Automations, Bot; bell and settings at its foot) with a panel beside it. ⌘B folds the panel and leaves the rail; ⌘N starts a session |
+| One sidebar column | A destination rail (sessions, Automations, Bot; bell, theme cycle and settings at its foot) with a panel beside it that shows the open destination's list — sessions, tasks by urgency, or the Bot roster. ⌘B folds the panel and leaves the rail; ⌘N starts a session |
 | OS notification surface | `tauri-plugin-notification` registered in `src-tauri/src/lib.rs` with the `notification:default` capability; the run-finished notice is scheduled only while the window is in the background |
 
 ## RPC surface used

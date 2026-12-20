@@ -82,7 +82,7 @@ export interface ShellFeaturesConfig {
 }
 ```
 
-> **2026-12-20 更新（图标列）**：侧栏拆成了「目的地图标列（`Rail.tsx`）+ 面板（`Sidebar.tsx`）」，上面三个开关的含义随之收窄，以 `desktop/src/shell/types.ts` 的注释为准：`newChatButton` 管面板标题行的新建键与 ⌘N；`automationsNav` 管图标列上的「自动化」目的地；`pluginsNav` 只管 Overview 启动器里的「插件」入口——插件不再默认出现在侧栏，新增 `pluginsRail?: boolean`（默认 `false`）把它钉到图标列。`slots.sidebarBody` / `slots.sidebarFooter` 落在面板上。
+> **2026-12-20 更新（图标列）**：侧栏拆成了「目的地图标列（`Rail.tsx`）+ 面板（`Sidebar.tsx`）」，上面三个开关的含义随之收窄，以 `desktop/src/shell/types.ts` 的注释为准：`newChatButton` 管面板标题行的新建键与 ⌘N；`automationsNav` 管图标列上的「自动化」目的地；`pluginsNav` 只管 Overview 启动器里的「插件」入口——插件不再默认出现在侧栏，新增 `pluginsRail?: boolean`（默认 `false`）把它钉到图标列。`slots.sidebarBody` / `slots.sidebarFooter` 落在面板上。同日稍后（目的地面板）：面板改为显示图标列所选目的地的列表——会话、自动化任务、Bot 成员——并提供 `slots.sidebarBody` 时例外：下游的列表在每个视图都占据这一列，不再随目的地切换。
 
 ```ts
 export interface ZenShellConfig {

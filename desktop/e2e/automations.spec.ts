@@ -1,9 +1,9 @@
-/** The automations surface end to end, over the scripted bridge: the board's
- * groups and rail, the row verbs, the profile, the run bar, push liveness,
- * the scheduler gate, and the way back to the conversation. */
+/** The automations surface end to end, over the scripted bridge: the panel's
+ * list and its row verbs, the overview's rail, the profile, the run bar, push
+ * liveness, the scheduler gate, and the rail's way back to the conversation. */
 
 import { expect, test, type Page } from '@playwright/test'
-import { boot, emitEvent, initialState } from './harness'
+import { boot, emitEvent, initialState, newSessionKey } from './harness'
 import type { BridgeState, AutomationTaskView } from '../src/dev/bridge'
 
 const REPO = '/mock/repo'
@@ -57,65 +57,143 @@ const idleState = (): BridgeState =>
     },
   })
 
-test('the sidebar row opens the board with its rail, groups and row', async ({ page }) => {
+test('the panel follows the rail: sessions, then tasks, then the Bot roster', async ({
+  page,
+}) => {
+  await boot(page, idleState())
+  const panel = page.locator('[data-shell-sidebar]')
+  await expect(panel).toHaveAttribute('data-sidebar-destination', 'chat')
+  await expect(page.locator('[data-session-path="/sessions/a.jsonl"]')).toBeVisible()
+
+  // Automations: the column is the task list. The sessions are one key away
+  // on the rail, not beside the tasks.
+  await openAutomations(page)
+  await expect(panel).toHaveAttribute('data-sidebar-destination', 'automations')
+  await expect(page.locator('[data-task-card="a_1"]')).toBeVisible()
+  await expect(page.locator('[data-session-path]')).toHaveCount(0)
+  await expect(panel.getByRole('heading', { name: '自动化' })).toBeVisible()
+
+  // Bot: the column names the room and the team.
+  await page.locator('[data-rail-item="bot"]').click()
+  await expect(panel).toHaveAttribute('data-sidebar-destination', 'bot')
+  await expect(page.locator('[data-bot-room]')).toBeVisible()
+  await expect(page.locator('[data-task-card]')).toHaveCount(0)
+  await expect(page.locator('[data-session-path]')).toHaveCount(0)
+
+  // Back to sessions: the same column, the sessions' list again.
+  await page.locator('[data-rail-item="chat"]').click()
+  await expect(panel).toHaveAttribute('data-sidebar-destination', 'chat')
+  await expect(page.locator('[data-session-path="/sessions/a.jsonl"]')).toBeVisible()
+})
+
+test('the rail key opens Automations with its list in the panel and the rail in the center', async ({
+  page,
+}) => {
   await boot(page, idleState())
   await openAutomations(page)
+  await expect(page.locator('[data-shell-sidebar]')).toContainText('自动化')
   await expect(page.locator('[data-task-card="a_1"]')).toBeVisible()
   await expect(page.locator('[data-task-card="a_1"]')).toContainText('日报')
   await expect(page.locator('[data-automations-rail]')).toBeVisible()
   await expect(page.locator('[data-rail-chip="a_1"]')).toBeVisible()
   await expect(page.locator('[data-task-group="upcoming"]')).toBeVisible()
-  await expect(page.locator('[data-automation-filter="all"]')).toContainText('1')
+  // Nothing ended badly, so the overview has nothing to flag.
+  await expect(page.locator('[data-automations-attention]')).toHaveCount(0)
 })
 
-test('a sidebar session returns to the conversation from the board', async ({ page }) => {
+test('the sessions key returns to the conversation from the overview', async ({ page }) => {
   await boot(page, idleState())
   await openAutomations(page)
-  await page.locator('[data-session-path="/sessions/b.jsonl"]').click()
+  await page.locator('[data-rail-item="chat"]').click()
   await expect(page.locator('[data-automations-page]')).toHaveCount(0)
   await expect(page.locator('[data-topbar-title]')).toBeVisible()
   await expect(page.locator('[data-detail-status], [data-automations-detail-page]')).toHaveCount(0)
 })
 
-test('a sidebar session returns to the conversation from a task profile', async ({ page }) => {
+test('the sessions key returns to the conversation from a task profile', async ({ page }) => {
   await boot(page, idleState())
   await openAutomations(page)
   await page.locator('[data-task-card="a_1"] [data-card-open]').click()
   await expect(page.locator('[data-automations-detail-page]')).toBeVisible()
-  await page.locator('[data-session-path="/sessions/b.jsonl"]').click()
+  await page.locator('[data-rail-item="chat"]').click()
   await expect(page.locator('[data-automations-detail-page]')).toHaveCount(0)
   await expect(page.locator('[data-topbar-title]')).toBeVisible()
 })
 
-test('clicking the session already on screen also returns to the conversation', async ({ page }) => {
+test('the sessions key returns to the conversation on the session that was on screen', async ({
+  page,
+}) => {
   await boot(page, idleState())
   await openAutomations(page)
-  await page.locator('[data-session-path="/sessions/a.jsonl"]').click()
+  await page.locator('[data-rail-item="chat"]').click()
+  await expect(page.locator('[data-automations-page]')).toHaveCount(0)
+  await expect(page.locator('[data-topbar-title]')).toBeVisible()
+  await expect(page.locator('[data-session-path="/sessions/a.jsonl"]')).toHaveAttribute(
+    'data-current',
+    /.*/,
+  )
+})
+
+test('⌘N starts a new conversation from the Automations panel', async ({ page }) => {
+  await boot(page, idleState())
+  await openAutomations(page)
+  await page.keyboard.press(newSessionKey)
   await expect(page.locator('[data-automations-page]')).toHaveCount(0)
   await expect(page.locator('[data-topbar-title]')).toBeVisible()
 })
 
-test('starting a new conversation from the board returns to chat', async ({ page }) => {
-  await boot(page, idleState())
-  await openAutomations(page)
-  await page.locator('[data-sidebar-new]').click()
-  await expect(page.locator('[data-automations-page]')).toHaveCount(0)
-  await expect(page.locator('[data-topbar-title]')).toBeVisible()
-})
-
-test('the board keeps its title, exit and verbs pinned while scrolling', async ({ page }) => {
+test('the panel keeps its title and create key in place on a short window', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 380 })
   await boot(page, idleState())
   await openAutomations(page)
-  const board = page.locator('[data-automations-page]')
-  await board.evaluate((el) => {
-    el.scrollTop = 260
-    el.dispatchEvent(new Event('scroll'))
-  })
-  await expect(page.locator('[data-stuck="true"]')).toBeVisible()
-  await expect(page.locator('[data-back-to-chat]')).toBeInViewport()
-  await expect(board.getByRole('heading', { name: '自动化' })).toBeInViewport()
+  const panel = page.locator('[data-shell-sidebar]')
+  await expect(panel.getByRole('heading', { name: '自动化' })).toBeInViewport()
   await expect(page.locator('[data-automations-create]')).toBeInViewport()
+  await expect(page.locator('[data-task-card="a_1"]')).toBeInViewport()
+})
+
+test('the active destination’s rail key unfolds a folded panel onto its list', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('zen.sidebar.collapsed', JSON.stringify(true))
+  })
+  await boot(page, idleState())
+  await page.locator('[data-rail-item="automations"]').click()
+  await expect(page.locator('[data-automations-page]')).toBeVisible()
+  // The destination opened onto a fold: the list is mounted, out of view.
+  await expect(page.locator('[data-rail-nav]')).toBeVisible()
+  await expect(page.locator('[data-task-card="a_1"]')).not.toBeInViewport()
+
+  // Already the open destination: the one thing left for its key to do is
+  // bring the list back.
+  await page.locator('[data-rail-item="automations"]').click()
+  await expect(page.locator('[data-task-card="a_1"]')).toBeInViewport()
+})
+
+test('the create key opens the create form in the center, and its way back is the overview', async ({
+  page,
+}) => {
+  await boot(page, idleState())
+  await openAutomations(page)
+  await page.locator('[data-automations-create]').click()
+  await expect(page.locator('[data-automations-detail-page]')).toHaveAttribute(
+    'data-mode',
+    'create',
+  )
+  // The list stays beside the form it will join.
+  await expect(page.locator('[data-task-card="a_1"]')).toBeVisible()
+  await page.locator('[data-detail-back]').click()
+  await expect(page.locator('[data-automations-page]')).toBeVisible()
+})
+
+test('a picked task keeps its row marked while its profile is open', async ({ page }) => {
+  await boot(page, idleState())
+  await openAutomations(page)
+  const row = page.locator('[data-task-card="a_1"]')
+  await expect(row).not.toHaveAttribute('data-current', /.*/)
+  await row.locator('[data-card-open]').click()
+  await expect(row).toHaveAttribute('data-current', /.*/)
+  await page.locator('[data-detail-back]').click()
+  await expect(row).not.toHaveAttribute('data-current', /.*/)
 })
 
 test('the task profile keeps its title, exit and save pinned while scrolling', async ({ page }) => {
@@ -143,26 +221,11 @@ test('a rail chip opens its task profile', async ({ page }) => {
   await expect(page.locator('[data-field="title"]')).toHaveValue('日报')
 })
 
-test('the board keeps its own way back to the conversation', async ({ page }) => {
-  await boot(page, idleState())
-  await openAutomations(page)
-  await page.locator('[data-back-to-chat]').click()
-  await expect(page.locator('[data-automations-page]')).toHaveCount(0)
-  await expect(page.locator('[data-topbar-title]')).toBeVisible()
-})
-
-test('filters, search and the row verbs answer at once', async ({ page }) => {
+test('search and the row verbs answer at once', async ({ page }) => {
   await boot(page, idleState())
   await openAutomations(page)
 
-  // Filters answer synchronously and carry their counts.
-  await page.locator('[data-automation-filter="running"]').click()
-  await expect(page.locator('[data-task-card]')).toHaveCount(0) // nothing running yet
-  await expect(page.locator('[data-automations-nomatch]')).toBeVisible()
-  await page.locator('[data-automation-filter="all"]').click()
-  await expect(page.locator('[data-task-card="a_1"]')).toBeVisible()
-
-  // Search.
+  // The field narrows the list in place, and its own key is the way back.
   await page.locator('[data-automations-search]').fill('不匹配')
   await expect(page.locator('[data-automations-nomatch]')).toBeVisible()
   await page.locator('[data-automations-clear-filters]').click()
@@ -198,7 +261,7 @@ test('filters, search and the row verbs answer at once', async ({ page }) => {
   await expect(awake).not.toBeChecked()
 })
 
-test('a refused action shows its reason on the board', async ({ page }) => {
+test('a refused action shows its reason on the overview', async ({ page }) => {
   await boot(
     page,
     initialState({
@@ -240,7 +303,7 @@ test('the profile saves and an invalid schedule is shown inline', async ({ page 
   await page.locator('[data-field="schedule-kind"] button', { hasText: '每天' }).first().click()
   const atInput = page.locator('input[aria-label="时间"]')
   await atInput.fill('09:00')
-  // A complete schedule previews valid; the save lands and returns to the board.
+  // A complete schedule previews valid; the save lands and returns to the overview.
   await page.locator('[data-detail-save]').click()
   await expect(page.locator('[data-automations-page]')).toBeVisible()
 
@@ -253,7 +316,7 @@ test('the profile saves and an invalid schedule is shown inline', async ({ page 
   await expect(page.locator('[data-detail-save]')).toBeDisabled()
 })
 
-test('viewing a live run from the board opens its session through project switch', async ({ page }) => {
+test('viewing a live run from the list opens its session through project switch', async ({ page }) => {
   page.on('pageerror', (error) => console.log('PAGEERROR', error.message))
   page.on('console', (message) => {
     if (message.type() === 'error') console.log('CONSOLE', message.text())
@@ -277,7 +340,7 @@ test('viewing a live run from the board opens its session through project switch
     .toBeTruthy()
   expect(switchCall?.root).toBe(REPO)
   expect(switchCall?.resume).toBe(`${REPO}/.zen/run-3.jsonl`)
-  // The board gives the center column back to the conversation.
+  // The overview gives the center column back to the conversation.
   await expect(page.locator('[data-automations-page]')).toHaveCount(0)
 })
 
@@ -289,7 +352,7 @@ test('the run bar replaces the composer until the run finishes', async ({ page }
   ]
   state.title = 'repo'
   await boot(page, state)
-  // Open the run's session through the board's view action.
+  // Open the run's session through the row's view action.
   await openAutomations(page)
   await page.locator('[data-task-card="a_1"] [data-card-view]').click()
   // The switch chain is async: wait for the run session to be on screen.
@@ -353,7 +416,22 @@ test('the profile menu pauses, duplicates and deletes with a confirmation', asyn
   await expect(page.locator('[data-task-card="a_1"]')).toHaveCount(0)
 })
 
-test('automation sessions are absent from the sidebar', async ({ page }) => {
+test('deleting the task whose profile is open returns the center to the overview', async ({
+  page,
+}) => {
+  await boot(page, idleState())
+  await openAutomations(page)
+  await page.locator('[data-task-card="a_1"] [data-card-open]').click()
+  await expect(page.locator('[data-automations-detail-page]')).toBeVisible()
+  // The row is still in the panel, beside its own profile.
+  await openRowMenu(page, 'a_1')
+  await page.locator('[data-menu-item="delete"]').click()
+  await page.locator('[data-task-card="a_1"] [data-card-delete]').click()
+  await expect(page.locator('[data-automations-page]')).toBeVisible()
+  await expect(page.locator('[data-automations-detail-page]')).toHaveCount(0)
+})
+
+test('automation sessions are absent from the panel', async ({ page }) => {
   const state = idleState()
   await boot(page, state)
   const sessions = (await page.evaluate(() =>
@@ -362,8 +440,10 @@ test('automation sessions are absent from the sidebar', async ({ page }) => {
     ),
   )) as Array<Record<string, unknown>>
   expect(sessions.length).toBeGreaterThanOrEqual(0) // list served by the mock
-  // The run session (origin automation) never shows in the sidebar list.
+  // The run session (origin automation) never shows in the session list.
   await openAutomations(page)
+  await expect(page.locator('[data-shell-sidebar]')).not.toContainText('run-3')
+  await page.locator('[data-rail-item="chat"]').click()
   await expect(page.locator('[data-shell-sidebar]')).not.toContainText('run-3')
 })
 
@@ -396,6 +476,8 @@ test('an inactive scheduler disables run and stop and says why', async ({ page }
   await openAutomations(page)
   await expect(page.locator('[data-scheduler-inactive]')).toBeVisible()
   await expect(page.locator('[data-task-card="a_1"] [data-card-run]')).toBeDisabled()
+  // The panel's status line carries the same fact, where the verbs are.
+  await expect(page.locator('[data-sidebar-footer]')).toContainText('调度器不在此窗口')
   await openRowMenu(page, 'a_1')
   await expect(page.locator('[data-menu-item="pause"]')).toBeDisabled()
 })
@@ -422,7 +504,7 @@ test('a task deleted elsewhere leaves an honest missing state, not a create form
   await expect(page.locator('[data-automations-empty]')).toBeVisible()
 })
 
-test('the empty board invites a template instead of a blank page', async ({ page }) => {
+test('the empty overview invites a template instead of a blank page', async ({ page }) => {
   await boot(
     page,
     initialState({ title: 'repo', automations: { tasks: [], schedulerActive: true } }),
@@ -431,4 +513,71 @@ test('the empty board invites a template instead of a blank page', async ({ page
   await expect(page.locator('[data-automations-empty]')).toBeVisible()
   await expect(page.locator('[data-automation-template="standup"]')).toBeVisible()
   await expect(page.locator('[data-automations-rail]')).toHaveCount(0)
+  // The panel says the same thing in one line, and still offers the way in.
+  await expect(page.locator('[data-automations-list-empty]')).toBeVisible()
+  await expect(page.locator('[data-automations-create]')).toBeVisible()
+})
+
+/** A task whose last round ended badly, as the wire describes one. */
+function failedTask(now: number): AutomationTaskView {
+  const run: NonNullable<AutomationTaskView['lastRun']> = {
+    runId: 'r_9',
+    taskId: 'a_2',
+    title: '依赖检查',
+    project: REPO,
+    session: '/sessions/a_2_9.jsonl',
+    runNumber: 9,
+    trigger: 'schedule',
+    missed: 0,
+    anchor: 1,
+    startedAt: now - 7200,
+    endedAt: now - 7000,
+    status: 'failed',
+    termination: null,
+    error: 'npm audit 没有在 30 分钟内结束',
+    summary: null,
+    cost: 0,
+    durationMs: 200_000,
+  }
+  return liveTask({ id: 'a_2', title: '依赖检查', run_count: 9, lastRun: run })
+}
+
+test('the overview names the tasks that need someone, with the reason their row keeps for its tooltip', async ({
+  page,
+}) => {
+  const state = idleState()
+  state.automations!.tasks.push(failedTask(Math.floor(Date.now() / 1000)))
+  await boot(page, state)
+  await openAutomations(page)
+
+  // The panel's row is one line and groups the task; the overview is where
+  // the failure says what it was. A task with nothing wrong is not named.
+  const card = page.locator('[data-automations-attention]')
+  await expect(card).toContainText('需要关注')
+  const row = card.locator('[data-attention-task="a_2"]')
+  await expect(row).toContainText('依赖检查')
+  await expect(row).toContainText('npm audit 没有在 30 分钟内结束')
+  await expect(row).toContainText('上次失败')
+  await expect(card.locator('[data-attention-task="a_1"]')).toHaveCount(0)
+  await expect(page.locator('[data-task-group="attention"] [data-task-card="a_2"]')).toBeVisible()
+
+  // The row is the way into the profile, and the list marks the same task.
+  await row.click()
+  await expect(page.locator('[data-automations-detail-page]')).toBeVisible()
+  await expect(page.locator('[data-task-card="a_2"]')).toHaveAttribute('data-current', 'true')
+})
+
+test('a failed round leaves the overview’s needs-attention card as soon as it is rerun', async ({
+  page,
+}) => {
+  const state = idleState()
+  state.automations!.tasks.push(failedTask(Math.floor(Date.now() / 1000)))
+  await boot(page, state)
+  await openAutomations(page)
+  await expect(page.locator('[data-attention-task="a_2"]')).toBeVisible()
+
+  // Run now, from the panel: the round is live, so nothing is left to flag.
+  await page.locator('[data-task-card="a_2"] [data-card-run]').click()
+  await expect(page.locator('[data-automations-attention]')).toHaveCount(0)
+  await expect(page.locator('[data-task-group="live"] [data-task-card="a_2"]')).toBeVisible()
 })

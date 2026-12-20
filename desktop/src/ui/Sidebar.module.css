@@ -2,7 +2,12 @@
  * like the rail does, and what separates it from the rail is the rail's tint,
  * not a rule. Inside, hierarchy is carried by type weight and by two
  * hairlines' worth of guide — one under a project header, one above the
- * footer's status — never by boxes. */
+ * footer's status — never by boxes.
+ *
+ * The column is one panel that changes its contents with the destination, so
+ * every list — sessions, tasks, bots — is drawn with the same row: one line,
+ * a title, and at the far end a fact that gives way to the row's verbs when
+ * the pointer arrives. */
 
 .root {
   display: flex;
@@ -209,6 +214,26 @@
   color: var(--dsw-alias-label-caption);
 }
 
+/* A flat list (tasks, bots) has no project header to hang a guide from, so
+ * its groups end in a rule instead: the label and its count, then a hairline
+ * to the panel's edge. */
+.sectionHead[data-rule] .sectionLabel {
+  flex: 0 1 auto;
+}
+
+.sectionCount {
+  flex: none;
+  font-size: var(--ds-font-12);
+  color: var(--dsw-alias-label-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.sectionRule {
+  flex: 1;
+  height: 1px;
+  background: var(--ds-hairline);
+}
+
 .sectionActions {
   display: flex;
   align-items: center;
@@ -371,7 +396,8 @@
 /* The rows hang off their header on a guide: one hairline from under the
  * chevron to the last row, and a short tick into each row. It replaces the
  * folder icon the header used to carry — the tree draws itself now. The
- * indents step by eight: section label 16, project name 24, row 32. */
+ * indents step by eight: section label 16 (where every row starts), project
+ * name 24, a project's rows 32. */
 .projectBody {
   position: relative;
   padding-bottom: var(--ds-space-4);
@@ -397,7 +423,7 @@
   display: none;
 }
 
-.projectBody .sessionRow::before,
+.projectBody .row::before,
 .projectBody .loadMore::before {
   content: '';
   position: absolute;
@@ -410,6 +436,15 @@
 
 .sectionEmpty {
   padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-8) var(--ds-space-32);
+  font-size: var(--ds-font-12);
+  line-height: var(--ds-leading-compact);
+  color: var(--dsw-alias-label-caption);
+}
+
+/* A flat list's own empty line: no project to sit under, so it starts where
+ * the rows do. */
+.listEmpty {
+  padding: var(--ds-space-4) var(--ds-space-8) var(--ds-space-8) var(--ds-space-16);
   font-size: var(--ds-font-12);
   line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-caption);
@@ -439,21 +474,26 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* ---- session rows --------------------------------------------------------- *
- * One line each: a title, and at the far end an age that gives way to the
- * row's menu when the pointer arrives. No icon per row — a column of
- * identical speech bubbles says nothing the list's own heading has not. The
- * open row is a flat fill: the list is one surface, and lifting one row of
- * it would make a card out of a cursor. */
+/* ---- rows ------------------------------------------------------------------ *
+ * One line each: a title, and at the far end a fact — an age, a next round —
+ * that gives way to the row's verbs when the pointer arrives. No icon per
+ * row: a column of identical speech bubbles says nothing the list's own
+ * heading has not. The open row is a flat fill: the list is one surface, and
+ * lifting one row of it would make a card out of a cursor. */
 
-.sessionRow {
+.row {
   position: relative;
   display: flex;
   align-items: center;
   gap: var(--ds-space-6);
+  width: 100%;
   height: 32px;
-  padding: 0 var(--ds-space-6) 0 var(--ds-space-8);
+  padding: 0 var(--ds-space-6) 0 var(--ds-space-16);
+  border: none;
   border-radius: var(--ds-radius-control);
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
   cursor: pointer;
   color: var(--dsw-alias-label-secondary);
   transition:
@@ -466,30 +506,26 @@
   overflow-y: auto;
 }
 
-.pinned .sessionRow {
-  padding-left: var(--ds-space-16);
-}
-
-.projectBody .sessionRow {
+.projectBody .row {
   padding-left: var(--ds-space-32);
 }
 
-.sessionRow:hover {
+.row:hover {
   background: var(--ds-surface-hover);
   color: var(--dsw-alias-label-primary);
 }
 
-.sessionRow[data-current] {
+.row[data-current] {
   background: var(--dsw-specific-sidebar-nav-item-active-accent);
   color: var(--dsw-alias-label-primary);
 }
 
-.sessionRow[data-blocked] {
+.row[data-blocked] {
   cursor: default;
   opacity: 0.5;
 }
 
-.sessionRow[data-blocked]:hover {
+.row[data-blocked]:hover {
   background: transparent;
 }
 
@@ -500,7 +536,7 @@
   color: var(--dsw-alias-label-caption);
 }
 
-.sessionText {
+.rowText {
   display: flex;
   align-items: baseline;
   gap: var(--ds-space-6);
@@ -508,7 +544,7 @@
   min-width: 0;
 }
 
-.sessionTitle {
+.rowTitle {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -518,6 +554,12 @@
   line-height: var(--ds-leading-compact);
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
+}
+
+/* A row that is switched off says so with its title alone; its dot is a
+ * ring, not a light. */
+.row[data-state='disabled'] .rowTitle {
+  color: var(--dsw-alias-label-caption);
 }
 
 /* Only a pinned row carries its project: it sits outside the group that
@@ -576,7 +618,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sessionTime {
+.rowTime {
   flex: none;
   min-width: 20px;
   font-size: var(--ds-font-12);
@@ -585,6 +627,14 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.rowTime[data-tone='live'] {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.rowTime[data-tone='failed'] {
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .renameInput {
@@ -623,15 +673,15 @@
   transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
 }
 
-.sessionRow:hover .rowMenuTrigger,
+.row:hover .rowMenuTrigger,
 .rowMenuTrigger:focus-visible,
 .rowMenuTrigger[aria-expanded='true'] {
   opacity: 1;
 }
 
-.sessionRow:hover .sessionTime,
-.sessionRow:has(.rowMenuTrigger:focus-visible) .sessionTime,
-.sessionRow:has(.rowMenuTrigger[aria-expanded='true']) .sessionTime {
+.row:hover .rowTime,
+.row:has(.rowMenuTrigger:focus-visible) .rowTime,
+.row:has(.rowMenuTrigger[aria-expanded='true']) .rowTime {
   opacity: 0;
 }
 
@@ -644,6 +694,88 @@
 .rowMenuTrigger:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+/* A row with verbs (a task) trades its fact for them as a group: the verb,
+ * then the key. The fact keeps the width of the group it gives way to, so a
+ * title never runs under a control. */
+.row[data-verbs] .rowTime {
+  min-width: 84px;
+}
+
+.rowActions {
+  position: absolute;
+  right: var(--ds-space-2);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: var(--ds-z-handle);
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  opacity: 0;
+  transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.row:hover .rowActions,
+.row:has(.rowActions :focus-visible) .rowActions,
+.row:has(.rowActions [aria-expanded='true']) .rowActions {
+  opacity: 1;
+}
+
+/* Inside the group the key takes its own width after the verb; the absolute
+ * seat it has on a session row belongs to the group here. */
+.rowActions .rowMenuTrigger {
+  position: static;
+  transform: none;
+}
+
+.row:has(.rowActions :focus-visible) .rowTime,
+.row:has(.rowActions [aria-expanded='true']) .rowTime {
+  opacity: 0;
+}
+
+.rowVerb {
+  display: inline-grid;
+  place-items: center;
+  height: 22px;
+  padding: 0 var(--ds-space-8);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-full);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: var(--ds-font-12);
+  line-height: var(--ds-leading-compact);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    border-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.rowVerb:hover:not(:disabled) {
+  border-color: var(--ds-hairline-strong);
+  background: var(--ds-surface-1);
+  color: var(--dsw-alias-label-primary);
+}
+
+.rowVerb:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Watching a live round is the reason someone opens this row mid-run, so
+ * that verb is the one filled control on the list. */
+.rowVerb[data-live] {
+  border-color: transparent;
+  background: var(--dsw-alias-button-info-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-weight: 600;
+}
+
+.rowVerb[data-live]:hover:not(:disabled) {
+  background: var(--dsw-alias-button-info-hover);
 }
 
 /* ---- floating menus (also ProjectMenu) ------------------------------------ */

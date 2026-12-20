@@ -5,7 +5,6 @@
 export const botZh = {
   'bot.title': 'Bot',
   'bot.subtitle': '本地 Bot Gateway 的会话与待审批队列。',
-  'bot.back': '返回会话',
   'bot.refresh': '刷新',
   'bot.section.status': '网关状态',
   'bot.status.running': '运行中',
@@ -184,7 +183,6 @@ export const botZh = {
 export const botEn: Record<keyof typeof botZh, string> = {
   'bot.title': 'Bot',
   'bot.subtitle': 'Sessions and the pending approval queue from the local Bot Gateway.',
-  'bot.back': 'Back to sessions',
   'bot.refresh': 'Refresh',
   'bot.section.status': 'Gateway',
   'bot.status.running': 'Running',

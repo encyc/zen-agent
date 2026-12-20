@@ -163,12 +163,20 @@ test('the rail stays when the panel folds, and its sessions key unfolds the list
   page,
 }) => {
   await boot(page, initialState())
-  // Four keys on the rail, none of them a nav row: three destinations and
-  // settings. Notifications is the bell above it and is not a destination.
+  // Five keys on the rail, none of them a nav row: three destinations, the
+  // theme cycle and settings. Notifications is the bell above them and is not
+  // a destination.
   const keys = page.locator('[data-rail-nav] [data-rail-item]')
-  await expect(keys).toHaveCount(4)
+  await expect(keys).toHaveCount(5)
   await expect(page.locator('[data-rail-item="chat"]')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-rail-item="plugins"]')).toHaveCount(0)
+  // The theme cycle used to sit in the panel's foot; it is the rail's now,
+  // directly above the cog it belongs with.
+  const theme = await page.locator('[data-rail-item="theme"]').boundingBox()
+  const cog = await page.locator('[data-rail-item="settings"]').boundingBox()
+  assert.ok(theme !== null && cog !== null)
+  assert.ok(theme.y < cog.y && theme.y + theme.height <= cog.y, 'theme key sits above settings')
+  await expect(page.locator('[data-sidebar-footer] button')).toHaveCount(0)
 
   await page.keyboard.press(sidebarKey)
   await expect(page.locator('[data-rail-nav]')).toBeVisible()
@@ -184,7 +192,67 @@ test('the rail stays when the panel folds, and its sessions key unfolds the list
   await page.locator('[data-rail-item="chat"]').click()
   await expect(page.locator('[data-sidebar-new]')).toBeInViewport()
 })
-test('⌘N starts a session from the keyboard, from the board too', async ({ page }) => {
+test('a clicked key leaves no tip pinned over the list it opened; the pointer and the keyboard still name the keys', async ({
+  page,
+}) => {
+  await boot(page, initialState())
+  const automations = page.locator('[data-rail-item="automations"]')
+  const bot = page.locator('[data-rail-item="bot"]')
+  const tipOf = (id: string) => page.locator(`[data-rail-item="${id}"] ~ [role="tooltip"]`)
+
+  // The click parks focus on the key and switches the list beside it.
+  await automations.click()
+  await expect(page.locator('[data-automations-page]')).toBeVisible()
+  await expect(automations).toBeFocused()
+
+  // The pointer resting on a key names it, focused or not …
+  await automations.hover()
+  await expect(tipOf('automations')).toHaveCSS('opacity', '1')
+
+  // … and leaving it takes the name away: the focus the click left behind
+  // must not keep the tip pinned over the list it just switched to.
+  await page.mouse.move(700, 500)
+  await expect(automations).toBeFocused()
+  await expect(tipOf('automations')).toHaveCSS('opacity', '0')
+
+  // A focus the keyboard places names the key too.
+  await page.keyboard.press('Tab')
+  await expect(bot).toBeFocused()
+  await expect(tipOf('bot')).toHaveCSS('opacity', '1')
+})
+test('the theme cycle is a rail key above the settings cog, in every destination', async ({
+  page,
+}) => {
+  await boot(page, initialState())
+  const key = page.locator('[data-rail-item="theme"]')
+  await expect(key).toBeVisible()
+  const cycle = ['外观: 浅色', '外观: 深色', '外观: 跟随系统']
+  const start = cycle.indexOf((await key.getAttribute('aria-label')) ?? '')
+  assert.ok(start >= 0, `the key names where in the cycle it is: ${await key.getAttribute('aria-label')}`)
+
+  // The cog is under it, and the panel's foot no longer carries a copy.
+  const cog = await page.locator('[data-rail-item="settings"]').boundingBox()
+  const box = await key.boundingBox()
+  assert.ok(cog !== null && box !== null)
+  assert.ok(box.y < cog.y && box.y + box.height <= cog.y, 'the theme key sits above the cog')
+
+  // From a destination whose panel never held the key, one click walks the
+  // cycle by one; the page wears the step that says so.
+  await page.locator('[data-rail-item="automations"]').click()
+  await expect(page.locator('[data-automations-page]')).toBeVisible()
+  for (let step = 1; step <= cycle.length; step += 1) {
+    const label = cycle[(start + step) % cycle.length]
+    await key.click()
+    await expect(key).toHaveAttribute('aria-label', label)
+    if (label === '外观: 深色') {
+      await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+    }
+    if (label === '外观: 浅色') {
+      await expect(page.locator('body')).not.toHaveAttribute('data-ds-dark-theme', '')
+    }
+  }
+})
+test('⌘N starts a session from the keyboard, from another destination too', async ({ page }) => {
   await boot(page, initialState())
   await page.keyboard.press(newSessionKey)
   await expect
@@ -196,15 +264,19 @@ test('⌘N starts a session from the keyboard, from the board too', async ({ pag
     .toBe(true)
 
   // The rail names where you are; a new session is a chat, so ⌘N leaves the
-  // board for it, exactly as the panel head's "+" does.
+  // other destination for it. Its panel holds that destination's list, not
+  // the sessions' "+" — the keyboard is the one new-session key that is there
+  // in every view.
   await page.locator('[data-rail-item="automations"]').click()
   await expect(page.locator('[data-automations-page]')).toBeVisible()
   await expect(page.locator('[data-rail-item="automations"]')).toHaveAttribute(
     'aria-current',
     'page',
   )
-  await page.locator('[data-sidebar-new]').click()
+  await expect(page.locator('[data-sidebar-new]')).toHaveCount(0)
+  await page.keyboard.press(newSessionKey)
   await expect(page.locator('[data-automations-page]')).toHaveCount(0)
+  await expect(page.locator('[data-sidebar-new]')).toBeVisible()
   await expect(page.locator('[data-rail-item="chat"]')).toHaveAttribute('aria-current', 'page')
 })
 test('the panel filter narrows the list in place, and its Escape only clears it', async ({
