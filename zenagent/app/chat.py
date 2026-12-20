@@ -102,6 +102,7 @@ class ChatController:
         #: On-demand Coding Swarm bridge (inactive until `/swarm` or restore).
         self.swarm = AppSwarmBridge(runtime, chat=self)
         runtime.swarm = self.swarm  # type: ignore[attr-defined]
+        self.swarm.restore_if_present()
         #: Pending user input, in creation order: ``queue`` entries wait for the
         #: run to end, ``steer`` entries are injected at the next step boundary.
         self._pending_queue = PendingQueue()
@@ -867,8 +868,8 @@ class ChatController:
                 # A goal set while the previous run was busy starts here; the
                 # goal loop never owns the controller while a user task is set.
                 goal_chat.maybe_continue_goal(self)
-                if self._task is None:
-                    self.swarm.drain_coordinator_wake()
+                if self._task is None and termination == "stop":
+                    self.swarm.drain_coordinator_wake(after_turn=True)
 
     def _demote_steering(self) -> None:
         """Turn undelivered steering into visible queue entries (nothing lost)."""

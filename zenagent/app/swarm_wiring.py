@@ -98,6 +98,7 @@ class AppSwarmBridge:
         self._runtime = runtime
         self._chat = chat
         self._session: SwarmSession | None = None
+        self._session_path: Path | None = None
         self._mounted = False
         self._mounted_prompt_suffix = ""
         self._pending_board_wakes: list[BoardMessage] = []
@@ -163,6 +164,7 @@ class AppSwarmBridge:
                 workspace_manager=SwarmWorkspaceManager(),
                 callbacks=self,
             )
+            self._session_path = session_path
 
         assert self._session is not None
         self._mount_coordinator()
@@ -178,23 +180,35 @@ class AppSwarmBridge:
 
     def restore_if_present(self) -> bool:
         """Restore a persisted Swarm for the current session, if any."""
-        self._pending_board_wakes.clear()
-        session_path = self._runtime.session.path
+        session = getattr(self._runtime, "_session", None)
+        session_path = session.path if session is not None else None
+        if self._session_path != session_path:
+            self._pending_board_wakes.clear()
+            self._unmount_coordinator()
+            self._session = None
+            self._session_path = session_path
+
+        if session_path is None:
+            return False
+
         store = SwarmStore(swarm_dir(session_path))
         disk_state = store.load_state()
         if disk_state is None:
+            self._pending_board_wakes.clear()
             self._unmount_coordinator()
             self._session = None
             return False
 
-        self._session = SwarmSession(
-            swarm_id=disk_state.swarm_id or session_path.stem,
-            base_dir=self._runtime.cwd,
-            store=store,
-            board=BoardStore(store.board_path),
-            workspace_manager=SwarmWorkspaceManager(),
-            callbacks=self,
-        )
+        if self._session is None:
+            self._session = SwarmSession(
+                swarm_id=disk_state.swarm_id or session_path.stem,
+                base_dir=self._runtime.cwd,
+                store=store,
+                board=BoardStore(store.board_path),
+                workspace_manager=SwarmWorkspaceManager(),
+                callbacks=self,
+            )
+            self._session_path = session_path
         if self._session.state.status == "active":
             self._mount_coordinator()
             return True
@@ -248,6 +262,11 @@ class AppSwarmBridge:
             await self._session.shutdown()
 
     # -- coordinator mount/unmount ------------------------------------------
+
+    def sync_coordinator_mount(self) -> None:
+        """Idempotently re-apply Coordinator tools and prompt when Swarm is active."""
+        if self.active:
+            self._mount_coordinator()
 
     def _mount_coordinator(self) -> None:
         if self._session is None or not hasattr(self._runtime, "agent"):
@@ -411,8 +430,13 @@ class AppSwarmBridge:
         self._pending_board_wakes.extend(messages)
         self.drain_coordinator_wake()
 
-    def drain_coordinator_wake(self) -> bool:
-        """Deliver queued ``@coordinator`` board events as a trusted envelope when idle."""
+    def drain_coordinator_wake(self, *, after_turn: bool = False) -> bool:
+        """Deliver queued ``@coordinator`` board events as a trusted envelope when idle.
+
+        When ``after_turn=True`` (called from ``ChatController._run()`` teardown),
+        skip auto-draining if the turn ended abnormally (aborted/errored); a fresh
+        ``on_coordinator_wake()`` while idle still wakes the Coordinator.
+        """
         if not self._pending_board_wakes or self._chat is None:
             return False
         if self._chat.busy:
@@ -420,12 +444,15 @@ class AppSwarmBridge:
         agent = getattr(self._runtime, "agent", None)
         if agent is None or agent.is_streaming:
             return False
-        if agent.termination not in (None, "stop"):
+        if after_turn and agent.termination not in (None, "stop"):
             return False
         batch = list(self._pending_board_wakes)
         self._pending_board_wakes.clear()
         envelope = format_swarm_board_event(batch)
-        return self._chat.submit_swarm_event(envelope)
+        if not self._chat.submit_swarm_event(envelope):
+            self._pending_board_wakes[:0] = batch
+            return False
+        return True
 
     async def on_swarm_event(self, event_type: str, payload: dict[str, Any]) -> None:
         for listener in list(self._event_listeners):

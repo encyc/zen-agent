@@ -137,6 +137,9 @@ def refresh_prompt_on_mode_change(runtime: Runtime) -> None:
         runtime.agent.system_prompt = runtime._prompt_with_mode()
     elif hasattr(runtime, "agent") and runtime._base_prompt:
         runtime.agent.system_prompt = runtime._prompt_with_mode()
+    swarm = getattr(runtime, "swarm", None)
+    if swarm is not None and getattr(swarm, "active", False):
+        swarm.sync_coordinator_mount()
 def _host_prompt(runtime: Runtime, override: str) -> RenderedPrompt:
     """Only the host's text: base blocks, context, skills and memory are off.
 

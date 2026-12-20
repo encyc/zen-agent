@@ -18,17 +18,20 @@ async def run_swarm_command(
 ) -> str:
     """Dispatch ``/swarm [<objective> | status | stop | close [--force]]``."""
     raw = argument.strip()
-    if not raw or raw == "status":
+    if not raw:
         return bridge.status_text()
 
     parts = raw.split()
     head = parts[0].lower()
 
+    if head == "status" and len(parts) == 1:
+        return bridge.status_text()
+
     if head == "stop" and len(parts) == 1:
         return await bridge.stop_all()
 
-    if head == "close":
-        force = any(token in ("--force", "-f") for token in parts[1:])
+    if head == "close" and all(tok in ("--force", "-f") for tok in parts[1:]):
+        force = bool(parts[1:])
         try:
             return await bridge.close(force=force)
         except DirtyWorkspaceError as exc:

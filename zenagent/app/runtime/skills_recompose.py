@@ -213,6 +213,9 @@ def recompose(runtime: Runtime) -> None:
         if hasattr(runtime, "agent"):
             runtime.agent.tools = list(tools)
             runtime.agent.system_prompt = runtime._prompt_with_mode()
+            swarm = getattr(runtime, "swarm", None)
+            if swarm is not None and getattr(swarm, "active", False):
+                swarm.sync_coordinator_mount()
         return
 
     gate_inner = getattr(getattr(runtime, "gate", None), "gate", getattr(runtime, "gate", None))
@@ -288,6 +291,9 @@ def recompose(runtime: Runtime) -> None:
     if hasattr(runtime, "agent"):
         runtime.agent.tools = list(active)
         runtime.agent.system_prompt = runtime._prompt_with_mode()
+        swarm = getattr(runtime, "swarm", None)
+        if swarm is not None and getattr(swarm, "active", False):
+            swarm.sync_coordinator_mount()
 
 
 def refresh_skills(runtime: Runtime) -> list[str]:
