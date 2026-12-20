@@ -507,7 +507,7 @@ const shots = [
     theme: 'light',
     state: { ...baseState, title: 'zen-agent' },
     async run(page) {
-      await page.locator('[data-sidebar-nav="automations"]').click()
+      await page.locator('[data-rail-item="automations"]').click()
       await page.waitForTimeout(900)
     },
   },
@@ -535,9 +535,8 @@ try {
         localStorage.setItem('zen.locale', JSON.stringify('en'))
         localStorage.setItem('zen.theme', JSON.stringify(theme))
         localStorage.setItem('zen.themeId', JSON.stringify('zen'))
-        // The rail the READMEs show is 336 wide: the default 275 truncates a
-        // session's "12 messages · deepseek-flash · 27 minutes ago" line.
-        localStorage.setItem('zen.sidebar.width', JSON.stringify(336))
+        // The panel keeps its default width: a session row is one line, so
+        // there is no second line to keep from truncating.
       },
       { state: shot.state, theme: shot.theme, storage: shot.storage ?? {} },
     )

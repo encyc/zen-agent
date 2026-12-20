@@ -221,6 +221,7 @@ const config: ZenShellConfig = {
     newChatButton: true,
     automationsNav: false,
     pluginsNav: false,
+    pluginsRail: false,                                   // 插件默认不上图标列（默认即 false）
     builtinRightbarTabs: ['files', 'memory'],             // 隐藏 git / terminal / browser
     builtinSettingsTabs: ['appearance', 'models', 'conversation', 'about'],
   },
@@ -263,12 +264,19 @@ createRoot(document.getElementById('root')!).render(<ZenShellApp config={config}
 
 ### 7 个 UI 槽位与前端 RPC Hooks 速查
 
+左侧是两列，不是一个侧栏：
+
+- **图标列**（`desktop/src/ui/Rail.tsx`）钉在窗口左缘，宽 48：会话、自动化、Bot 三个目的地，底部是通知与设置。⌘B 折叠的是它右边的面板，图标列始终保留，所以任何状态下每个目的地都只差一次点击。
+- **面板**（`desktop/src/ui/Sidebar.tsx`）默认宽 280（可在 240–520 之间拖动）：标题行「会话」与新建键（⌘N）、过滤框、会话列表、运行状态与主题键。
+
+`features` 决定图标列上有什么：`newChatButton` 管面板标题行的新建键（连同 ⌘N），`automationsNav` 管「自动化」目的地，`pluginsRail` 把「插件」钉到图标列（默认不钉——它是设置里的一个分区；`pluginsNav` 只管 Overview 启动器里的插件入口）。Bot 目的地目前始终显示。分离的会话窗口与右栏全屏不带图标列，也不带面板。
+
 | 槽位 / Hook | 作用 |
 |---|---|
 | `slots.startupGate` | 包裹就绪后的主视图；返回引导界面可拦截主界面挂载，返回 `children` 放行 |
 | `slots.topbarRight` | 注入顶部栏右侧（账号/余额/同步状态徽章） |
-| `slots.sidebarBody` | 接收 `{ defaultBody }`，可完全替换或包裹默认会话列表 |
-| `slots.sidebarFooter` | 注入侧栏底部（默认设置/主题/通知按钮上方） |
+| `slots.sidebarBody` | 替换面板的列表区，接收 `{ defaultBody }`（默认会话列表）；替换后不再显示默认过滤框 |
+| `slots.sidebarFooter` | 注入面板底部（默认的运行状态与主题键上方） |
 | `slots.rightbarTabs` | 注入右栏 Tab、Overview 入口与 `+` 启动器（支持覆盖同名内置 Tab） |
 | `slots.settingsSections` | 向设置页注入新分区与新分组（可覆盖同名内置设置项） |
 | `slots.chatInlineRenderer` | 在工具行或助手回复中渲染结构化表单/领域卡片 |

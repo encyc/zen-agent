@@ -2,12 +2,14 @@
   display: flex;
 }
 
+/* The bell is one of the rail's keys: the same 32px tile, the same resting
+ * ink and the same fills as a destination beside it. */
 .button {
   position: relative;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: none;
   border-radius: var(--ds-radius-control);
   background: transparent;
@@ -31,8 +33,8 @@
 
 .dot {
   position: absolute;
-  top: 5px;
-  right: 5px;
+  top: 6px;
+  right: 6px;
   width: 6px;
   height: 6px;
   border-radius: var(--ds-radius-full);
@@ -43,10 +45,12 @@
   background: var(--dsw-alias-state-business-primary);
 }
 
+/* Beside the rail's foot, where the bell is: it opens to the right of the
+ * rail, over the panel, and grows upward from the window's bottom inset. */
 .popover {
   position: fixed;
-  left: 12px;
-  bottom: calc(var(--ds-sidebar-footer-height) + 10px);
+  left: calc(var(--ds-rail-width) + var(--ds-space-6));
+  bottom: var(--ds-space-8);
   z-index: var(--ds-z-overlay);
   display: flex;
   flex-direction: column;

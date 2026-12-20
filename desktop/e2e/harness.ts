@@ -58,3 +58,11 @@ export async function setPending(page: Page, items: PendingItemMock[]) {
 /** Platform-true modifiers: ⌘ on macOS, Ctrl elsewhere. */
 export const paletteKey = process.platform === 'darwin' ? 'Meta+k' : 'Control+k'
 export const sidebarKey = process.platform === 'darwin' ? 'Meta+b' : 'Control+b'
+export const newSessionKey = process.platform === 'darwin' ? 'Meta+n' : 'Control+n'
+
+/** The session-file actions (open a file, export) live behind the Projects
+ * head's "more" key: one click on the key, then the menuitem a spec names. */
+export async function openMoreActions(page: Page) {
+  await page.getByRole('button', { name: '更多操作' }).click()
+  await expect(page.locator('[data-export-menu]')).toBeVisible()
+}

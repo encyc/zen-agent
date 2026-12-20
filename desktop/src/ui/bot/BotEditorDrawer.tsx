@@ -52,6 +52,7 @@ export function BotEditorDrawer({
   useEffect(() => {
     setForm(createBotEditorForm(existing))
     setError(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resets only when another bot is opened, so the id is the key rather than the object: the store re-creates a bot entry on every refresh, and listing `existing` would wipe the form mid-edit
   }, [botId, existing?.id])
 
   const patch = (next: Partial<BotEditorForm>): void => {

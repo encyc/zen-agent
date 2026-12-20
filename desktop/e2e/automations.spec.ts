@@ -32,7 +32,7 @@ const liveTask = (extra: Partial<AutomationTaskView> = {}): AutomationTaskView =
 })
 
 async function openAutomations(page: Page) {
-  await page.locator('[data-sidebar-nav="automations"]').click()
+  await page.locator('[data-rail-item="automations"]').click()
   await expect(page.locator('[data-automations-page]')).toBeVisible()
 }
 

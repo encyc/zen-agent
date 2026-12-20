@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
-import { boot, emitEvent, initialState, paletteKey } from './harness.ts'
+import { boot, emitEvent, initialState, openMoreActions, paletteKey } from './harness.ts'
 
 /** Globals the dev bridge records palette presence into, read by the triage
  * probes below — typed so the spec needs no `any` cast. */
@@ -119,7 +119,7 @@ test('the retry details expand and collapse through a state attribute', async ({
 
 test('the notice banner animates out instead of vanishing', async ({ page }) => {
   await boot(page, initialState({ failExport: true }))
-  await page.getByRole('button', { name: '导出会话' }).click()
+  await openMoreActions(page)
   await page.getByRole('menuitem', { name: '导出为 Markdown' }).click()
   const banner = page.locator('[data-shell-composer] [role="alert"]')
   await expect(banner).toHaveAttribute('data-state', 'open')

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { RAIL_WIDTH } from '../src/ui/columns.ts'
 
 const css = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8')
 
@@ -51,6 +52,11 @@ test('the parity layer carries the shell font stack, ramp, radii and the 760px b
   assert.match(css, /--ds-toolbar-height:\s*46px;/)
   assert.match(css, /--ds-topbar-height:\s*var\(--ds-toolbar-height\);/)
   assert.match(css, /--ds-sidebar-footer-height:\s*44px;/)
+  // The rail's width is a token for the stylesheet and a constant for the
+  // column solve; if the two part ways the tint and the track it sits in do
+  // too.
+  assert.match(css, /--ds-rail-width:\s*48px;/)
+  assert.equal(RAIL_WIDTH, 48)
   assert.match(css, /--ds-chat-composer-width:\s*768px;/)
   // Elevation is a closed ladder of five roles (styleElevation.test.ts holds
   // it closed); the unused composer composite is not one of them.

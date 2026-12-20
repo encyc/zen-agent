@@ -656,7 +656,7 @@
   border: 1px solid var(--ds-hairline-strong);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-raised);
-  z-index: 10;
+  z-index: var(--ds-z-sticky);
 }
 
 .mentionOption {
@@ -1483,7 +1483,7 @@ button.skillChip:hover {
     top: 0;
     right: 0;
     bottom: 0;
-    z-index: 20;
+    z-index: var(--ds-z-grip);
     width: min(380px, 92%);
   }
 }

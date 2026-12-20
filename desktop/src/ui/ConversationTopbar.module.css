@@ -17,7 +17,14 @@
   flex: none;
   height: 100%;
   padding: 0 var(--ds-space-10) 0 var(--ds-space-14);
-  transition: width var(--ds-motion-glide) var(--ds-ease-spring-soft);
+  /* The frame's own glide, curve and all: the seat and the grid column under
+   * it are one movement, so the title keeps pace with the pane edge. While a
+   * column is being dragged the frame stops easing, and so does the seat. */
+  transition: width var(--ds-motion-glide) var(--ds-ease-settle);
+}
+
+:global([data-dragging]) .sidebarSlot {
+  transition: none;
 }
 
 html[data-platform='darwin'] .sidebarSlot {

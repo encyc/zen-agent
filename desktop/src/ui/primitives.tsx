@@ -55,16 +55,22 @@ export function Tooltip({
   children,
   side = 'top',
   align = 'center',
+  hidden = false,
 }: {
   label: string
   children: ReactNode
-  side?: 'top' | 'bottom'
+  side?: 'top' | 'bottom' | 'right'
   align?: 'center' | 'end'
+  /** The host stays, the tip leaves: for a key whose menu is open, when a
+   * second label under the pointer would only repeat the first row. */
+  hidden?: boolean
 }) {
   return (
     <span className={css.tooltipHost} data-side={side} data-align={align}>
       {children}
-      <span className={css.tooltip} role="tooltip">{label}</span>
+      <span className={css.tooltip} role="tooltip" hidden={hidden || undefined}>
+        {label}
+      </span>
     </span>
   )
 }
