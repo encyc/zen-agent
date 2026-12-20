@@ -27,7 +27,7 @@ from zenagent.bot.approvals import (
 from zenagent.bot.channels.base import ChannelAdapterError, create_channel_adapter
 from zenagent.bot.channels.web import MockChannelAdapter
 from zenagent.bot.gateway import DEFAULT_DATA_DIR, BotGateway, BotSlot, TurnContext
-from zenagent.bot.secrets import SecretResolver
+from zenagent.bot.secrets import JsonSecretsFileBackend, SecretResolver
 from zenagent.bot.spec import (
     API_VERSION,
     SPEC_KIND,
@@ -418,7 +418,12 @@ def assemble_gateway(
     )
     gateway_ref.append(gateway)
 
-    resolver = secret_resolver or SecretResolver()
+    if secret_resolver is not None:
+        resolver = secret_resolver
+    else:
+        secrets_file = resolved_dir / "secrets.json"
+        backends = (JsonSecretsFileBackend(secrets_file),) if secrets_file.is_file() else ()
+        resolver = SecretResolver(backends=backends, secrets_dir=resolved_dir / "secrets")
     registered_accounts: set[str] = set()
     for spec in specs:
         for ch in spec.channels:

@@ -27,7 +27,7 @@ from zenagent.app.runtime.bootstrap import prepare
 from zenagent.app.runtime.slot_registry import SlotRegistry
 from zenagent.app.sessions.lease import SessionLeaseBusy
 from zenagent.cli.rpc import reqlog
-from zenagent.cli.rpc.bot_host import InProcessBotHost
+from zenagent.cli.rpc.bot_host import boot_bot_host, stop_bot_host
 from zenagent.cli.rpc.codec import PROTOCOL_VERSION
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
 from zenagent.cli.rpc.ops_automations import AutomationsOps
@@ -145,7 +145,6 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         #: Typed approval correlation for every resident slot.
         self._approvals = ApprovalRouter()
         self._terminal = TerminalSession(self._send)
-        self._bot_host = InProcessBotHost(self._send)
 
     # -- introspection ------------------------------------------------------
 
@@ -168,7 +167,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
 
     async def run(self) -> int:
         reaper = asyncio.create_task(reap_idle_loop(self))
-        bot_boot = asyncio.create_task(self._bot_host.auto_start_if_configured())
+        bot_boot = asyncio.create_task(boot_bot_host(self))
         try:
             while True:
                 line = await self._read_line()
@@ -185,10 +184,8 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
         finally:
             bot_boot.cancel()
             reaper.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await bot_boot
             with contextlib.suppress(asyncio.CancelledError):
-                await reaper
+                await asyncio.gather(bot_boot, reaper, return_exceptions=True)
         await self.close()
         return 0
 
@@ -848,7 +845,7 @@ class RpcHost(ProjectOps, HostSessionOps, RunsOps, AutomationsOps):
             return
         self._closed = True
         self._terminal.close()
-        await self._bot_host.stop()
+        await stop_bot_host(self)
         await close_host_browsers(self)
         await self.slots.close_all()
         self._approvals.clear()

@@ -1334,6 +1334,9 @@ class BotGateway:
                 summary=f"trigger {envelope.trigger_id} ({envelope.origin}) started",
                 detail={"policy": policy, "idempotency_key": envelope.idempotency_key},
             )
+            register_trace_bot = getattr(adapter, "register_trace_bot", None)
+            if callable(register_trace_bot):
+                register_trace_bot(envelope.trace_id, spec.metadata.id)
             self._emit_event(
                 "bot_state",
                 bot_id=spec.metadata.id,
@@ -1396,6 +1399,17 @@ class BotGateway:
                 adapter=adapter,
             )
         finally:
+            finalize_trace = getattr(adapter, "finalize_trace", None)
+            if callable(finalize_trace):
+                try:
+                    finalize_trace(envelope.trace_id, bot_id=spec.metadata.id)
+                except Exception:
+                    logger.warning(
+                        "finalize_trace failed for adapter %s (trace=%s)",
+                        adapter.account_id,
+                        envelope.trace_id,
+                        exc_info=True,
+                    )
             if slot.delegation_holder is not None:
                 slot.delegation_holder.ctx = None
             self._reset_unattended_policy(slot)

@@ -758,6 +758,8 @@ def bot_spec_to_dict(spec: BotSpec) -> dict[str, Any]:
 
 def save_bot_spec(spec: BotSpec, directory: Path, *, prefer_yaml: bool = True) -> Path:
     """Persist ``spec`` as ``.yaml`` when PyYAML is available, else ``.json``."""
+    if not _ID_RE.match(spec.metadata.id):
+        raise BotSpecError(f"invalid bot id {spec.metadata.id!r}")
     target_dir = Path(directory).expanduser()
     target_dir.mkdir(parents=True, exist_ok=True)
     data = bot_spec_to_dict(spec)

@@ -31,7 +31,12 @@ from zenagent.bot.spec import (
 )
 from zenagent.bot.store import BotStore
 from zenagent.cli.rpc.bot_bridge import bot_dispatch
-from zenagent.cli.rpc.bot_host import InProcessBotHost
+from zenagent.cli.rpc.bot_host import (
+    InProcessBotHost,
+    boot_bot_host,
+    bot_host_for,
+    register_bot_host,
+)
 from zenagent.cli.rpc.host import RpcHost
 
 
@@ -68,7 +73,8 @@ def _make_spec(
 class _FakeHost:
     def __init__(self, bot_host: InProcessBotHost | None = None) -> None:
         self.frames: list[dict[str, Any]] = []
-        self._bot_host = bot_host
+        if bot_host is not None:
+            register_bot_host(self, bot_host)
 
     def _send(self, payload: dict[str, Any]) -> None:
         self.frames.append(payload)
@@ -354,26 +360,49 @@ async def test_rpc_host_close_stops_inprocess_bot_host(tmp_path: Path) -> None:
         read_line=_eof,
         write_line=lines.append,
     )
-    assert isinstance(rpc_host._bot_host, InProcessBotHost)
+    await boot_bot_host(rpc_host)
+    bot_host = bot_host_for(rpc_host)
+    assert isinstance(bot_host, InProcessBotHost)
 
     stopped = asyncio.Event()
-    orig_stop = rpc_host._bot_host.stop
+    orig_stop = bot_host.stop
 
     async def _wrapped_stop(grace_sec: float = 10.0) -> dict[str, Any]:
         stopped.set()
         return await orig_stop(grace_sec=grace_sec)
 
-    rpc_host._bot_host.stop = _wrapped_stop  # type: ignore[method-assign]
+    bot_host.stop = _wrapped_stop  # type: ignore[method-assign]
     await rpc_host.close()
     assert stopped.is_set()
 
 
-@pytest.mark.asyncio
-async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
+def _make_planner_spec() -> BotSpec:
+    return _make_spec(
+        "planner",
+        name="Planner",
+        description="Plans tasks",
+        triggers=(
+            TriggerSpec(
+                id="morning",
+                type="cron",
+                schedule="0 9 * * *",
+                prompt="Daily summary",
+                deliver_to=TriggerDeliverySpec(
+                    channel_id="desktop-room",
+                    target_id="desktop-room",
+                ),
+                enabled=True,
+            ),
+        ),
+    )
+
+
+def _new_dispatch_host(
+    tmp_path: Path, events: list[dict[str, Any]]
+) -> tuple[InProcessBotHost, _FakeHost]:
     bots_dir = tmp_path / "bots"
     data_dir = tmp_path / "bot-data"
-    bots_dir.mkdir()
-    events: list[dict[str, Any]] = []
+    bots_dir.mkdir(exist_ok=True)
     inproc = InProcessBotHost(
         events.append,
         bots_dir=bots_dir,
@@ -381,31 +410,22 @@ async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
         slot_factory=_noop_slot_factory,
         turn_runner=_echo_turn_runner,
     )
-    fake_rpc = _FakeHost(bot_host=inproc)
+    return inproc, _FakeHost(bot_host=inproc)
 
+
+@pytest.mark.asyncio
+async def test_bots_crud_and_toggle_dispatch(tmp_path: Path) -> None:
+    events: list[dict[str, Any]] = []
+    inproc, fake_rpc = _new_dispatch_host(tmp_path, events)
     try:
-        # 1. bots.save
-        spec = _make_spec(
-            "planner",
-            name="Planner",
-            description="Plans tasks",
-            triggers=(
-                TriggerSpec(
-                    id="morning",
-                    type="cron",
-                    schedule="0 9 * * *",
-                    prompt="Daily summary",
-                    deliver_to=TriggerDeliverySpec(
-                        channel_id="desktop-room",
-                        target_id="desktop-room",
-                    ),
-                    enabled=True,
-                ),
-            ),
-        )
         saved = await _call(
             fake_rpc,
-            {"type": "bot", "id": "1", "op": "bots.save", "spec": bot_spec_to_dict(spec)},
+            {
+                "type": "bot",
+                "id": "1",
+                "op": "bots.save",
+                "spec": bot_spec_to_dict(_make_planner_spec()),
+            },
         )
         assert saved["ok"] is True
         assert saved["bot"]["id"] == "planner"
@@ -414,7 +434,6 @@ async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
         assert listed["ok"] is True
         assert [b["id"] for b in listed["bots"]] == ["planner"]
 
-        # 2. bots.toggle
         toggled_off = await _call(
             fake_rpc,
             {"type": "bot", "id": "3", "op": "bots.toggle", "bot_id": "planner", "enabled": False},
@@ -429,17 +448,41 @@ async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
         assert toggled_on["ok"] is True
         assert toggled_on["bot"]["enabled"] is True
 
-        # 3. engine.start
-        started = await _call(fake_rpc, {"type": "bot", "id": "5", "op": "engine.start"})
+        deleted = await _call(
+            fake_rpc,
+            {"type": "bot", "id": "5", "op": "bots.delete", "bot_id": "planner"},
+        )
+        assert deleted["ok"] is True
+        assert deleted["deleted"] is True
+        listed_after = await _call(fake_rpc, {"type": "bot", "id": "6", "op": "bots.list"})
+        assert listed_after["bots"] == []
+    finally:
+        await inproc.stop()
+
+
+@pytest.mark.asyncio
+async def test_room_and_trigger_dispatch(tmp_path: Path) -> None:
+    events: list[dict[str, Any]] = []
+    inproc, fake_rpc = _new_dispatch_host(tmp_path, events)
+    try:
+        await _call(
+            fake_rpc,
+            {
+                "type": "bot",
+                "id": "1",
+                "op": "bots.save",
+                "spec": bot_spec_to_dict(_make_planner_spec()),
+            },
+        )
+        started = await _call(fake_rpc, {"type": "bot", "id": "2", "op": "engine.start"})
         assert started["ok"] is True
         assert started["mode"] == "in_process"
 
-        # 4. room.send & room.history
         sent = await _call(
             fake_rpc,
             {
                 "type": "bot",
-                "id": "6",
+                "id": "3",
                 "op": "room.send",
                 "text": "hi @planner",
                 "default_bot_id": "planner",
@@ -448,12 +491,14 @@ async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
         assert sent["ok"] is True
         await asyncio.sleep(0.1)
 
-        history = await _call(fake_rpc, {"type": "bot", "id": "7", "op": "room.history"})
+        history = await _call(fake_rpc, {"type": "bot", "id": "4", "op": "room.history"})
         assert history["ok"] is True
-        assert any(m["source"] == "desktop_user" and "hi @planner" in m["text"] for m in history["messages"])
+        assert any(
+            m["source"] == "desktop_user" and "hi @planner" in m["text"]
+            for m in history["messages"]
+        )
 
-        # 5. triggers.list & triggers.run_now
-        trigs = await _call(fake_rpc, {"type": "bot", "id": "8", "op": "triggers.list"})
+        trigs = await _call(fake_rpc, {"type": "bot", "id": "5", "op": "triggers.list"})
         assert trigs["ok"] is True
         assert any(t["trigger_id"] == "morning" for t in trigs["triggers"])
 
@@ -461,7 +506,7 @@ async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
             fake_rpc,
             {
                 "type": "bot",
-                "id": "9",
+                "id": "6",
                 "op": "triggers.run_now",
                 "bot_id": "planner",
                 "trigger_id": "morning",
@@ -471,7 +516,30 @@ async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
         assert ran["bot_id"] == "planner"
         assert ran["trigger_id"] == "morning"
 
-        # 6. approvals.list & approvals.decide in-process
+        stopped = await _call(fake_rpc, {"type": "bot", "id": "7", "op": "engine.stop"})
+        assert stopped["ok"] is True
+        assert stopped["mode"] == "idle"
+    finally:
+        await inproc.stop()
+
+
+@pytest.mark.asyncio
+async def test_approvals_inprocess_dispatch(tmp_path: Path) -> None:
+    events: list[dict[str, Any]] = []
+    inproc, fake_rpc = _new_dispatch_host(tmp_path, events)
+    try:
+        await _call(
+            fake_rpc,
+            {
+                "type": "bot",
+                "id": "1",
+                "op": "bots.save",
+                "spec": bot_spec_to_dict(_make_planner_spec()),
+            },
+        )
+        started = await _call(fake_rpc, {"type": "bot", "id": "2", "op": "engine.start"})
+        assert started["ok"] is True
+
         assert inproc._store is not None
         ticket = inproc._store.create_ticket(
             trace_id="trace_ip",
@@ -487,7 +555,7 @@ async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
         )
         appr_list = await _call(
             fake_rpc,
-            {"type": "bot", "id": "10", "op": "approvals.list", "state": "pending"},
+            {"type": "bot", "id": "3", "op": "approvals.list", "state": "pending"},
         )
         assert appr_list["ok"] is True
         assert [t["ticket_id"] for t in appr_list["tickets"]] == [ticket.ticket_id]
@@ -496,7 +564,7 @@ async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
             fake_rpc,
             {
                 "type": "bot",
-                "id": "11",
+                "id": "4",
                 "op": "approvals.decide",
                 "ticket_id": ticket.ticket_id,
                 "decision": "allow",
@@ -508,23 +576,41 @@ async def test_extended_bot_dispatch_end_to_end(tmp_path: Path) -> None:
         row = inproc._store.get_ticket(ticket.ticket_id)
         assert row is not None and row.state == "approved"
         assert any(e.get("kind") == "approval_updated" for e in events)
-
-        # 7. bots.delete
-        deleted = await _call(
-            fake_rpc,
-            {"type": "bot", "id": "12", "op": "bots.delete", "bot_id": "planner"},
-        )
-        assert deleted["ok"] is True
-        assert deleted["deleted"] is True
-        listed_after = await _call(fake_rpc, {"type": "bot", "id": "13", "op": "bots.list"})
-        assert listed_after["bots"] == []
-
-        # 8. engine.stop
-        stopped = await _call(fake_rpc, {"type": "bot", "id": "14", "op": "engine.stop"})
-        assert stopped["ok"] is True
-        assert stopped["mode"] == "idle"
     finally:
         await inproc.stop()
+
+
+@pytest.mark.asyncio
+async def test_set_secret_corrupt_file_raises_without_wiping(tmp_path: Path) -> None:
+    data_dir = tmp_path / "bot-data"
+    data_dir.mkdir(parents=True)
+    secrets_file = data_dir / "secrets.json"
+    secrets_file.write_text("{not valid json", encoding="utf-8")
+
+    host = InProcessBotHost(lambda _: None, bots_dir=tmp_path / "bots", data_dir=data_dir)
+    with pytest.raises(ValueError, match="failed to read existing secrets file"):
+        host.set_secret("feishu/app_secret", "new-secret")
+    assert secrets_file.read_text(encoding="utf-8") == "{not valid json"
+
+
+@pytest.mark.asyncio
+async def test_start_creates_watcher_even_when_bots_dir_missing(tmp_path: Path) -> None:
+    missing_bots = tmp_path / "does-not-exist-yet"
+    data_dir = tmp_path / "bot-data"
+    host = InProcessBotHost(
+        lambda _: None,
+        bots_dir=missing_bots,
+        data_dir=data_dir,
+        slot_factory=_noop_slot_factory,
+        turn_runner=_echo_turn_runner,
+    )
+    try:
+        status = await host.start()
+        assert status["mode"] == "in_process"
+        assert host._gateway is not None
+        assert host._gateway._spec_watcher is not None
+    finally:
+        await host.stop()
 
 
 @pytest.mark.asyncio

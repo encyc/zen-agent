@@ -21,6 +21,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from zenagent.bot.approvals import (
     DEFAULT_CONTROL_SOCKET,
@@ -49,7 +50,7 @@ from zenagent.bot.protocol import (
     InteractionCallback,
     OutboundEnvelope,
 )
-from zenagent.bot.secrets import SecretResolver
+from zenagent.bot.secrets import JsonSecretsFileBackend, SecretResolver
 from zenagent.bot.spec import (
     BotSpec,
     BotSpecWatcher,
@@ -71,6 +72,10 @@ __all__ = [
     "DEFAULT_BOT_DATA_DIR",
     "DEFAULT_SECRETS_FILENAME",
     "InProcessBotHost",
+    "boot_bot_host",
+    "bot_host_for",
+    "register_bot_host",
+    "stop_bot_host",
 ]
 
 DEFAULT_BOT_DATA_DIR = Path("~/.zenagent/bot")
@@ -84,24 +89,44 @@ _DECISION_MAP: dict[str, str] = {
 }
 
 
-class _JsonSecretsFileBackend:
-    """``SecretBackend`` reading key -> value pairs from a ``0o600`` JSON file."""
+#: Side-table mapping each ``RpcHost`` to its embedded ``InProcessBotHost`` so
+#: ``RpcHost`` does not gain another instance attribute.
+_HOST_BOT_HOSTS: WeakKeyDictionary[Any, InProcessBotHost] = WeakKeyDictionary()
 
-    def __init__(self, path: Path) -> None:
-        self._path = path
 
-    def get(self, name: str) -> str | None:
-        if not self._path.is_file():
-            return None
-        try:
-            data = json.loads(self._path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        if isinstance(data, dict):
-            val = data.get(name)
-            if isinstance(val, str) and val:
-                return val
+def bot_host_for(host: Any) -> InProcessBotHost | None:
+    """Return the ``InProcessBotHost`` attached to ``host``, if any."""
+    try:
+        return _HOST_BOT_HOSTS.get(host)
+    except TypeError:
         return None
+
+
+def register_bot_host(host: Any, bot_host: InProcessBotHost) -> None:
+    """Attach ``bot_host`` to ``host`` in the module ``WeakKeyDictionary``."""
+    _HOST_BOT_HOSTS[host] = bot_host
+
+
+def _ensure_bot_host(host: Any) -> InProcessBotHost:
+    existing = bot_host_for(host)
+    if existing is not None:
+        return existing
+    created = InProcessBotHost(host._send)
+    _HOST_BOT_HOSTS[host] = created
+    return created
+
+
+async def boot_bot_host(host: Any) -> dict[str, Any]:
+    """Ensure ``host`` has an ``InProcessBotHost`` and auto-start if configured."""
+    return await _ensure_bot_host(host).auto_start_if_configured()
+
+
+async def stop_bot_host(host: Any, grace_sec: float = 10.0) -> dict[str, Any]:
+    """Stop the ``InProcessBotHost`` attached to ``host``, if any."""
+    existing = bot_host_for(host)
+    if existing is None:
+        return {"running": False, "mode": "idle"}
+    return await existing.stop(grace_sec=grace_sec)
 
 
 class _SupervisedAdapter:
@@ -335,7 +360,7 @@ class InProcessBotHost:
         self._control_plane_started = False
         self._channel_states: dict[str, dict[str, Any]] = {}
         self._secrets = SecretResolver(
-            backends=(_JsonSecretsFileBackend(self._secrets_path),),
+            backends=(JsonSecretsFileBackend(self._secrets_path),),
             secrets_dir=self._data_dir / "secrets",
         )
 
@@ -532,7 +557,7 @@ class InProcessBotHost:
                         error=str(exc),
                     )
 
-            watcher = _DesktopRoomSpecWatcher(self._bots_dir) if self._bots_dir.is_dir() else None
+            watcher = _DesktopRoomSpecWatcher(self._bots_dir)
             gateway = BotGateway(
                 specs,
                 store=store,
@@ -674,10 +699,15 @@ class InProcessBotHost:
         if self._secrets_path.is_file():
             try:
                 loaded = json.loads(self._secrets_path.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    existing = {str(k): str(v) for k, v in loaded.items()}
-            except (OSError, ValueError):
-                existing = {}
+            except (OSError, ValueError) as exc:
+                raise ValueError(
+                    f"failed to read existing secrets file {self._secrets_path}: {exc}"
+                ) from exc
+            if not isinstance(loaded, dict):
+                raise ValueError(
+                    f"existing secrets file {self._secrets_path} must contain a JSON object"
+                )
+            existing = {str(k): str(v) for k, v in loaded.items()}
         existing[clean_key] = value
         self._secrets.register_secret(value)
 
@@ -708,28 +738,43 @@ class InProcessBotHost:
             "bots_dir": str(self._bots_dir),
         }
 
-    def bots_save(self, spec_dict: dict[str, Any]) -> dict[str, Any]:
-        spec = load_bot_spec_dict(spec_dict)
-        path = save_bot_spec(spec, self._bots_dir)
+    def _reload_specs_safe(self) -> None:
         if self._gateway is not None:
             with contextlib.suppress(Exception):
                 self._gateway.reload_specs()
+
+    def bots_save_file(self, spec_dict: dict[str, Any]) -> tuple[BotSpec, Path]:
+        spec = load_bot_spec_dict(spec_dict)
+        path = save_bot_spec(spec, self._bots_dir)
+        return spec, path
+
+    def reload_and_emit_save(self, spec: BotSpec, path: Path) -> dict[str, Any]:
+        self._reload_specs_safe()
         summary = _bot_summary(spec, path)
         self._emit("bots_updated", action="save", bot_id=spec.metadata.id, bot=summary)
         return {"bot": summary, "path": str(path)}
 
-    def bots_delete(self, bot_id: str) -> dict[str, Any]:
+    def bots_save(self, spec_dict: dict[str, Any]) -> dict[str, Any]:
+        spec, path = self.bots_save_file(spec_dict)
+        return self.reload_and_emit_save(spec, path)
+
+    def bots_delete_file(self, bot_id: str) -> tuple[str, bool]:
         clean = bot_id.strip()
         if not clean:
             raise ValueError("bot_id is required")
         deleted = delete_bot_spec(clean, self._bots_dir)
-        if self._gateway is not None:
-            with contextlib.suppress(Exception):
-                self._gateway.reload_specs()
-        self._emit("bots_updated", action="delete", bot_id=clean, deleted=deleted)
-        return {"bot_id": clean, "deleted": deleted}
+        return clean, deleted
 
-    def bots_toggle(self, bot_id: str, enabled: bool) -> dict[str, Any]:
+    def reload_and_emit_delete(self, bot_id: str, deleted: bool) -> dict[str, Any]:
+        self._reload_specs_safe()
+        self._emit("bots_updated", action="delete", bot_id=bot_id, deleted=deleted)
+        return {"bot_id": bot_id, "deleted": deleted}
+
+    def bots_delete(self, bot_id: str) -> dict[str, Any]:
+        clean, deleted = self.bots_delete_file(bot_id)
+        return self.reload_and_emit_delete(clean, deleted)
+
+    def bots_toggle_file(self, bot_id: str, enabled: bool) -> tuple[BotSpec, Path]:
         clean = bot_id.strip()
         if not clean:
             raise ValueError("bot_id is required")
@@ -743,12 +788,17 @@ class InProcessBotHost:
         _, spec = target
         updated = replace(spec, metadata=replace(spec.metadata, enabled=bool(enabled)))
         path = save_bot_spec(updated, self._bots_dir)
-        if self._gateway is not None:
-            with contextlib.suppress(Exception):
-                self._gateway.reload_specs()
-        summary = _bot_summary(updated, path)
-        self._emit("bots_updated", action="toggle", bot_id=clean, bot=summary)
+        return updated, path
+
+    def reload_and_emit_toggle(self, spec: BotSpec, path: Path) -> dict[str, Any]:
+        self._reload_specs_safe()
+        summary = _bot_summary(spec, path)
+        self._emit("bots_updated", action="toggle", bot_id=spec.metadata.id, bot=summary)
         return {"bot": summary, "path": str(path)}
+
+    def bots_toggle(self, bot_id: str, enabled: bool) -> dict[str, Any]:
+        updated, path = self.bots_toggle_file(bot_id, enabled)
+        return self.reload_and_emit_toggle(updated, path)
 
     # ------------------------------------------------------------ room
 
@@ -935,20 +985,29 @@ class InProcessBotHost:
             ],
         }
 
-    def import_apply(
+    def import_apply_files(
         self,
         drafts_raw: Sequence[dict[str, Any]],
         *,
         model: str = "",
-    ) -> dict[str, Any]:
+    ) -> list[Path]:
         drafts = [_draft_from_dict(d) for d in drafts_raw if isinstance(d, dict)]
-        written = apply_bot_drafts(drafts, self._bots_dir, model=model)
-        if self._gateway is not None:
-            with contextlib.suppress(Exception):
-                self._gateway.reload_specs()
+        return apply_bot_drafts(drafts, self._bots_dir, model=model)
+
+    def reload_and_emit_import(self, written: Sequence[Path]) -> dict[str, Any]:
+        self._reload_specs_safe()
         self._emit("bots_updated", action="import", count=len(written))
         return {
             "saved": [str(p) for p in written],
             "count": len(written),
             "bots_dir": str(self._bots_dir),
         }
+
+    def import_apply(
+        self,
+        drafts_raw: Sequence[dict[str, Any]],
+        *,
+        model: str = "",
+    ) -> dict[str, Any]:
+        written = self.import_apply_files(drafts_raw, model=model)
+        return self.reload_and_emit_import(written)
