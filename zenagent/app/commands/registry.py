@@ -837,7 +837,7 @@ async def _swarm(services: AppServices, argument: str) -> CommandResult:
     return CommandResult(
         message=await run_swarm_command(
             argument,
-            services.chat.swarm,
+            services.runtime.swarm,
             submit_objective=services.chat.submit,
         )
     )

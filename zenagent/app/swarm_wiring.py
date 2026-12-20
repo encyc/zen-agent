@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 from collections.abc import Callable
 from contextlib import suppress
@@ -31,13 +32,14 @@ from zenagent.swarm.workspace import SwarmWorkspaceManager
 from zenagent.types import Message
 
 if TYPE_CHECKING:
-    from zenagent.app.chat import ChatController
     from zenagent.app.runtime.core import Runtime
 
 __all__ = [
     "SWARM_TOOL_NAMES",
     "AppSwarmBridge",
     "format_swarm_board_event",
+    "maybe_drain_swarm_wake",
+    "submit_swarm_turn",
 ]
 
 SWARM_TOOL_NAMES: frozenset[str] = frozenset(
@@ -93,10 +95,10 @@ class AppSwarmBridge:
         self,
         runtime: Runtime,
         *,
-        chat: ChatController | None = None,
+        chat: Any = None,
     ) -> None:
         self._runtime = runtime
-        self._chat = chat
+        self._chat: Any = chat
         self._session: SwarmSession | None = None
         self._session_path: Path | None = None
         self._mounted = False
@@ -104,7 +106,7 @@ class AppSwarmBridge:
         self._pending_board_wakes: list[BoardMessage] = []
         self._event_listeners: list[Callable[[str, dict[str, Any]], Any]] = []
 
-    def attach_chat(self, chat: ChatController) -> None:
+    def attach_chat(self, chat: Any) -> None:
         self._chat = chat
 
     @property
@@ -449,7 +451,7 @@ class AppSwarmBridge:
         batch = list(self._pending_board_wakes)
         self._pending_board_wakes.clear()
         envelope = format_swarm_board_event(batch)
-        if not self._chat.submit_swarm_event(envelope):
+        if not submit_swarm_turn(self._chat, envelope):
             self._pending_board_wakes[:0] = batch
             return False
         return True
@@ -460,3 +462,20 @@ class AppSwarmBridge:
                 res = listener(event_type, payload)
                 if inspect.isawaitable(res):
                     await res
+
+
+def submit_swarm_turn(chat: Any, text: str) -> bool:
+    """Start a Coordinator turn for a trusted ``<swarm-board-event>`` when idle."""
+    if chat._running or chat._compacting or chat._task is not None:
+        return False
+    chat._running = True
+    chat._task = asyncio.create_task(chat._run(text))
+    return True
+
+
+def maybe_drain_swarm_wake(chat: Any, termination: str) -> None:
+    """Drain queued ``@coordinator`` wakes after a clean turn finishes."""
+    if chat._task is None and termination == "stop":
+        swarm = getattr(chat.runtime, "swarm", None)
+        if swarm is not None:
+            swarm.drain_coordinator_wake(after_turn=True)

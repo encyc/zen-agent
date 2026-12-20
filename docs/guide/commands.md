@@ -94,6 +94,7 @@ TUI 与 REPL **共用同一个** `CommandRegistry`（`zenagent/app/commands/regi
 | `/worktrees` | 查看 git worktree 全景（只读；切换需用 `--cwd` 重启） |
 | `/review` | 打开 Git 变更审阅面板（diff、暂存、丢弃确认、提交与日志） |
 | `/goal` | 设置/查看/控制会话目标：`/goal <objective>`、`/goal --check "<cmd>" --budget N <objective>`、`/goal pause|resume|clear` |
+| `/swarm` | 在当前 Coding 会话按需激活多 Agent 协作编队：`/swarm <任务>`、`/swarm status`、`/swarm stop`、`/swarm close [--force]` |
 | `/jobs` | 列出还在跑的后台作业，或 `/jobs kill <id>` 终止一个（`bg_N` 是 bash 作业） |
 | `/subagents` | 列出正在运行的子代理，或插话/终止/看日志（`sub_N`：`/subagents steer <id> <msg>`、`/subagents kill <id>`、`/subagents logs [id]`） |
 | `/hotkeys` | 显示当前键位 |
@@ -116,6 +117,15 @@ TUI 与 REPL **共用同一个** `CommandRegistry`（`zenagent/app/commands/regi
 - 应用退出即暂停，重开恢复 active 目标；带 `check` 的目标在重启/导入后恢复为 paused，
   需要 `/goal resume` 确认后才会执行命令。设置里的「离开会话时暂停目标」决定切换 session
   时是保持 active 还是置 paused。
+
+### 多 Agent 协作编队（swarm）
+
+`/swarm <任务>` 在当前项目 Coding 会话内按需激活多 Agent 编队（未激活时零工具、零提示词开销）：
+
+- 当前主 Agent 自动成为 Coordinator，获得 `swarm`、`post_message`、`read_board`、`swarm_wait` 四件套工具；
+- 支持单成员、批量（`n`）与分片（`tasks`）派生、上下文 `fork`、热切换模型、Worker 二级 helper 招募，以及 `inherit` / `share`（独立 git worktree）/ `branch` 工作区隔离；
+- 全员共享公开消息板，以 `@name` / `@all` 驱动零成本事件休眠与原地复活；Desktop 右侧栏自动打开 **Swarm** 一等面板展示花名册、消息板与成员实时 Transcript；
+- `/swarm status` 查看当前花名册与板面摘要；`/swarm stop` 暂停所有成员（保留现场与未合入 worktree）；`/swarm close [--force]` 彻底关闭编队并卸载 Swarm 工具（历史消息板保留只读）。
 
 ## 执行中插话（steering）
 

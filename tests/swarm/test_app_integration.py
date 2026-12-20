@@ -183,7 +183,7 @@ async def test_slash_swarm_refuses_without_selected_model(tmp_path: Path):
     res = await registry.dispatch("swarm", "refactor auth module")
     assert res.message is not None
     assert "model" in res.message.lower()
-    assert not chat.swarm.active
+    assert not chat.runtime.swarm.active
     assert SWARM_TOOL_NAMES.isdisjoint({t.name for t in rt.agent.tools})
 
 
@@ -196,23 +196,23 @@ async def test_slash_swarm_activates_mounts_tools_and_close_unmounts(tmp_path: P
     assert SWARM_TOOL_NAMES.isdisjoint({t.name for t in rt.agent.tools})
 
     # Activate via command helper
-    msg = await run_swarm_command("build feature X", chat.swarm)
+    msg = await run_swarm_command("build feature X", chat.runtime.swarm)
     assert "activated" in msg.lower() or "active" in msg.lower()
-    assert chat.swarm.active
+    assert chat.runtime.swarm.active
     assert SWARM_TOOL_NAMES.issubset({t.name for t in rt.agent.tools})
     assert rt.agent.system_prompt != base_prompt
-    assert chat.swarm.session is not None
-    assert chat.swarm.session.board.head_seq() >= 1
+    assert chat.runtime.swarm.session is not None
+    assert chat.runtime.swarm.session.board.head_seq() >= 1
 
     # Close unmounts tools & prompt, preserves board read-only
-    close_msg = await run_swarm_command("close", chat.swarm)
+    close_msg = await run_swarm_command("close", chat.runtime.swarm)
     assert "closed" in close_msg.lower()
-    assert not chat.swarm.active
+    assert not chat.runtime.swarm.active
     assert SWARM_TOOL_NAMES.isdisjoint({t.name for t in rt.agent.tools})
     assert rt.agent.system_prompt == base_prompt
-    assert chat.swarm.session is not None
-    assert chat.swarm.session.state.status == "closed"
-    assert len(chat.swarm.session.board.read(limit=20)) >= 1
+    assert chat.runtime.swarm.session is not None
+    assert chat.runtime.swarm.session.state.status == "closed"
+    assert len(chat.runtime.swarm.session.board.read(limit=20)) >= 1
 
 
 async def test_user_message_interrupts_coordinator_swarm_wait_without_stopping_workers(
@@ -283,25 +283,25 @@ async def test_user_message_interrupts_coordinator_swarm_wait_without_stopping_w
 
     rt = _make_runtime(tmp_path, model=model, stream_fn=stream_fn)
     chat = ChatController(rt)
-    await chat.swarm.activate("coord test")
-    assert chat.swarm.session is not None
+    await chat.runtime.swarm.activate("coord test")
+    assert chat.runtime.swarm.session is not None
 
     # Spawn a background worker that stays working
-    await chat.swarm.session.add_members(
+    await chat.runtime.swarm.session.add_members(
         "coordinator", name="backend", brief="implement API", workspace="inherit"
     )
     await asyncio.wait_for(worker_started.wait(), timeout=2.0)
-    assert chat.swarm.session.state.members["backend"].state == "working"
+    assert chat.runtime.swarm.session.state.members["backend"].state == "working"
 
     # Start coordinator turn that suspends inside swarm_wait
     await chat.submit("start waiting")
     await asyncio.wait_for(wait_called.wait(), timeout=2.0)
     # Yield so swarm_wait actually parks
     for _ in range(20):
-        if chat.swarm.session._coordinator_waiting:
+        if chat.runtime.swarm.session._coordinator_waiting:
             break
         await asyncio.sleep(0.01)
-    assert chat.swarm.session._coordinator_waiting
+    assert chat.runtime.swarm.session._coordinator_waiting
 
     # User sends a new message in main chat -> must interrupt swarm_wait immediately
     await chat.submit("actually prioritize tests")
@@ -310,11 +310,11 @@ async def test_user_message_interrupts_coordinator_swarm_wait_without_stopping_w
     # Coordinator's swarm_wait returned with interrupted=true
     assert any('"interrupted": true' in r for r in wait_results)
     # Background worker was NOT stopped
-    assert chat.swarm.session.state.members["backend"].state == "working"
+    assert chat.runtime.swarm.session.state.members["backend"].state == "working"
 
     # Clean up worker
     worker_release.set()
-    await chat.swarm.shutdown()
+    await chat.runtime.swarm.shutdown()
 
 
 async def test_coordinator_abort_does_not_stop_workers(tmp_path: Path):
@@ -344,10 +344,10 @@ async def test_coordinator_abort_does_not_stop_workers(tmp_path: Path):
 
     rt = _make_runtime(tmp_path, model=model, stream_fn=stream_fn)
     chat = ChatController(rt)
-    await chat.swarm.activate("abort isolation test")
-    assert chat.swarm.session is not None
+    await chat.runtime.swarm.activate("abort isolation test")
+    assert chat.runtime.swarm.session is not None
 
-    await chat.swarm.session.add_members(
+    await chat.runtime.swarm.session.add_members(
         "coordinator", name="backend", brief="long task", workspace="inherit"
     )
     await asyncio.wait_for(worker_started.wait(), timeout=2.0)
@@ -360,10 +360,10 @@ async def test_coordinator_abort_does_not_stop_workers(tmp_path: Path):
     await asyncio.wait_for(chat.wait_for_idle(), timeout=2.0)
 
     assert rt.agent.termination == "aborted"
-    assert chat.swarm.session.state.members["backend"].state == "working"
+    assert chat.runtime.swarm.session.state.members["backend"].state == "working"
 
     worker_release.set()
-    await chat.swarm.shutdown()
+    await chat.runtime.swarm.shutdown()
 
 
 async def test_coordinator_wakes_on_board_mention_via_trusted_envelope(tmp_path: Path):
@@ -384,12 +384,12 @@ async def test_coordinator_wakes_on_board_mention_via_trusted_envelope(tmp_path:
 
     rt = _make_runtime(tmp_path, model=model, stream_fn=stream_fn)
     chat = ChatController(rt)
-    await chat.swarm.activate("wakeup test")
-    assert chat.swarm.session is not None
+    await chat.runtime.swarm.activate("wakeup test")
+    assert chat.runtime.swarm.session is not None
 
     # Trigger 5 consecutive @coordinator wakes (> Agent.MAX_CHAINED_WAKES == 3)
     for i in range(1, 6):
-        await chat.swarm.session.post("backend", f"@coordinator status update #{i}")
+        await chat.runtime.swarm.session.post("backend", f"@coordinator status update #{i}")
         await asyncio.wait_for(chat.wait_for_idle(), timeout=2.0)
 
     assert len(seen_prompts) == 5
@@ -463,10 +463,10 @@ async def test_worker_approval_routes_with_swarm_agent_id(tmp_path: Path):
     )
     fake_server.runtime = rt
     chat = ChatController(rt)
-    await chat.swarm.activate("approval test")
-    assert chat.swarm.session is not None
+    await chat.runtime.swarm.activate("approval test")
+    assert chat.runtime.swarm.session is not None
 
-    await chat.swarm.session.add_members(
+    await chat.runtime.swarm.session.add_members(
         "coordinator", name="backend", brief="write hello.txt", workspace="inherit"
     )
     await asyncio.wait_for(approval_seen.wait(), timeout=2.0)
@@ -478,14 +478,14 @@ async def test_worker_approval_routes_with_swarm_agent_id(tmp_path: Path):
 
     assert router.resolve(pending[0]["requestId"], "allow")
     await asyncio.wait_for(worker_done.wait(), timeout=2.0)
-    await chat.swarm.shutdown()
+    await chat.runtime.swarm.shutdown()
 
 
 async def test_session_delete_trashes_swarm_dir(tmp_path: Path):
     model = _make_model()
     rt = _make_runtime(tmp_path, model=model, stream_fn=_text_reply_stream("ok"))
     chat = ChatController(rt)
-    await chat.swarm.activate("trash test")
+    await chat.runtime.swarm.activate("trash test")
 
     session_path = rt.session.path
     sdir = swarm_dir(session_path)
@@ -508,8 +508,8 @@ async def test_session_switch_unmounts_swarm_and_restores_on_return(tmp_path: Pa
     swarm_session = rt.session
     base_prompt = rt.agent.system_prompt
 
-    await chat.swarm.activate("session switch test")
-    assert chat.swarm.active
+    await chat.runtime.swarm.activate("session switch test")
+    assert chat.runtime.swarm.active
     assert SWARM_TOOL_NAMES.issubset({t.name for t in rt.agent.tools})
     assert "Swarm" in rt.agent.system_prompt
 
@@ -519,15 +519,15 @@ async def test_session_switch_unmounts_swarm_and_restores_on_return(tmp_path: Pa
     plain_session.materialize()
     rt.session = plain_session
 
-    assert not chat.swarm.active
-    assert chat.swarm.session is None
+    assert not chat.runtime.swarm.active
+    assert chat.runtime.swarm.session is None
     assert SWARM_TOOL_NAMES.isdisjoint({t.name for t in rt.agent.tools})
     assert rt.agent.system_prompt == base_prompt
 
     # Switch back to the Swarm session -> must restore Swarm tools & prompt
     await rt.switch_session(swarm_session.path)
-    assert chat.swarm.active
-    assert chat.swarm.session is not None
+    assert chat.runtime.swarm.active
+    assert chat.runtime.swarm.session is not None
     assert SWARM_TOOL_NAMES.issubset({t.name for t in rt.agent.tools})
     assert "Swarm" in rt.agent.system_prompt
 
@@ -538,58 +538,60 @@ async def test_mode_switch_and_recompose_preserve_swarm_mount(tmp_path: Path):
     rt._base_prompt = rt.agent.system_prompt
     chat = ChatController(rt)
 
-    await chat.swarm.activate("recompose test")
-    assert chat.swarm.active
+    await chat.runtime.swarm.activate("recompose test")
+    assert chat.runtime.swarm.active
     assert SWARM_TOOL_NAMES.issubset({t.name for t in rt.agent.tools})
 
     # Mode change rewrites agent.system_prompt via refresh_prompt_on_mode_change()
     rt.set_mode("plan")
     assert SWARM_TOOL_NAMES.issubset({t.name for t in rt.agent.tools})
-    assert chat.swarm._mounted_prompt_suffix
-    assert chat.swarm._mounted_prompt_suffix in rt.agent.system_prompt
-    assert rt.agent.system_prompt.count(chat.swarm._mounted_prompt_suffix) == 1
+    assert chat.runtime.swarm._mounted_prompt_suffix
+    assert chat.runtime.swarm._mounted_prompt_suffix in rt.agent.system_prompt
+    assert rt.agent.system_prompt.count(chat.runtime.swarm._mounted_prompt_suffix) == 1
 
     rt.set_mode("auto")
     assert SWARM_TOOL_NAMES.issubset({t.name for t in rt.agent.tools})
-    assert rt.agent.system_prompt.count(chat.swarm._mounted_prompt_suffix) == 1
+    assert rt.agent.system_prompt.count(chat.runtime.swarm._mounted_prompt_suffix) == 1
 
     # recompose() rebuilds agent.tools and agent.system_prompt from scratch
     rt._recompose()
     tool_names = [t.name for t in rt.agent.tools]
     assert SWARM_TOOL_NAMES.issubset(set(tool_names))
     assert len(tool_names) == len(set(tool_names))
-    assert chat.swarm._mounted_prompt_suffix in rt.agent.system_prompt
-    assert rt.agent.system_prompt.count(chat.swarm._mounted_prompt_suffix) == 1
+    assert chat.runtime.swarm._mounted_prompt_suffix in rt.agent.system_prompt
+    assert rt.agent.system_prompt.count(chat.runtime.swarm._mounted_prompt_suffix) == 1
 
 
 async def test_drain_coordinator_wake_restores_batch_when_submit_rejected(tmp_path: Path):
     model = _make_model()
     rt = _make_runtime(tmp_path, model=model, stream_fn=_text_reply_stream("ok"))
     chat = ChatController(rt)
-    await chat.swarm.activate("wake retry test")
-    assert chat.swarm.session is not None
+    await chat.runtime.swarm.activate("wake retry test")
+    assert chat.runtime.swarm.session is not None
 
     from zenagent.swarm.types import BoardMessage
 
     m1 = BoardMessage(seq=1, ts=1.0, author="backend", text="@coordinator first")
     m2 = BoardMessage(seq=2, ts=2.0, author="backend", text="@coordinator second")
-    chat.swarm._pending_board_wakes.extend([m1, m2])
+    chat.runtime.swarm._pending_board_wakes.extend([m1, m2])
 
-    # Force submit_swarm_event to reject once
-    orig_submit = chat.submit_swarm_event
-    chat.submit_swarm_event = lambda _text: False  # type: ignore[method-assign]
+    # Force submit_swarm_turn to reject once
+    import zenagent.app.swarm_wiring as sw_mod
+
+    orig_submit = sw_mod.submit_swarm_turn
+    sw_mod.submit_swarm_turn = lambda _chat, _text: False  # type: ignore[assignment]
     try:
-        assert chat.swarm.drain_coordinator_wake() is False
+        assert chat.runtime.swarm.drain_coordinator_wake() is False
     finally:
-        chat.submit_swarm_event = orig_submit  # type: ignore[method-assign]
+        sw_mod.submit_swarm_turn = orig_submit  # type: ignore[assignment]
 
     # Batch must be restored in order at the front of the queue
-    assert [m.seq for m in chat.swarm._pending_board_wakes] == [1, 2]
+    assert [m.seq for m in chat.runtime.swarm._pending_board_wakes] == [1, 2]
 
     # Next drain succeeds and clears the queue
-    assert chat.swarm.drain_coordinator_wake() is True
+    assert chat.runtime.swarm.drain_coordinator_wake() is True
     await asyncio.wait_for(chat.wait_for_idle(), timeout=2.0)
-    assert chat.swarm._pending_board_wakes == []
+    assert chat.runtime.swarm._pending_board_wakes == []
 
 
 async def test_coordinator_wakes_on_fresh_mention_after_user_abort(tmp_path: Path):
@@ -620,24 +622,24 @@ async def test_coordinator_wakes_on_fresh_mention_after_user_abort(tmp_path: Pat
 
     rt = _make_runtime(tmp_path, model=model, stream_fn=stream_fn)
     chat = ChatController(rt)
-    await chat.swarm.activate("post-abort wake test")
-    assert chat.swarm.session is not None
+    await chat.runtime.swarm.activate("post-abort wake test")
+    assert chat.runtime.swarm.session is not None
 
     await chat.submit("long turn")
     await asyncio.wait_for(coord_started.wait(), timeout=2.0)
 
     # Queue a board mention while Coordinator is running, then abort Coordinator
-    await chat.swarm.session.post("backend", "@coordinator during abort")
+    await chat.runtime.swarm.session.post("backend", "@coordinator during abort")
     chat.abort()
     await asyncio.wait_for(chat.wait_for_idle(), timeout=2.0)
 
     # Turn ended with abort -> after_turn drain skipped auto-wake
     assert rt.agent.termination == "aborted"
     assert woke_prompts == []
-    assert len(chat.swarm._pending_board_wakes) == 1
+    assert len(chat.runtime.swarm._pending_board_wakes) == 1
 
     # Fresh @coordinator mention arriving while idle MUST wake Coordinator
-    await chat.swarm.session.post("backend", "@coordinator after abort")
+    await chat.runtime.swarm.session.post("backend", "@coordinator after abort")
     await asyncio.wait_for(chat.wait_for_idle(), timeout=2.0)
 
     assert len(woke_prompts) == 1
@@ -652,20 +654,20 @@ async def test_swarm_command_status_and_close_argument_parsing(tmp_path: Path):
     chat = ChatController(rt)
 
     # Case-insensitive single-token status
-    st = await run_swarm_command("STATUS", chat.swarm)
+    st = await run_swarm_command("STATUS", chat.runtime.swarm)
     assert "no active swarm" in st.lower()
 
     # Multi-word "close ..." is treated as an objective, not a close command
-    msg = await run_swarm_command("close the race condition", chat.swarm)
+    msg = await run_swarm_command("close the race condition", chat.runtime.swarm)
     assert "activated" in msg.lower()
-    assert chat.swarm.active
+    assert chat.runtime.swarm.active
 
     # Multi-word "status ..." is also treated as an objective
-    msg2 = await run_swarm_command("status page needs dark mode", chat.swarm)
+    msg2 = await run_swarm_command("status page needs dark mode", chat.runtime.swarm)
     assert "added objective" in msg2.lower()
-    assert chat.swarm.active
+    assert chat.runtime.swarm.active
 
     # Exact "close --force" closes the swarm
-    closed = await run_swarm_command("close --force", chat.swarm)
+    closed = await run_swarm_command("close --force", chat.runtime.swarm)
     assert "closed" in closed.lower()
-    assert not chat.swarm.active
+    assert not chat.runtime.swarm.active
