@@ -69,6 +69,14 @@ export function initialState(): Promise<InitialState> {
 }
 
 type EventHandler = (frame: ServerFrame) => void
+type BotEventHandler = (frame: Record<string, unknown>) => void
+
+let botEventListener: BotEventHandler | null = null
+
+/** Register a global listener for streamed host-level `bot_event` frames. */
+export function setBotEventListener(handler: BotEventHandler | null): void {
+  botEventListener = handler
+}
 
 export interface ExtTarget {
   project?: string
@@ -129,6 +137,7 @@ export class RpcClient {
    * (a detached session window, a background sibling). */
   private sessionProvider: () => string | null = () => null
   private handlers = new Set<EventHandler>()
+  private botEventHandlers = new Set<BotEventHandler>()
   private stderrHandlers = new Set<(line: string) => void>()
   private exitHandlers = new Set<(code: number | null, pid?: number) => void>()
   /** The in-flight listener registration: concurrent starts await one setup
@@ -208,7 +217,17 @@ export class RpcClient {
     try {
       attached.push(
         await bridge.listen<{ frame: ServerFrame }>('rpc:frame', (event) => {
-          for (const handler of this.handlers) handler(event.payload.frame)
+          const frame = event.payload.frame
+          if (
+            frame !== null &&
+            typeof frame === 'object' &&
+            (frame as { type?: unknown }).type === 'bot_event'
+          ) {
+            const botFrame = frame as unknown as Record<string, unknown>
+            botEventListener?.(botFrame)
+            for (const handler of this.botEventHandlers) handler(botFrame)
+          }
+          for (const handler of this.handlers) handler(frame)
         }),
       )
       attached.push(
@@ -388,6 +407,11 @@ export class RpcClient {
         ...(typeof frame.session === 'string' ? { session: frame.session } : {}),
       })
     })
+  }
+
+  onBotEvent(handler: BotEventHandler): () => void {
+    this.botEventHandlers.add(handler)
+    return () => this.botEventHandlers.delete(handler)
   }
 
   onFrame(handler: EventHandler): () => void {
