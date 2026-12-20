@@ -15,7 +15,7 @@ import type {
   ToolCallView,
 } from '../rpc/types.ts'
 import { useSessionStore, useWorkPanelStore } from './stores.ts'
-import { applySubagentFrame, subagentRows } from './subagentLive.ts'
+import { applySubagentFrame } from './subagentLive.ts'
 
 const SWARM_CALL_PREFIX = 'swarm:'
 const SWARM_CALL_SEP = '\0'
@@ -88,7 +88,6 @@ function bridgeMemberStream(
   streamEvent: Record<string, unknown>,
 ): void {
   const callId = swarmMemberCallId(sessionPath, memberName)
-  if (subagentRows(callId) === null) return
   const cursor = cursorFor(callId)
   const type = typeof streamEvent.type === 'string' ? streamEvent.type : ''
 

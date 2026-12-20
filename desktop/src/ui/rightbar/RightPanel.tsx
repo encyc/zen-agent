@@ -341,20 +341,22 @@ export function RightPanel({ width, onWidth, onClose }: RightPanelProps) {
                   <Icon size={13} />
                   <span className={css.tabLabel}>{label}</span>
                 </button>
-                <button
-                  type="button"
-                  className={css.tabClose}
-                  aria-label={t('panel.closeTab', { name: label })}
-                  title={t('panel.closeTab', { name: label })}
-                  onClick={() => {
-                    if (tab.kind === 'browser') {
-                      useBrowserStore.getState().markUserClosedTab()
-                    }
-                    closeTab(tab.id)
-                  }}
-                >
-                  <XIcon size={11} />
-                </button>
+                {tab.kind !== 'swarm' && (
+                  <button
+                    type="button"
+                    className={css.tabClose}
+                    aria-label={t('panel.closeTab', { name: label })}
+                    title={t('panel.closeTab', { name: label })}
+                    onClick={() => {
+                      if (tab.kind === 'browser') {
+                        useBrowserStore.getState().markUserClosedTab()
+                      }
+                      closeTab(tab.id)
+                    }}
+                  >
+                    <XIcon size={11} />
+                  </button>
+                )}
               </div>
             )
           })}

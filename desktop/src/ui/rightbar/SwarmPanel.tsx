@@ -256,6 +256,12 @@ export function SwarmPanel() {
               ))}
             </ul>
           )}
+          {dirtyConfirm.unmergedCommits === 0 &&
+            !dirtyConfirm.diffStat &&
+            dirtyConfirm.changedFiles.length === 0 &&
+            dirtyConfirm.message && (
+              <p className={css.dirtyDesc}>{dirtyConfirm.message}</p>
+            )}
           <div className={css.dirtyActions}>
             <button
               type="button"

@@ -314,6 +314,56 @@ describe('swarmStore & frameRouter integration', () => {
     }
   })
 
+  it('buffers swarm_member_stream frames while snapshot is in flight and replays on commit', () => {
+    useSwarmStore.getState().applySwarmState(SESSION_A, makeSnapshot())
+    const callId = swarmMemberCallId(SESSION_A, 'frontend')
+
+    // Panel opened, snapshot still in flight (subagentRows(callId) === null).
+    openSubagent(callId)
+    assert.equal(subagentRows(callId), null)
+
+    handleFrame(
+      {
+        type: 'event',
+        project: PROJECT,
+        session: SESSION_A,
+        event: {
+          type: 'swarm_member_stream',
+          session_path: SESSION_A,
+          member: 'frontend',
+          event: { type: 'message_update', delta: 'Buffered ' },
+        } as never,
+      },
+      fakeHandling(),
+    )
+    handleFrame(
+      {
+        type: 'event',
+        project: PROJECT,
+        session: SESSION_A,
+        event: {
+          type: 'swarm_member_stream',
+          session_path: SESSION_A,
+          member: 'frontend',
+          event: { type: 'message_update', delta: 'chunk' },
+        } as never,
+      },
+      fakeHandling(),
+    )
+
+    // Still waiting for snapshot -> still null.
+    assert.equal(subagentRows(callId), null)
+
+    // Snapshot lands -> buffered frames replay on top.
+    commitSubagentSnapshot(callId, { transcript: [] }, 0)
+    const rows = subagentRows(callId)
+    assert.ok(rows && rows.length === 1)
+    assert.equal(rows[0]?.kind, 'assistant')
+    if (rows[0]?.kind === 'assistant') {
+      assert.equal(rows[0].text, 'Buffered chunk')
+    }
+  })
+
   it('preserves agentId on approval_request frames for Swarm member badges', () => {
     handleFrame(
       {
