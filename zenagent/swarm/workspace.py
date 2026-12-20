@@ -163,7 +163,14 @@ class SwarmWorkspaceManager:
         if lease.mode == "inherit" or not lease.path.exists():
             return (False, "", [], 0)
 
-        _, status_out, _ = await _run_git(lease.path, "status", "--porcelain")
+        rc_st, status_out, status_err = await _run_git(
+            lease.path, "-c", "core.quotepath=false", "status", "--porcelain"
+        )
+        if rc_st != 0:
+            raise WorktreeError(
+                f"git status failed in {lease.path}: "
+                f"{status_err.strip() or f'exit {rc_st}'}"
+            )
         status_lines = [line for line in status_out.splitlines() if line.strip()]
 
         changed: list[str] = []
@@ -178,15 +185,24 @@ class SwarmWorkspaceManager:
 
         unmerged_commits = 0
         if lease.base_sha:
-            rc_cnt, cnt_out, _ = await _run_git(
+            rc_cnt, cnt_out, cnt_err = await _run_git(
                 lease.path, "rev-list", "--count", f"{lease.base_sha}..HEAD"
             )
-            if rc_cnt == 0 and cnt_out.strip().isdigit():
-                unmerged_commits = int(cnt_out.strip())
+            if rc_cnt != 0 or not cnt_out.strip().isdigit():
+                raise WorktreeError(
+                    f"git rev-list failed in {lease.path}: "
+                    f"{cnt_err.strip() or f'exit {rc_cnt}'}"
+                )
+            unmerged_commits = int(cnt_out.strip())
 
         if unmerged_commits > 0 and lease.base_sha:
             _, names_out, _ = await _run_git(
-                lease.path, "diff", "--name-only", f"{lease.base_sha}..HEAD"
+                lease.path,
+                "-c",
+                "core.quotepath=false",
+                "diff",
+                "--name-only",
+                f"{lease.base_sha}..HEAD",
             )
             for name in names_out.splitlines():
                 cleaned = name.strip()

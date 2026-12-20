@@ -274,3 +274,57 @@ async def test_plan_mode_rejects_write_worktrees(tmp_path: Path) -> None:
     )
     assert lease.mode == "inherit"
     assert lease.path == repo.resolve()
+
+
+async def test_inspect_dirty_and_cleanup_fail_closed_on_corrupted_worktree(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+
+    mgr = SwarmWorkspaceManager()
+
+    # 1) Invalid base_sha causes git rev-list failure -> fail-closed
+    lease_bad_sha = await mgr.prepare(
+        "share",
+        base_dir=repo,
+        swarm_id="badsha12",
+        member_name="worker-a",
+    )
+    bogus_lease = WorkspaceLeaseInfo(
+        mode=lease_bad_sha.mode,
+        path=lease_bad_sha.path,
+        repo_root=lease_bad_sha.repo_root,
+        base_sha="0" * 40,
+        branch=lease_bad_sha.branch,
+    )
+    with pytest.raises(WorktreeError):
+        await mgr.inspect_dirty(bogus_lease)
+    with pytest.raises(WorktreeError):
+        await mgr.cleanup(bogus_lease, force=False)
+    assert lease_bad_sha.path.is_dir()
+
+    # force=True still removes it
+    await mgr.cleanup(bogus_lease, force=True)
+    assert not lease_bad_sha.path.exists()
+    assert not lease_bad_sha.path.parent.exists()
+
+    # 2) Corrupted .git pointer causes git status failure -> fail-closed
+    lease_corrupt = await mgr.prepare(
+        "share",
+        base_dir=repo,
+        swarm_id="corrupt1",
+        member_name="worker-b",
+    )
+    (lease_corrupt.path / ".git").write_text("gitdir: /nonexistent/path\n", encoding="utf-8")
+    with pytest.raises(WorktreeError):
+        await mgr.inspect_dirty(lease_corrupt)
+    with pytest.raises(WorktreeError):
+        await mgr.cleanup(lease_corrupt, force=False)
+    assert lease_corrupt.path.is_dir()
+
+    # force=True still removes corrupted worktree cleanly
+    await mgr.cleanup(lease_corrupt, force=True)
+    assert not lease_corrupt.path.exists()
+    assert not lease_corrupt.path.parent.exists()
