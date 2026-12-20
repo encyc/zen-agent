@@ -197,6 +197,15 @@ async def _default_slot_factory(
 
 
 async def _default_turn_runner(ctx: TurnContext) -> None:
+    if ctx.spec.runtime.model is None and ctx.slot.model_override is None:
+        await ctx.throttler.on_event(
+            AgentEvent(
+                type="agent_end",
+                termination="error",
+                detail="该 Bot 尚未选择模型，请在输入框左下角选择模型后重试。",
+            )
+        )
+        return
     chat = ctx.slot.chat
     runtime = ctx.slot.runtime
     if chat is None or runtime is None:

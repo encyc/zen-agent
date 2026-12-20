@@ -941,6 +941,7 @@ def build_runtime_config(
         system_prompt=runtime_system_prompt,
         session_path=session_path,
         coding_scaffolding=spec.runtime.coding_scaffolding,
+        no_default_model=True,
     )
     return profile, options
 

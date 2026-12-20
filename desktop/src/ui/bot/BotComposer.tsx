@@ -3,6 +3,7 @@
  * and slash/@mention pickers as the Coding mode InputBar. */
 
 import { useMemo, useRef, useState } from 'react'
+import clsx from 'clsx'
 import { useT } from '../../i18n/locale.ts'
 import { useBotStore, type BotSummary } from '../../state/botStore.ts'
 import { useCatalogStore, useSettingsStore, useStatusStore } from '../../state/stores.ts'
@@ -403,12 +404,15 @@ export function BotComposer({
               <button
                 type="button"
                 className={inputCss.chip}
+                data-menu-trigger="model"
                 disabled={isExternal || targetBot === null}
                 onClick={() => setMenu((m) => (m === 'model' ? null : 'model'))}
               >
-                <span>{modelLabel ?? t('bot.detail.defaultModel')}</span>
-                {thinking && thinking !== 'off' && <span className={inputCss.dim}> · {thinking}</span>}
-                <ChevronDownIcon size={12} />
+                <span className={inputCss.chipLabel}>{modelLabel ?? t('menu.model')}</span>
+                {thinking && thinking !== 'off' && (
+                  <span className={inputCss.thinkingBadge}>{thinking}</span>
+                )}
+                <ChevronDownIcon size={11} />
               </button>
               {menu === 'model' && (
                 <div className={inputCss.menuLayer}>
@@ -428,12 +432,15 @@ export function BotComposer({
             <span className={inputCss.anchor} data-align="right">
               <button
                 type="button"
-                className={inputCss.chip}
+                className={clsx(inputCss.chip, inputCss.modeChip)}
+                data-menu-trigger="mode"
                 disabled={isExternal || targetBot === null}
                 onClick={() => setMenu((m) => (m === 'mode' ? null : 'mode'))}
               >
-                <span>{t(`mode.${mode}`)}</span>
-                <ChevronDownIcon size={12} />
+                <span className={inputCss.chipLabel} data-mode={mode}>
+                  {t(`status.mode.${mode}`)}
+                </span>
+                <ChevronDownIcon size={11} />
               </button>
               {menu === 'mode' && (
                 <div className={inputCss.menuLayer}>

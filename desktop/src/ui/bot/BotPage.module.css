@@ -528,6 +528,79 @@
   color: var(--dsw-alias-state-error-primary);
 }
 
+.taskRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ds-space-8);
+  padding: var(--ds-space-6) var(--ds-space-8);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-surface-2);
+  font-size: var(--ds-font-12);
+  line-height: var(--ds-leading-text);
+}
+
+.taskLabel {
+  flex: none;
+  font-size: var(--ds-font-11);
+  font-weight: 600;
+  color: var(--dsw-alias-label-caption);
+  letter-spacing: 0.02em;
+}
+
+.taskText {
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.resultSection {
+  display: grid;
+  gap: var(--ds-space-6);
+}
+
+.resultCollapsed {
+  position: relative;
+  max-height: 220px;
+  overflow: hidden;
+}
+
+.resultCollapsed::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--ds-surface-raised));
+}
+
+.resultToggleBtn {
+  justify-self: start;
+  padding: var(--ds-space-2) var(--ds-space-8);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-surface-1);
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: var(--ds-font-11);
+  cursor: pointer;
+}
+
+.resultToggleBtn:hover {
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--ds-hairline-strong);
+}
+
+.resultRunning {
+  font-size: var(--ds-font-12);
+  color: var(--dsw-alias-label-secondary);
+}
+
 .linkBtn {
   padding: 0;
   border: none;

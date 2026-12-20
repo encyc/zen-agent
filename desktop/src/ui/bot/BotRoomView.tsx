@@ -19,13 +19,12 @@ import { useMarkdown } from '../chat/markdown.ts'
 import { externalLinkAction } from '../chat/markdownLinks.ts'
 import chatCss from '../chat/AssistantNodeView.module.css'
 import { copyText } from '../clipboard.ts'
-import { BotIcon, ChevronDownIcon, ChevronRightIcon, PanelRightIcon } from '../icons.tsx'
+import { BotIcon, PanelRightIcon } from '../icons.tsx'
 import { StateDot, TextShimmer } from '../primitives.tsx'
 import { BotComposer } from './BotComposer.tsx'
 import {
   RAIL_SPAN_SEC,
   botTriggersToRailEntries,
-  extractToolItems,
   triggerIdOf,
 } from './botViewHelpers.ts'
 import css from './BotPage.module.css'
@@ -55,6 +54,15 @@ function sourceBadge(
   if (s === 'user' || s === 'desktop_user') return { label: t('bot.room.source.user'), tone: 'user' }
   if (s === 'desktop' || s === 'web') return { label: t('bot.room.source.desktop'), tone: 'desktop' }
   return null
+}
+
+function stripLeadingMentions(text: string): string {
+  const cleaned = text.replace(/^(?:@[A-Za-z0-9._-]+\s+)+/, '').trim()
+  return cleaned || text.trim()
+}
+
+function isBotMessage(msg: BotRoomMessage): boolean {
+  return msg.source === 'bot' || (msg.source !== 'user' && msg.source !== 'desktop_user' && Boolean(msg.bot_id))
 }
 
 function formatClock(iso: string | undefined): string {
@@ -163,6 +171,27 @@ export function BotRoomView({
     }
   }
 
+  const { visibleMessages, taskByTrace } = useMemo(() => {
+    const botTraces = new Set<string>()
+    const tasks = new Map<string, string>()
+    for (const msg of roomMessages) {
+      if (isBotMessage(msg)) {
+        if (msg.trace_id) botTraces.add(msg.trace_id)
+      } else if (msg.trace_id && msg.text.trim()) {
+        if (!tasks.has(msg.trace_id)) {
+          tasks.set(msg.trace_id, stripLeadingMentions(msg.text))
+        }
+      }
+    }
+    const visible = roomMessages.filter((msg) => {
+      if (!isBotMessage(msg) && msg.trace_id && botTraces.has(msg.trace_id)) {
+        return false
+      }
+      return true
+    })
+    return { visibleMessages: visible, taskByTrace: tasks }
+  }, [roomMessages])
+
   return (
     <div className={css.room}>
       <div className={css.roomRail}>
@@ -180,17 +209,18 @@ export function BotRoomView({
       {isExternal && <div className={css.readonlyBanner}>{t('bot.room.readonlyBanner')}</div>}
 
       <div className={css.roomFeed} ref={feedRef} onScroll={handleFeedScroll}>
-        {roomMessages.length === 0 ? (
+        {visibleMessages.length === 0 ? (
           <div className={css.roomEmpty}>
             <h2 className={css.roomEmptyTitle}># {t('bot.room.title')}</h2>
             <p className={css.hint}>{t('bot.room.empty')}</p>
           </div>
         ) : (
           <ul className={css.msgList}>
-            {roomMessages.map((msg) => (
+            {visibleMessages.map((msg) => (
               <RoomMessageItem
                 key={String(msg.id)}
                 msg={msg}
+                taskText={msg.trace_id ? taskByTrace.get(msg.trace_id) : undefined}
                 bots={bots}
                 onOpenTranscript={onOpenTranscript}
               />
@@ -234,17 +264,18 @@ function cardStatusDot(
 
 function RoomMessageItem({
   msg,
+  taskText,
   bots,
   onOpenTranscript,
 }: {
   msg: BotRoomMessage
+  taskText?: string
   bots: BotSummary[]
   onOpenTranscript(sessionKey: string): void
 }): JSX.Element {
   const t = useT()
-  const [toolsOpen, setToolsOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const badge = sourceBadge(msg.source, t)
-  const tools = extractToolItems(msg.card)
   const botName =
     msg.sender_name ||
     bots.find((b) => b.id === msg.bot_id)?.name ||
@@ -259,14 +290,18 @@ function RoomMessageItem({
   const statusBadge =
     msg.card && typeof msg.card.status_badge === 'string' ? msg.card.status_badge : ''
   const isError = dotState === 'error'
-  const isBotCard = msg.source === 'bot' || Boolean(msg.bot_id)
-  const activeTool = msg.streaming && tools.length > 0 ? tools[tools.length - 1] : undefined
+  const isBotCard = isBotMessage(msg)
   const cardClickable = Boolean(sessionKey && isBotCard)
+  const resultText = msg.text.trim()
+  const isLongResult =
+    isBotCard &&
+    !msg.streaming &&
+    (resultText.length > 480 || resultText.split('\n').length > 9)
   const mdLabels = useMemo(
     () => ({ copy: t('chat.copy'), copied: t('chat.copied') }),
     [t],
   )
-  const markdownHtml = useMarkdown(isBotCard ? msg.text : '', mdLabels)
+  const markdownHtml = useMarkdown(isBotCard ? resultText : '', mdLabels)
 
   const handleMarkdownClick = (event: MouseEvent<HTMLDivElement>): void => {
     const target = event.target
@@ -306,9 +341,7 @@ function RoomMessageItem({
         </span>
       )}
       {msg.streaming ? (
-        <TextShimmer className={css.streamingTag}>
-          {activeTool ? activeTool : t('bot.room.streaming')}
-        </TextShimmer>
+        <TextShimmer className={css.streamingTag}>{t('bot.room.streaming')}</TextShimmer>
       ) : (
         isBotCard &&
         statusBadge && (
@@ -345,44 +378,48 @@ function RoomMessageItem({
         <div className={css.msgHead}>{headerContent}</div>
       )}
 
-      {msg.text &&
-        (isBotCard ? (
-          <div
-            className={clsx(css.msgMarkdown, chatCss.markdown)}
-            data-error={isError ? 'true' : undefined}
-            data-selectable
-            onClick={handleMarkdownClick}
-            dangerouslySetInnerHTML={{ __html: markdownHtml }}
-          />
-        ) : (
-          <div className={css.msgText} data-error={isError ? 'true' : undefined}>
-            {msg.text}
-          </div>
-        ))}
-
-      {tools.length > 0 && (
-        <div className={css.toolsWrap}>
-          <button
-            type="button"
-            className={css.toolsToggle}
-            onClick={() => setToolsOpen((prev) => !prev)}
-            aria-expanded={toolsOpen}
-          >
-            {toolsOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
-            <span>
-              {t('bot.room.tools')} ({tools.length})
-            </span>
-          </button>
-          {toolsOpen && (
-            <ul className={css.toolsList}>
-              {tools.map((item, idx) => (
-                <li key={idx} className={css.toolItem}>
-                  {item}
-                </li>
-              ))}
-            </ul>
-          )}
+      {isBotCard && taskText && (
+        <div className={css.taskRow}>
+          <span className={css.taskLabel}>{t('bot.room.taskLabel')}</span>
+          <span className={css.taskText}>{taskText}</span>
         </div>
+      )}
+
+      {isBotCard ? (
+        <div className={css.resultSection}>
+          {resultText ? (
+            <>
+              <div
+                className={clsx(
+                  css.msgMarkdown,
+                  chatCss.markdown,
+                  isLongResult && !expanded && css.resultCollapsed,
+                )}
+                data-error={isError ? 'true' : undefined}
+                data-selectable
+                onClick={handleMarkdownClick}
+                dangerouslySetInnerHTML={{ __html: markdownHtml }}
+              />
+              {isLongResult && (
+                <button
+                  type="button"
+                  className={css.resultToggleBtn}
+                  onClick={() => setExpanded((prev) => !prev)}
+                >
+                  {expanded ? t('bot.room.collapseResult') : t('bot.room.expandResult')}
+                </button>
+              )}
+            </>
+          ) : msg.streaming ? (
+            <TextShimmer className={css.resultRunning}>{t('bot.room.runningHint')}</TextShimmer>
+          ) : null}
+        </div>
+      ) : (
+        resultText && (
+          <div className={css.msgText} data-error={isError ? 'true' : undefined}>
+            {resultText}
+          </div>
+        )
       )}
 
       {msg.delegations && msg.delegations.length > 0 && (
