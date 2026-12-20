@@ -10,6 +10,7 @@ import type {
   BotTriggerSummary,
 } from '../../state/botStore.ts'
 import { ChatIcon, ChevronDownIcon, ChevronRightIcon, WarningIcon } from '../icons.tsx'
+import { parseTriggerTimeMs, triggerNextRunRaw } from './botViewHelpers.ts'
 import css from './BotPage.module.css'
 
 export interface BotRosterProps {
@@ -35,17 +36,15 @@ function botRosterState(bot: BotSummary, pendingBotIds: Set<string>): RosterStat
 
 function nextRunLabel(botId: string, triggers: BotTriggerSummary[]): string | null {
   let bestMs = Infinity
-  let bestIso: string | null = null
   for (const tr of triggers) {
-    if (tr.bot_id !== botId || !tr.enabled || !tr.next_run_at) continue
-    const ms = Date.parse(tr.next_run_at)
-    if (!Number.isNaN(ms) && ms < bestMs) {
+    if (tr.bot_id !== botId || tr.enabled === false) continue
+    const ms = parseTriggerTimeMs(triggerNextRunRaw(tr))
+    if (ms !== null && ms < bestMs) {
       bestMs = ms
-      bestIso = tr.next_run_at
     }
   }
-  if (!bestIso) return null
-  const date = new Date(bestIso)
+  if (!Number.isFinite(bestMs)) return null
+  const date = new Date(bestMs)
   if (Number.isNaN(date.getTime())) return null
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }

@@ -5,6 +5,7 @@ import { useT } from '../../i18n/locale.ts'
 import type { BotChannelHealth, BotEngineStatus, BotSummary } from '../../state/botStore.ts'
 import { showConversation } from '../../state/viewNav.ts'
 import { ArrowLeftIcon, FolderIcon, PlayIcon, PlusIcon, StopIcon } from '../icons.tsx'
+import { channelTone, isExternalEngine } from './botViewHelpers.ts'
 import css from './BotPage.module.css'
 
 export interface BotTopBarProps {
@@ -17,26 +18,15 @@ export interface BotTopBarProps {
   onCreate(): void
 }
 
-type ChannelDotTone = 'ok' | 'warn' | 'err' | 'off'
-
-function channelTone(health: BotChannelHealth | undefined): ChannelDotTone {
-  if (!health) return 'off'
-  const status = health.status.toLowerCase()
-  if (status === 'connected' || status === 'running' || status === 'ok' || status === 'ready') {
-    return 'ok'
-  }
-  if (status === 'reconnecting' || status === 'rate_limited' || status === 'starting' || status === 'degraded') {
-    return 'warn'
-  }
-  if (status === 'error' || status === 'failed' || status === 'missing_dependency') {
-    return 'err'
-  }
-  return 'off'
-}
-
 function channelStatusLabel(status: string, t: ReturnType<typeof useT>): string {
   const s = status.toLowerCase()
-  if (s === 'connected' || s === 'running' || s === 'ok' || s === 'ready') {
+  if (
+    s === 'connected' ||
+    s === 'running' ||
+    s === 'healthy' ||
+    s === 'ok' ||
+    s === 'ready'
+  ) {
     return t('bot.channel.connected')
   }
   if (s === 'reconnecting' || s === 'rate_limited' || s === 'starting' || s === 'degraded') {
@@ -95,8 +85,7 @@ export function BotTopBar({
 }: BotTopBarProps): JSX.Element {
   const t = useT()
   const running = engineStatus?.running === true
-  const mode = engineStatus?.mode ?? ''
-  const isExternal = mode === 'external_readonly' || engineStatus?.source === 'external'
+  const isExternal = isExternalEngine(engineStatus)
   const enabledCount = bots.filter((b) => b.enabled !== false).length
   const engineBusy = busyAction === 'engine.start' || busyAction === 'engine.stop'
 

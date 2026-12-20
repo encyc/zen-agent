@@ -4,7 +4,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocale, useT } from '../../i18n/locale.ts'
-import type { RailEntry } from '../../state/automationsView.ts'
 import type {
   BotDelegationEvent,
   BotRoomMessage,
@@ -14,7 +13,15 @@ import type {
 } from '../../state/botStore.ts'
 import { ScheduleRail } from '../automations/ScheduleRail.tsx'
 import { ChevronDownIcon, ChevronRightIcon, SendArrowUpIcon } from '../icons.tsx'
+import {
+  RAIL_SPAN_SEC,
+  botTriggersToRailEntries,
+  extractToolItems,
+  triggerIdOf,
+} from './botViewHelpers.ts'
 import css from './BotPage.module.css'
+
+export { botTriggersToRailEntries }
 
 export interface BotRoomViewProps {
   bots: BotSummary[]
@@ -24,48 +31,6 @@ export interface BotRoomViewProps {
   isExternal: boolean
   onSend(text: string, mentions: string[], defaultBotId?: string): Promise<boolean>
   onOpenTranscript(sessionKey: string): void
-}
-
-const RAIL_SPAN_SEC = 86_400
-
-function triggerIdOf(tr: BotTriggerSummary): string {
-  return tr.trigger_id ?? tr.id ?? `${tr.bot_id ?? 'bot'}:${tr.schedule}`
-}
-
-/** Pure adapter converting BotTriggerSummary rows into ScheduleRail entries. */
-export function botTriggersToRailEntries(
-  triggers: BotTriggerSummary[],
-  bots: BotSummary[],
-  nowSec: number,
-  spanSec = RAIL_SPAN_SEC,
-  fallbackLabel = 'trigger',
-): RailEntry[] {
-  const botNames = new Map(bots.map((b) => [b.id, b.name || b.id]))
-  const entries: RailEntry[] = []
-  for (const tr of triggers) {
-    if (!tr.enabled) continue
-    const id = triggerIdOf(tr)
-    const owner = (tr.bot_name ?? (tr.bot_id ? botNames.get(tr.bot_id) : undefined)) || tr.bot_id || ''
-    const title = owner ? `${owner} · ${tr.prompt?.slice(0, 24) || fallbackLabel}` : tr.prompt?.slice(0, 28) || fallbackLabel
-    const live = (tr.last_status ?? '').toLowerCase() === 'running'
-    if (live) {
-      entries.push({ taskId: id, title, at: nowSec, pct: 0, live: true })
-      continue
-    }
-    if (!tr.next_run_at) continue
-    const dueMs = Date.parse(tr.next_run_at)
-    if (Number.isNaN(dueMs)) continue
-    const dueSec = Math.floor(dueMs / 1000)
-    if (dueSec <= nowSec || dueSec > nowSec + spanSec) continue
-    entries.push({
-      taskId: id,
-      title,
-      at: dueSec,
-      pct: Math.min(100, Math.max(0, ((dueSec - nowSec) / spanSec) * 100)),
-      live: false,
-    })
-  }
-  return entries.sort((a, b) => a.at - b.at)
 }
 
 function sourceBadge(
@@ -78,7 +43,7 @@ function sourceBadge(
   if (s === 'cron' || s === 'trigger' || s === 'schedule') {
     return { label: t('bot.room.source.trigger'), tone: 'cron' }
   }
-  if (s === 'user') return { label: t('bot.room.source.user'), tone: 'user' }
+  if (s === 'user' || s === 'desktop_user') return { label: t('bot.room.source.user'), tone: 'user' }
   if (s === 'desktop' || s === 'web') return { label: t('bot.room.source.desktop'), tone: 'desktop' }
   return null
 }
@@ -95,24 +60,6 @@ function extractMentions(text: string, bots: BotSummary[]): string[] {
     }
   }
   return found
-}
-
-function extractToolItems(card: Record<string, unknown> | null | undefined): string[] {
-  if (!card) return []
-  const raw = card.tools ?? card.tool_calls
-  if (!Array.isArray(raw)) return []
-  return raw
-    .map((item) => {
-      if (typeof item === 'string') return item
-      if (item && typeof item === 'object') {
-        const obj = item as Record<string, unknown>
-        const name = typeof obj.name === 'string' ? obj.name : typeof obj.tool === 'string' ? obj.tool : ''
-        const status = typeof obj.status === 'string' ? ` (${obj.status})` : ''
-        return name ? `${name}${status}` : ''
-      }
-      return ''
-    })
-    .filter((s) => s !== '')
 }
 
 function formatClock(iso: string | undefined): string {

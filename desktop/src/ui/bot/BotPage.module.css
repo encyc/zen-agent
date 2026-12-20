@@ -460,7 +460,8 @@
   gap: var(--ds-space-6);
 }
 
-.msgItem[data-source='user'] {
+.msgItem[data-source='user'],
+.msgItem[data-source='desktop_user'] {
   background: var(--ds-surface-2);
 }
 

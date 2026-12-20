@@ -10,6 +10,14 @@ import type {
   BotTriggerSummary,
 } from '../../state/botStore.ts'
 import { PencilIcon, PlayIcon } from '../icons.tsx'
+import {
+  channelTone,
+  extractBotWorkspaceAndModel,
+  mergeBotTriggers,
+  parseTriggerTimeMs,
+  triggerIdOf,
+  triggerNextRunRaw,
+} from './botViewHelpers.ts'
 import css from './BotPage.module.css'
 
 export interface BotDetailViewProps {
@@ -25,14 +33,10 @@ export interface BotDetailViewProps {
   onOpenTranscript(sessionKey: string): void
 }
 
-function triggerIdOf(tr: BotTriggerSummary): string {
-  return tr.trigger_id ?? tr.id ?? `${tr.bot_id ?? 'bot'}:${tr.schedule}`
-}
-
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
+function formatDateTime(raw: unknown): string {
+  const ms = parseTriggerTimeMs(raw)
+  if (ms === null) return typeof raw === 'string' ? raw : ''
+  const d = new Date(ms)
   const mo = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   const h = String(d.getHours()).padStart(2, '0')
@@ -74,21 +78,10 @@ export function BotDetailView({
     )
   }
 
-  const botTriggers = triggers.filter((tr) => tr.bot_id === bot.id)
-  const fallbackTriggers =
-    botTriggers.length > 0 ? botTriggers : (bot.triggers ?? []).map((tr) => ({ ...tr, bot_id: bot.id }))
+  const mergedTriggers = mergeBotTriggers(bot, triggers)
   const botSessions = sessions.filter((s) => s.bot_id === bot.id)
-  const firstTrigger = fallbackTriggers[0]
-  const spec = bot.spec as Record<string, unknown> | undefined
-  const workspace =
-    (spec && typeof spec.workspace_root === 'string' && spec.workspace_root) ||
-    (typeof bot.path === 'string' ? bot.path : '') ||
-    '—'
-  const modelObj = spec && typeof spec.model === 'object' && spec.model ? (spec.model as Record<string, unknown>) : undefined
-  const model =
-    (modelObj && typeof modelObj.name === 'string' && modelObj.name) ||
-    (spec && typeof spec.model === 'string' && spec.model) ||
-    t('bot.detail.defaultModel')
+  const firstTrigger = mergedTriggers[0]
+  const { workspace, model } = extractBotWorkspaceAndModel(bot, t('bot.detail.defaultModel'))
   const toggleBusy = busyAction === `bots.toggle:${bot.id}`
   const isEnabled = bot.enabled !== false
 
@@ -159,13 +152,14 @@ export function BotDetailView({
 
       <section className={css.detailSection}>
         <h3 className={css.detailSectionTitle}>{t('bot.detail.triggers')}</h3>
-        {fallbackTriggers.length === 0 ? (
+        {mergedTriggers.length === 0 ? (
           <p className={css.empty}>{t('bot.detail.triggers.empty')}</p>
         ) : (
           <ul className={css.list}>
-            {fallbackTriggers.map((tr) => {
+            {mergedTriggers.map((tr) => {
               const id = triggerIdOf(tr)
               const busy = busyAction === `trigger:${id}`
+              const nextRaw = triggerNextRunRaw(tr)
               return (
                 <li key={id} className={css.rowCard}>
                   <div className={css.rowMain}>
@@ -174,8 +168,8 @@ export function BotDetailView({
                       <span className={css.meta}>{tr.schedule}</span>
                     </div>
                     <div className={css.rowSub}>
-                      {tr.next_run_at && (
-                        <span>{t('bot.detail.triggers.next', { time: formatDateTime(tr.next_run_at) })}</span>
+                      {nextRaw && (
+                        <span>{t('bot.detail.triggers.next', { time: formatDateTime(nextRaw) })}</span>
                       )}
                       {tr.last_run_at && (
                         <span>{t('bot.detail.triggers.last', { time: formatDateTime(tr.last_run_at) })}</span>
@@ -209,15 +203,7 @@ export function BotDetailView({
           <ul className={css.list}>
             {bot.channels.map((ch) => {
               const health = matchChannelHealth(ch.id, ch.type, engineStatus)
-              const rawStatus = (health?.status ?? 'disconnected').toLowerCase()
-              const tone =
-                rawStatus === 'connected' || rawStatus === 'running' || rawStatus === 'ok'
-                  ? 'ok'
-                  : rawStatus === 'reconnecting' || rawStatus === 'rate_limited'
-                    ? 'warn'
-                    : rawStatus === 'error' || rawStatus === 'missing_dependency'
-                      ? 'err'
-                      : 'off'
+              const tone = channelTone(health)
               return (
                 <li key={ch.id} className={css.rowCard}>
                   <div className={css.rowMain}>

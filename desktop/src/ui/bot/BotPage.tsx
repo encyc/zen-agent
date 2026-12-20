@@ -13,6 +13,7 @@ import { BotDetailView } from './BotDetailView.tsx'
 import { BotRoster } from './BotRoster.tsx'
 import { BotRoomView } from './BotRoomView.tsx'
 import { BotTopBar } from './BotTopBar.tsx'
+import { isExternalEngine } from './botViewHelpers.ts'
 import css from './BotPage.module.css'
 
 function drawerTitleKey(drawer: Exclude<BotWorkbenchDrawer, null>): MessageKey {
@@ -45,8 +46,7 @@ export function BotPage(): JSX.Element {
     void useBotStore.getState().bootstrap()
   }, [])
 
-  const isExternal =
-    engineStatus?.mode === 'external_readonly' || engineStatus?.source === 'external'
+  const isExternal = isExternalEngine(engineStatus)
 
   const selectedBot =
     typeof selectedView === 'object'
