@@ -233,6 +233,7 @@ export type WorkPanelTabKind =
   | 'memory'
   | 'terminal'
   | 'browser'
+  | 'swarm'
   | 'subagent'
   | (string & {})
 
@@ -471,6 +472,8 @@ export interface PendingApproval {
   project?: string | null
   /** The session that asked; a background sibling stays queued. */
   session?: string | null
+  /** The agent/member identity (e.g. `swarm:backend`), when scoped. */
+  agentId?: string | null
 }
 
 interface ApprovalState {
@@ -497,6 +500,8 @@ export interface PendingAsk {
   project?: string | null
   /** The session that asked; a background sibling stays queued. */
   session?: string | null
+  /** The agent/member identity (e.g. `swarm:backend`), when scoped. */
+  agentId?: string | null
 }
 
 interface AskState {

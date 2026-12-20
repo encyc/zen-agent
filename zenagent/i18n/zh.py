@@ -491,6 +491,7 @@ CATALOG: dict[str, str] = {
     "cmd.memory.description": "查看与编辑项目记忆库",
     "cmd.jobs.description": "列出后台作业，或终止一个（/jobs kill <id>）",
     "cmd.subagents.description": "列出运行中的子代理，或发送指令/终止（/subagents）",
+    "cmd.swarm.description": "激活或控制 Coding Swarm 协作编队（/swarm <目标>|status|stop|close）",
     "cmd.copy.description": "把文本、上一条回答、或其中第 <n> 条链接复制到剪贴板",
     "cmd.urls.description": "列上一条回答里的链接",
     "cmd.open.description": "在浏览器里打开上一条回答的第 <n> 条链接",

@@ -68,6 +68,10 @@ export interface AgentEventFrame {
     | 'browser'
     | 'automation_changed'
     | 'ext_event'
+    | 'swarm_state'
+    | 'swarm_member_update'
+    | 'swarm_board_message'
+    | 'swarm_member_stream'
   message?: MessageProjection
   assistant_event?: AssistantEvent
   new_messages?: (MessageView | ToolCallView)[]
@@ -111,9 +115,11 @@ export interface AgentEventFrame {
   kind?: 'confirm' | 'output' | 'exit' | 'state' | 'frame'
   data?: string | Record<string, unknown>
   ns?: string
-  event?: string
+  event?: string | Record<string, unknown>
   code?: number | null
   session?: string
+  session_path?: string
+  member?: string
   // browser extras
   phase?: 'off' | 'starting' | 'live' | 'unavailable'
   url?: string

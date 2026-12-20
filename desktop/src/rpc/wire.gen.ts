@@ -2316,6 +2316,49 @@ export interface AutomationTaskView {
   current: AutomationCurrent | null
 }
 
+/** One immutable post on the shared Swarm message board. */
+export interface SwarmBoardMessage {
+  seq: number
+  ts: number
+  author: string
+  text: string
+  mentions: Array<string>
+  kind: string
+}
+
+/** Metadata and runtime state of one Swarm member. */
+export interface SwarmMemberRecord {
+  name: string
+  owner: string
+  model: string
+  workspace: 'inherit' | 'share' | 'branch'
+  state: 'working' | 'waiting' | 'stopped' | 'killed'
+  worktree_path: string
+  branch: string
+  base_sha: string
+  depth: number
+  parked_since: number
+  mentions_only: boolean
+  last_post_seq: number
+  created_at: number
+  updated_at: number
+  forked_from: string
+  brief_seq: number
+}
+
+/** Point-in-time snapshot of a session's Coding Swarm. */
+export interface SwarmSnapshotView {
+  swarm_id: string
+  title: string
+  status: 'active' | 'closed'
+  created_at: number
+  updated_at: number
+  coordinator_model: string
+  members: Array<SwarmMemberRecord>
+  messages: Array<SwarmBoardMessage>
+  head_seq: number
+}
+
 export interface HostHelloResult {
   type: 'result'
   id: string
@@ -3483,6 +3526,67 @@ export interface HostExtResult {
   id: string
   ok: true
   data: Record<string, unknown>
+}
+
+export interface HostSwarmSnapshotRequest {
+  session_path?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostSwarmSnapshotResult {
+  type: 'result'
+  id: string
+  ok: true
+  session_path: string
+  snapshot: SwarmSnapshotView | null
+}
+
+export interface HostSwarmPostRequest {
+  text: string
+  session_path?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostSwarmPostResult {
+  type: 'result'
+  id: string
+  ok: true
+  session_path: string
+  message: SwarmBoardMessage
+}
+
+export interface HostSwarmMemberTranscriptRequest {
+  name: string
+  session_path?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostSwarmMemberTranscriptResult {
+  type: 'result'
+  id: string
+  ok: true
+  session_path: string
+  name: string
+  available: boolean
+  transcript: Array<Record<string, unknown>>
+  total: number
+}
+
+export interface HostSwarmActionRequest {
+  action: 'stop_all' | 'kill_member' | 'close'
+  name?: string /** junk tolerated server-side (default applied). */
+  force?: boolean /** junk tolerated server-side (treated as false). */
+  session_path?: string /** junk tolerated server-side (default applied). */
+}
+
+export interface HostSwarmActionResult {
+  type: 'result'
+  id: string
+  ok: boolean
+  session_path: string
+  action: string
+  message: string
+  dirty?: boolean
+  diff_stat?: string
+  changed_files?: Array<string>
+  unmerged_commits?: number
 }
 
 

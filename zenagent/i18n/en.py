@@ -493,6 +493,7 @@ CATALOG: dict[str, str] = {
     "cmd.memory.description": "browse and edit project memory notes",
     "cmd.jobs.description": "list background jobs, or kill one (/jobs kill <id>)",
     "cmd.subagents.description": "list running subagents, steer or kill one (/subagents)",
+    "cmd.swarm.description": "activate or control a Coding Swarm (/swarm <goal>|status|stop|close)",
     "cmd.copy.description": "copy text, the last answer, or link <n> of it to the clipboard",
     "cmd.urls.description": "list the links of the last answer",
     "cmd.open.description": "open link <n> of the last answer in the browser",

@@ -12,6 +12,7 @@ looking at, and reattach afterwards so the user can keep chatting here.
 
 from __future__ import annotations
 
+import inspect
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -179,8 +180,14 @@ class RuntimeSlot:
     async def close(self) -> None:
         """Deny pending prompts and close the runtime."""
         from zenagent.cli.rpc.ops_ext import run_slot_close
+        from zenagent.cli.rpc.ops_swarm import detach_slot_swarm_listeners
 
+        detach_slot_swarm_listeners(self)
         await self.server._shutdown()
         await run_slot_close(self)
+        bridge = getattr(self.runtime, "swarm", None)
+        shutdown = getattr(bridge, "shutdown", None)
+        if inspect.iscoroutinefunction(shutdown):
+            await shutdown()
         self.runtime.ask_handler = None
         await self.runtime.close()

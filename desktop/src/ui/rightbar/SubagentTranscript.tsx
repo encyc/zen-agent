@@ -33,7 +33,13 @@ import {
   useSubagentEnded,
   useSubagentRows,
 } from '../../state/subagentLive'
-import type { MessageView, SubagentTranscriptResult, ToolCallView } from '../../rpc/types'
+import { parseSwarmMemberCallId, useSwarmStore } from '../../state/swarmStore'
+import type {
+  HostSwarmMemberTranscriptResult,
+  MessageView,
+  SubagentTranscriptResult,
+  ToolCallView,
+} from '../../rpc/types'
 import { useT } from '../../i18n/locale'
 import { formatDuration } from '../format'
 import { BotIcon } from '../icons'
@@ -72,13 +78,21 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
   const rowsRef = useRef<View[] | null>(rows)
   rowsRef.current = rows
 
+  const swarmTarget = useMemo(() => parseSwarmMemberCallId(target.callId), [target.callId])
+  const swarmMemberState = useSwarmStore((state) => {
+    if (swarmTarget === null) return undefined
+    return state.sessions[swarmTarget.sessionPath]?.members.find(
+      (entry) => entry.name === swarmTarget.name,
+    )?.state
+  })
   const view = useStatusStore((state) =>
     state.status?.subagents?.find((entry) => entry.call_id === target.callId),
   )
   const busy = useStatusStore((state) => state.status?.running === true)
   // The reconcile poll runs while either side is live; the pushes arrive on
   // their own, whether or not anything is still ticking.
-  const active = busy || view?.status === 'running'
+  const active =
+    swarmTarget !== null ? swarmMemberState === 'working' : busy || view?.status === 'running'
 
   /** The backfill: one full snapshot, which also subscribes this call id. */
   const snapshot = useCallback(async () => {
@@ -87,6 +101,34 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
     // can carry, and the ones it does carry are dropped by `patch_seq`.
     openSubagent(callId)
     try {
+      if (swarmTarget !== null) {
+        const result = await useAppStore
+          .getState()
+          .client()
+          .send<HostSwarmMemberTranscriptResult>(
+            {
+              type: 'swarm_member_transcript',
+              name: swarmTarget.name,
+              session_path: swarmTarget.sessionPath,
+            },
+            REQUEST_TIMEOUT_MS,
+          )
+        if (result.ok !== true) {
+          abandonSubagentSnapshot(callId)
+          if (!hasViews.current) setAvailable(false)
+          return
+        }
+        hasViews.current = true
+        setAvailable(result.available !== false)
+        commitSubagentSnapshot(
+          callId,
+          {
+            transcript: (result.transcript ?? []) as unknown as View[],
+          },
+          0,
+        )
+        return
+      }
       const result = await useAppStore
         .getState()
         .client()
@@ -107,13 +149,33 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
       abandonSubagentSnapshot(callId)
       if (!hasViews.current) setAvailable(false)
     }
-  }, [target.callId])
+  }, [target.callId, swarmTarget])
 
   /** The safety net: ask only for what the rows do not hold, and let the
    * stream win whenever it moved while this request was in flight. */
   const reconcile = useCallback(async () => {
     const callId = target.callId
     const revision = subagentRevision(callId)
+    if (swarmTarget !== null) {
+      try {
+        const result = await useAppStore
+          .getState()
+          .client()
+          .send<HostSwarmMemberTranscriptResult>(
+            {
+              type: 'swarm_member_transcript',
+              name: swarmTarget.name,
+              session_path: swarmTarget.sessionPath,
+            },
+            REQUEST_TIMEOUT_MS,
+          )
+        if (result.ok !== true || subagentRevision(callId) !== revision) return
+        setSubagentRows(callId, (result.transcript ?? []) as unknown as View[])
+      } catch {
+        // Leave pushed rows intact.
+      }
+      return
+    }
     const after = nextSubagentCursor(rowsRef.current, resync.current)
     const payload: Record<string, unknown> = {
       type: 'subagent_transcript',
@@ -137,7 +199,7 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
     } catch {
       // A failed reconcile leaves the pushed rows alone.
     }
-  }, [target.callId])
+  }, [target.callId, swarmTarget])
 
   useEffect(() => {
     hasViews.current = false
@@ -155,6 +217,7 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
   // Closing the panel releases the watch: an unwatched child costs the client
   // nothing, and the next open re-seeds from a snapshot.
   useEffect(() => {
+    if (swarmTarget !== null) return
     const callId = target.callId
     return () => {
       try {
@@ -172,7 +235,7 @@ export function SubagentTranscript({ target }: { target: SubagentPanelTarget }) 
         // No client (an exit mid-unmount): there is nothing to release.
       }
     }
-  }, [target.callId])
+  }, [target.callId, swarmTarget])
 
   useEffect(() => {
     if (!active) return

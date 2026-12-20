@@ -96,3 +96,10 @@ export function parseApprovalPreview(toolName: string, rawArgs: string): Approva
   const rawPretty = pretty !== summary && Object.keys(parsed).length > 1 ? pretty : null
   return { summary, diff, diffTruncated, rawPretty }
 }
+
+/** Extract the Swarm member name from a scoped `agentId` (`swarm:<name>`). */
+export function swarmApprovalMember(agentId: string | null | undefined): string | null {
+  if (typeof agentId !== 'string' || !agentId.startsWith('swarm:')) return null
+  const name = agentId.slice('swarm:'.length).trim()
+  return name === '' ? null : name
+}

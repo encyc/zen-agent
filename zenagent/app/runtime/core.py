@@ -268,6 +268,9 @@ class Runtime:
         subagent_tools = getattr(self, "subagent_tools", None)
         if subagent_tools is not None:
             subagent_tools.bind_session(session.path)
+        swarm = getattr(self, "swarm", None)
+        if swarm is not None:
+            swarm.restore_if_present()
         agent = getattr(self, "agent", None)
         if agent is not None:
             agent.artifact_sink = self.artifact_sink

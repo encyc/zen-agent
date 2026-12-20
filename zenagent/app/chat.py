@@ -10,7 +10,7 @@ from pathlib import Path
 
 from zenagent.agent.background_result import subscribe_all_finish_hooks
 from zenagent.agent.session import Session
-from zenagent.app import compaction_chat
+from zenagent.app import compaction_chat, swarm_wiring
 from zenagent.app.attachments_state import Attachments
 from zenagent.app.commands.compact import should_auto_compact
 from zenagent.app.context import build_context_report
@@ -98,6 +98,10 @@ class ChatController:
         self._builder = TranscriptBuilder()
         #: Subagent transcripts, sidebar rows and spend (see SubagentTracker).
         self._subagents = SubagentTracker(self._notify)
+        #: On-demand Coding Swarm bridge (stored on runtime to keep controller lean).
+        swarm = swarm_wiring.AppSwarmBridge(runtime, chat=self)
+        runtime.swarm = swarm  # type: ignore[attr-defined]
+        swarm.restore_if_present()
         #: Pending user input, in creation order: ``queue`` entries wait for the
         #: run to end, ``steer`` entries are injected at the next step boundary.
         self._pending_queue = PendingQueue()
@@ -312,6 +316,7 @@ class ChatController:
         ``images`` overrides the pending attachment list; otherwise whatever was
         attached with ``/image`` rides along and is cleared once the run starts.
         """
+        self.runtime.swarm.interrupt_coordinator_wait()  # type: ignore[attr-defined]
         pending = self._attachments.take(images)
         if self._running or self._compacting:
             self.queue_follow_up(text, pending)
@@ -518,6 +523,7 @@ class ChatController:
         """
         if not text.strip():
             return
+        self.runtime.swarm.interrupt_coordinator_wait()  # type: ignore[attr-defined]
         if not self.runtime.agent.is_streaming:
             self.queue_follow_up(text)
             return
@@ -584,6 +590,7 @@ class ChatController:
         # A compaction is not an agent run: aborting the agent would leave the
         # summarizer streaming and the session blocked for its whole duration.
         self.cancel_compaction()
+        self.runtime.swarm.interrupt_coordinator_wait()  # type: ignore[attr-defined]
         self.runtime.agent.abort()
         self._notify()
 
@@ -852,6 +859,7 @@ class ChatController:
                 # A goal set while the previous run was busy starts here; the
                 # goal loop never owns the controller while a user task is set.
                 goal_chat.maybe_continue_goal(self)
+                swarm_wiring.maybe_drain_swarm_wake(self, termination)
 
     def _demote_steering(self) -> None:
         """Turn undelivered steering into visible queue entries (nothing lost)."""

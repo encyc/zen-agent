@@ -47,6 +47,17 @@
   color: var(--dsw-alias-label-caption);
 }
 
+.agentBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ds-space-2) var(--ds-space-6);
+  border-radius: var(--ds-radius-small);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-state-business-primary);
+  font-size: var(--ds-font-11);
+  font-weight: 600;
+}
+
 .body {
   padding: var(--ds-space-10) var(--ds-space-16);
   max-height: 280px;

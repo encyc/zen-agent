@@ -9,6 +9,7 @@ import { extEn, extZh } from './messages-ext.ts'
 import { pluginsEn, pluginsZh } from './messages-plugins.ts'
 import { settingsEn, settingsZh } from './messages-settings.ts'
 import { panesEn, panesZh } from './messages-panes.ts'
+import { swarmEn, swarmZh } from './messages-swarm.ts'
 import { traceEn, traceZh } from './messages-trace.ts'
 
 export type Locale = 'zh' | 'en'
@@ -27,6 +28,7 @@ export const zh = {
   ...browserZh,
   ...extZh,
   ...chartsZh,
+  ...swarmZh,
   'brand.subtitle': '桌面端',
   'sidebar.search': '搜索会话',
   'sidebar.new': '新会话',
@@ -473,6 +475,7 @@ export const en: Record<MessageKey, string> = {
   ...browserEn,
   ...extEn,
   ...chartsEn,
+  ...swarmEn,
   'brand.subtitle': 'Desktop',
   'sidebar.search': 'Search sessions',
   'sidebar.new': 'New session',

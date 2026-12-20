@@ -553,6 +553,10 @@ async def dispatch_host_async_op(
 
         await bot_dispatch(host, request, request_id)
         return True
+    if kind in ("swarm_snapshot", "swarm_post", "swarm_member_transcript", "swarm_action"):
+        from zenagent.cli.rpc.ops_swarm import dispatch_swarm_op
+
+        return await dispatch_swarm_op(host, kind, request, request_id)
     return await dispatch_host_ext(host, request, request_id)
 
 
