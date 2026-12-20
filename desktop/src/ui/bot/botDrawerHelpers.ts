@@ -37,14 +37,14 @@ export function approvalMinutesLeft(
 
 export function approvalSourceLabel(ticket: BotApprovalTicket): string {
   const parts = (ticket.session_key ?? '').split(':')
-  const channel = parts[3]?.trim().toLowerCase()
-  if (channel === 'feishu' || channel === 'dingtalk' || channel === 'cron' || channel === 'trigger') {
-    return channel
-  }
-  if (channel === 'desktop' || channel === 'web' || channel === 'room') {
+  const channel = parts[3]?.trim().toLowerCase() ?? ''
+  if (channel === 'desktop-room' || channel === 'desktop' || channel === 'web' || channel === 'room') {
     return 'desktop'
   }
-  return channel || 'desktop'
+  if (channel.startsWith('feishu')) return 'feishu'
+  if (channel.startsWith('dingtalk')) return 'dingtalk'
+  if (channel === 'cron' || channel === 'trigger') return 'cron'
+  return 'desktop'
 }
 
 export function approvalDrawerState(
@@ -88,11 +88,12 @@ export type BotPermissionMode = 'read_only' | 'ask' | 'auto'
 
 export interface BotChannelDraft {
   id: string
-  type: 'feishu' | 'dingtalk'
+  type: string
   transport: string
   credentials_ref: string
   secret_key: string
   secret_value: string
+  raw?: Record<string, unknown>
 }
 
 export interface BotTriggerDraft {
@@ -358,16 +359,19 @@ export function createBotEditorForm(bot?: BotSummary): BotEditorForm {
       : []
 
   const channels: BotChannelDraft[] = rawChannels.map((ch, idx) => {
-    const chType = asStr(ch.type).toLowerCase() === 'dingtalk' ? 'dingtalk' : 'feishu'
+    const chType = asStr(ch.type, 'feishu')
+    const lowerType = chType.toLowerCase()
+    const defaultTransport = lowerType === 'dingtalk' ? 'stream' : 'websocket'
     const ref = asStr(ch.credentials_ref)
-    const derivedKey = ref.startsWith('secret://') ? ref.slice('secret://'.length) : `${bot?.id || 'bot'}_${chType}_${idx + 1}`
+    const derivedKey = ref.startsWith('secret://') ? ref.slice('secret://'.length) : `${bot?.id || 'bot'}_${lowerType}_${idx + 1}`
     return {
-      id: asStr(ch.id, `${chType}-${idx + 1}`),
+      id: asStr(ch.id, `${lowerType}-${idx + 1}`),
       type: chType,
-      transport: asStr(ch.transport, chType === 'feishu' ? 'websocket' : 'stream'),
+      transport: asStr(ch.transport, defaultTransport),
       credentials_ref: ref,
       secret_key: derivedKey,
       secret_value: '',
+      raw: { ...ch },
     }
   })
 
@@ -436,10 +440,12 @@ export function buildCanonicalBotSpec(
       const id = ch.id.trim()
       if (!id) return null
       const ref = resolvedChannelRefs[id] ?? ch.credentials_ref.trim()
+      const defaultTransport = ch.type.toLowerCase() === 'dingtalk' ? 'stream' : 'websocket'
       return {
+        ...(ch.raw ?? {}),
         id,
         type: ch.type,
-        transport: ch.transport.trim() || (ch.type === 'feishu' ? 'websocket' : 'stream'),
+        transport: ch.transport.trim() || defaultTransport,
         credentials_ref: ref,
       }
     })
@@ -448,7 +454,7 @@ export function buildCanonicalBotSpec(
   return {
     ...(existingSpec ?? {}),
     apiVersion: asStr(existingSpec?.apiVersion, 'zenbot/v1'),
-    kind: asStr(existingSpec?.kind, 'Bot'),
+    kind: 'BotSpec',
     metadata: {
       ...prevMeta,
       id: form.id.trim(),
@@ -586,11 +592,19 @@ export function toggleImportDraftSharedSkill(
   return items.map((item, idx) => {
     if (idx !== index) return item
     const has = item.sharedSkills.includes(skill)
+    if (has) {
+      return {
+        ...item,
+        sharedSkills: item.sharedSkills.filter((s) => s !== skill),
+        draft: {
+          ...item.draft,
+          skills_allow: item.draft.skills_allow.filter((s) => s !== skill),
+        },
+      }
+    }
     return {
       ...item,
-      sharedSkills: has
-        ? item.sharedSkills.filter((s) => s !== skill)
-        : [...item.sharedSkills, skill],
+      sharedSkills: [...item.sharedSkills, skill],
     }
   })
 }

@@ -293,7 +293,9 @@ export function BotEditorDrawer({
           <div key={idx} className={css.drawerSubCard}>
             <div className={css.drawerSectionHead}>
               <span className={css.sourceBadge} data-tone={ch.type}>
-                {t(`bot.channel.${ch.type}`)}
+                {ch.type === 'feishu' || ch.type === 'dingtalk'
+                  ? t(`bot.channel.${ch.type}`)
+                  : ch.type}
               </span>
               <button
                 type="button"

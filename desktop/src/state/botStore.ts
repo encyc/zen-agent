@@ -226,6 +226,20 @@ function defaultSend(payload: Record<string, unknown>): Promise<unknown> {
   )
 }
 
+function extractBotError(reply: Record<string, unknown>): BotBridgeError {
+  const err = reply.error
+  if (typeof err === 'string' && err.trim()) {
+    return new BotBridgeError(err)
+  }
+  if (err && typeof err === 'object') {
+    const obj = err as { code?: string; message?: string }
+    const msg = obj.message ?? (typeof reply.message === 'string' ? reply.message : undefined)
+    return new BotBridgeError(msg ?? 'bot request failed', obj.code)
+  }
+  const msg = typeof reply.message === 'string' ? reply.message : undefined
+  return new BotBridgeError(msg ?? 'bot request failed')
+}
+
 async function botSend(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
   const send = transport ?? defaultSend
   const reply = (await send({ type: 'bot', ...payload })) as Record<string, unknown>
@@ -234,15 +248,10 @@ async function botSend(payload: Record<string, unknown>): Promise<Record<string,
     typeof reply === 'object' &&
     (reply as { type?: string }).type === 'error'
   ) {
-    const error = (reply as { error?: { code?: string; message?: string }; message?: string }).error
-    throw new BotBridgeError(
-      error?.message ?? (reply as { message?: string }).message ?? 'bot request failed',
-      error?.code,
-    )
+    throw extractBotError(reply)
   }
   if ((reply as { ok?: boolean }).ok === false) {
-    const error = (reply as { error?: { code?: string; message?: string } }).error
-    throw new BotBridgeError(error?.message ?? 'bot request failed', error?.code)
+    throw extractBotError(reply)
   }
   return reply
 }

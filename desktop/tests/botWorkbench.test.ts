@@ -87,6 +87,7 @@ test('editor save flow calls setSecret before saveBot and never leaks plaintext 
   assert.equal(calls[1]?.op, 'bots.save')
 
   const savedSpec = calls[1]?.arg as Record<string, unknown>
+  assert.equal(savedSpec.kind, 'BotSpec')
   const serialized = JSON.stringify(savedSpec)
   assert.equal(serialized.includes(secretValue), false, 'plaintext secret must never appear in bots.save payload')
 
@@ -161,7 +162,7 @@ test('buildCanonicalBotSpec maps read_only mode and auto approval mode cleanly',
     enabled: true,
     spec: {
       apiVersion: 'zenbot/v1',
-      kind: 'Bot',
+      kind: 'BotSpec',
       metadata: { id: 'ro-bot', name: 'RO Bot', tenant_id: 't1', project_id: 'p1', version: 2, enabled: true, description: 'Read only' },
       runtime: { model: 'claude-sonnet', system_prompt: 'Analyze' },
       workspace: { root: '/work' },
@@ -388,7 +389,7 @@ test('editing triggers preserves existing timezone, concurrency, and quiet_hours
     enabled: true,
     spec: {
       apiVersion: 'zenbot/v1',
-      kind: 'Bot',
+      kind: 'BotSpec',
       metadata: { id: 'tz-bot', name: 'TZ Bot', enabled: true },
       runtime: { model: null, system_prompt: '' },
       workspace: { root: null },
@@ -419,4 +420,108 @@ test('editing triggers preserves existing timezone, concurrency, and quiet_hours
   assert.equal(triggers[0]?.timezone, 'Asia/Shanghai')
   assert.equal(triggers[0]?.concurrency, 'skip')
   assert.deepEqual(triggers[0]?.quiet_hours, { start: '22:00', end: '07:00' })
+})
+
+test('approvalSourceLabel maps desktop-room, prefixed IM channels, cron/trigger, and unknown fallback', () => {
+  const mk = (channel: string): BotApprovalTicket => ({
+    ticket_id: 'tk-src',
+    trace_id: 'tr-src',
+    session_key: `t1:p1:bot:${channel}:chat_1:th_1`,
+    bot_id: 'bot',
+    request_id: 'req-1',
+    tool_name: 'bash',
+    args_preview: '{}',
+    risk_level: 'low',
+    state: 'pending',
+  })
+  assert.equal(approvalSourceLabel(mk('desktop-room')), 'desktop')
+  assert.equal(approvalSourceLabel(mk('desktop')), 'desktop')
+  assert.equal(approvalSourceLabel(mk('web')), 'desktop')
+  assert.equal(approvalSourceLabel(mk('room')), 'desktop')
+  assert.equal(approvalSourceLabel(mk('feishu-1')), 'feishu')
+  assert.equal(approvalSourceLabel(mk('feishu')), 'feishu')
+  assert.equal(approvalSourceLabel(mk('dingtalk-prod')), 'dingtalk')
+  assert.equal(approvalSourceLabel(mk('cron')), 'cron')
+  assert.equal(approvalSourceLabel(mk('trigger')), 'cron')
+  assert.equal(approvalSourceLabel(mk('custom-unknown-ch')), 'desktop')
+})
+
+test('editing existing bot preserves non-feishu channel type, routing, and extra fields', () => {
+  const existingBot: BotSummary = {
+    id: 'multi-ch',
+    name: 'Multi Channel',
+    enabled: true,
+    spec: {
+      apiVersion: 'zenbot/v1',
+      kind: 'BotSpec',
+      metadata: { id: 'multi-ch', name: 'Multi Channel', enabled: true },
+      runtime: { model: null, system_prompt: '' },
+      workspace: { root: null },
+      capabilities: { read_only: true, skills: { enabled: true, allow: null, extra_dirs: [] } },
+      interaction: { approval: { mode: 'ask' } },
+      channels: [
+        {
+          id: 'slack-eng',
+          type: 'slack',
+          transport: 'socket',
+          credentials_ref: 'secret://slack/eng',
+          routing: { dm_policy: 'open', group_policy: 'keyword', session_scope: 'chat', keywords: ['ops'] },
+          custom_flag: true,
+        },
+        {
+          id: 'mock-1',
+          type: 'mock',
+          transport: 'memory',
+          credentials_ref: '',
+        },
+      ],
+      triggers: [],
+    },
+  }
+
+  const form = createBotEditorForm(existingBot)
+  assert.equal(form.channels[0]?.type, 'slack')
+  assert.equal(form.channels[1]?.type, 'mock')
+
+  const spec = buildCanonicalBotSpec(form, {}, existingBot.spec)
+  assert.equal(spec.kind, 'BotSpec')
+  const channels = spec.channels as Record<string, unknown>[]
+  assert.equal(channels.length, 2)
+  assert.equal(channels[0]?.type, 'slack')
+  assert.equal(channels[0]?.transport, 'socket')
+  assert.deepEqual(channels[0]?.routing, {
+    dm_policy: 'open',
+    group_policy: 'keyword',
+    session_scope: 'chat',
+    keywords: ['ops'],
+  })
+  assert.equal(channels[0]?.custom_flag, true)
+  assert.equal(channels[1]?.type, 'mock')
+  assert.equal(channels[1]?.transport, 'memory')
+})
+
+test('unchecking a shared skill removes it from draft.skills_allow as well', () => {
+  const scan: BotImportScanResult = {
+    directory: '/tmp/skills',
+    mode: 'llm',
+    shared_skills: ['logger'],
+    skills: [],
+    drafts: [
+      {
+        id: 'worker',
+        name: 'Worker',
+        description: 'Worker bot',
+        system_prompt: 'Do work.',
+        skills_allow: ['analyze', 'logger'],
+        extra_skill_dirs: [],
+        workspace_root: '/tmp/skills',
+        read_only: true,
+      },
+    ],
+  }
+
+  let items = initImportDraftSelections(scan)
+  items = toggleImportDraftSharedSkill(items, 0, 'logger')
+  const payload = buildApplyImportPayload(items)
+  assert.deepEqual(payload[0]?.skills_allow, ['analyze'])
 })
