@@ -557,3 +557,274 @@ test('RpcClient dispatches type===bot_event frames to registered bot event liste
   off()
   setBotEventListener(null)
 })
+
+test('flat IM-originated approval_updated merges without frame.ticket and guards terminal states', () => {
+  useBotStore.setState({
+    engineStatus: { running: true, mode: 'in_process', pending_tickets: 1 },
+    busyTicket: 'tk-im',
+    busyAction: 'ticket:tk-im',
+    tickets: [
+      {
+        ticket_id: 'tk-im',
+        trace_id: 'tr-im',
+        session_key: 'sk-im',
+        bot_id: 'risk-bot',
+        request_id: 'req-im',
+        tool_name: 'shell',
+        args_preview: '{"cmd":"rm"}',
+        risk_level: 'high',
+        state: 'pending',
+      },
+    ],
+  })
+
+  const { handleBotEvent } = useBotStore.getState()
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'approval_updated',
+    ticket_id: 'tk-im',
+    action_type: 'approve',
+    bot_id: 'risk-bot',
+    state: 'approved',
+    decided_by: 'dingtalk-user',
+    decided_at: '2026-12-20T10:10:00Z',
+  })
+
+  let state = useBotStore.getState()
+  assert.equal(state.tickets[0]?.state, 'approved')
+  assert.equal(state.tickets[0]?.decided_by, 'dingtalk-user')
+  assert.equal(state.tickets[0]?.decided_at, '2026-12-20T10:10:00Z')
+  assert.equal(state.engineStatus?.pending_tickets, 0)
+  assert.equal(state.busyTicket, null)
+  assert.equal(state.busyAction, null)
+
+  // Stale pending update must not overwrite terminal approved state
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'approval_updated',
+    ticket_id: 'tk-im',
+    state: 'pending',
+  })
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'approval_updated',
+    ticket_id: 'tk-im',
+    ticket: {
+      ticket_id: 'tk-im',
+      trace_id: 'tr-im',
+      session_key: 'sk-im',
+      bot_id: 'risk-bot',
+      request_id: 'req-im',
+      tool_name: 'shell',
+      args_preview: '{"cmd":"rm"}',
+      risk_level: 'high',
+      state: 'pending',
+    },
+  })
+
+  state = useBotStore.getState()
+  assert.equal(state.tickets[0]?.state, 'approved')
+  assert.equal(state.engineStatus?.pending_tickets, 0)
+})
+
+test('bootstrap preserves chronological room.history order and merges live messages', async () => {
+  // Pre-existing live message that arrived while bootstrap was in flight
+  useBotStore.setState({
+    roomMessages: [
+      {
+        id: 'room_live_3',
+        message_id: 'room_live_3',
+        trace_id: 'tr-3',
+        source: 'bot',
+        sender_id: 'b1',
+        sender_name: 'Bot 1',
+        bot_id: 'b1',
+        text: 'Streaming live reply...',
+        streaming: true,
+        is_final: false,
+      },
+    ],
+  })
+
+  setBotTransport(async (payload) => {
+    if (payload.op === 'room.history') {
+      return {
+        type: 'result',
+        ok: true,
+        messages: [
+          {
+            id: 1,
+            trace_id: 'tr-1',
+            source: 'desktop_user',
+            sender_id: 'u1',
+            sender_name: 'You',
+            bot_id: '',
+            text: 'First',
+          },
+          {
+            id: 2,
+            trace_id: 'tr-1',
+            source: 'bot',
+            sender_id: 'b1',
+            sender_name: 'Bot 1',
+            bot_id: 'b1',
+            text: 'Second',
+          },
+        ],
+      }
+    }
+    if (payload.op === 'bots.list') return { type: 'result', ok: true, bots: [] }
+    if (payload.op === 'triggers.list') return { type: 'result', ok: true, triggers: [] }
+    if (payload.op === 'sessions.list') return { type: 'result', ok: true, sessions: [] }
+    if (payload.op === 'approvals.list') return { type: 'result', ok: true, tickets: [] }
+    return { type: 'result', ok: true, running: true }
+  })
+
+  await useBotStore.getState().bootstrap()
+  const msgs = useBotStore.getState().roomMessages
+  assert.deepEqual(
+    msgs.map((m) => m.text),
+    ['First', 'Second', 'Streaming live reply...'],
+  )
+})
+
+test('delegation_event does not attach to desktop_user message and prefers parent_bot_id', () => {
+  const { handleBotEvent } = useBotStore.getState()
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'room_message',
+    message: {
+      id: 10,
+      trace_id: 'tr-del',
+      source: 'desktop_user',
+      sender_id: 'desktop-user',
+      sender_name: 'You',
+      bot_id: '',
+      text: '@lead please check',
+    },
+  })
+
+  // Delegation arrives before bot reply starts
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'delegation_event',
+    trace_id: 'tr-del',
+    parent_bot_id: 'lead',
+    target_bot_id: 'sql-bot',
+    session_key: 'sk-sub',
+    status: 'started',
+  })
+
+  // Must NOT attach to the desktop_user message
+  assert.equal(useBotStore.getState().roomMessages[0]?.delegations?.length, 0)
+  assert.equal(useBotStore.getState().pendingDelegations['tr-del']?.length, 1)
+
+  // Bot reply arrives and absorbs the buffered delegation
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'room_delta',
+    message_id: 'room_lead_1',
+    trace_id: 'tr-del',
+    bot_id: 'lead',
+    sender_name: 'Lead',
+    text: 'Checking...',
+    is_final: false,
+  })
+  assert.equal(useBotStore.getState().roomMessages[1]?.delegations?.length, 1)
+  assert.equal(useBotStore.getState().roomMessages[1]?.delegations?.[0]?.target_bot_id, 'sql-bot')
+  assert.equal(useBotStore.getState().pendingDelegations['tr-del'], undefined)
+
+  // A second bot message on same trace should not steal subsequent delegation update for parent_bot_id='lead'
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'room_message',
+    message: {
+      id: 12,
+      trace_id: 'tr-del',
+      source: 'bot',
+      sender_id: 'observer',
+      sender_name: 'Observer',
+      bot_id: 'observer',
+      text: 'Noted.',
+    },
+  })
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'delegation_event',
+    trace_id: 'tr-del',
+    parent_bot_id: 'lead',
+    target_bot_id: 'sql-bot',
+    session_key: 'sk-sub',
+    status: 'ok',
+    tokens_used: 99,
+  })
+  assert.equal(useBotStore.getState().roomMessages[1]?.delegations?.[0]?.status, 'ok')
+  assert.equal(useBotStore.getState().roomMessages[2]?.delegations?.length, 0)
+})
+
+test('mergeRoomMessage preserves message_id and ignores stale non-final room_delta after final', () => {
+  const { handleBotEvent } = useBotStore.getState()
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'room_delta',
+    message_id: 'room_ord',
+    trace_id: 'tr-ord',
+    bot_id: 'b1',
+    sender_name: 'Bot 1',
+    text: 'Final text',
+    is_final: true,
+  })
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'room_message',
+    message: {
+      id: 55,
+      trace_id: 'tr-ord',
+      source: 'bot',
+      sender_id: 'b1',
+      sender_name: 'Bot 1',
+      bot_id: 'b1',
+      text: 'Final text',
+    },
+  })
+
+  // message_id preserved across room_message merge
+  assert.equal(useBotStore.getState().roomMessages[0]?.message_id, 'room_ord')
+  assert.equal(useBotStore.getState().roomMessages[0]?.is_final, true)
+
+  // Stale non-final delta arrives out of order
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'room_delta',
+    message_id: 'room_ord',
+    trace_id: 'tr-ord',
+    bot_id: 'b1',
+    sender_name: 'Bot 1',
+    text: 'Partial old chunk',
+    is_final: false,
+  })
+
+  assert.equal(useBotStore.getState().roomMessages.length, 1)
+  assert.equal(useBotStore.getState().roomMessages[0]?.text, 'Final text')
+  assert.equal(useBotStore.getState().roomMessages[0]?.is_final, true)
+  assert.equal(useBotStore.getState().roomMessages[0]?.streaming, false)
+})
+
+test('channel_health handles account_id when channel_id is absent', () => {
+  const { handleBotEvent } = useBotStore.getState()
+  handleBotEvent({
+    type: 'bot_event',
+    kind: 'channel_health',
+    account_id: 'feishu-prod',
+    channel_type: 'feishu',
+    status: 'healthy',
+    detail: 'connected',
+  })
+
+  const health = useBotStore.getState().engineStatus?.channels?.['feishu-prod']
+  assert.ok(health !== undefined)
+  assert.equal(health.id, 'feishu-prod')
+  assert.equal(health.type, 'feishu')
+  assert.equal(health.status, 'healthy')
+  assert.equal(health.detail, 'connected')
+})

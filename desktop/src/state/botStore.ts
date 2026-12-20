@@ -307,14 +307,29 @@ function upsertBot(bots: BotSummary[], next: BotSummary): BotSummary[] {
   return [...bots, next]
 }
 
+const TERMINAL_TICKET_STATES = new Set<string>([
+  'approved',
+  'approved_session',
+  'denied',
+  'expired',
+  'orphaned',
+])
+
+const isTerminalTicketState = (s: string | undefined): boolean =>
+  s !== undefined && TERMINAL_TICKET_STATES.has(s)
+
 function upsertTicket(
   tickets: BotApprovalTicket[],
   next: BotApprovalTicket,
 ): BotApprovalTicket[] {
   const idx = tickets.findIndex((t) => t.ticket_id === next.ticket_id)
   if (idx >= 0) {
+    const existing = tickets[idx]!
+    if (isTerminalTicketState(existing.state) && next.state === 'pending') {
+      return tickets
+    }
     const copy = [...tickets]
-    copy[idx] = { ...copy[idx]!, ...next }
+    copy[idx] = { ...existing, ...next }
     return copy
   }
   return [next, ...tickets]
@@ -360,8 +375,14 @@ function mergeRoomMessage(
     }
   }
 
+  const existing = idx >= 0 ? messages[idx] : undefined
+  const preservedMessageId =
+    existing?.message_id ??
+    (typeof raw.message_id === 'string' && raw.message_id ? raw.message_id : undefined)
+
   const normalized: BotRoomMessage = {
     id: incomingId,
+    ...(preservedMessageId ? { message_id: preservedMessageId } : {}),
     trace_id: traceId,
     source,
     sender_id: str(raw.sender_id),
@@ -380,8 +401,7 @@ function mergeRoomMessage(
     ),
   }
 
-  if (idx >= 0) {
-    const existing = messages[idx]!
+  if (existing !== undefined) {
     const copy = [...messages]
     copy[idx] = {
       ...normalized,
@@ -484,8 +504,28 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
       }),
       botSend({ op: 'room.history', limit: 50 }).then((reply) => {
         if (Array.isArray(reply.messages)) {
-          const rows = [...(reply.messages as BotRoomMessage[])].reverse()
-          set({ roomMessages: rows })
+          set((state) => {
+            let roomMessages: BotRoomMessage[] = []
+            let pendingDelegations = state.pendingDelegations
+            for (const row of reply.messages as Record<string, unknown>[]) {
+              const merged = mergeRoomMessage(roomMessages, row, pendingDelegations)
+              roomMessages = merged.roomMessages
+              pendingDelegations = merged.pendingDelegations
+            }
+            for (const live of state.roomMessages) {
+              const exists = roomMessages.some(
+                (m) =>
+                  m.id === live.id ||
+                  (live.message_id &&
+                    (m.message_id === live.message_id ||
+                      String(m.id) === live.message_id)),
+              )
+              if (!exists) {
+                roomMessages.push(live)
+              }
+            }
+            return { roomMessages, pendingDelegations }
+          })
         }
       }),
       botSend({ op: 'triggers.list' }).then((reply) => {
@@ -514,7 +554,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
 
       case 'channel_status':
       case 'channel_health': {
-        const channelId = str(frame.channel_id)
+        const channelId = str(frame.channel_id) || str(frame.account_id)
         if (!channelId) return
         set((state) => {
           const prev = state.engineStatus ?? { running: false }
@@ -534,7 +574,7 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
       }
 
       case 'channel_error': {
-        const channelId = str(frame.channel_id)
+        const channelId = str(frame.channel_id) || str(frame.account_id)
         const errorText = str(frame.error)
         set((state) => {
           const prev = state.engineStatus ?? { running: false }
@@ -674,6 +714,9 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
 
           if (idx >= 0) {
             const existing = messages[idx]!
+            if (existing.is_final === true && !isFinal) {
+              return state
+            }
             const copy = [...messages]
             copy[idx] = {
               ...existing,
@@ -744,16 +787,24 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
         }
         set((state) => {
           const messages = state.roomMessages
+          const parentBotId = event.parent_bot_id
           let parentIdx = -1
-          for (let i = messages.length - 1; i >= 0; i -= 1) {
-            if (messages[i]!.trace_id === traceId && messages[i]!.source === 'bot') {
-              parentIdx = i
-              break
+          if (parentBotId) {
+            for (let i = messages.length - 1; i >= 0; i -= 1) {
+              const m = messages[i]!
+              if (
+                m.trace_id === traceId &&
+                m.source === 'bot' &&
+                m.bot_id === parentBotId
+              ) {
+                parentIdx = i
+                break
+              }
             }
           }
           if (parentIdx < 0) {
             for (let i = messages.length - 1; i >= 0; i -= 1) {
-              if (messages[i]!.trace_id === traceId) {
+              if (messages[i]!.trace_id === traceId && messages[i]!.source === 'bot') {
                 parentIdx = i
                 break
               }
@@ -785,10 +836,50 @@ export const useBotStore = create<BotStoreState>((set, get) => ({
             : null
         const ticketId = str(frame.ticket_id, rawTicket?.ticket_id ?? '')
         set((state) => {
-          const nextTickets =
-            rawTicket && rawTicket.ticket_id
-              ? upsertTicket(state.tickets, rawTicket)
-              : state.tickets
+          let nextTickets = state.tickets
+          if (rawTicket && rawTicket.ticket_id) {
+            nextTickets = upsertTicket(state.tickets, rawTicket)
+          } else if (
+            ticketId &&
+            (typeof frame.state === 'string' || typeof frame.action_type === 'string')
+          ) {
+            const idx = state.tickets.findIndex((t) => t.ticket_id === ticketId)
+            if (idx >= 0) {
+              const existing = state.tickets[idx]!
+              const incomingState =
+                typeof frame.state === 'string' ? (frame.state as BotTicketState) : undefined
+              if (
+                incomingState === undefined ||
+                !(isTerminalTicketState(existing.state) && incomingState === 'pending')
+              ) {
+                const copy = [...state.tickets]
+                copy[idx] = {
+                  ...existing,
+                  ...(incomingState !== undefined ? { state: incomingState } : {}),
+                  ...(frame.decided_by !== undefined
+                    ? { decided_by: frame.decided_by as string | null }
+                    : {}),
+                  ...(frame.decided_at !== undefined
+                    ? { decided_at: frame.decided_at as string | null }
+                    : {}),
+                  ...(typeof frame.risk_level === 'string'
+                    ? { risk_level: frame.risk_level }
+                    : {}),
+                  ...(typeof frame.bot_id === 'string' ? { bot_id: frame.bot_id } : {}),
+                  ...(typeof frame.tool_name === 'string'
+                    ? { tool_name: frame.tool_name }
+                    : {}),
+                  ...(typeof frame.args_preview === 'string'
+                    ? { args_preview: frame.args_preview }
+                    : {}),
+                  ...(typeof frame.expires_at === 'string'
+                    ? { expires_at: frame.expires_at }
+                    : {}),
+                }
+                nextTickets = copy
+              }
+            }
+          }
           const nextStatus = state.engineStatus
             ? { ...state.engineStatus, pending_tickets: countPending(nextTickets) }
             : state.engineStatus
