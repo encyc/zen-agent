@@ -118,12 +118,14 @@ def _resolve_worker_route(
         if strict:
             raise ValueError(
                 f"router tier {tier!r} is unavailable (router_disabled)"
-                if not hasattr(callbacks, "resolve_worker_route")
-                else f"router tier {tier!r} unavailable"
             )
         if model_spec and model_spec.strip():
             return callbacks.resolve_model(model_spec), "", ""
-        return fallback_model_ref, "", f"router tier {tier!r} unavailable (router_disabled)"
+        return (
+            fallback_model_ref,
+            "",
+            f"{tier}:router_disabled",
+        )
     if model_spec and model_spec.strip():
         return callbacks.resolve_model(model_spec), "", ""
     return fallback_model_ref, "", ""
