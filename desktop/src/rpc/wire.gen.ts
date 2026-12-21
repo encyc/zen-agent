@@ -2344,6 +2344,8 @@ export interface SwarmMemberRecord {
   updated_at: number
   forked_from: string
   brief_seq: number
+  tier: string
+  route_fallback: string
 }
 
 /** Point-in-time snapshot of a session's Coding Swarm. */

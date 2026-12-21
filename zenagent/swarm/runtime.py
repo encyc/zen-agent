@@ -68,6 +68,15 @@ class SwarmHostCallbacks(Protocol):
 
     def resolve_model(self, model_spec: str) -> str: ...
 
+    def resolve_worker_route(
+        self,
+        model_spec: str | None,
+        tier: str | None,
+        *,
+        fallback_model_ref: str,
+        strict: bool = False,
+    ) -> tuple[str, str, str]: ...
+
     def get_coordinator_messages(self) -> list[Message]: ...
 
     def get_coordinator_model(self) -> str | None: ...
@@ -81,6 +90,43 @@ class SwarmHostCallbacks(Protocol):
     ) -> Awaitable[None] | None: ...
 
     def is_read_only(self) -> bool: ...
+
+
+def _resolve_worker_route(
+    callbacks: SwarmHostCallbacks,
+    *,
+    model_spec: str | None,
+    tier: str | None,
+    fallback_model_ref: str,
+    strict: bool = False,
+) -> tuple[str, str, str]:
+    """Resolve (model, tier, route_fallback) through the host Router hook.
+
+    Legacy hosts without ``resolve_worker_route`` degrade to the old
+    ``resolve_model`` contract (no tier support): an explicit model resolves as
+    before, otherwise the caller's model is inherited.
+    """
+    hook = getattr(callbacks, "resolve_worker_route", None)
+    if callable(hook):
+        return hook(
+            model_spec,
+            tier,
+            fallback_model_ref=fallback_model_ref,
+            strict=strict,
+        )
+    if tier:
+        if strict:
+            raise ValueError(
+                f"router tier {tier!r} is unavailable (router_disabled)"
+                if not hasattr(callbacks, "resolve_worker_route")
+                else f"router tier {tier!r} unavailable"
+            )
+        if model_spec and model_spec.strip():
+            return callbacks.resolve_model(model_spec), "", ""
+        return fallback_model_ref, "", f"router tier {tier!r} unavailable (router_disabled)"
+    if model_spec and model_spec.strip():
+        return callbacks.resolve_model(model_spec), "", ""
+    return fallback_model_ref, "", ""
 
 
 async def _maybe_await(value: Any) -> Any:
@@ -305,6 +351,7 @@ class SwarmSession:
         name: str,
         brief: str,
         model: str | None = None,
+        tier: str | None = None,
         workspace: WorkspaceMode = "inherit",
         fork: str | None = None,
         n: int | None = None,
@@ -337,15 +384,23 @@ class SwarmSession:
                 f"(current={alive_count}, requested={len(targets)})."
             )
 
-        if model is not None and model.strip():
-            resolved_model = self._callbacks.resolve_model(model)
-        else:
-            if not inherited_model:
-                raise ValueError(
-                    "No model specified and caller has no active model. "
-                    "Select a model before spawning swarm members."
-                )
-            resolved_model = inherited_model
+        if not inherited_model and not (model and model.strip()):
+            raise ValueError(
+                "No model specified and caller has no active model. "
+                "Select a model before spawning swarm members."
+            )
+        resolved_model, effective_tier, route_fallback = _resolve_worker_route(
+            self._callbacks,
+            model_spec=model,
+            tier=tier,
+            fallback_model_ref=inherited_model,
+            strict=False,
+        )
+        if not resolved_model:
+            raise ValueError(
+                "No model specified and caller has no active model. "
+                "Select a model before spawning swarm members."
+            )
 
         forked_messages = (
             self._resolve_fork_messages(fork) if fork is not None and fork.strip() else None
@@ -375,6 +430,8 @@ class SwarmSession:
                 name=member_name,
                 owner=caller,
                 model=resolved_model,
+                tier=effective_tier,
+                route_fallback=route_fallback,
                 workspace=workspace,
                 state="working",
                 worktree_path=str(lease.path),
@@ -798,10 +855,24 @@ class SwarmSession:
         return matched
 
     async def switch_model(
-        self, caller: str, *, name: str | None, model: str
+        self,
+        caller: str,
+        *,
+        name: str | None,
+        model: str | None = None,
+        tier: str | None = None,
     ) -> list[str]:
         """Hot-switch model on waiting/stopped members (or self), keeping history."""
-        resolved = self._callbacks.resolve_model(model)
+        if not (model and model.strip()) and not (tier and tier.strip()):
+            raise ValueError("switch_model requires 'model' or 'tier'")
+        _caller_depth, _base, caller_model = self._caller_context(caller)
+        resolved, effective_tier, _fallback = _resolve_worker_route(
+            self._callbacks,
+            model_spec=model,
+            tier=tier,
+            fallback_model_ref=caller_model,
+            strict=bool(tier and tier.strip()),
+        )
         targets = self._resolve_switch_targets(caller, name)
 
         for target in targets:
@@ -835,6 +906,8 @@ class SwarmSession:
             rec = self._state.members[target]
             prev_state = rec.state
             rec.model = resolved
+            rec.tier = effective_tier
+            rec.route_fallback = ""
             rec.updated_at = time.time()
             self._save_state()
             await self._emit("swarm_member_update", rec.to_json())
