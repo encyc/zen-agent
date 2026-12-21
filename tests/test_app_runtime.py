@@ -794,7 +794,15 @@ async def test_switch_refuses_before_aborting_current_run(runtime_factory, tmp_p
             await runtime.switch_session(other)
         assert aborts == []  # the current run was never touched
     finally:
+        # Reap the child: a Popen left running is queued in subprocess._active
+        # when it is collected, and the next Popen() anywhere in the process
+        # calls _cleanup() -> waitpid() on that pid. If the kernel has reused
+        # the pid for an asyncio child, the cleanup steals its exit status and
+        # asyncio reports exit code 255 ("Unknown child process pid").
         proc.kill()
+        proc.wait()
+        if proc.stdout is not None:
+            proc.stdout.close()
 
 
 async def test_armed_rewind_persists_a_branch_the_resume_replays(runtime_factory):
