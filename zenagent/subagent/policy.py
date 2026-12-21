@@ -13,6 +13,7 @@ from zenagent.agent.protocol import AgentTool
 from zenagent.prompts.registry import read_block
 from zenagent.prompts.render import render
 from zenagent.providers.catalog import Model
+from zenagent.providers.router import RouteDecision
 from zenagent.skills import build_skill_tool, skills_prompt_index
 
 __all__ = [
@@ -41,6 +42,8 @@ class ChildSpec:
     system_prompt: str
     before_tool_call: Callable[..., Any] | None
     profile_id: str = ""
+    requested_tier: str = ""
+    route_fallback: str = ""
 
 
 def child_allowed(tool: AgentTool, *, auto: bool) -> bool:
@@ -109,9 +112,17 @@ def _resolve_model_settings(
     api_key: str,
     thinking: str | None,
     model_override: str,
+    tier: str = "",
     sub_profile: Any,
     resolve_model: Callable[[str], tuple[Model, str]] | None,
-) -> tuple[Model, str, str | None]:
+    route_model: Callable[..., RouteDecision] | None = None,
+) -> tuple[Model, str, str | None, str, str]:
+    """Resolve ``(model, key, thinking, requested_tier, route_fallback)``.
+
+    Precedence: explicit ``model_override`` > ``tier`` (via ProviderRouter) >
+    profile ``model_override`` > inherit parent. ``route_model`` is a live
+    callback reading the runtime's current router config and catalog.
+    """
     live_model = model
     live_key = api_key
     live_thinking = thinking
@@ -120,19 +131,50 @@ def _resolve_model_settings(
         if sub_profile is not None and sub_profile.model_override
         else ""
     )
-    effective_ref = model_override.strip() or profile_model
-    if effective_ref:
+    if route_model is None:
+        effective_ref = model_override.strip() or profile_model
+        if effective_ref:
+            if resolve_model is None:
+                raise ValueError("the model parameter is not available in this build")
+            live_model, live_key = resolve_model(effective_ref)
+            live_thinking = "high" if live_model.reasoning else "off"
+        if (
+            sub_profile is not None
+            and sub_profile.thinking_override is not None
+            and not model_override.strip()
+        ):
+            live_thinking = sub_profile.thinking_override
+        return live_model, live_key, live_thinking, "", ""
+
+    fallback_model = model
+    fallback_key = api_key
+    fallback_thinking = thinking
+    if profile_model:
         if resolve_model is None:
             raise ValueError("the model parameter is not available in this build")
-        live_model, live_key = resolve_model(effective_ref)
-        live_thinking = "high" if live_model.reasoning else "off"
-    if (
-        sub_profile is not None
-        and sub_profile.thinking_override is not None
-        and not model_override.strip()
-    ):
-        live_thinking = sub_profile.thinking_override
-    return live_model, live_key, live_thinking
+        fallback_model, fallback_key = resolve_model(profile_model)
+        if sub_profile is not None and sub_profile.thinking_override is not None:
+            fallback_thinking = sub_profile.thinking_override
+        else:
+            fallback_thinking = "high" if fallback_model.reasoning else "off"
+    decision = route_model(
+        explicit_model=model_override,
+        tier=tier,
+        fallback_model=fallback_model,
+        fallback_api_key=fallback_key,
+    )
+    live_model, live_key = decision.model, decision.api_key
+    if decision.source in ("explicit", "tier"):
+        live_thinking = "high" if decision.model.reasoning else "off"
+    else:
+        live_thinking = fallback_thinking
+    return (
+        live_model,
+        live_key,
+        live_thinking,
+        decision.requested_tier or "",
+        decision.fallback_reason or "",
+    )
 
 
 def _profile_skills(
@@ -222,7 +264,9 @@ def assemble_child_spec(
     cwd: Path | None = None,
     root: Path | None = None,
     model_override: str = "",
+    tier: str = "",
     resolve_model: Callable[[str], tuple[Model, str]] | None = None,
+    route_model: Callable[..., RouteDecision] | None = None,
     sub_profile: Any = None,
     before_tool_call: Callable[..., Any] | None = None,
     main_before_tool_call: Callable[..., Any] | None = None,
@@ -231,13 +275,17 @@ def assemble_child_spec(
     worktree_root: Path | None = None,
 ) -> ChildSpec:
     """Resolve model, tools, system prompt, and tool gate for a child dispatch."""
-    live_model, live_key, live_thinking = _resolve_model_settings(
-        model=model,
-        api_key=api_key,
-        thinking=thinking,
-        model_override=model_override,
-        sub_profile=sub_profile,
-        resolve_model=resolve_model,
+    live_model, live_key, live_thinking, requested_tier, route_fallback = (
+        _resolve_model_settings(
+            model=model,
+            api_key=api_key,
+            thinking=thinking,
+            model_override=model_override,
+            tier=tier,
+            sub_profile=sub_profile,
+            resolve_model=resolve_model,
+            route_model=route_model,
+        )
     )
     child_gate = (
         wrap_worktree_gate(before_tool_call, worktree_root)
@@ -280,4 +328,6 @@ def assemble_child_spec(
         system_prompt=system_prompt,
         before_tool_call=child_gate,
         profile_id=profile_id,
+        requested_tier=requested_tier,
+        route_fallback=route_fallback,
     )

@@ -100,6 +100,8 @@ def _swarm_shapes() -> list[tuple[str, dict]]:
                 "updated_at": Field(FLOAT),
                 "forked_from": Field(STRING),
                 "brief_seq": Field(INT),
+                "tier": Field(STRING),
+                "route_fallback": Field(STRING),
             },
             doc="Metadata and runtime state of one Swarm member.",
         ),

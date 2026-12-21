@@ -552,3 +552,45 @@
 .dangerAction:hover:not(:disabled) {
   background: color-mix(in oklab, var(--dsw-alias-state-error-primary) 10%, transparent);
 }
+
+.routerToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-8);
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-13);
+  cursor: pointer;
+}
+
+.routerRow {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--ds-space-10);
+  row-gap: var(--ds-space-4);
+  border-radius: var(--ds-radius-card);
+  padding: var(--ds-space-10) var(--ds-space-12);
+  background: color-mix(in oklab, var(--dsw-alias-label-primary) 3.5%, transparent);
+}
+
+.routerLabel {
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-13);
+}
+
+.routerSelect {
+  min-width: 0;
+  height: 30px;
+  border: 1px solid color-mix(in oklab, var(--dsw-alias-label-primary) 14%, transparent);
+  border-radius: var(--ds-radius-control);
+  padding: 0 var(--ds-space-8);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-13);
+}
+
+.routerWarn {
+  grid-column: 2;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-12);
+}

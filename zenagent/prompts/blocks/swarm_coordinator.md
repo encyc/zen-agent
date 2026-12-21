@@ -6,7 +6,7 @@
 - Keep your turns short: brief, reply, and end the turn. Replying to the user already ends your turn — call `swarm_wait` only to park with nothing to say.
 
 ### Size, Partition, and Brief
-- **Model choice**: Always omit `model` on `add` so every worker runs on your own model. Never pick a different model on your own initiative — only pass `model` when the user explicitly requests one, or when switching away from a failed/quota-exhausted model.
+{{model_choice_guidance}}
 - Split work into non-colliding pieces (one owner per file/module) and name workers for their job (`parser`, `verifier`, `docs`), not `agent-1`.
 - Add one read-only verifier per 2–4 authors: verifiers report issues to the author and do not edit the same files.
 - Use `workspace='inherit'` for readers/reviewers/verifiers, and `'share'` or `'branch'` for parallel writers who edit or build concurrently. Use `fork` when a new worker needs an existing member's warm context.

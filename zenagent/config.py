@@ -10,10 +10,11 @@ nearest directory with ``.git``). Scalars and per-provider tables merge with the
 project layer winning; list-shaped keys append (``tools.allow``) or union
 (``tools.deny``, so a project can never widen permissions). Relative
 ``extensions`` paths (and ``safety.allow_outside`` entries) resolve against the
-directory of the file that names them. ``[safety]``, ``[backup]`` and
-``[subagent]`` are global-only: a project layer that defines any of them is
-rejected, so a checked-out repository can never grant itself permissions,
-switch off backups, or raise its own subagent budget and transcript retention.
+directory of the file that names them. ``[safety]``, ``[backup]``, ``[subagent]``,
+``[limits]`` and ``[router]`` are global-only: a project layer that defines any of
+them is rejected, so a checked-out repository can never grant itself permissions,
+switch off backups, raise its own subagent budget and transcript retention, or
+redirect the user's provider-routing tiers to arbitrary models.
 
 :func:`naive_overflow_prune` is the automatic last resort before a request goes
 out: it estimates the context level (real ``usage`` when we have it, a char/4
@@ -49,6 +50,7 @@ from zenagent.limits import (
     parse_limits,
 )
 from zenagent.providers.catalog import Model, ProviderConfig, model_from_mapping
+from zenagent.providers.router import RouterConfig
 from zenagent.types import AssistantMessage, Message, Usage
 
 __all__ = [
@@ -104,8 +106,10 @@ _DEFAULT_BACKUP_KEEP_RUNS = 50
 
 #: Keys accepted inside ``[subagent]`` (watchdog, retry, retention; global-only).
 _SUBAGENT_KEYS = frozenset(knob.name for knob in SUBAGENT_KNOBS)
+#: Keys accepted inside ``[router]`` (provider routing tiers; global-only).
+_ROUTER_KEYS = frozenset({"enabled", "fast", "balanced", "strong"})
 #: Top-level sections that only the global config file may define.
-_GLOBAL_ONLY_SECTIONS = ("safety", "backup", "subagent", "limits")
+_GLOBAL_ONLY_SECTIONS = ("safety", "backup", "subagent", "limits", "router")
 #: Known top-level keys/tables in ``config.toml``.
 _TOP_LEVEL_KEYS = frozenset(
     {
@@ -119,6 +123,7 @@ _TOP_LEVEL_KEYS = frozenset(
         "memory",
         "limits",
         "policy",
+        "router",
     }
 )
 #: Default subagent idle-activity watchdog, in seconds (0 = disabled).
@@ -509,6 +514,8 @@ class UserConfig:
     policy_mcp_strict: bool = False
     #: ``[[policy.rules]]``: declarative argument-level policy rules
     policy_rules: list[PolicyRule] = field(default_factory=list)
+    #: ``[router]``: provider routing tiers (global-only; see zenagent.providers.router)
+    router: RouterConfig = field(default_factory=RouterConfig)
 
 
 def _parse_tools_section(data: dict, target: Path) -> tuple[list[str], list[str]]:
@@ -591,9 +598,9 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
 
     ``project_layer=True`` marks the committable ``<root>/.zenagent/config.toml``
     layer: it may not set the global-only ``[safety]``/``[backup]``/``[subagent]``/
-    ``[limits]`` sections, so a repository can never grant itself permissions,
-    raise its own subagent budgets, or resize the prompt budgets of the machine
-    it was cloned onto.
+    ``[limits]``/``[router]`` sections, so a repository can never grant itself
+    permissions, raise its own subagent budgets, resize the prompt budgets of the
+    machine it was cloned onto, or redirect the user's cost routing.
     """
     if not target.is_file():
         return UserConfig()
@@ -625,6 +632,42 @@ def _load_config_file(target: Path, *, project_layer: bool = False) -> UserConfi
         )
 
     return _parse_user_config_data(data, target, project_layer=project_layer)
+
+
+def _router_tier_value(table: dict, tier: str, target: Path) -> str:
+    """One ``[router]`` tier target: ``str``, and non-empty must be ``provider/model-id``.
+
+    A non-``str`` value is a hard config error (like every other typed section).
+    A string without ``"/"`` is a soft error: warn and treat as unconfigured so
+    one typo cannot brick boot; the router then falls back to the caller's model.
+    """
+    value = table.get(tier, "")
+    if not isinstance(value, str):
+        raise ValueError(  # noqa: TRY004 - config errors are ValueError by contract
+            f"config {target}: router.{tier} must be a string"
+        )
+    cleaned = value.strip()
+    if cleaned and "/" not in cleaned:
+        _log.warning(
+            "config %s: router.%s = %r is not a provider/model-id; "
+            "treating the tier as unconfigured",
+            target,
+            tier,
+            value,
+        )
+        return ""
+    return cleaned
+
+
+def _parse_router(table: dict, target: Path) -> RouterConfig:
+    """Parse a ``[router]`` table into the tier mapping."""
+    _unknown_section_keys(table, _ROUTER_KEYS, "router", target)
+    return RouterConfig(
+        enabled=_bool_value(table, "enabled", False, "router", target),
+        fast=_router_tier_value(table, "fast", target),
+        balanced=_router_tier_value(table, "balanced", target),
+        strong=_router_tier_value(table, "strong", target),
+    )
 
 
 def _parse_user_config_data(
@@ -664,6 +707,7 @@ def _parse_user_config_data(
     policy_mcp_strict, policy_rules = _parse_policy(
         _section_table(data, "policy", target), target, project_layer=project_layer
     )
+    router = _parse_router(_section_table(data, "router", target), target)
     return UserConfig(
         default_model=default_model,
         provider_overrides=overrides,
@@ -688,6 +732,7 @@ def _parse_user_config_data(
         limits=limits,
         policy_mcp_strict=policy_mcp_strict,
         policy_rules=policy_rules,
+        router=router,
     )
 
 
@@ -748,6 +793,8 @@ def _merge_user_configs(base: UserConfig, override: UserConfig) -> UserConfig:
         limits=base.limits,
         policy_mcp_strict=base.policy_mcp_strict or override.policy_mcp_strict,
         policy_rules=[*base.policy_rules, *override.policy_rules],
+        # global-only: the project layer never supplies router tiers
+        router=base.router,
     )
 
 

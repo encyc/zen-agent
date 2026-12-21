@@ -214,6 +214,8 @@ class _SubagentRecorder:
         resumed_from: str = "",
         profile_id: str = "",
         subagent_id: str = "",
+        requested_tier: str = "",
+        route_fallback: str = "",
     ) -> None:
         self._store = store
         self._call_id = call_id
@@ -227,6 +229,8 @@ class _SubagentRecorder:
         self._resumed_from = resumed_from
         self._profile_id = profile_id
         self._subagent_id = subagent_id
+        self._requested_tier = ""
+        self._route_fallback = ""
         self._turn = 0
         self._last_progress = 0.0
         self._started_monotonic = time.monotonic()
@@ -241,6 +245,8 @@ class _SubagentRecorder:
             delegation_depth=self._delegation_depth,
             resumed_from=self._resumed_from,
             profile=self._profile_id,
+            tier=self._requested_tier,
+            route_fallback=self._route_fallback,
         )
         _emit(
             self._get_observer,
@@ -252,6 +258,16 @@ class _SubagentRecorder:
                 "subagent_id": self._subagent_id,
                 "resumed_from": self._resumed_from,
                 "profile_id": self._profile_id,
+                **(
+                    {"requested_tier": self._requested_tier}
+                    if self._requested_tier
+                    else {}
+                ),
+                **(
+                    {"route_fallback": self._route_fallback}
+                    if self._route_fallback
+                    else {}
+                ),
             },
         )
 
@@ -441,6 +457,8 @@ async def run_child(
     delegation_depth: int | None = None,
     resumed_from: str = "",
     profile_id: str = "",
+    requested_tier: str = "",
+    route_fallback: str = "",
 ) -> tuple[str, dict[str, Any]]:
     """Run one subagent child with watchdog, transcript recording, and envelope."""
     observer_src: ObserverSource = get_observer or (lambda: None)
@@ -476,6 +494,8 @@ async def run_child(
         resumed_from=resumed_from,
         profile_id=profile_id,
         subagent_id=subagent_id,
+        requested_tier=requested_tier,
+        route_fallback=route_fallback,
     )
     recorder.start()
     child.subscribe(recorder.on_event)
@@ -552,6 +572,8 @@ async def run_child(
         "worktree_base_sha": wt_sha,
         "subagent_cost": cost,
         "subagent_tokens": tokens,
+        **({"requested_tier": requested_tier} if requested_tier else {}),
+        **({"route_fallback": route_fallback} if route_fallback else {}),
     }
     return text, details
 

@@ -124,12 +124,12 @@
       "lines": 50
     },
     "zenagent/subagent/tools.py::build_subagent_tools": {
-      "cx": 73,
-      "lines": 403
+      "cx": 69,
+      "lines": 383
     },
     "zenagent/subagent/tools.py::build_subagent_tools._execute_spawn": {
-      "cx": 57,
-      "lines": 298
+      "cx": 53,
+      "lines": 294
     },
     "zenagent/tools/bash.py::_bash": {
       "cx": 39,

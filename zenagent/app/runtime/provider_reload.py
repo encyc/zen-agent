@@ -53,6 +53,22 @@ def _pick_fallback_model(runtime: Any, prev_provider_id: str) -> Model | None:
     return None
 
 
+def _recompose_router_prompt(runtime: Any) -> None:
+    """Re-render the system prompt so router guidance follows ``[router]``.
+
+    Called after the model rebind; the streaming path defers the whole
+    reconcile (see :func:`reload_providers`), so this never runs mid-stream.
+    """
+    if not hasattr(runtime, "agent"):
+        return
+    try:
+        from zenagent.app.runtime.skills_recompose import recompose
+
+        recompose(runtime)
+    except Exception:  # noqa: BLE001 - prompt refresh must never break reload
+        return
+
+
 def _reconcile_model_after_reload(runtime: Any) -> None:
     if runtime.model is not None:
         provider = runtime.catalog.get(runtime.model.provider)
@@ -150,6 +166,7 @@ def reload_providers(runtime: Any) -> Model | None:
 
     _PENDING_REBIND.discard(runtime)
     _reconcile_model_after_reload(runtime)
+    _recompose_router_prompt(runtime)
     return runtime.model
 
 
@@ -158,3 +175,4 @@ def apply_pending_provider_rebind(runtime: Any) -> None:
         return
     _PENDING_REBIND.discard(runtime)
     _reconcile_model_after_reload(runtime)
+    _recompose_router_prompt(runtime)

@@ -250,6 +250,15 @@ class ProvidersResetRequest(WireRequest):
     }
 
 
+class ProvidersRouterSaveRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "enabled": Field(BOOL),
+        "fast": Field(STRING),
+        "balanced": Field(STRING),
+        "strong": Field(STRING),
+    }
+
+
 class ProvidersFetchModelsRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
         "base_url": Field(STRING, required=True),
@@ -618,6 +627,13 @@ OPS: dict[str, OpSpec] = {
 }),
     }),
     "providers": OpSpec("providers", NoFields, {}, subs={
+'router_get': OpSpec("providers", NoFields, {
+    "router": Field(ref("RouterConfigView")),
+}),
+'router_save': OpSpec("providers", ProvidersRouterSaveRequest, {
+    "router": Field(ref("RouterConfigView")),
+    "apply_pending": Field(BOOL),
+}),
 "list": OpSpec("providers", NoFields, {
     "configured": Field(list_of(ref("ProviderItem"))),
     "available_builtins": Field(list_of(ref("ProviderPreset"))),

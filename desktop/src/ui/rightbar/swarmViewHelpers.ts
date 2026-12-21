@@ -37,6 +37,36 @@ export function shortModelName(model: string): string {
   return slash >= 0 && slash < model.length - 1 ? model.slice(slash + 1) : model
 }
 
+/** Provider Router provenance on a roster entry (see MemberRecord). */
+export type TieredMember = SwarmMemberRecord & {
+  tier?: string
+  route_fallback?: string
+}
+
+/** The tier badge text for a member, or '' when no tier actually applied. */
+export function memberTierBadge(member: TieredMember): string {
+  return (member.tier ?? '').trim()
+}
+
+/** Roster tooltip: name/state/model/workspace plus tier and fallback hints. */
+export function memberTooltip(
+  member: TieredMember,
+  stateLabel: string,
+  workspaceLabel = '',
+): string {
+  const short = shortModelName(member.model)
+  const base =
+    workspaceLabel === ''
+      ? `${member.name} (${stateLabel}) — ${short}`
+      : `${member.name} (${stateLabel}) — ${short} / ${workspaceLabel}`
+  const parts = [base]
+  const tier = memberTierBadge(member)
+  const fallback = (member.route_fallback ?? '').trim()
+  if (tier !== '') parts.push(`tier: ${tier}`)
+  if (fallback !== '') parts.push(`fallback: ${fallback}`)
+  return parts.join(' · ')
+}
+
 export interface MentionTrigger {
   start: number
   query: string

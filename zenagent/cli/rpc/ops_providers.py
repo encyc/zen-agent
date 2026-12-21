@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,8 @@ from zenagent.providers.config_store import (
 from zenagent.providers.discover import fetch_provider_models
 
 __all__ = ["dispatch_providers_op", "validate_models_input"]
+
+_log = logging.getLogger(__name__)
 
 _VALID_ADAPTERS = frozenset(
     {
@@ -257,6 +260,14 @@ def _reload_and_broadcast(server: Any, host: Any = None) -> None:
             reload_providers(slot.runtime)
         except (OSError, ValueError):
             pass
+    try:
+        from zenagent.cli.rpc.bot_host import bot_host_for
+
+        bot_host = bot_host_for(host)
+        if bot_host is not None:
+            bot_host.reload_providers()
+    except Exception as exc:  # noqa: BLE001 - optional in-process bot reload
+        _log.debug("bot provider reload failed: %s", exc)
 
 
 def _validate_custom_id(raw_id: str) -> str:
@@ -531,6 +542,13 @@ async def dispatch_providers_op(
             return
         if op == "fetch_models":
             await _handle_fetch_models(server, request, request_id)
+            return
+        if op in ("router_get", "router_save"):
+            from zenagent.cli.rpc.ops_router import dispatch_router_op
+
+            await dispatch_router_op(
+                server, request, request_id, op=str(op), host=host
+            )
             return
         _send_error(server, request_id, f"unknown providers op: {op}")
     except (ValueError, TypeError, OSError) as exc:

@@ -467,6 +467,26 @@ class _NullAdapter:
         return None
 
 
+def _reload_slot_runtimes(slots: Any) -> bool:
+    """Reload providers into every live slot runtime; True if any deferred."""
+    from zenagent.app.runtime.provider_reload import (
+        is_pending_provider_rebind,
+        reload_providers,
+    )
+
+    pending = False
+    for slot in list(slots.values()):
+        runtime = getattr(slot, "runtime", None)
+        if runtime is None:
+            continue
+        try:
+            reload_providers(runtime)
+        except (OSError, ValueError):
+            continue
+        pending = pending or is_pending_provider_rebind(runtime)
+    return pending
+
+
 class BotGateway:
     """Local Bot Gateway orchestrating adapters, routing, slots, streaming, and approvals."""
 
@@ -705,6 +725,15 @@ class BotGateway:
             elif ch.kind == "removed" and ch.spec is not None:
                 self._router.remove_bot(ch.spec.metadata.id)
         return changes
+
+    def reload_providers(self) -> bool:
+        """Hot-reload ``[router]``/catalog into every live bot slot runtime.
+
+        Returns ``True`` when any slot deferred its rebind because it is
+        mid-stream (the pending rebind is applied automatically on idle by
+        :func:`zenagent.app.runtime.provider_reload.apply_pending_provider_rebind`).
+        """
+        return _reload_slot_runtimes(self._slots)
 
     async def reap_idle_slots(self) -> list[str]:
         """Close and drop resident slots idle longer than ``warm_s``."""

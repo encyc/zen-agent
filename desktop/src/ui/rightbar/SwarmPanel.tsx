@@ -41,7 +41,8 @@ import {
   highlightMentionsInHtml,
   insertMention,
   memberDotState,
-  shortModelName,
+  memberTierBadge,
+  memberTooltip,
   summarizeBoardMessage,
   type BoardFilter,
   type MentionTrigger,
@@ -502,7 +503,8 @@ function CrewPill({
   const dot = memberDotState(member.state)
   const stateLabel = t(`swarm.state.${member.state}`)
   const workspaceLabel = t(`swarm.workspace.${member.workspace}`)
-  const tooltip = `${member.name} (${stateLabel}) — ${shortModelName(member.model)} / ${workspaceLabel}`
+  const tierLabel = memberTierBadge(member)
+  const tooltip = memberTooltip(member, stateLabel, workspaceLabel)
 
   return (
     <div className={css.crewPill} data-state={member.state}>
@@ -514,6 +516,7 @@ function CrewPill({
       >
         <StateDot state={dot} size={6} />
         <span className={css.crewName}>{member.name}</span>
+        {tierLabel !== '' && <span className={css.crewTier}>{tierLabel}</span>}
         {member.workspace !== 'inherit' && (
           <span className={css.crewWs}>{workspaceLabel}</span>
         )}

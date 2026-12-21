@@ -41,6 +41,8 @@ type CatalogSlice = Pick<
   | 'testSecret'
   | 'refreshProviders'
   | 'saveProvider'
+  | 'refreshRouter'
+  | 'saveRouter'
   | 'deleteProvider'
   | 'resetProvider'
   | 'fetchProviderModels'
@@ -229,6 +231,56 @@ export const catalogSlice: StateCreator<AppState, [], [], CatalogSlice> = (_set,
           (frame.configured ?? []) as ProviderItem[],
           (frame.available_builtins ?? []) as ProviderPreset[],
         )
+      void get().refreshCatalog()
+      void get().refreshStatus()
+    }
+    return frame
+  },
+
+  refreshRouter() {
+    return get()
+      .client()
+      .send({ type: 'providers', op: 'router_get' })
+      .then((frame) => {
+        if (frame.type === 'result' && frame.ok) {
+          const router = frame.router as {
+            enabled?: boolean
+            fast?: string
+            balanced?: string
+            strong?: string
+          } | undefined
+          if (router) {
+            useProvidersStore.getState().setRouter({
+              enabled: router.enabled === true,
+              fast: router.fast ?? '',
+              balanced: router.balanced ?? '',
+              strong: router.strong ?? '',
+            })
+          }
+        }
+      })
+      .catch((error) => reportRefreshFailure('router', error))
+  },
+
+  async saveRouter(input) {
+    const frame = await get()
+      .client()
+      .send({ type: 'providers', op: 'router_save', ...input })
+    if (frame.type === 'result' && frame.ok) {
+      const router = frame.router as {
+        enabled?: boolean
+        fast?: string
+        balanced?: string
+        strong?: string
+      } | undefined
+      if (router) {
+        useProvidersStore.getState().setRouter({
+          enabled: router.enabled === true,
+          fast: router.fast ?? '',
+          balanced: router.balanced ?? '',
+          strong: router.strong ?? '',
+        })
+      }
       void get().refreshCatalog()
       void get().refreshStatus()
     }

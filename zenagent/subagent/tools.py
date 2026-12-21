@@ -18,6 +18,7 @@ from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.prompts import tool_description
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn
+from zenagent.providers.router import VALID_TIERS, RouteDecision
 from zenagent.subagent.config import SubagentRuntimeConfig
 from zenagent.subagent.policy import assemble_child_spec
 from zenagent.subagent.registry import (
@@ -600,6 +601,16 @@ def _spawn_schema(subagent_profiles: Mapping[str, Any] | None) -> dict[str, Any]
                 "type": "string",
                 "description": "Optional model override (provider/model-id).",
             },
+            "tier": {
+                "type": "string",
+                "enum": list(VALID_TIERS),
+                "description": (
+                    "Task difficulty tier for Provider Router (fast: simple "
+                    "lookup/edit; balanced: standard coding/tests; strong: "
+                    "complex refactor/debugging). Ignored if explicit model "
+                    "is set or router is disabled."
+                ),
+            },
             "worktree": {
                 "type": "boolean",
                 "default": False,
@@ -664,6 +675,78 @@ def _build_prompt_body(
     return "\n".join(parts)
 
 
+async def _watch_abort(abort: Any, child: Any) -> None:
+    await abort.wait()
+    child.abort()
+
+
+def _route_meta(requested_tier: str, route_fallback: str) -> dict[str, str]:
+    """Router provenance fields for run details (omitted when empty)."""
+    meta: dict[str, str] = {}
+    if requested_tier:
+        meta["requested_tier"] = requested_tier
+    if route_fallback:
+        meta["route_fallback"] = route_fallback
+    return meta
+
+
+def _arg_tier(args: dict[str, Any]) -> str:
+    return str(args.get("tier") or "").strip().lower()
+
+
+def _resume_model_override(
+    *,
+    model_override: str,
+    tier: str,
+    resume_target: _ResumeTarget | None,
+    live_parent_model: Model,
+    live_parent_ref: str,
+    resolve_model: Callable[[str], tuple[Model, str]] | None,
+) -> str:
+    """Explicit model > resume target model (unless a new tier was requested)."""
+    if model_override or tier or resume_target is None:
+        return model_override
+    if not resume_target.model_id or resolve_model is None:
+        return model_override
+    same_model = (
+        resume_target.model_id == live_parent_ref
+        if "/" in resume_target.model_id
+        else resume_target.model_id == getattr(live_parent_model, "id", "")
+    )
+    return model_override if same_model else resume_target.model_id
+
+
+def _agent_tools(
+    spawn: Callable[..., Any],
+    control: Callable[..., Any],
+    subagent_profiles: Mapping[str, Any] | None,
+    bind_session: Callable[[Path | None], None],
+) -> SubagentTools:
+    subagent_tool = AgentTool(
+        name="subagent",
+        description=tool_description("subagent"),
+        parameters=_spawn_schema(subagent_profiles),
+        execute=spawn,
+        approval="read",
+        execution_mode="parallel",
+        timeout_s=None,
+    )
+    control_tool = AgentTool(
+        name="subagent_control",
+        description=tool_description("subagent_control"),
+        parameters=_control_schema(),
+        execute=control,
+        approval="read",
+        execution_mode="sequential",
+        timeout_s=None,
+    )
+    return SubagentTools(
+        subagent=subagent_tool,
+        control=control_tool,
+        bind_session=bind_session,
+    )
+
+
 def build_subagent_tools(
     *,
     model: Model | Callable[[], Model],
@@ -675,6 +758,7 @@ def build_subagent_tools(
     live_tools: Callable[[], Sequence[AgentTool]] | None = None,
     mode: str | Callable[[], str | None] | None = None,
     resolve_model: Callable[[str], tuple[Model, str]] | None = None,
+    route_model: Callable[..., RouteDecision] | None = None,
     session_id_for: Callable[[Model], str | None] | None = None,
     artifact_sink: ArtifactSink | None = None,
     session_path: Path | None = None,
@@ -707,7 +791,12 @@ def build_subagent_tools(
         failure = ""
         _stamp_run_worktree(run, lease)
         try:
-            text, details = await run_child(run=run, **kwargs)
+            text, details = await run_child(
+                run=run,
+                requested_tier=run.requested_tier,
+                route_fallback=run.route_fallback,
+                **kwargs,
+            )
             text, details = await _finalize_lease(lease, text, details)
             if lease is not None:
                 store.update_worktree_meta(
@@ -809,20 +898,15 @@ def build_subagent_tools(
 
         live_parent_model = _live(model)
         live_parent_ref = _model_ref(live_parent_model)
-        model_override = str(args.get("model") or "").strip()
-        if (
-            not model_override
-            and resume_target is not None
-            and resume_target.model_id
-            and resolve_model is not None
-        ):
-            same_model = (
-                resume_target.model_id == live_parent_ref
-                if "/" in resume_target.model_id
-                else resume_target.model_id == getattr(live_parent_model, "id", "")
-            )
-            if not same_model:
-                model_override = resume_target.model_id
+        tier = _arg_tier(args)
+        model_override = _resume_model_override(
+            model_override=str(args.get("model") or "").strip(),
+            tier=tier,
+            resume_target=resume_target,
+            live_parent_model=live_parent_model,
+            live_parent_ref=live_parent_ref,
+            resolve_model=resolve_model,
+        )
 
         available = _live(live_tools) if live_tools is not None else base_tools
         wt_root = prep.lease.path if prep.lease is not None else prep.readonly_root
@@ -840,7 +924,9 @@ def build_subagent_tools(
                 cwd=repo_cwd,
                 root=Path(_live(root)) if root is not None else None,
                 model_override=model_override,
+                tier=tier,
                 resolve_model=resolve_model,
+                route_model=route_model,
                 sub_profile=sub_profile,
                 before_tool_call=before_tool_call,
                 main_before_tool_call=main_before_tool_call,
@@ -908,6 +994,7 @@ def build_subagent_tools(
             messages=prior_messages,
         )
 
+        route_meta = _route_meta(spec.requested_tier, spec.route_fallback)
         if async_flag:
             run = manager.start(
                 tool_call_id,
@@ -931,6 +1018,7 @@ def build_subagent_tools(
                 ),
                 profile_id=spec.profile_id,
                 delegation_depth=depth if depth is not None else 1,
+                **route_meta,
             )
             return ToolResultAgent(
                 content=[
@@ -949,6 +1037,7 @@ def build_subagent_tools(
                     "model": _model_ref(spec.model),
                     **({"profile": spec.profile_id} if spec.profile_id else {}),
                     **({"resumed_from": resumed_from} if resumed_from else {}),
+                    **route_meta,
                 },
             )
 
@@ -958,15 +1047,11 @@ def build_subagent_tools(
             _model_ref(spec.model),
             profile_id=spec.profile_id,
             delegation_depth=depth if depth is not None else 1,
+            **route_meta,
         )
         abort_task: asyncio.Task[None] | None = None
         if abort is not None:
-
-            async def _watch_abort() -> None:
-                await abort.wait()
-                child.abort()
-
-            abort_task = asyncio.create_task(_watch_abort())
+            abort_task = asyncio.create_task(_watch_abort(abort, child))
         settled = False
         try:
             text, details = await _dispatch_child(
@@ -1044,26 +1129,4 @@ def build_subagent_tools(
                 with contextlib.suppress(asyncio.CancelledError):
                     await abort_task
 
-    subagent_tool = AgentTool(
-        name="subagent",
-        description=tool_description("subagent"),
-        parameters=_spawn_schema(subagent_profiles),
-        execute=_execute_spawn,
-        approval="read",
-        execution_mode="parallel",
-        timeout_s=None,
-    )
-    control_tool = AgentTool(
-        name="subagent_control",
-        description=tool_description("subagent_control"),
-        parameters=_control_schema(),
-        execute=_execute_control,
-        approval="read",
-        execution_mode="sequential",
-        timeout_s=None,
-    )
-    return SubagentTools(
-        subagent=subagent_tool,
-        control=control_tool,
-        bind_session=_bind_session,
-    )
+    return _agent_tools(_execute_spawn, _execute_control, subagent_profiles, _bind_session)

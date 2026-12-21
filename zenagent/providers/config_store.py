@@ -1,9 +1,9 @@
-"""Surgical TOML writer for ``[providers.<id>]`` and ``[providers.custom.<id>]``.
+"""Surgical TOML writer for ``[providers.<id>]``, ``[providers.custom.<id>]`` and ``[router]``.
 
 Rewrites only the targeted provider table and its ``[[...models]]`` array of
-tables in ``~/.zenagent/config.toml``, preserving all comments, blank lines,
-and unrelated sections. Validates the resulting document with ``tomllib``
-before atomic replacement.
+tables (or the ``[router]`` table) in ``~/.zenagent/config.toml``, preserving
+all comments, blank lines, and unrelated sections. Validates the resulting
+document with ``tomllib`` before atomic replacement.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from zenagent.providers.router import RouterConfig
+
 __all__ = [
     "custom_key_env_for",
     "delete_builtin_override",
@@ -24,6 +26,7 @@ __all__ = [
     "slugify_provider_id",
     "upsert_builtin_override",
     "upsert_custom_provider",
+    "upsert_router_config",
 ]
 
 _BARE_KEY = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -335,3 +338,23 @@ def delete_custom_provider(path: Path, provider_id: str) -> None:
     original = path.read_text(encoding="utf-8")
     kept, insert_at = _strip_target_tables(original, (("providers", "custom", provider_id),))
     _atomic_write_toml(path, _splice_block(kept, insert_at, []))
+
+
+def upsert_router_config(path: Path, config: RouterConfig) -> None:
+    """Write or replace the ``[router]`` table, keeping the rest of the file intact.
+
+    Always renders all four keys (``enabled``, ``fast``, ``balanced``,
+    ``strong``; an unconfigured tier is written as ``""``) so a saved table is
+    complete and reversible from Settings.
+    """
+    path = Path(path).expanduser()
+    original = path.read_text(encoding="utf-8") if path.is_file() else ""
+    kept, insert_at = _strip_target_tables(original, (("router",),))
+    block = [
+        "[router]\n",
+        f"enabled = {_format_value(config.enabled)}\n",
+        f"fast = {_format_value(config.fast)}\n",
+        f"balanced = {_format_value(config.balanced)}\n",
+        f"strong = {_format_value(config.strong)}\n",
+    ]
+    _atomic_write_toml(path, _splice_block(kept, insert_at, block))

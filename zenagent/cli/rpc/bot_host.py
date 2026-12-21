@@ -510,6 +510,19 @@ class InProcessBotHost:
             return self.status_dict()
         return await self.start()
 
+    def reload_providers(self) -> bool:
+        """Push reloaded ``[router]``/catalog into live in-process bot slots.
+
+        Returns ``True`` when a slot deferred its rebind (mid-stream).
+        """
+        gateway = self._gateway
+        if gateway is None:
+            return False
+        try:
+            return bool(gateway.reload_providers())
+        except Exception:  # noqa: BLE001 - bot reload must never break providers save
+            return False
+
     async def start(self) -> dict[str, Any]:
         """Start the in-process ``BotGateway`` unless an external daemon owns ``control.sock``."""
         async with self._lock:

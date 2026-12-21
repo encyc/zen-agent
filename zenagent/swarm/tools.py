@@ -10,6 +10,7 @@ from typing import Any, Protocol, cast
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.events import AbortToken
 from zenagent.prompts import tool_description
+from zenagent.providers.router import VALID_TIERS
 from zenagent.swarm.types import BoardMessage, MemberRecord, WorkspaceMode
 from zenagent.types import TextContent
 
@@ -31,6 +32,7 @@ class SwarmToolHost(Protocol):
         name: str,
         brief: str,
         model: str | None = None,
+        tier: str | None = None,
         workspace: WorkspaceMode = "inherit",
         fork: str | None = None,
         n: int | None = None,
@@ -39,10 +41,17 @@ class SwarmToolHost(Protocol):
 
     def status_records(self) -> list[MemberRecord]: ...
 
+    def coordinator_model(self) -> str: ...
+
     def list_models(self, *, all: bool = False) -> list[dict[str, Any]]: ...
 
     async def switch_model(
-        self, caller: str, *, name: str | None, model: str
+        self,
+        caller: str,
+        *,
+        name: str | None,
+        model: str | None = None,
+        tier: str | None = None,
     ) -> list[str]: ...
 
     async def resume_members(
@@ -101,6 +110,69 @@ def _err(text: str, *, kind: str = "tool_error") -> ToolResultAgent:
     )
 
 
+def _parse_tier(raw: Any) -> tuple[str | None, str]:
+    """Validate an optional tier argument; return (tier, error_message)."""
+    if raw is None or raw == "":
+        return None, ""
+    if not isinstance(raw, str) or raw.strip().lower() not in VALID_TIERS:
+        return None, (
+            f"Invalid tier {raw!r}; expected one of {', '.join(VALID_TIERS)}."
+        )
+    return raw.strip().lower(), ""
+
+
+async def _exec_swarm_model(
+    session: SwarmToolHost, caller: str, args: dict[str, Any]
+) -> ToolResultAgent:
+    model = args.get("model")
+    if model is not None and not isinstance(model, str):
+        return _err("'model' must be a string.", kind="invalid_arguments")
+    tier, tier_err = _parse_tier(args.get("tier"))
+    if tier_err:
+        return _err(tier_err, kind="invalid_arguments")
+    if not (model and model.strip()) and not tier:
+        return _err(
+            "'model' or 'tier' is required for action='model'.",
+            kind="invalid_arguments",
+        )
+    target = args.get("name")
+    if target is not None and not isinstance(target, str):
+        return _err("'name' must be a string.", kind="invalid_arguments")
+    switched = await session.switch_model(
+        caller, name=target, model=model, tier=tier
+    )
+    resolved = _resolved_switch_model(session, switched)
+    return _ok(
+        {"switched": switched, "model": resolved or model or "", "tier": tier or ""}
+    )
+
+
+def _resolved_switch_model(
+    session: SwarmToolHost, switched: list[str]
+) -> str:
+    """The ``provider/model-id`` that ``action='model'`` actually applied.
+
+    ``switched`` names every target (explicit member, group/``all`` expansion,
+    self, or ``coordinator``), so resolve from the first target rather than
+    the raw ``name`` argument (which may be ``"all"``, a group prefix, or
+    omitted for a self-switch).
+    """
+    if not switched:
+        return ""
+    first = switched[0]
+    if first == "coordinator":
+        getter = getattr(session, "coordinator_model", None)
+        if callable(getter):
+            value = getter()
+            if isinstance(value, str) and value:
+                return value
+        return ""
+    for record in session.status_records():
+        if record.name == first:
+            return record.model
+    return ""
+
+
 async def _exec_swarm_add(
     session: SwarmToolHost, caller: str, args: dict[str, Any]
 ) -> ToolResultAgent:
@@ -122,6 +194,9 @@ async def _exec_swarm_add(
     model = args.get("model")
     if model is not None and not isinstance(model, str):
         return _err("'model' must be a string.", kind="invalid_arguments")
+    tier, tier_err = _parse_tier(args.get("tier"))
+    if tier_err:
+        return _err(tier_err, kind="invalid_arguments")
     fork = args.get("fork")
     if fork is not None and not isinstance(fork, str):
         return _err("'fork' must be a string.", kind="invalid_arguments")
@@ -139,16 +214,23 @@ async def _exec_swarm_add(
         name=name.strip(),
         brief=brief,
         model=model,
+        tier=tier,
         workspace=workspace,
         fork=fork,
         n=n,
         tasks=tasks,
     )
-    return _ok(
-        {
-            "added": [r.to_json() for r in records],
-        }
+    payload: dict[str, Any] = {"added": [r.to_json() for r in records]}
+    fallback_note = next(
+        (r.route_fallback for r in records if r.route_fallback),
+        "",
     )
+    if fallback_note:
+        payload["note"] = (
+            f"tier '{tier}' unavailable ({fallback_note}); "
+            f"fell back to {records[0].model}"
+        )
+    return _ok(payload)
 
 
 async def _exec_swarm_action(
@@ -167,17 +249,7 @@ async def _exec_swarm_action(
             show_all = bool(args.get("all", False))
             return _ok({"models": session.list_models(all=show_all)})
         if action == "model":
-            model = args.get("model")
-            if not isinstance(model, str) or not model.strip():
-                return _err(
-                    "'model' is required for action='model'.",
-                    kind="invalid_arguments",
-                )
-            target = args.get("name")
-            if target is not None and not isinstance(target, str):
-                return _err("'name' must be a string.", kind="invalid_arguments")
-            switched = await session.switch_model(caller, name=target, model=model)
-            return _ok({"switched": switched, "model": model})
+            return await _exec_swarm_model(session, caller, args)
         if action == "kill":
             target = args.get("name")
             if not isinstance(target, str) or not target.strip():
@@ -243,6 +315,16 @@ def _make_swarm_tool(session: SwarmToolHost, caller: str) -> AgentTool:
                         "Optional model override. Omit to inherit the coordinator's "
                         "current model; only set when the user explicitly requests "
                         "a different model."
+                    ),
+                },
+                "tier": {
+                    "type": "string",
+                    "enum": list(VALID_TIERS),
+                    "description": (
+                        "Task difficulty tier for Provider Router (fast: simple "
+                        "lookup/edit; balanced: standard coding/tests; strong: "
+                        "complex refactor/debugging). On action='add' routes the "
+                        "new worker; on action='model' hot-switches a member."
                     ),
                 },
                 "workspace": {

@@ -477,6 +477,14 @@ export interface ProviderPreset {
   models: Array<ProviderModelItem>
 }
 
+/** Global Provider Router tier mapping from ~/.zenagent/config.toml. */
+export interface RouterConfigView {
+  enabled: boolean
+  fast: string
+  balanced: string
+  strong: string
+}
+
 /** One discovered skill; `source` names its root (tier x layout). */
 export interface SkillRow {
   name: string
@@ -1237,6 +1245,33 @@ export type SecretsRequest =
 // ---- providers (sub-op family) ---------------------------------------------
 
 
+export interface ProvidersRouterGetRequest {
+  op: string
+}
+
+export interface ProvidersRouterGetResult {
+  type: 'result'
+  id: string
+  ok: true
+  router: RouterConfigView
+}
+
+export interface ProvidersRouterSaveRequest {
+  op: string
+  enabled?: boolean
+  fast?: string
+  balanced?: string
+  strong?: string
+}
+
+export interface ProvidersRouterSaveResult {
+  type: 'result'
+  id: string
+  ok: true
+  router: RouterConfigView
+  apply_pending: boolean
+}
+
 export interface ProvidersListRequest {
   op: string
 }
@@ -1317,6 +1352,8 @@ export interface ProvidersFetchModelsResult {
 }
 
 export type ProvidersRequest =
+  | ProvidersRouterGetRequest
+  | ProvidersRouterSaveRequest
   | ProvidersListRequest
   | ProvidersSaveRequest
   | ProvidersDeleteRequest
@@ -2344,6 +2381,8 @@ export interface SwarmMemberRecord {
   updated_at: number
   forked_from: string
   brief_seq: number
+  tier: string
+  route_fallback: string
 }
 
 /** Point-in-time snapshot of a session's Coding Swarm. */

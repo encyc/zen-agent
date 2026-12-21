@@ -409,6 +409,12 @@ SHAPES: dict[str, dict] = dict(
             "api_key_env": Field(STRING),
             "models": Field(list_of(ref("ProviderModelItem"))),
         }, doc="An unconfigured built-in provider preset available to add."),
+        shape("RouterConfigView", {
+            "enabled": Field(BOOL),
+            "fast": Field(STRING),
+            "balanced": Field(STRING),
+            "strong": Field(STRING),
+        }, doc="Global Provider Router tier mapping from ~/.zenagent/config.toml."),
         shape("SkillRow", {
             "name": Field(STRING),
             "description": Field(STRING),

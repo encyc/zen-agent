@@ -128,12 +128,16 @@ class MemberRecord:
     updated_at: float = 0.0
     forked_from: str = ""
     brief_seq: int = 0
+    tier: str = ""
+    route_fallback: str = ""
 
     def to_json(self) -> dict[str, Any]:
         return {
             "name": self.name,
             "owner": self.owner,
             "model": self.model,
+            "tier": self.tier,
+            "route_fallback": self.route_fallback,
             "workspace": self.workspace,
             "state": self.state,
             "worktree_path": self.worktree_path,
@@ -180,6 +184,8 @@ class MemberRecord:
             updated_at=float(data.get("updated_at", 0.0)),
             forked_from=str(data.get("forked_from", "")),
             brief_seq=int(data.get("brief_seq", 0)),
+            tier=str(data.get("tier", "")),
+            route_fallback=str(data.get("route_fallback", "")),
         )
 
 

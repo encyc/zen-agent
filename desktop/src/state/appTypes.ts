@@ -32,6 +32,13 @@ export interface McpServerInput {
   layer: McpLayer
 }
 
+export interface RouterSaveInput {
+  enabled: boolean
+  fast: string
+  balanced: string
+  strong: string
+}
+
 export interface ProviderSaveInput {
   kind: 'builtin' | 'custom'
   provider_id?: string
@@ -76,6 +83,8 @@ export interface AppState {
   testSecret(scope: 'model' | 'search', target: string): Promise<Record<string, unknown>>
   refreshProviders(): Promise<void>
   saveProvider(input: ProviderSaveInput): Promise<Record<string, unknown>>
+  refreshRouter(): Promise<void>
+  saveRouter(input: RouterSaveInput): Promise<Record<string, unknown>>
   deleteProvider(providerId: string): Promise<Record<string, unknown>>
   resetProvider(providerId: string, clearKey?: boolean): Promise<Record<string, unknown>>
   fetchProviderModels(input: FetchProviderModelsInput): Promise<ProvidersFetchModelsResult | Record<string, unknown>>

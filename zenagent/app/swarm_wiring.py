@@ -21,6 +21,7 @@ from zenagent.providers.catalog import (
     model_ref,
     resolve_model_ref,
 )
+from zenagent.providers.router import ProviderRouter, RouterConfig
 from zenagent.subagent.policy import child_allowed, wrap_worktree_gate
 from zenagent.swarm.board import BoardStore
 from zenagent.swarm.prompts import build_coordinator_prompt
@@ -292,7 +293,10 @@ class AppSwarmBridge:
 
         if self._mounted and self._mounted_prompt_suffix:
             self._strip_mounted_prompt()
-        block = build_coordinator_prompt(self._session)
+        block = build_coordinator_prompt(
+            self._session,
+            router_config=getattr(self._runtime.user_config, "router", None),
+        )
         suffix = f"\n\n{block}"
         agent.system_prompt = f"{agent.system_prompt}{suffix}"
         self._mounted_prompt_suffix = suffix
@@ -318,6 +322,9 @@ class AppSwarmBridge:
         self._mounted = False
 
     # -- SwarmHostCallbacks -------------------------------------------------
+
+    def get_router_config(self) -> RouterConfig:
+        return getattr(self._runtime.user_config, "router", RouterConfig())
 
     def get_coordinator_model(self) -> str | None:
         agent = getattr(self._runtime, "agent", None)
@@ -376,6 +383,47 @@ class AppSwarmBridge:
     def resolve_model(self, model_spec: str) -> str:
         resolved, _ = self._resolve_model_and_key(model_spec)
         return model_ref(resolved)
+
+    def resolve_worker_route(
+        self,
+        model_spec: str | None,
+        tier: str | None,
+        *,
+        fallback_model_ref: str,
+        strict: bool = False,
+    ) -> tuple[str, str, str]:
+        """Resolve a worker model via the live ProviderRouter.
+
+        Returns ``(resolved_model_ref, effective_tier, route_fallback)``.
+        ``effective_tier`` is set only when the tier actually applied
+        (``source == "tier"``); ``route_fallback`` is ``"<tier>:<reason>"``
+        when a requested tier fell back, else ``""``.
+        """
+        fallback_model, fallback_key = self._resolve_model_and_key(
+            fallback_model_ref
+        )
+        router_cfg = getattr(
+            self._runtime.user_config, "router", RouterConfig()
+        )
+        decision = ProviderRouter.resolve(
+            catalog=self._runtime.catalog,
+            config=router_cfg,
+            fallback_model=fallback_model,
+            fallback_api_key=fallback_key,
+            explicit_model=model_spec or "",
+            tier=tier or "",
+            strict=strict,
+        )
+        resolved_ref = model_ref(decision.model)
+        effective_tier = (
+            decision.requested_tier if decision.source == "tier" else ""
+        ) or ""
+        fallback = (
+            f"{decision.requested_tier}:{decision.fallback_reason}"
+            if decision.fallback_reason and decision.requested_tier
+            else ""
+        )
+        return resolved_ref, effective_tier, fallback
 
     def is_read_only(self) -> bool:
         return self._runtime.mode == "plan"

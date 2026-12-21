@@ -89,6 +89,9 @@ class PromptContext:
     system_override: str | None = None
     base_prompt_override: str | None = None
     root: Path | None = None
+    #: Provider Router on: include the tier-routing guidance block when a
+    #: delegation tool (``subagent`` / ``swarm``) is on the roster.
+    router_enabled: bool = False
 
 
 def _block_tokens(text: str) -> int:
@@ -108,6 +111,11 @@ def _render_system(ctx: PromptContext) -> tuple[str, list[RenderedBlock]]:
     tool_list = _tool_list(ctx.tool_names)
     for block_id in SYSTEM_BLOCK_ORDER:
         if block_id == "system.tool_policy_todo" and "todo" not in ctx.tool_names:
+            continue
+        if block_id == "system.subagent_router" and (
+            not ctx.router_enabled
+            or not any(name in ctx.tool_names for name in ("subagent", "swarm"))
+        ):
             continue
         spec = BLOCKS[block_id]
         values: dict[str, str] = {}
