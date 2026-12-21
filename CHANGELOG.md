@@ -3,11 +3,19 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased — 2026-12-19
+## v0.22.0 — 2026-12-21
 
-**架构评估后的六批 P1 加固：Provider 终态与上下文计量、压缩块提交一致性、MCP/辅助进程安全边界、ACP/Job 归属隔离、Bot 触发器与委派控制面的多租户正确性，以及架构事实源与门禁收敛。**
+**三层 Harness 补齐：Bot（`zen bot`，把同一个 agent 接到飞书/钉钉/桌面）与 Coding Swarm（`/swarm`，多 worker 各居 worktree 协作），外加架构评估后的六批 P1 加固。**
 
 ### Added
+
+- **Bot 体系（`zenagent/bot/`，可选依赖 `[bot]`）**：每个 bot 一份 `bot.yaml`（`BotSpec`），`zen bot init/up/triggers/status/logs/approve/test` 覆盖生成模板、起本地网关、查触发器、看审计、批票据与离线演练；`BotGateway` 把每个会话托成一个 slot，`BotRouter` 用五段式 `SessionKey` 定路由，渠道适配器把平台差异挡在信封（`InboundEnvelope`）之外——已实现飞书、钉钉与 mock 三类；`AdaptiveThrottler` 把流式增量投影成卡片。无人值守默认只读：`read_only` 硬拒绝写工具，`approval.mode=ask` 把需要确认的调用开成可持久化的票据（`ApprovalService`、`ApprovalTicket`），控制面走 Unix socket；`TriggerScheduler` 按 cron（带时区）触发，身份按 `(bot_id, trigger_id)` 复合作用域；`DelegationGuard` 限制 bot 调 bot 的跳数与预占，`QuotaGuard` 记每轮增量。桌面端由 `InProcessBotHost` 把网关托在 RpcHost 里，`bot` 请求族 + `bot_event` 推送驱动三栏 Bot 工作台（团队/待审批/协作大厅/编辑器）。凭据只以 `env:` / `file:` / `secret://` 引用出现。详见 [Bot 指南](docs/guide/bot.md)。
+- **Coding Swarm（`zenagent/swarm/` + `/swarm`）**：在 Coding 会话里按需激活多 Agent 编队——未激活时零工具、零提示词开销。`SwarmSession` 管成员状态机与唤醒，`BoardStore` 是只追加的共享消息板，`SwarmWorkspaceManager` 提供 inherit / share / branch 三种隔离（含对 git 错误 fail-closed 的脏检查），四个工具 `swarm` / `post_message` / `read_board` / `swarm_wait` 实现协调协议；`@name` / `@all` 唤醒零成本休眠的 worker，`swarm_wait` 可被用户消息中断而不停掉 worker；worker 的异常与终局自动发帖上报 owner；成员支持运行中热切换模型与 `resume` 原地复活。app 侧经 `AppSwarmBridge`（`zenagent/app/swarm_wiring.py`）挂卸工具与审批归属（`swarm:<name>`），RPC 增加 `swarm_*` 请求族与四种事件，桌面端新增 RightPanel Swarm 标签（实时板面、花名册、审批徽标、Dispatch Timeline 卡片）。详见 [三层 Harness](docs/internals/three-layer-harness.md) 第 5 节。
+- **Bot / Swarm 的分层与门禁**：`tests/test_layering.py` 新增 `test_app_never_imports_bot`、`test_bot_never_imports_cli`、`test_swarm_never_imports_app_or_cli`、`test_subagent_never_imports_app_or_cli`；`check.sh` 安装 `[bot]` extra；提示词进 golden；`docs/internals/three-layer-harness.md` 记录三层如何逐层长出、各自新增什么、复用什么。
+
+### Added — 架构评估后的六批 P1 加固
+
+**Provider 终态与上下文计量、压缩块提交一致性、MCP/辅助进程安全边界、ACP/Job 归属隔离、Bot 触发器与委派控制面的多租户正确性，以及架构事实源与门禁收敛。**
 
 - **统一上下文占用计算（`zenagent/context_budget.py`）**：`context_occupancy` 按 provider dialect 解释 `Usage`（OpenAI/Gemini 的 `input` 已含 cache，Anthropic 另加 `cache_read + cache_write`），并计入 output 与最后一条 assistant 之后的完整 trailing 消息。`ContextGuard`、`token_estimate` 和自动压缩共用同一口径；`ContextGuard.last_usage_api` 在跨 provider 切换、续用旧会话与 compaction 后仍按产生该 usage 的模型解释。
 - **压缩块提交协议**：`compaction` 边界可带 `pending` / `commitId`，summary 与 tail 全部落盘后追加 `compaction_commit`；回放只采用有匹配提交标记的边界，未提交块回退到上一个已提交边界。`compaction_commit` 进入 records 已知类型和 transcript rewrite 保留集。
