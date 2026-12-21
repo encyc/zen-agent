@@ -66,6 +66,7 @@ from zenagent.extensions import load_extensions
 from zenagent.i18n import t
 from zenagent.llm_hints import HintCache
 from zenagent.providers.catalog import Model, ProviderConfig, load_catalog
+from zenagent.providers.router import ProviderRouter, RouteDecision, RouterConfig
 from zenagent.skills import default_skill_roots, discover_skills
 from zenagent.subagent import CompactorFactory, build_subagent_tools
 from zenagent.subagent.config import SubagentRuntimeConfig
@@ -198,6 +199,23 @@ def _build_subagent_tools(
 
         return _compact
 
+    def _route_model(
+        *,
+        explicit_model: str = "",
+        tier: str = "",
+        fallback_model: Model,
+        fallback_api_key: str,
+    ) -> RouteDecision:
+        router_cfg = getattr(runtime.user_config, "router", RouterConfig())
+        return ProviderRouter.resolve(
+            catalog=runtime.catalog,
+            config=router_cfg,
+            fallback_model=fallback_model,
+            fallback_api_key=fallback_api_key,
+            explicit_model=explicit_model,
+            tier=tier,
+        )
+
     return build_subagent_tools(
         model=lambda: runtime.agent.model,
         base_tools=base_tools(
@@ -212,6 +230,7 @@ def _build_subagent_tools(
         live_tools=lambda: runtime.tool_registry.active(),
         mode=lambda: runtime.mode,
         resolve_model=lambda raw: resolve_task_model(runtime.catalog, raw),
+        route_model=_route_model,
         session_id_for=session_id_for,
         session_path=runtime.session.path,
         artifact_sink=lambda tool_name, text: (

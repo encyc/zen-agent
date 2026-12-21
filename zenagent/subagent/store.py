@@ -148,6 +148,8 @@ class SubagentStore:
         delegation_depth: int = 0,
         resumed_from: str = "",
         profile: str = "",
+        tier: str = "",
+        route_fallback: str = "",
     ) -> None:
         """Start a transcript: write the header line (or keep it in memory)."""
         started_at = time.time()
@@ -163,6 +165,8 @@ class SubagentStore:
                 "delegation_depth": delegation_depth,
                 "resumed_from": resumed_from,
                 "profile": profile,
+                "tier": tier,
+                "route_fallback": route_fallback,
                 "worktree_used": False,
                 "worktree_path": "",
                 "worktree_branch": "",
@@ -191,6 +195,10 @@ class SubagentStore:
                 meta["resumed_from"] = resumed_from
             if profile:
                 meta["profile"] = profile
+            if tier:
+                meta["tier"] = tier
+            if route_fallback:
+                meta["route_fallback"] = route_fallback
             with path.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(meta, ensure_ascii=False) + "\n")
             self._written[call_id] = 0

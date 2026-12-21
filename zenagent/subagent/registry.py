@@ -137,6 +137,8 @@ class SubagentRun:
     run_id: str = ""
     profile_id: str = ""
     delegation_depth: int = 1
+    requested_tier: str = ""
+    route_fallback: str = ""
     worktree_used: bool = False
     worktree_path: str = ""
     worktree_branch: str = ""
@@ -161,6 +163,10 @@ class SubagentRun:
 
 
 def _sync_worktree_from_details(run: SubagentRun, details: dict[str, Any]) -> None:
+    if "requested_tier" in details:
+        run.requested_tier = str(details["requested_tier"] or "")
+    if "route_fallback" in details:
+        run.route_fallback = str(details["route_fallback"] or "")
     if "worktree_used" in details:
         run.worktree_used = bool(details["worktree_used"])
     if "worktree_path" in details:
@@ -191,6 +197,8 @@ class SubagentManager:
         profile_id: str = "",
         delegation_depth: int = 1,
         owner_id: str | None = None,
+        requested_tier: str = "",
+        route_fallback: str = "",
     ) -> SubagentRun:
         """Register a synchronous child run; never fires background wakeups."""
         subagent_id = f"sub_{next(self._counter)}"
@@ -205,6 +213,8 @@ class SubagentManager:
             run_id=owner_id if owner_id is not None else current_id(),
             profile_id=profile_id,
             delegation_depth=delegation_depth,
+            requested_tier=requested_tier,
+            route_fallback=route_fallback,
         )
         self._runs[subagent_id] = run
         return run
@@ -237,6 +247,8 @@ class SubagentManager:
         profile_id: str = "",
         delegation_depth: int = 1,
         owner_id: str | None = None,
+        requested_tier: str = "",
+        route_fallback: str = "",
     ) -> SubagentRun:
         """Register an async child run and spawn ``coro_factory(run)``."""
         self._loop = asyncio.get_running_loop()
@@ -252,6 +264,8 @@ class SubagentManager:
             run_id=owner_id if owner_id is not None else current_id(),
             profile_id=profile_id,
             delegation_depth=delegation_depth,
+            requested_tier=requested_tier,
+            route_fallback=route_fallback,
         )
         self._runs[subagent_id] = run
         self._spawn_counts[run.run_id] = self._spawn_counts.get(run.run_id, 0) + 1
