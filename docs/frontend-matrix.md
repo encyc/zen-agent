@@ -3,7 +3,7 @@
 > **维护型文档**：回答「哪个前端有哪些能力」。与 [feature-map.md](feature-map.md) 互补——那篇回答
 > 「功能在哪实现、怎么测」，本篇回答「TUI / RPC+GUI / REPL / Headless / ACP 五个面各自有什么」。
 >
-> - 最近盘点：**2026-12-06**（完成五面能力深度对齐 Wave 1–5，协议 v4，60 条共享斜杠命令）。
+> - 最近盘点：**2026-12-06**（完成五面能力深度对齐 Wave 1–5，当时协议 v4、60 条共享斜杠命令）。其后的数字变化：协议 v5（2026-12-10，`c3bd268a`）、`/swarm` 加入后 61 条共享斜杠命令（2026-12-20，`1fc01065`）。
 > - 本轮成果：修复 9 项跨面回归与缺陷；对齐 OS Sandbox / Memory / Compaction / Worktree / Goal 预算可观测性与 Session/Project 生命周期；抽取 `app/goal/runner.py::GoalRunner` 打通 Headless `--goal` 与 ACP 单回合 `/goal`；补齐 `metrics` / `rewind` / `restore` 与 `commands[].args` Wire 面；ACP 深度补齐 `session/list|resume|fork`、slash/skills、`elicitation/create`、`diff` 块、回合 `usage`、全量回放、`mcpServers` 与 `sandbox` 选项；TUI 新增 `/review` Git Review 面板，REPL 新增 `/followup` / `/queue` / `/jobs logs` / subagent 实时流与审批前 diff 预览，Desktop 补接 `session.retry`、`runs`、`usage`、`tools`、`metrics`、`rewind`、`restore` 与参数补全。
 > - 图例：`●` 完整 · `◐` 部分（文本降级 / 仅启动期 / 子集）· `—` 无（含设计边界刻意不做）
 
@@ -15,7 +15,7 @@
 headless ──┐                                    one-shot / --goal / -p - stdin
 REPL ──────┼── app/runtime/bootstrap.prepare() ──► app 层（Runtime / ChatController / GoalRunner / CommandRegistry）
 TUI ───────┘        （进程内直连）                      │
-GUI(Tauri) ── zen rpc (JSONL, v4) ──► RpcHost (多项目 + runs/terminal/automations) ──► RpcServer (slot)
+GUI(Tauri) ── zen rpc (JSONL, v5) ──► RpcHost (多项目 + runs/terminal/automations) ──► RpcServer (slot)
 ACP(Zed)   ── zen acp (ACP v1 stdio) ──► AcpAgent ──► AcpSession (本地工具 + OS Sandbox + PermissionGate)
 ```
 
@@ -29,7 +29,7 @@ ACP(Zed)   ── zen acp (ACP v1 stdio) ──► AcpAgent ──► AcpSession
 | 队列管理（排队/晋升/取回/中断） | ● | ● | ● | — | — | REPL `/queue [list\|promote\|drop\|clear\|interrupt]` |
 | 工具审批 + 审批前 Diff 预览 | ● | ● | ● | ◐ | ● | 共享 `app/diff_preview.py::preview_diff`；ACP 走 `session/request_permission` |
 | `ask` 结构化问答 | ● | ● | ● | — | ● | ACP 在 `clientCapabilities.elicitation` 时桥接 `elicitation/create`，否则降级 |
-| 共享斜杠命令（60 条）+ 参数提示 | ● | ● | ● | — | ● | `app/commands/registry.py` + `app/commands/slash_args.py`；RPC 暴露 `commands[].args`；ACP 过滤会话切换类命令 |
+| 共享斜杠命令（61 条）+ 参数提示 | ● | ● | ● | — | ● | `app/commands/registry.py` + `app/commands/slash_args.py`；RPC 暴露 `commands[].args`；ACP 过滤会话切换类命令 |
 | `/skill:<name>` 与模板 | ● | ● | ● | — | ● | `app/commands/skill.py::build_skill_submission` |
 | 无 Key 降级启动 + 切换恢复 | ● | ● | ● | ◐ | ● | 全交互面 `allow_missing_key=True`；切换已配置模型自动清错 |
 | OS Sandbox 开关与可见性 | ● | ● | ● | ● | ● | 全 5 面 `--sandbox` + `/sandbox`；TUI `SettingsPanel`/`StatusBand`；Headless `[bash: sandbox-denied]` + `--json.sandbox_denials`；ACP `sandbox` configOption |

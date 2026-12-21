@@ -70,6 +70,7 @@ export default defineConfig({
           { text: 'Run 账本', link: '/internals/run-ledger' },
           { text: 'MCP 内核', link: '/internals/mcp-internals' },
           { text: '扩展内核', link: '/internals/extensions-internals' },
+          { text: '累计三层 Harness：Coding → Bot → Swarm', link: '/internals/three-layer-harness' },
         ],
       },
       {

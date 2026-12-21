@@ -43,6 +43,7 @@ docs/ 里只有三类东西：**给人读的产品文档**、**给未来的过�
 - [工具内核](internals/tools-internals.md) → [Web 搜索链](internals/web-search.md) → [上下文与压缩](internals/context-compaction.md)
 - [护栏与校验](internals/guardrails.md) → [持久化/重试/崩溃](internals/persistence.md) → [Run 账本](internals/run-ledger.md)
 - [MCP 内核](internals/mcp-internals.md) · [扩展内核](internals/extensions-internals.md)
+- 横向总览：[累计三层 Harness：Coding → Bot → Swarm](internals/three-layer-harness.md) — 三层怎样逐层长出来、各自新增什么、复用什么，以及顶层试了三次才站稳的经过
 - 对照阅读：[配置持久化（codex/omp/dsh）](research/config-persistence.md)
 
 ### 4. 速查（reference/）

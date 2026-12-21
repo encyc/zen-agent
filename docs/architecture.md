@@ -39,6 +39,22 @@ re-export 是懒加载（PEP 562），import 一个叶子模块不会拉起整�
 是它们共享的对象。`kernel` 级的 `agent/` 不知道 CLI 存在；`tools/` 不知道
 `agent/` 的循环细节；`providers/` 只认 `StreamFn` 契约。
 
+七层之外还有两个**不占层**的顶层包，同样只向下 import：
+
+```
+cli/  → bot/  → app/ → tools/ → agent/ → providers/ → types/events
+cli/  → app/                  五个前端直接 import app，不经过 bot
+app/  → swarm/ → subagent/    两者都在 agent/ 之上、与 tools/ 并列
+```
+
+第一行是七层主线，后两行是主图没有画出来的两条边：
+
+- `zenagent/swarm/`：平级协作协议层（`/swarm` 的消息板、工具与运行时）。它由 `app/` 装配——
+  `ChatController` 构造 `zenagent/app/swarm_wiring.py::AppSwarmBridge` 并挂在 `runtime.swarm` 上——
+  自己不 import `app/`（`tests/test_layering.py::test_swarm_never_imports_app_or_cli`）。
+- `zenagent/subagent/`：主从委派原语，被 `swarm/` 复用，同样不 import `app/`
+  （`tests/test_layering.py::test_subagent_never_imports_app_or_cli`）。
+
 所有「扩展面」（MCP、skills、templates、extensions、RPC、导出、指标、崩溃日志）都在 `agent/` 之上
 或旁边**接线**，不修改 loop。
 
@@ -73,7 +89,7 @@ re-export 是懒加载（PEP 562），import 一个叶子模块不会拉起整�
 
 - Tauri CSP 从 `null` 改为严格策略；`rpc_start` 的登录 shell 环境采集加 3s 超时
   （坏 shell 配置不再挂死每次连接）。
-- RPC 加 `hello` 协议版本握手（当前 `PROTOCOL_VERSION = 4`），版本不符走诊断卡；
+- RPC 加 `hello` 协议版本握手（当前 `PROTOCOL_VERSION = 5`），版本不符走诊断卡；
   `tests/test_rpc_contract.py` 双向钉住 Python 分派与 TS `REQUEST_KINDS`，单边改动直接红。
 - `ToolCallView` 加 `kind` 判别字段，桌面端不再靠 `'kind' in view` 启发式分派。
 - chatStore 流式增量从全量扫描改为尾部定位（长会话不再 O(n)/delta）。
@@ -170,6 +186,7 @@ agent_end 事件
 | `zenagent/agent/session.py` | JSONL 会话持久化 | `Session`、`latest_session`、`truncate_last_turn` |
 | `zenagent/tools/` | 内置工具 | `base_tools(ask_tool)` = `read_file`/`write_file`/`edit_file`/`list_dir`/`bash`/`ask`/`glob`/`grep`/`web_search`/`fetch`（ask 每 Runtime 一份，handler 挂在 `runtime.ask_handler`）；`Runtime` 另外注入 `todo`/`subagent`/`subagent_control`/`memory`/`checkpoint`/`lsp`/`github`/skills/MCP，以及按项目根构造的三个跨会话检索工具 `list_sessions`/`search_sessions`/`read_session`（`base_tools(session_root=runtime.root)`） |
 | `zenagent/app/` | UI 无关的应用层（5 个子包） | `commands/`：`CommandRegistry`、slash 命令与参数补全；`goal/`：`GoalController`、`GoalRunner`、验证器；`automation/`：单轮执行与 v1 迁移；`runtime/`：`Runtime`、`RuntimeOptions`、`bootstrap.prepare`、`AgentProfile`、`SlotRegistry`、`run_wiring` 与装配接线；`sessions/`：`SessionManager`、`SessionLease`、`SessionMeta`、`records`、`RunLedger`、`journal`、`title`。根目录保留 `ChatController`、`views`、`PermissionGate`/`PermissionBroker`、`safety`、`ApprovalRouter` 等。定时任务的定义/存储/到期判定在顶层 `zenagent/automations/`。 |
+| `zenagent/swarm/` | 平级协作协议层（在 `app/` 之下、`agent/` 之上，与 `tools/` 并列；由 `app/` 装配，不 import `app/`） | `SwarmSession`、`SwarmStore`、`BoardStore`、`SwarmWorkspaceManager`、`build_swarm_tools`（`swarm`/`post_message`/`read_board`/`swarm_wait`）、`build_coordinator_prompt`；装配在 `zenagent/app/swarm_wiring.py` |
 | `zenagent/bot/` | 频道 Bot 网关与控制面（位于 app 之上、cli 之下） | `BotSpec`、`BotRouter`、`BotGateway`、`TriggerScheduler`、`DelegationGuard`、`ApprovalService`、`BotStore`、渠道 adapter；入口见 `zenagent/bot/gateway.py`、`zenagent/bot/triggers.py`、`zenagent/bot/delegation.py`、`zenagent/bot/store.py` |
 | `zenagent/cli/` | 所有交互面 | `main`、`repl`、`rpc`、`tui` |
 | `zenagent/mcp/` | MCP 客户端与生命周期（不 import `agent` 运行时，只用 `agent.protocol` 的工具词汇） | `McpClient`、`StdioTransport`、`HttpTransport`、`McpManager` |

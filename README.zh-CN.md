@@ -110,9 +110,11 @@ TUI 每小时最多查一次 PyPI，有新版本时安静打一行；`-p`/`--jso
 | **一个小的内核** | 七层依赖严格向下；每一层都能单独换掉 | [架构](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) |
 | **五个入口** | TUI（转录、工具卡、侧栏）、REPL、headless 一次性调用、RPC/SDK、ACP（Zed 等编辑器） | [CLI](https://github.com/encyc/zen-agent/blob/main/docs/guide/cli.md) · [TUI](https://github.com/encyc/zen-agent/blob/main/docs/guide/tui.md) · [ACP](https://github.com/encyc/zen-agent/blob/main/docs/guide/acp.md) |
 | **内置工具** | 文件读写、带后台作业的 bash、grep/glob、联网搜索 + 抓取、子代理、任务清单、项目记忆、LSP、GitHub（装了 `gh` 才有）、checkpoint/rewind、跨会话检索、图表（桌面端） | [工具与权限](https://github.com/encyc/zen-agent/blob/main/docs/guide/tools-permissions.md) |
-| **60 条命令** | TUI 与 REPL 共用同一套斜杠命令，支持 Tab 补全 | [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
+| **61 条命令** | TUI 与 REPL 共用同一套斜杠命令，支持 Tab 补全 | [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
 | **可扩展** | skills、模板、扩展、MCP server、插件、自定义 provider —— 全是文件驱动 | [扩展](https://github.com/encyc/zen-agent/blob/main/docs/guide/extensions.md) · [MCP](https://github.com/encyc/zen-agent/blob/main/docs/guide/mcp.md) · [插件](https://github.com/encyc/zen-agent/blob/main/docs/guide/plugins.md) |
 | **自动化任务** | 每个项目一个 daemon，按计划跑一轮；定义是纯文件，CLI 与桌面端共用 | [自动化任务](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) |
+| **Bot** | 同一个 agent 离开终端：每个 bot 一份 `bot.yaml`，本地网关（`zen bot up`，可选依赖 `[bot]`）带飞书、钉钉、web 适配器，支持定时触发，审批开成票据，没人盯着的轮次按只读 / 拒写 / 先问的策略跑 | [架构](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) · [三层 Harness](https://github.com/encyc/zen-agent/blob/main/docs/internals/three-layer-harness.md) |
+| **Swarm** | `/swarm <任务>`：当前会话的 agent 当协调者，worker 可以隔离在各自的 git worktree 或分支里，共用一块消息板；不用的时候什么都不挂载 | [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) · [三层 Harness](https://github.com/encyc/zen-agent/blob/main/docs/internals/three-layer-harness.md) |
 | **可嵌入** | Python 里用 `Agent` + `subscribe`（带类型，发布 `py.typed`）；其它语言用 `zen rpc`；上面还有一层可组合的 App SDK | [RPC 与 SDK](https://github.com/encyc/zen-agent/blob/main/docs/guide/rpc-sdk.md) · [下游应用](https://github.com/encyc/zen-agent/blob/main/docs/guide/downstream-apps.md) |
 | **桌面端** | 同一个 `zen rpc` 之上的 Tauri 外壳：会话与项目、分屏、Chat 与 Trace 两个视图、文件、Git 审查、终端、记忆、内置浏览器、图表、插件、用量、自动化、审批、自动更新 | [desktop](https://github.com/encyc/zen-agent/blob/main/desktop/README.md) |
 
@@ -154,7 +156,7 @@ bash scripts/check.sh    # 唯一门禁：sync + ruff + pytest（CI 跑的完全
 | | |
 |---|---|
 | [架构总览](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) | 分层，以及一次请求会碰到什么 |
-| [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | 全部 60 条命令 |
+| [斜杠命令](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | 全部 61 条命令 |
 | [配置与目录](https://github.com/encyc/zen-agent/blob/main/docs/guide/config.md) | `config.toml`、provider、预算 |
 | [自动化任务](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) | 定时轮次与项目级 daemon |
 | [插件](https://github.com/encyc/zen-agent/blob/main/docs/guide/plugins.md) | 能力包：把外部应用接成模型可用的工具，一个目录加一份 manifest |
@@ -167,4 +169,4 @@ bash scripts/check.sh    # 唯一门禁：sync + ruff + pytest（CI 跑的完全
 **沙箱是一道围栏，不是判词。** 它限定一条 shell 命令能碰到什么，但不会告诉你下这条指令的是不是你自己。
 `/sandbox` 能看到当前模式、后端和环境变量覆盖；两种后端都没有的宿主上，沙箱是关的，不会默认假装它开着。
 
-MIT 许可 —— 见 [LICENSE](https://github.com/encyc/zen-agent/blob/main/LICENSE)。
+MITNC-1.0（MIT + NO CLAUDE）许可 —— 见 [LICENSE](https://github.com/encyc/zen-agent/blob/main/LICENSE)。
