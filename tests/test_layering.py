@@ -29,6 +29,7 @@ APP_SUBPACKAGE_MODULES = {
         "registry.py",
         "restore.py",
         "rewind.py",
+        "router.py",
         "shake.py",
         "skill.py",
         "slash_args.py",

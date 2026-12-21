@@ -106,7 +106,7 @@ in an evening, embed in an afternoon, and change without permission.
 | **A small kernel** | Seven layers whose dependencies point strictly down; each layer is replaceable on its own | [architecture](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) |
 | **Five surfaces** | TUI (transcript, tool cards, sidebar), REPL, headless one-shot, RPC/SDK, ACP for editors | [CLI](https://github.com/encyc/zen-agent/blob/main/docs/guide/cli.md) · [TUI](https://github.com/encyc/zen-agent/blob/main/docs/guide/tui.md) · [ACP](https://github.com/encyc/zen-agent/blob/main/docs/guide/acp.md) |
 | **Built-in tools** | files, bash with background jobs, grep/glob, web search + fetch, child agents, task list, project memory, LSP, GitHub (when `gh` is installed), checkpoint/rewind, cross-session search, charts (desktop) | [tools](https://github.com/encyc/zen-agent/blob/main/docs/guide/tools-permissions.md) |
-| **61 commands** | one slash-command surface shared by the TUI and the REPL, with Tab completion | [commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
+| **62 commands** | one slash-command surface shared by the TUI and the REPL, with Tab completion | [commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) |
 | **Extend it** | skills, templates, extensions, MCP servers, plugins, custom providers — all file-driven | [extensions](https://github.com/encyc/zen-agent/blob/main/docs/guide/extensions.md) · [MCP](https://github.com/encyc/zen-agent/blob/main/docs/guide/mcp.md) · [plugins](https://github.com/encyc/zen-agent/blob/main/docs/guide/plugins.md) |
 | **Automations** | a per-project daemon runs one round on a schedule; definitions are plain files the CLI and desktop share | [automations](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) |
 | **Bots** | the same agent away from the terminal: a `bot.yaml` per bot and a local gateway (`zen bot up`, optional `[bot]` extra) with Feishu, DingTalk and web adapters, scheduled triggers, approvals raised as tickets, and a read-only / deny-writes / ask-first policy for turns nobody watches | [architecture](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) · [three layers](https://github.com/encyc/zen-agent/blob/main/docs/internals/three-layer-harness.md) |
@@ -160,7 +160,7 @@ Where to read next:
 | | |
 |---|---|
 | [Architecture](https://github.com/encyc/zen-agent/blob/main/docs/architecture.md) | The layers and what one request touches |
-| [Slash commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | All 61 commands |
+| [Slash commands](https://github.com/encyc/zen-agent/blob/main/docs/guide/commands.md) | All 62 commands |
 | [Configuration](https://github.com/encyc/zen-agent/blob/main/docs/guide/config.md) | `config.toml`, providers, budgets |
 | [Automations](https://github.com/encyc/zen-agent/blob/main/docs/guide/automations.md) | Scheduled rounds and the per-project daemon |
 | [Plugins](https://github.com/encyc/zen-agent/blob/main/docs/guide/plugins.md) | Capability packs: an external app wired up as tools, one directory and a manifest |

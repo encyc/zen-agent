@@ -95,6 +95,7 @@ TUI 与 REPL **共用同一个** `CommandRegistry`（`zenagent/app/commands/regi
 | `/review` | 打开 Git 变更审阅面板（diff、暂存、丢弃确认、提交与日志） |
 | `/goal` | 设置/查看/控制会话目标：`/goal <objective>`、`/goal --check "<cmd>" --budget N <objective>`、`/goal pause|resume|clear` |
 | `/swarm` | 在当前 Coding 会话按需激活多 Agent 协作编队：`/swarm <任务>`、`/swarm status`、`/swarm stop`、`/swarm resume [name]`、`/swarm close [--force]` |
+| `/router` | 查看或开关 Provider Router 模型路由：`/router`、`/router on`、`/router off` |
 | `/jobs` | 列出还在跑的后台作业，或 `/jobs kill <id>` 终止一个（`bg_N` 是 bash 作业） |
 | `/subagents` | 列出正在运行的子代理，或插话/终止/看日志（`sub_N`：`/subagents steer <id> <msg>`、`/subagents kill <id>`、`/subagents logs [id]`） |
 | `/hotkeys` | 显示当前键位 |

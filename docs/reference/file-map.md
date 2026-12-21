@@ -43,7 +43,7 @@
 |---|---|
 | 参数解析、headless、子命令 | `zenagent/cli/main.py` |
 | REPL 主循环 | `zenagent/cli/repl.py` |
-| 斜杠命令注册表（61 条） | `zenagent/app/commands/registry.py` |
+| 斜杠命令注册表（62 条） | `zenagent/app/commands/registry.py` |
 | Bot CLI（init/up/status/logs/approve/triggers/test） | `zenagent/cli/bot_cmd.py` |
 
 ## Bot（`bot/`）
