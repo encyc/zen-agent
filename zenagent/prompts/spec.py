@@ -166,7 +166,7 @@ BLOCKS: dict[str, BlockSpec] = {
         path="swarm_coordinator.md",
         version=PROMPT_VERSION,
         cache_class="session",
-        budget_chars=2400,
+        budget_chars=3000,
         required_vars=("title_line", "roster_block"),
         optional=True,
     ),

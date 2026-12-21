@@ -37,6 +37,7 @@ class BoardStore:
         text: str,
         *,
         kind: str = "message",
+        mentions: tuple[str, ...] | None = None,
     ) -> BoardMessage:
         """Assign the next sequence number, persist to disk, and wake waiters."""
         async with self._lock:
@@ -46,7 +47,7 @@ class BoardStore:
                 ts=time.time(),
                 author=author,
                 text=text,
-                mentions=parse_mentions(text),
+                mentions=mentions if mentions is not None else parse_mentions(text),
                 kind=kind,
             )
             self._path.parent.mkdir(parents=True, exist_ok=True)

@@ -27,7 +27,7 @@ from zenagent.swarm.types import (
     validate_member_name,
 )
 from zenagent.swarm.workspace import SwarmWorkspaceManager, WorkspaceLeaseInfo
-from zenagent.types import Message
+from zenagent.types import AssistantMessage, Message, TextContent
 
 __all__ = [
     "MAX_ALIVE_MEMBERS",
@@ -106,6 +106,38 @@ def _format_board_turn(
     for msg in messages:
         parts.append(f"[Board #{msg.seq}] {msg.author}: {msg.text}")
     return "\n\n".join(parts)
+
+
+def _clean_resumed_history(messages: list[Message]) -> list[Message]:
+    """Sanitize persisted history and drop trailing failed empty assistant turns."""
+    cleaned = sanitize_resumed_messages(messages)
+    while cleaned and isinstance(cleaned[-1], AssistantMessage):
+        tail = cleaned[-1]
+        if tail.stop_reason == "error" and not tail.content:
+            cleaned.pop()
+        else:
+            break
+    return cleaned
+
+
+def _extract_turn_outcome(messages: list[Message]) -> tuple[str | None, str]:
+    """Inspect messages appended during a worker turn for errors or final text."""
+    last_assistant: AssistantMessage | None = None
+    for msg in reversed(messages):
+        if isinstance(msg, AssistantMessage):
+            last_assistant = msg
+            break
+    if last_assistant is None:
+        return None, ""
+    if last_assistant.stop_reason == "error":
+        detail = (last_assistant.error_message or "provider error").strip()
+        return detail, ""
+    text = "\n".join(
+        block.text
+        for block in last_assistant.content
+        if isinstance(block, TextContent) and block.text
+    ).strip()
+    return None, text
 
 
 def _expand_targets(
@@ -359,7 +391,10 @@ class SwarmSession:
                 self._store.fork_member_messages(forked_messages, member_name)
 
             msg = await self._board.append(
-                caller, f"@{member_name} {member_brief}", kind="brief"
+                caller,
+                f"@{member_name} {member_brief}",
+                kind="brief",
+                mentions=(member_name,),
             )
             record.brief_seq = msg.seq
             self._save_state()
@@ -412,7 +447,7 @@ class SwarmSession:
         record = self._state.members[member_name]
         tools = build_swarm_tools(self, caller=member_name)
         system_prompt = build_worker_prompt(record, initial_brief)
-        history = sanitize_resumed_messages(
+        history = _clean_resumed_history(
             self._store.load_member_messages(member_name)
         )
         agent = await _maybe_await(
@@ -436,6 +471,8 @@ class SwarmSession:
                     record.updated_at = time.time()
                     self._save_state()
                     await self._emit("swarm_member_update", record.to_json())
+                    post_seq_before = record.last_post_seq
+                    msg_count_before = len(agent.messages)
                     try:
                         await agent.prompt(next_prompt)
                     except asyncio.CancelledError:
@@ -446,13 +483,31 @@ class SwarmSession:
                         )
                         await self.post(
                             member_name,
-                            f"Worker error: {type(exc).__name__}: {exc}",
+                            f"@{record.owner} Worker error ({record.model}): {type(exc).__name__}: {exc}",
                             kind="error",
                         )
                     else:
                         self._store.save_member_messages(
                             member_name, list(agent.messages)
                         )
+                        new_msgs = list(agent.messages)[msg_count_before:]
+                        err_detail, final_text = _extract_turn_outcome(new_msgs)
+                        if err_detail is not None:
+                            await self.post(
+                                member_name,
+                                f"@{record.owner} Worker error ({record.model}): {err_detail}",
+                                kind="error",
+                            )
+                        elif (
+                            record.last_post_seq == post_seq_before
+                            and final_text
+                            and record.state not in ("killed", "stopped")
+                        ):
+                            await self.post(
+                                member_name,
+                                f"@{record.owner} [done] {final_text}",
+                                kind="message",
+                            )
                     next_prompt = None
 
                 if cancel_ev.is_set() or record.state in ("killed", "stopped"):
@@ -460,7 +515,7 @@ class SwarmSession:
 
                 if member_name in self._pending_reload:
                     self._pending_reload.discard(member_name)
-                    reloaded_history = sanitize_resumed_messages(
+                    reloaded_history = _clean_resumed_history(
                         self._store.load_member_messages(member_name)
                     )
                     agent = await _maybe_await(
@@ -495,10 +550,15 @@ class SwarmSession:
                 self._tasks.pop(member_name, None)
 
     async def post(
-        self, author: str, text: str, *, kind: str = "message"
+        self,
+        author: str,
+        text: str,
+        *,
+        kind: str = "message",
+        mentions: tuple[str, ...] | None = None,
     ) -> BoardMessage:
         """Append a post to the shared board, wake waiting members, and revive stopped @targets."""
-        msg = await self._board.append(author, text, kind=kind)
+        msg = await self._board.append(author, text, kind=kind, mentions=mentions)
         if author in self._state.members:
             rec = self._state.members[author]
             rec.last_post_seq = msg.seq
@@ -876,6 +936,71 @@ class SwarmSession:
         self._save_state()
         await self._emit("swarm_state", self.snapshot().to_json())
         return cleaned
+
+    async def resume_members(
+        self,
+        caller: str,
+        *,
+        name: str | None = None,
+        note: str | None = None,
+    ) -> list[str]:
+        """Resume stopped (or named waiting) members with their persisted history."""
+        if self._state.status != "active":
+            raise ValueError("Swarm is closed.")
+        cleaned = (name or "all").strip()
+        if cleaned == "all":
+            targets = [
+                m
+                for m in self._state.members.values()
+                if m.state == "stopped"
+                and (caller == "coordinator" or m.owner == caller)
+            ]
+        elif cleaned in self._state.members:
+            rec = self._state.members[cleaned]
+            if rec.state == "killed":
+                raise ValueError(f"Cannot resume killed member {cleaned!r}.")
+            if caller != "coordinator" and rec.owner != caller:
+                raise PermissionError(
+                    f"Member {caller!r} cannot resume {cleaned!r} (owned by {rec.owner!r})."
+                )
+            targets = [rec]
+        else:
+            base = cleaned.removesuffix("-*")
+            prefix = f"{base}-"
+            targets = [
+                m
+                for m in self._state.members.values()
+                if m.state == "stopped"
+                and m.name.startswith(prefix)
+                and m.name[len(prefix) :].isdigit()
+                and (caller == "coordinator" or m.owner == caller)
+            ]
+            if not targets:
+                raise ValueError(f"No resumable swarm member matched {cleaned!r}.")
+
+        resumed: list[str] = []
+        for rec in targets:
+            wake_note = (
+                note.strip()
+                if note and note.strip()
+                else (
+                    f"System: Resuming your interrupted task. Continue from your "
+                    f"preserved history and call `post_message` with `@{rec.owner} [done] ...` "
+                    f"when finished."
+                )
+            )
+            if rec.state == "stopped":
+                await self._revive_member(rec.name, wake_note=wake_note)
+                resumed.append(rec.name)
+            elif rec.state == "waiting":
+                await self.post(
+                    caller,
+                    f"@{rec.name} {wake_note}",
+                    kind="message",
+                    mentions=(rec.name,),
+                )
+                resumed.append(rec.name)
+        return resumed
 
     async def stop_all(self) -> None:
         """Cooperatively stop all working/waiting members without deleting worktrees."""

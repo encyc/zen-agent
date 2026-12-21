@@ -240,6 +240,18 @@ class AppSwarmBridge:
         await self._session.stop_all()
         return "Stopped all active swarm members. Board and worktrees are preserved."
 
+    async def resume_members(self, *, name: str | None = None) -> str:
+        """Resume stopped swarm members with their persisted history."""
+        if self._session is None or self._session.state.status != "active":
+            return "No active swarm to resume."
+        try:
+            resumed = await self._session.resume_members("coordinator", name=name)
+        except (ValueError, PermissionError) as exc:
+            return str(exc)
+        if not resumed:
+            return "No stopped swarm members to resume."
+        return f"Resumed swarm members: {', '.join(resumed)}."
+
     async def close(self, *, force: bool = False) -> str:
         """Close the active Swarm, unmount Coordinator tools, and keep board read-only."""
         if self._session is None:

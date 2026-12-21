@@ -64,16 +64,17 @@ class FakeWorkerAgent:
             result = self._on_prompt(self, text)
             if asyncio.iscoroutine(result):
                 await result
-        self._messages.append(
-            AssistantMessage(
-                content=[TextContent(text=f"ack:{self.member_name}:{len(self.prompts_received)}")],
-                provider="test",
-                model=self.model,
-                usage=Usage(),
-                stop_reason="stop",
-                timestamp=int(time.time() * 1000),
+        if not (self._messages and isinstance(self._messages[-1], AssistantMessage)):
+            self._messages.append(
+                AssistantMessage(
+                    content=[TextContent(text=f"ack:{self.member_name}:{len(self.prompts_received)}")],
+                    provider="test",
+                    model=self.model,
+                    usage=Usage(),
+                    stop_reason="stop",
+                    timestamp=int(time.time() * 1000),
+                )
             )
-        )
 
 
 class FakeCallbacks:
@@ -552,10 +553,14 @@ async def test_tools_schema_and_execution(tmp_path: Path) -> None:
         assert any(m["name"] == "reviewer" for m in status_data["members"])
 
         # 6. swarm_wait interrupted by interrupt_coordinator_wait
+        await _wait_until(
+            lambda: {m.name: m for m in session.status_records()}["reviewer"].state == "waiting"
+        )
+        head_before_wait = session.board.head_seq()
         wait_task = asyncio.create_task(
             tools["swarm_wait"].execute(
                 "c7",
-                {"since": board_data["head_seq"], "mentions_only": True},
+                {"since": head_before_wait, "mentions_only": True},
                 None,
                 noop_update,
             )
@@ -783,5 +788,185 @@ async def test_wait_for_board_single_turn_abort_does_not_poison_member_cancel_ev
         posted = await session.post("coordinator", "@w still alive")
         res2 = await asyncio.wait_for(wait_task2, timeout=0.5)
         assert any(m.seq == posted.seq for m in res2)
+    finally:
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_worker_provider_error_stop_reason_posts_error_and_wakes_coordinator(
+    tmp_path: Path,
+) -> None:
+    """When Agent.prompt ends with AssistantMessage(stop_reason='error'), post error & wake owner."""
+
+    def on_prompt(agent: FakeWorkerAgent, _text: str) -> None:
+        agent._messages.append(
+            AssistantMessage(
+                content=[],
+                provider="deepseek",
+                model=agent.model,
+                usage=Usage(),
+                stop_reason="error",
+                timestamp=1,
+                error_message="402 Payment Required: Insufficient Balance",
+            )
+        )
+
+    session, cb = _make_session(tmp_path, FakeCallbacks(on_prompt=on_prompt))
+    try:
+        await session.add_members("coordinator", name="rev", brief="Review code")
+        await _wait_until(
+            lambda: any(m.kind == "error" and m.author == "rev" for m in session.board.read(limit=20))
+        )
+        err_posts = [m for m in session.board.read(limit=20) if m.kind == "error"]
+        assert len(err_posts) == 1
+        assert "402 Payment Required" in err_posts[0].text
+        assert "coordinator" in err_posts[0].mentions
+        assert any(
+            m.seq == err_posts[0].seq
+            for batch in cb.coordinator_wakes
+            for m in batch
+        )
+    finally:
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_worker_final_text_auto_posts_done_when_post_message_skipped(
+    tmp_path: Path,
+) -> None:
+    """If a worker finishes with text output without calling post_message, auto-post @owner [done]."""
+
+    def on_prompt(agent: FakeWorkerAgent, _text: str) -> None:
+        agent._messages.append(
+            AssistantMessage(
+                content=[TextContent(text="All 3 modules audited; zero critical findings.")],
+                provider="test",
+                model=agent.model,
+                usage=Usage(),
+                stop_reason="stop",
+                timestamp=1,
+            )
+        )
+
+    session, cb = _make_session(tmp_path, FakeCallbacks(on_prompt=on_prompt))
+    try:
+        await session.add_members("coordinator", name="auditor", brief="Audit modules")
+        await _wait_until(
+            lambda: any(
+                m.author == "auditor" and "[done]" in m.text
+                for m in session.board.read(limit=20)
+            )
+        )
+        done_posts = [m for m in session.board.read(limit=20) if m.author == "auditor"]
+        assert len(done_posts) == 1
+        assert "All 3 modules audited" in done_posts[0].text
+        assert "coordinator" in done_posts[0].mentions
+        assert any(
+            m.seq == done_posts[0].seq
+            for batch in cb.coordinator_wakes
+            for m in batch
+        )
+    finally:
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_brief_mentions_only_target_member_even_if_body_contains_at_all(
+    tmp_path: Path,
+) -> None:
+    """A brief mentioning `@all` in prose must NOT wake unrelated workers."""
+    seen_prompts: dict[str, list[str]] = {"a": [], "b": []}
+
+    def on_prompt(agent: FakeWorkerAgent, text: str) -> None:
+        if agent.member_name in seen_prompts:
+            seen_prompts[agent.member_name].append(text)
+
+    session, _ = _make_session(tmp_path, FakeCallbacks(on_prompt=on_prompt))
+    try:
+        await session.add_members("coordinator", name="a", brief="Do task A")
+        await _wait_until(
+            lambda: {m.name: m for m in session.status_records()}["a"].state == "waiting"
+        )
+        await session.add_members(
+            "coordinator",
+            name="b",
+            brief="Audit how @all and @coordinator wakeups work in runtime.py",
+        )
+        await _wait_until(
+            lambda: {m.name: m for m in session.status_records()}["b"].state == "waiting"
+        )
+        await asyncio.sleep(0.05)
+        brief_b = [m for m in session.board.read(limit=20) if m.kind == "brief"][-1]
+        assert brief_b.mentions == ("b",)
+        # Worker `a` must NOT have been woken by worker `b`'s brief.
+        assert len(seen_prompts["a"]) == 1
+    finally:
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_resume_members_revives_stopped_workers_and_strips_trailing_error_turn(
+    tmp_path: Path,
+) -> None:
+    """`swarm(action='resume')` revives stopped workers with cleaned history."""
+    call_count = 0
+    seen_histories: list[list[Any]] = []
+
+    def on_prompt(agent: FakeWorkerAgent, _text: str) -> None:
+        nonlocal call_count
+        call_count += 1
+        seen_histories.append(list(agent.messages))
+        if call_count == 1:
+            agent._messages.append(
+                AssistantMessage(
+                    content=[],
+                    provider="deepseek",
+                    model=agent.model,
+                    usage=Usage(),
+                    stop_reason="error",
+                    timestamp=1,
+                    error_message="402 Payment Required",
+                )
+            )
+        else:
+            agent._messages.append(
+                AssistantMessage(
+                    content=[TextContent(text="Resumed and completed report.")],
+                    provider="test",
+                    model=agent.model,
+                    usage=Usage(),
+                    stop_reason="stop",
+                    timestamp=2,
+                )
+            )
+
+    session, _ = _make_session(tmp_path, FakeCallbacks(on_prompt=on_prompt))
+    try:
+        await session.add_members("coordinator", name="w1", brief="Write report")
+        await _wait_until(
+            lambda: any(m.kind == "error" for m in session.board.read(limit=20))
+        )
+        await session.stop_all()
+        assert session.state.members["w1"].state == "stopped"
+
+        tools = {t.name: t for t in build_swarm_tools(session, caller="coordinator")}
+        res = await tools["swarm"].execute(
+            "c-resume", {"action": "resume"}, None, lambda _r: None
+        )
+        assert not res.is_error
+        assert json.loads(res.content[0].text)["resumed"] == ["w1"]
+
+        await _wait_until(
+            lambda: any(
+                m.author == "w1" and "[done]" in m.text
+                for m in session.board.read(limit=20)
+            )
+        )
+        # Trailing empty error AssistantMessage must have been stripped before resuming.
+        resumed_initial_history = seen_histories[-1]
+        assert not any(
+            isinstance(m, AssistantMessage) and m.stop_reason == "error" and not m.content
+            for m in resumed_initial_history[:-1]
+        )
     finally:
         await session.shutdown()

@@ -45,6 +45,14 @@ class SwarmToolHost(Protocol):
         self, caller: str, *, name: str | None, model: str
     ) -> list[str]: ...
 
+    async def resume_members(
+        self,
+        caller: str,
+        *,
+        name: str | None = None,
+        note: str | None = None,
+    ) -> list[str]: ...
+
     async def kill_member(
         self, caller: str, *, name: str, force: bool = False
     ) -> str: ...
@@ -180,6 +188,15 @@ async def _exec_swarm_action(
             force = bool(args.get("force", False))
             summary = await session.kill_member(caller, name=target.strip(), force=force)
             return _ok({"killed": target.strip(), "summary": summary})
+        if action == "resume":
+            target = args.get("name")
+            if target is not None and not isinstance(target, str):
+                return _err("'name' must be a string.", kind="invalid_arguments")
+            note = args.get("brief")
+            if note is not None and not isinstance(note, str):
+                return _err("'brief' must be a string.", kind="invalid_arguments")
+            resumed = await session.resume_members(caller, name=target, note=note)
+            return _ok({"resumed": resumed})
         if action == "title":
             title = args.get("title")
             if not isinstance(title, str) or not title.strip():
@@ -194,7 +211,7 @@ async def _exec_swarm_action(
 
     return _err(
         f"Unknown swarm action {action!r}. Expected one of: "
-        "add, status, models, model, kill, title.",
+        "add, status, models, model, resume, kill, title.",
         kind="invalid_arguments",
     )
 
@@ -216,11 +233,18 @@ def _make_swarm_tool(session: SwarmToolHost, caller: str) -> AgentTool:
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["add", "status", "models", "model", "kill", "title"],
+                    "enum": ["add", "status", "models", "model", "resume", "kill", "title"],
                 },
                 "name": {"type": "string"},
                 "brief": {"type": "string"},
-                "model": {"type": "string"},
+                "model": {
+                    "type": "string",
+                    "description": (
+                        "Optional model override. Omit to inherit the coordinator's "
+                        "current model; only set when the user explicitly requests "
+                        "a different model."
+                    ),
+                },
                 "workspace": {
                     "type": "string",
                     "enum": ["inherit", "share", "branch"],

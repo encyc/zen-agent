@@ -30,6 +30,10 @@ async def run_swarm_command(
     if head == "stop" and len(parts) == 1:
         return await bridge.stop_all()
 
+    if head == "resume" and len(parts) <= 2:
+        target = parts[1] if len(parts) == 2 else None
+        return await bridge.resume_members(name=target)
+
     if head == "close" and all(tok in ("--force", "-f") for tok in parts[1:]):
         force = bool(parts[1:])
         try:
