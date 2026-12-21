@@ -15,6 +15,7 @@ from zenagent.app.commands.background import run_jobs_command
 from zenagent.app.commands.desktop import desktop_command, desktop_mcp_line
 from zenagent.app.commands.goal import run_goal_command
 from zenagent.app.commands.restore import run_restore_command
+from zenagent.app.commands.router import run_router_command
 from zenagent.app.commands.subagent import run_subagents_command
 from zenagent.app.commands.swarm import run_swarm_command
 from zenagent.app.commands.types import CommandResult
@@ -846,6 +847,12 @@ async def _swarm(services: AppServices, argument: str) -> CommandResult:
     )
 
 
+@_command("router")
+async def _router(services: AppServices, argument: str) -> CommandResult:
+    """Show or toggle the Provider Router (/router [on|off])."""
+    return await run_router_command(services.runtime, argument)
+
+
 @_command("copy")
 async def _copy(services: AppServices, argument: str) -> CommandResult:
     """Copy the argument (or the last answer, or link <n> of it) to the clipboard."""
@@ -1088,6 +1095,7 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _jobs,
         _subagents,
         _swarm,
+        _router,
         _copy,
         _urls,
         _open,
