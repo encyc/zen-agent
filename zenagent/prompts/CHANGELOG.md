@@ -4,6 +4,19 @@ Every content change bumps `PROMPT_VERSION` (`zenagent/prompts/spec.py`) and get
 one entry here: what changed, why, and the experiment/report that justified it.
 P0 extracted the v0.4.1 text verbatim — no behavior change.
 
+## 2026-12-21.1 — Coding Swarm coordinator, worker, and tool blocks
+
+- Moved Coding Swarm protocol prompts into registered blocks:
+  `swarm_coordinator` (budget 2400, `optional=True`, session-scoped) and
+  `swarm_worker` (budget 1400, `optional=True`, session-scoped), incorporating
+  coordinator delegation discipline, `#seq` references, and `@mention` doorbell
+  semantics.
+- Added 4 on-demand tool description blocks under `blocks/tools/`:
+  `tool.swarm`, `tool.post_message`, `tool.read_board`, and `tool.swarm_wait`
+  (each <= 900 chars; only mounted when `/swarm` is active, so plain Coding
+  sessions pay zero extra tokens).
+- Regenerated `tests/golden/prompts/tools.json` with the 4 Swarm tools.
+
 ## 2026-12-14.1 — `subagent` & `subagent_control` replace `task`
 
 - Replaced `task_child_system` with `subagent_child_system` and `tool.task` with

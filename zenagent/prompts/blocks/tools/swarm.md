@@ -1,0 +1,1 @@
+Manage the active Coding Swarm: add workers (single, homogeneous n, or sharded tasks), inspect status, list available models, hot-switch models on waiting/stopped members, kill members, or set the swarm title.

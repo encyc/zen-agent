@@ -9,6 +9,7 @@ from typing import Any, Protocol, cast
 
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
 from zenagent.events import AbortToken
+from zenagent.prompts import tool_description
 from zenagent.swarm.types import BoardMessage, MemberRecord, WorkspaceMode
 from zenagent.types import TextContent
 
@@ -209,11 +210,7 @@ def _make_swarm_tool(session: SwarmToolHost, caller: str) -> AgentTool:
 
     return AgentTool(
         name="swarm",
-        description=(
-            "Manage the active Coding Swarm: add workers (single, homogeneous n, or "
-            "sharded tasks), inspect status, list available models, hot-switch models "
-            "on waiting/stopped members, kill members, or set the swarm title."
-        ),
+        description=tool_description("swarm"),
         parameters={
             "type": "object",
             "properties": {
@@ -261,11 +258,7 @@ def _make_post_message_tool(session: SwarmToolHost, caller: str) -> AgentTool:
 
     return AgentTool(
         name="post_message",
-        description=(
-            "Post a message to the shared Swarm board. Mention peers with `@name` or "
-            "`@all` to wake waiting members (explicit `@name` also revives stopped "
-            "members)."
-        ),
+        description=tool_description("post_message"),
         parameters={
             "type": "object",
             "properties": {
@@ -304,10 +297,7 @@ def _make_read_board_tool(session: SwarmToolHost) -> AgentTool:
 
     return AgentTool(
         name="read_board",
-        description=(
-            "Read messages from the shared Swarm board (by `since`, `seqs`, or latest "
-            "`limit`), or inspect the structured roster when `status=true`."
-        ),
+        description=tool_description("read_board"),
         parameters={
             "type": "object",
             "properties": {
@@ -355,11 +345,7 @@ def _make_swarm_wait_tool(session: SwarmToolHost, caller: str) -> AgentTool:
 
     return AgentTool(
         name="swarm_wait",
-        description=(
-            "Suspend at zero token cost until a matching message with `seq > since` "
-            "arrives on the shared board. Returns immediately if matching messages "
-            "already exist."
-        ),
+        description=tool_description("swarm_wait"),
         parameters={
             "type": "object",
             "properties": {

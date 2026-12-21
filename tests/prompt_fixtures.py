@@ -114,7 +114,7 @@ CONFIGS: dict[str, Config] = {
 #: descriptions are under golden and budget test, which is what this roster is.
 TOOL_GOLDEN_NAMES = (
     ALL_TOOL_NAMES
-    + ("todo", "subagent", "subagent_control", "read_skill")
+    + ("todo", "subagent", "subagent_control", "swarm", "post_message", "read_board", "swarm_wait", "read_skill")
     + ("list_sessions", "search_sessions", "read_session")
     + ("automations", "automation_edit", "desktop")
     + ("render_chart",)

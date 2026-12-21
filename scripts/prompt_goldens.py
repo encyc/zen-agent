@@ -25,6 +25,7 @@ from zenagent.prompts import PromptContext, compose_compact, compose_system
 from zenagent.skills import build_skill_tool, format_skill_entries
 from zenagent.subagent.config import SubagentRuntimeConfig
 from zenagent.subagent.tools import build_subagent_tools
+from zenagent.swarm.tools import build_swarm_tools
 from zenagent.tools.automations import build_automation_tools
 from zenagent.tools.chart import RENDER_CHART
 from zenagent.tools.desktop import build_desktop_tool
@@ -75,6 +76,7 @@ def tool_descriptions() -> dict[str, dict]:
         model=None, base_tools=[], get_config=lambda: SubagentRuntimeConfig()
     )
     tools.extend([sub.subagent, sub.control])
+    tools.extend(build_swarm_tools(None, caller="coordinator"))  # type: ignore[arg-type]
     tools.append(build_skill_tool(list(SKILLS)))
     tools.extend(build_session_tools(Path("/repo")))
     tools.extend(build_automation_tools(Path("/repo")))

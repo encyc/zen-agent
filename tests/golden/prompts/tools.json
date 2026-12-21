@@ -43,6 +43,14 @@
     "chars": 240,
     "text": "List saved sessions, newest first: id, title, message count, updated date, project, and the source session for forks and rewrites. Scoped to this project unless all=true. Listing does not look inside: for a content clue use search_sessions."
   },
+  "post_message": {
+    "chars": 152,
+    "text": "Post a message to the shared Swarm board. Mention peers with `@name` or `@all` to wake waiting members (explicit `@name` also revives stopped members).\n"
+  },
+  "read_board": {
+    "chars": 136,
+    "text": "Read messages from the shared Swarm board (by `since`, `seqs`, or latest `limit`), or inspect the structured roster when `status=true`.\n"
+  },
   "read_file": {
     "chars": 488,
     "text": "Read a UTF-8 text file. Binary files are refused. Images are refused as well; view them with read_image. Returns whole small files; at most 1000 lines per call by default (hard cap 5000). A truncated result reports the exact offset for the next page. A successful read marks the file fresh for edit_file and write_file; re-read after changes made outside those tools. Set line_numbers=true to prefix each line with its 1-based number (for inspection only; never write numbered text back)."
@@ -74,6 +82,14 @@
   "subagent_control": {
     "chars": 772,
     "text": "Control or collect background subagents (sub_N or call_id). action defaults to wait: blocks up to timeout_s (1-600, default 120) for id or any running async child of this session, returning its <subagent-result> envelope or a progress snapshot (turns, elapsed, last tool/text, transcript) on timeout without stopping it. action: steer sends message to a running child and resets its idle timer (for finished children, use subagent with resume). action: kill cooperatively stops a running child first, then hard-cancels, returning its aborted envelope. action: list shows running and recent subagents for this session.\n\nWaiting costs the turn: no tokens, no other tool. Wait only when you need the result to decide the next step; finished results also arrive on their own.\n"
+  },
+  "swarm": {
+    "chars": 210,
+    "text": "Manage the active Coding Swarm: add workers (single, homogeneous n, or sharded tasks), inspect status, list available models, hot-switch models on waiting/stopped members, kill members, or set the swarm title.\n"
+  },
+  "swarm_wait": {
+    "chars": 156,
+    "text": "Suspend at zero token cost until a matching message with `seq > since` arrives on the shared board. Returns immediately if matching messages already exist.\n"
   },
   "todo": {
     "chars": 719,

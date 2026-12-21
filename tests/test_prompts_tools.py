@@ -16,6 +16,7 @@ from zenagent.prompts import BLOCKS, TOOL_BLOCK_NAMES, tool_description
 from zenagent.skills import build_skill_tool
 from zenagent.subagent.config import SubagentRuntimeConfig
 from zenagent.subagent.tools import build_subagent_tools
+from zenagent.swarm.tools import build_swarm_tools
 from zenagent.tools.desktop import build_desktop_tool
 from zenagent.tools.sessions import build_session_tools
 from zenagent.tools.todo import build_todo_tool
@@ -53,6 +54,7 @@ def test_tool_descriptions_match_golden() -> None:
         model=None, base_tools=[], get_config=lambda: SubagentRuntimeConfig()
     )
     tools.extend([sub.subagent, sub.control])
+    tools.extend(build_swarm_tools(None, caller="coordinator"))  # type: ignore[arg-type]
     tools.append(build_skill_tool(list(SKILLS)))
     tools.extend(build_session_tools(Path("/repo")))
     tools.append(build_desktop_tool(lambda: None, version=COMPUTE_USE_VERSION))

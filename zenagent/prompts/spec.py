@@ -24,7 +24,7 @@ __all__ = [
 
 #: Bumped whenever block content changes; recorded in eval reports and the
 #: prompt CHANGELOG.
-PROMPT_VERSION = "2026-12-14.1"
+PROMPT_VERSION = "2026-12-21.1"
 
 CacheClass = Literal["stable", "session", "volatile"]
 
@@ -161,6 +161,24 @@ BLOCKS: dict[str, BlockSpec] = {
         budget_chars=1100,
         required_vars=("child_tools",),
     ),
+    "swarm_coordinator": BlockSpec(
+        id="swarm_coordinator",
+        path="swarm_coordinator.md",
+        version=PROMPT_VERSION,
+        cache_class="session",
+        budget_chars=2400,
+        required_vars=("title_line", "roster_block"),
+        optional=True,
+    ),
+    "swarm_worker": BlockSpec(
+        id="swarm_worker",
+        path="swarm_worker.md",
+        version=PROMPT_VERSION,
+        cache_class="session",
+        budget_chars=1400,
+        required_vars=("member_name", "owner", "depth", "workspace_detail", "brief"),
+        optional=True,
+    ),
     "compact.result": BlockSpec(
         id="compact.result",
         path="compact_result.md",
@@ -243,6 +261,10 @@ TOOL_BLOCK_NAMES: tuple[str, ...] = (
     "todo",
     "subagent",
     "subagent_control",
+    "swarm",
+    "post_message",
+    "read_board",
+    "swarm_wait",
     "read_skill",
     "list_sessions",
     "search_sessions",
