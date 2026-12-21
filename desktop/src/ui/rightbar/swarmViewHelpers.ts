@@ -110,6 +110,8 @@ export function highlightMentionsInHtml(html: string, mentions: readonly string[
 
 export type BoardCardTone = 'brief' | 'done' | 'error' | 'system' | 'message'
 
+export type BoardFilter = 'all' | 'done' | 'error'
+
 /** Classify a board message for semantic card styling and badge display. */
 export function classifyBoardMessage(
   message: Pick<SwarmBoardMessage, 'kind' | 'text'>,
@@ -119,6 +121,15 @@ export function classifyBoardMessage(
   if (message.kind === 'brief') return 'brief'
   if (/(?:^|\s)\[done\](?:\s|$|:)/i.test(message.text)) return 'done'
   return 'message'
+}
+
+/** Filter board messages by semantic view filter. */
+export function filterBoardMessages(
+  messages: readonly SwarmBoardMessage[],
+  filter: BoardFilter,
+): SwarmBoardMessage[] {
+  if (filter === 'all') return [...messages]
+  return messages.filter((msg) => classifyBoardMessage(msg) === filter)
 }
 
 /** Extract a clean single-line preview for collapsed board cards. */

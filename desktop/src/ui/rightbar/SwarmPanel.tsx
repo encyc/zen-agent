@@ -3,10 +3,10 @@
  * jsx-a11y/no-noninteractive-tabindex: the board scroll log is focusable on
  * purpose so keyboard users can scroll it.
  */
-/** Coding Swarm first-class RightPanel tab: top bar with active counts and
- * lifecycle controls, collapsible roster with live status dots & transcript
- * drill-down, ordered Markdown board with @mention highlights, dirty worktree
- * confirmation banner, and @mention-autocompleting composer. */
+/** Coding Swarm RightPanel tab — Lumen "Dispatch Timeline" layout:
+ * quiet header, compact horizontal crew pills (click to inspect live transcript),
+ * filter + fold bar, vertical-rail collapsible event timeline where only
+ * expanded cards elevate, dirty worktree confirmation, and @mention composer. */
 
 import {
   useEffect,
@@ -35,6 +35,7 @@ import {
   activeMemberCounts,
   classifyBoardMessage,
   extractAtMentionQuery,
+  filterBoardMessages,
   filterMentionCandidates,
   formatBoardTime,
   highlightMentionsInHtml,
@@ -42,6 +43,7 @@ import {
   memberDotState,
   shortModelName,
   summarizeBoardMessage,
+  type BoardFilter,
   type MentionTrigger,
 } from './swarmViewHelpers'
 import css from './SwarmPanel.module.css'
@@ -67,19 +69,20 @@ export function SwarmPanel() {
   const openMemberTranscript = useSwarmStore((state) => state.openMemberTranscript)
   const clearError = useSwarmStore((state) => state.clearError)
 
-  const [rosterOpen, setRosterOpen] = useState(true)
+  const [filter, setFilter] = useState<BoardFilter>('all')
   const [expandedSeqs, setExpandedSeqs] = useState<Set<number>>(() => new Set())
   const [draft, setDraft] = useState('')
   const [mentionTrigger, setMentionTrigger] = useState<MentionTrigger | null>(null)
   const [mentionIdx, setMentionIdx] = useState(0)
 
-  useEffect(() => {
-    setExpandedSeqs(new Set())
-  }, [sessionPath])
-
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const stickRef = useRef(true)
+
+  useEffect(() => {
+    setExpandedSeqs(new Set())
+    setFilter('all')
+  }, [sessionPath])
 
   useEffect(() => {
     if (sessionPath === null || sessionPath === '' || snapshot !== null) return
@@ -95,6 +98,33 @@ export function SwarmPanel() {
   const isActive = snapshot?.status === 'active'
   const counts = useMemo(() => activeMemberCounts(members), [members])
 
+  const toneCounts = useMemo(() => {
+    let done = 0
+    let err = 0
+    for (const msg of messages) {
+      const tone = classifyBoardMessage(msg)
+      if (tone === 'done') done += 1
+      else if (tone === 'error') err += 1
+    }
+    return { done, error: err }
+  }, [messages])
+
+  const visibleMessages = useMemo(
+    () => filterBoardMessages(messages, filter),
+    [messages, filter],
+  )
+
+  const expandableSeqs = useMemo(
+    () =>
+      visibleMessages
+        .filter((m) => classifyBoardMessage(m) !== 'system')
+        .map((m) => m.seq),
+    [visibleMessages],
+  )
+
+  const allExpanded =
+    expandableSeqs.length > 0 && expandableSeqs.every((seq) => expandedSeqs.has(seq))
+
   const mentionCandidates = useMemo(
     () => (mentionTrigger === null ? [] : filterMentionCandidates(members, mentionTrigger.query)),
     [members, mentionTrigger],
@@ -104,7 +134,7 @@ export function SwarmPanel() {
     const el = scrollRef.current
     if (el === null || !stickRef.current) return
     el.scrollTop = el.scrollHeight
-  }, [messages.length])
+  }, [visibleMessages.length])
 
   if (snapshot === null || sessionPath === null) {
     return (
@@ -193,31 +223,31 @@ export function SwarmPanel() {
 
   return (
     <div className={css.root} data-testid="swarm-panel" data-status={snapshot.status}>
-      <div className={css.topBar}>
-        <div className={css.titleBlock}>
+      <header className={css.header}>
+        <div className={css.headerMain}>
           <span className={css.title} title={snapshot.title || t('swarm.defaultTitle')}>
             {snapshot.title || t('swarm.defaultTitle')}
           </span>
-          <span className={css.summaryBadge} data-status={snapshot.status}>
+          <span className={css.liveMeta} data-active={isActive && counts.working > 0 || undefined}>
             {isActive
               ? t('swarm.summary', { total: counts.alive, working: counts.working })
               : t('swarm.status.closed')}
           </span>
         </div>
         {isActive && (
-          <div className={css.topActions}>
+          <div className={css.headerActions}>
             <button
               type="button"
-              className={css.actionBtn}
+              className={css.ghostBtn}
               disabled={busyAction !== null}
               onClick={() => void stopAll(client(), sessionPath)}
             >
-              <StopIcon size={12} />
+              <StopIcon size={11} />
               <span>{t('swarm.action.stopAll')}</span>
             </button>
             <button
               type="button"
-              className={css.dangerBtn}
+              className={css.ghostDangerBtn}
               disabled={busyAction !== null}
               onClick={() => void closeSwarm(client(), sessionPath)}
             >
@@ -225,7 +255,7 @@ export function SwarmPanel() {
             </button>
           </div>
         )}
-      </div>
+      </header>
 
       {error !== null && (
         <div className={css.errorBanner} role="alert">
@@ -273,7 +303,7 @@ export function SwarmPanel() {
           <div className={css.dirtyActions}>
             <button
               type="button"
-              className={css.actionBtn}
+              className={css.ghostBtn}
               disabled={busyAction !== null}
               onClick={dismissDirtyConfirm}
             >
@@ -281,7 +311,7 @@ export function SwarmPanel() {
             </button>
             <button
               type="button"
-              className={css.dangerBtn}
+              className={css.ghostDangerBtn}
               disabled={busyAction !== null}
               onClick={() => void confirmDirtyAction(client())}
             >
@@ -293,88 +323,110 @@ export function SwarmPanel() {
         </div>
       )}
 
-      <section className={css.rosterSection}>
-        <button
-          type="button"
-          className={css.rosterToggle}
-          aria-expanded={rosterOpen}
-          onClick={() => setRosterOpen((open) => !open)}
-        >
-          {rosterOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
-          <span>{t('swarm.roster.title', { count: members.length })}</span>
-        </button>
-        {rosterOpen && (
-          <div className={css.rosterList}>
-            {members.length === 0 ? (
-              <p className={css.rosterEmpty}>{t('swarm.roster.empty')}</p>
-            ) : (
-              members.map((member) => (
-                <RosterRow
-                  key={member.name}
-                  member={member}
-                  canKill={isActive && member.state !== 'killed'}
-                  busy={busyAction !== null}
-                  onOpen={() => openMemberTranscript(member.name, sessionPath)}
-                  onKill={() => void killMember(client(), member.name, sessionPath)}
-                />
-              ))
-            )}
+      <section className={css.crewStrip} aria-label={t('swarm.roster.title', { count: members.length })}>
+        {members.length === 0 ? (
+          <p className={css.crewEmpty}>{t('swarm.roster.empty')}</p>
+        ) : (
+          <div className={css.crewPills}>
+            {members.map((member) => (
+              <CrewPill
+                key={member.name}
+                member={member}
+                canKill={isActive && member.state !== 'killed'}
+                busy={busyAction !== null}
+                onOpen={() => openMemberTranscript(member.name, sessionPath)}
+                onKill={() => void killMember(client(), member.name, sessionPath)}
+              />
+            ))}
           </div>
         )}
       </section>
 
-      <div className={css.boardBar}>
-        <span className={css.boardTitle}>
-          {t('swarm.board.title', { count: messages.length })}
-        </span>
-        {messages.some((m) => classifyBoardMessage(m) !== 'system') && (
+      <div className={css.toolbar}>
+        <div className={css.filterGroup} role="tablist" aria-label={t('swarm.board.title', { count: messages.length })}>
           <button
             type="button"
-            className={css.boardToggleBtn}
-            onClick={() => {
-              const expandable = messages
-                .filter((m) => classifyBoardMessage(m) !== 'system')
-                .map((m) => m.seq)
-              const allExpanded =
-                expandable.length > 0 && expandable.every((seq) => expandedSeqs.has(seq))
-              setExpandedSeqs(allExpanded ? new Set() : new Set(expandable))
-            }}
+            role="tab"
+            aria-selected={filter === 'all'}
+            className={css.filterTab}
+            data-active={filter === 'all' || undefined}
+            onClick={() => setFilter('all')}
           >
-            {messages
-              .filter((m) => classifyBoardMessage(m) !== 'system')
-              .every((m) => expandedSeqs.has(m.seq))
-              ? t('swarm.board.collapseAll')
-              : t('swarm.board.expandAll')}
+            <span>{t('swarm.filter.all')}</span>
+            <span className={css.filterCount}>{messages.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === 'done'}
+            className={css.filterTab}
+            data-active={filter === 'done' || undefined}
+            onClick={() => setFilter('done')}
+          >
+            <span>{t('swarm.filter.done')}</span>
+            {toneCounts.done > 0 && <span className={css.filterCount}>{toneCounts.done}</span>}
+          </button>
+          {toneCounts.error > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === 'error'}
+              className={css.filterTab}
+              data-active={filter === 'error' || undefined}
+              data-tone="error"
+              onClick={() => setFilter('error')}
+            >
+              <span>{t('swarm.filter.error')}</span>
+              <span className={css.filterCount}>{toneCounts.error}</span>
+            </button>
+          )}
+        </div>
+        {expandableSeqs.length > 0 && (
+          <button
+            type="button"
+            className={css.foldAllBtn}
+            onClick={() =>
+              setExpandedSeqs(allExpanded ? new Set() : new Set(expandableSeqs))
+            }
+          >
+            {allExpanded ? t('swarm.board.collapseAll') : t('swarm.board.expandAll')}
           </button>
         )}
       </div>
 
       <div
         ref={scrollRef}
-        className={css.board}
+        className={css.timeline}
         role="log"
         aria-live="polite"
         tabIndex={0}
         onScroll={onBoardScroll}
       >
-        {messages.length === 0 ? (
-          <p className={css.empty}>{t('swarm.board.empty')}</p>
+        {visibleMessages.length === 0 ? (
+          <p className={css.empty}>
+            {messages.length === 0
+              ? t('swarm.board.empty')
+              : t('swarm.board.emptyFiltered')}
+          </p>
         ) : (
-          messages.map((msg) => (
-            <BoardRow
-              key={msg.seq}
-              message={msg}
-              expanded={expandedSeqs.has(msg.seq)}
-              onToggle={() =>
-                setExpandedSeqs((prev) => {
-                  const next = new Set(prev)
-                  if (next.has(msg.seq)) next.delete(msg.seq)
-                  else next.add(msg.seq)
-                  return next
-                })
-              }
-            />
-          ))
+          <div className={css.railList}>
+            {visibleMessages.map((msg, idx) => (
+              <TimelineItem
+                key={msg.seq}
+                message={msg}
+                isLast={idx === visibleMessages.length - 1}
+                expanded={expandedSeqs.has(msg.seq)}
+                onToggle={() =>
+                  setExpandedSeqs((prev) => {
+                    const next = new Set(prev)
+                    if (next.has(msg.seq)) next.delete(msg.seq)
+                    else next.add(msg.seq)
+                    return next
+                  })
+                }
+              />
+            ))}
+          </div>
         )}
       </div>
 
@@ -433,7 +485,7 @@ export function SwarmPanel() {
   )
 }
 
-function RosterRow({
+function CrewPill({
   member,
   canKill,
   busy,
@@ -450,44 +502,46 @@ function RosterRow({
   const dot = memberDotState(member.state)
   const stateLabel = t(`swarm.state.${member.state}`)
   const workspaceLabel = t(`swarm.workspace.${member.workspace}`)
+  const tooltip = `${member.name} (${stateLabel}) — ${shortModelName(member.model)} / ${workspaceLabel}`
+
   return (
-    <div className={css.memberRow} data-state={member.state}>
+    <div className={css.crewPill} data-state={member.state}>
       <button
         type="button"
-        className={css.memberMain}
-        title={t('swarm.roster.openTranscript', { name: member.name })}
+        className={css.crewPillMain}
+        title={tooltip}
         onClick={onOpen}
       >
-        <StateDot state={dot} size={7} />
-        <span className={css.memberName}>{member.name}</span>
-        <span className={css.memberState}>{stateLabel}</span>
-        <span className={css.badge} title={member.model}>
-          {shortModelName(member.model)}
-        </span>
-        <span className={css.badge}>{workspaceLabel}</span>
+        <StateDot state={dot} size={6} />
+        <span className={css.crewName}>{member.name}</span>
+        {member.workspace !== 'inherit' && (
+          <span className={css.crewWs}>{workspaceLabel}</span>
+        )}
       </button>
       {canKill && (
         <button
           type="button"
-          className={css.killBtn}
+          className={css.crewKillBtn}
           aria-label={t('swarm.action.killLabel', { name: member.name })}
           title={t('swarm.action.killLabel', { name: member.name })}
           disabled={busy}
           onClick={onKill}
         >
-          <XIcon size={11} />
+          <XIcon size={10} />
         </button>
       )}
     </div>
   )
 }
 
-function BoardRow({
+function TimelineItem({
   message,
+  isLast,
   expanded,
   onToggle,
 }: {
   message: SwarmBoardMessage
+  isLast: boolean
   expanded: boolean
   onToggle(): void
 }) {
@@ -503,16 +557,6 @@ function BoardRow({
     return highlightMentionsInHtml(rendered.html, message.mentions)
   }, [expanded, message.text, message.mentions, copy, copied])
 
-  if (tone === 'system') {
-    return (
-      <div className={css.systemRow} data-kind="system">
-        <span className={css.seq}>#{message.seq}</span>
-        <span className={css.systemText}>{preview || message.text}</span>
-        {timeLabel !== '' && <span className={css.time}>{timeLabel}</span>}
-      </div>
-    )
-  }
-
   const authorKind =
     message.author === 'coordinator'
       ? 'coordinator'
@@ -520,7 +564,7 @@ function BoardRow({
         ? 'user'
         : 'worker'
 
-  const toneBadge =
+  const toneLabel =
     tone === 'brief'
       ? t('swarm.card.brief')
       : tone === 'done'
@@ -534,58 +578,74 @@ function BoardRow({
 
   return (
     <article
-      className={css.messageCard}
+      className={css.railItem}
       data-tone={tone}
       data-expanded={expanded || undefined}
+      data-last={isLast || undefined}
     >
-      <button
-        type="button"
-        className={css.messageHeadBtn}
-        aria-expanded={expanded}
-        aria-label={expanded ? t('swarm.card.collapse') : t('swarm.card.expand')}
-        onClick={onToggle}
-      >
-        <div className={css.messageHeadRow}>
-          <span className={css.chevron}>
-            {expanded ? <ChevronDownIcon size={11} /> : <ChevronRightIcon size={11} />}
-          </span>
+      <div className={css.railTrack} aria-hidden>
+        <span className={css.railNode} data-tone={tone} />
+        {!isLast && <span className={css.railLine} />}
+      </div>
+
+      {tone === 'system' ? (
+        <div className={css.systemEntry}>
           <span className={css.seq}>#{message.seq}</span>
-          <span className={css.author} data-author-kind={authorKind}>
-            {message.author}
-          </span>
-          {targets.length > 0 && (
-            <span className={css.route}>
-              <span className={css.routeArrow} aria-hidden>
-                →
-              </span>
-              {targets.map((target) => (
-                <span key={target} className={css.routeTarget}>
-                  @{target}
-                </span>
-              ))}
-              {extraTargets > 0 && (
-                <span className={css.routeMore}>+{extraTargets}</span>
-              )}
-            </span>
-          )}
-          <span className={css.headMeta}>
-            {toneBadge !== null && (
-              <span className={css.toneBadge} data-tone={tone}>
-                {toneBadge}
-              </span>
-            )}
-            {timeLabel !== '' && <span className={css.time}>{timeLabel}</span>}
-          </span>
+          <span className={css.systemText}>{preview || message.text}</span>
+          {timeLabel !== '' && <span className={css.time}>{timeLabel}</span>}
         </div>
-        {!expanded && preview !== '' && (
-          <div className={css.messagePreview}>{preview}</div>
-        )}
-      </button>
-      {expanded && (
-        <div
-          className={css.messageBody}
-          dangerouslySetInnerHTML={{ __html: html }}
-        />
+      ) : (
+        <div className={css.cardShell} data-expanded={expanded || undefined} data-tone={tone}>
+          <button
+            type="button"
+            className={css.cardHead}
+            aria-expanded={expanded}
+            aria-label={expanded ? t('swarm.card.collapse') : t('swarm.card.expand')}
+            onClick={onToggle}
+          >
+            <div className={css.cardHeadTop}>
+              <span className={css.seq}>#{message.seq}</span>
+              <span className={css.author} data-author-kind={authorKind}>
+                {message.author}
+              </span>
+              {targets.length > 0 && (
+                <span className={css.route}>
+                  <span className={css.routeArrow} aria-hidden>
+                    →
+                  </span>
+                  {targets.map((target) => (
+                    <span key={target} className={css.routeTarget}>
+                      @{target}
+                    </span>
+                  ))}
+                  {extraTargets > 0 && (
+                    <span className={css.routeMore}>+{extraTargets}</span>
+                  )}
+                </span>
+              )}
+              <span className={css.headRight}>
+                {toneLabel !== null && (
+                  <span className={css.toneTag} data-tone={tone}>
+                    {toneLabel}
+                  </span>
+                )}
+                {timeLabel !== '' && <span className={css.time}>{timeLabel}</span>}
+                <span className={css.chevron}>
+                  {expanded ? <ChevronDownIcon size={11} /> : <ChevronRightIcon size={11} />}
+                </span>
+              </span>
+            </div>
+            {!expanded && preview !== '' && (
+              <div className={css.cardPreview}>{preview}</div>
+            )}
+          </button>
+          {expanded && (
+            <div
+              className={css.cardBody}
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          )}
+        </div>
       )}
     </article>
   )

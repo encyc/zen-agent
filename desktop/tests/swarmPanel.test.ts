@@ -11,6 +11,7 @@ import {
   activeMemberCounts,
   classifyBoardMessage,
   extractAtMentionQuery,
+  filterBoardMessages,
   filterMentionCandidates,
   formatBoardTime,
   highlightMentionsInHtml,
@@ -120,6 +121,21 @@ describe('SwarmPanel view helpers', () => {
 
     assert.equal(formatBoardTime(0), '')
     assert.match(formatBoardTime(1734744000), /^\d{2}:\d{2}$/)
+
+    const sample = [
+      { seq: 1, ts: 1, author: 'coordinator', text: '@backend own auth', mentions: ['backend'], kind: 'brief' as const },
+      { seq: 2, ts: 2, author: 'backend', text: '@coordinator [done] fixed', mentions: ['coordinator'], kind: 'message' as const },
+      { seq: 3, ts: 3, author: 'tests', text: 'boom', mentions: [], kind: 'error' as const },
+    ]
+    assert.equal(filterBoardMessages(sample, 'all').length, 3)
+    assert.deepEqual(
+      filterBoardMessages(sample, 'done').map((m) => m.seq),
+      [2],
+    )
+    assert.deepEqual(
+      filterBoardMessages(sample, 'error').map((m) => m.seq),
+      [3],
+    )
   })
 
   it('ships symmetric zh/en Swarm i18n keys wired into the main catalog', () => {
