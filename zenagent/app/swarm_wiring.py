@@ -485,7 +485,7 @@ def submit_swarm_turn(chat: Any, text: str) -> bool:
     return True
 
 
-def maybe_drain_swarm_wake(chat: Any, termination: str) -> None:
+def maybe_drain_swarm_wake(chat: Any, termination: str | None) -> None:
     """Drain queued ``@coordinator`` wakes after a clean turn finishes."""
     if chat._task is None and termination == "stop":
         swarm = getattr(chat.runtime, "swarm", None)

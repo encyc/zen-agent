@@ -834,10 +834,13 @@ async def _subagents(services: AppServices, argument: str) -> CommandResult:
 @_command("swarm")
 async def _swarm(services: AppServices, argument: str) -> CommandResult:
     """Activate or control the session's Coding Swarm."""
+    bridge = getattr(services.runtime, "swarm", None)
+    if bridge is None:
+        return CommandResult(message="/swarm: unavailable in this runtime")
     return CommandResult(
         message=await run_swarm_command(
             argument,
-            services.runtime.swarm,
+            bridge,
             submit_objective=services.chat.submit,
         )
     )
