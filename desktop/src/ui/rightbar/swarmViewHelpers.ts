@@ -1,7 +1,7 @@
 /** Pure view helpers for SwarmPanel: state dot tones, counts, @mention
  * autocomplete detection/filtering/insertion, and safe HTML mention highlighting. */
 
-import type { SwarmMemberRecord } from '../../rpc/types.ts'
+import type { SwarmBoardMessage, SwarmMemberRecord } from '../../rpc/types.ts'
 
 export type DotTone = 'running' | 'idle' | 'warning' | 'error'
 
@@ -106,4 +106,55 @@ export function highlightMentionsInHtml(html: string, mentions: readonly string[
       return part.replace(pattern, '$1<span class="swarm-mention">$2</span>')
     })
     .join('')
+}
+
+export type BoardCardTone = 'brief' | 'done' | 'error' | 'system' | 'message'
+
+/** Classify a board message for semantic card styling and badge display. */
+export function classifyBoardMessage(
+  message: Pick<SwarmBoardMessage, 'kind' | 'text'>,
+): BoardCardTone {
+  if (message.kind === 'error') return 'error'
+  if (message.kind === 'system') return 'system'
+  if (message.kind === 'brief') return 'brief'
+  if (/(?:^|\s)\[done\](?:\s|$|:)/i.test(message.text)) return 'done'
+  return 'message'
+}
+
+/** Extract a clean single-line preview for collapsed board cards. */
+export function summarizeBoardMessage(text: string, maxChars = 110): string {
+  const withoutFences = text.replace(/```[\s\S]*?```/g, ' [code] ')
+  const lines = withoutFences
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+  if (lines.length === 0) return ''
+  let summary = lines.join(' ')
+  // Strip leading @mentions and status tags like [done] / [stall] already shown in header.
+  summary = summary.replace(/^(?:@[a-zA-Z0-9_-]+\s+)+/, '')
+  summary = summary.replace(/^\[(?:done|stall)\]\s*:?\s*/i, '')
+  // Strip common Markdown syntax tokens for clean plain-text preview.
+  summary = summary
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/^\s*[-*+]\s+/, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (summary === '') summary = lines[0]
+  if (summary.length <= maxChars) return summary
+  return `${summary.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
+}
+
+/** Format an epoch timestamp (seconds or milliseconds) as HH:MM. */
+export function formatBoardTime(ts: number): string {
+  if (!Number.isFinite(ts) || ts <= 0) return ''
+  const ms = ts < 1_000_000_000_000 ? ts * 1000 : ts
+  const date = new Date(ms)
+  if (Number.isNaN(date.getTime())) return ''
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
 }

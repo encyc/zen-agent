@@ -9,12 +9,15 @@ import type { SwarmMemberRecord } from '../src/rpc/types.ts'
 import { swarmApprovalMember } from '../src/ui/approval/approvalPreview.ts'
 import {
   activeMemberCounts,
+  classifyBoardMessage,
   extractAtMentionQuery,
   filterMentionCandidates,
+  formatBoardTime,
   highlightMentionsInHtml,
   insertMention,
   memberDotState,
   shortModelName,
+  summarizeBoardMessage,
 } from '../src/ui/rightbar/swarmViewHelpers.ts'
 
 function member(name: string, state: SwarmMemberRecord['state'] = 'working'): SwarmMemberRecord {
@@ -91,6 +94,32 @@ describe('SwarmPanel view helpers', () => {
     assert.equal(swarmApprovalMember('subagent:abc'), null)
     assert.equal(swarmApprovalMember(null), null)
     assert.equal(swarmApprovalMember(undefined), null)
+  })
+
+  it('classifies board cards, builds clean collapsed summaries, and formats timestamps', () => {
+    assert.equal(classifyBoardMessage({ kind: 'brief', text: '@backend own auth' }), 'brief')
+    assert.equal(classifyBoardMessage({ kind: 'error', text: 'boom' }), 'error')
+    assert.equal(classifyBoardMessage({ kind: 'system', text: 'killed backend' }), 'system')
+    assert.equal(
+      classifyBoardMessage({ kind: 'message', text: '@coordinator [done] all tests pass' }),
+      'done',
+    )
+    assert.equal(
+      classifyBoardMessage({ kind: 'message', text: '@verifier please check #4' }),
+      'message',
+    )
+
+    assert.equal(
+      summarizeBoardMessage('@coordinator [done] **Auth refactor** passed `pytest`.\nDetails below'),
+      'Auth refactor passed pytest. Details below',
+    )
+    assert.equal(summarizeBoardMessage('```py\nprint(1)\n```\nFixed bug'), '[code] Fixed bug')
+    const truncated = summarizeBoardMessage('a'.repeat(150), 20)
+    assert.equal(truncated.length, 20)
+    assert.ok(truncated.endsWith('…'))
+
+    assert.equal(formatBoardTime(0), '')
+    assert.match(formatBoardTime(1734744000), /^\d{2}:\d{2}$/)
   })
 
   it('ships symmetric zh/en Swarm i18n keys wired into the main catalog', () => {

@@ -33,12 +33,15 @@ import {
 import { StateDot } from '../primitives'
 import {
   activeMemberCounts,
+  classifyBoardMessage,
   extractAtMentionQuery,
   filterMentionCandidates,
+  formatBoardTime,
   highlightMentionsInHtml,
   insertMention,
   memberDotState,
   shortModelName,
+  summarizeBoardMessage,
   type MentionTrigger,
 } from './swarmViewHelpers'
 import css from './SwarmPanel.module.css'
@@ -65,9 +68,14 @@ export function SwarmPanel() {
   const clearError = useSwarmStore((state) => state.clearError)
 
   const [rosterOpen, setRosterOpen] = useState(true)
+  const [expandedSeqs, setExpandedSeqs] = useState<Set<number>>(() => new Set())
   const [draft, setDraft] = useState('')
   const [mentionTrigger, setMentionTrigger] = useState<MentionTrigger | null>(null)
   const [mentionIdx, setMentionIdx] = useState(0)
+
+  useEffect(() => {
+    setExpandedSeqs(new Set())
+  }, [sessionPath])
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -315,6 +323,32 @@ export function SwarmPanel() {
         )}
       </section>
 
+      <div className={css.boardBar}>
+        <span className={css.boardTitle}>
+          {t('swarm.board.title', { count: messages.length })}
+        </span>
+        {messages.some((m) => classifyBoardMessage(m) !== 'system') && (
+          <button
+            type="button"
+            className={css.boardToggleBtn}
+            onClick={() => {
+              const expandable = messages
+                .filter((m) => classifyBoardMessage(m) !== 'system')
+                .map((m) => m.seq)
+              const allExpanded =
+                expandable.length > 0 && expandable.every((seq) => expandedSeqs.has(seq))
+              setExpandedSeqs(allExpanded ? new Set() : new Set(expandable))
+            }}
+          >
+            {messages
+              .filter((m) => classifyBoardMessage(m) !== 'system')
+              .every((m) => expandedSeqs.has(m.seq))
+              ? t('swarm.board.collapseAll')
+              : t('swarm.board.expandAll')}
+          </button>
+        )}
+      </div>
+
       <div
         ref={scrollRef}
         className={css.board}
@@ -326,7 +360,21 @@ export function SwarmPanel() {
         {messages.length === 0 ? (
           <p className={css.empty}>{t('swarm.board.empty')}</p>
         ) : (
-          messages.map((msg) => <BoardRow key={msg.seq} message={msg} />)
+          messages.map((msg) => (
+            <BoardRow
+              key={msg.seq}
+              message={msg}
+              expanded={expandedSeqs.has(msg.seq)}
+              onToggle={() =>
+                setExpandedSeqs((prev) => {
+                  const next = new Set(prev)
+                  if (next.has(msg.seq)) next.delete(msg.seq)
+                  else next.add(msg.seq)
+                  return next
+                })
+              }
+            />
+          ))
         )}
       </div>
 
@@ -434,14 +482,36 @@ function RosterRow({
   )
 }
 
-function BoardRow({ message }: { message: SwarmBoardMessage }) {
+function BoardRow({
+  message,
+  expanded,
+  onToggle,
+}: {
+  message: SwarmBoardMessage
+  expanded: boolean
+  onToggle(): void
+}) {
   const t = useT()
   const copy = t('chat.copy')
   const copied = t('chat.copied')
+  const tone = classifyBoardMessage(message)
+  const preview = useMemo(() => summarizeBoardMessage(message.text), [message.text])
+  const timeLabel = useMemo(() => formatBoardTime(message.ts), [message.ts])
   const html = useMemo(() => {
+    if (!expanded) return ''
     const rendered = markdownToHtmlWithRefs(message.text, { copy, copied })
     return highlightMentionsInHtml(rendered.html, message.mentions)
-  }, [message.text, message.mentions, copy, copied])
+  }, [expanded, message.text, message.mentions, copy, copied])
+
+  if (tone === 'system') {
+    return (
+      <div className={css.systemRow} data-kind="system">
+        <span className={css.seq}>#{message.seq}</span>
+        <span className={css.systemText}>{preview || message.text}</span>
+        {timeLabel !== '' && <span className={css.time}>{timeLabel}</span>}
+      </div>
+    )
+  }
 
   const authorKind =
     message.author === 'coordinator'
@@ -450,18 +520,73 @@ function BoardRow({ message }: { message: SwarmBoardMessage }) {
         ? 'user'
         : 'worker'
 
+  const toneBadge =
+    tone === 'brief'
+      ? t('swarm.card.brief')
+      : tone === 'done'
+        ? t('swarm.card.done')
+        : tone === 'error'
+          ? t('swarm.card.error')
+          : null
+
+  const targets = message.mentions.slice(0, 3)
+  const extraTargets = message.mentions.length - targets.length
+
   return (
-    <article className={css.messageCard} data-kind={message.kind}>
-      <div className={css.messageHead}>
-        <span className={css.seq}>#{message.seq}</span>
-        <span className={css.author} data-author-kind={authorKind}>
-          {message.author}
-        </span>
-      </div>
-      <div
-        className={css.messageBody}
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+    <article
+      className={css.messageCard}
+      data-tone={tone}
+      data-expanded={expanded || undefined}
+    >
+      <button
+        type="button"
+        className={css.messageHeadBtn}
+        aria-expanded={expanded}
+        aria-label={expanded ? t('swarm.card.collapse') : t('swarm.card.expand')}
+        onClick={onToggle}
+      >
+        <div className={css.messageHeadRow}>
+          <span className={css.chevron}>
+            {expanded ? <ChevronDownIcon size={11} /> : <ChevronRightIcon size={11} />}
+          </span>
+          <span className={css.seq}>#{message.seq}</span>
+          <span className={css.author} data-author-kind={authorKind}>
+            {message.author}
+          </span>
+          {targets.length > 0 && (
+            <span className={css.route}>
+              <span className={css.routeArrow} aria-hidden>
+                →
+              </span>
+              {targets.map((target) => (
+                <span key={target} className={css.routeTarget}>
+                  @{target}
+                </span>
+              ))}
+              {extraTargets > 0 && (
+                <span className={css.routeMore}>+{extraTargets}</span>
+              )}
+            </span>
+          )}
+          <span className={css.headMeta}>
+            {toneBadge !== null && (
+              <span className={css.toneBadge} data-tone={tone}>
+                {toneBadge}
+              </span>
+            )}
+            {timeLabel !== '' && <span className={css.time}>{timeLabel}</span>}
+          </span>
+        </div>
+        {!expanded && preview !== '' && (
+          <div className={css.messagePreview}>{preview}</div>
+        )}
+      </button>
+      {expanded && (
+        <div
+          className={css.messageBody}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      )}
     </article>
   )
 }
