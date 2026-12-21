@@ -41,6 +41,8 @@ class SwarmToolHost(Protocol):
 
     def status_records(self) -> list[MemberRecord]: ...
 
+    def coordinator_model(self) -> str: ...
+
     def list_models(self, *, all: bool = False) -> list[dict[str, Any]]: ...
 
     async def switch_model(
@@ -139,13 +141,36 @@ async def _exec_swarm_model(
     switched = await session.switch_model(
         caller, name=target, model=model, tier=tier
     )
-    resolved = next(
-        (r.model for r in session.status_records() if r.name == (target or "")),
-        "",
-    )
+    resolved = _resolved_switch_model(session, switched)
     return _ok(
         {"switched": switched, "model": resolved or model or "", "tier": tier or ""}
     )
+
+
+def _resolved_switch_model(
+    session: SwarmToolHost, switched: list[str]
+) -> str:
+    """The ``provider/model-id`` that ``action='model'`` actually applied.
+
+    ``switched`` names every target (explicit member, group/``all`` expansion,
+    self, or ``coordinator``), so resolve from the first target rather than
+    the raw ``name`` argument (which may be ``"all"``, a group prefix, or
+    omitted for a self-switch).
+    """
+    if not switched:
+        return ""
+    first = switched[0]
+    if first == "coordinator":
+        getter = getattr(session, "coordinator_model", None)
+        if callable(getter):
+            value = getter()
+            if isinstance(value, str) and value:
+                return value
+        return ""
+    for record in session.status_records():
+        if record.name == first:
+            return record.model
+    return ""
 
 
 async def _exec_swarm_add(

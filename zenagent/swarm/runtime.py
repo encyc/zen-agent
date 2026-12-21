@@ -301,6 +301,9 @@ class SwarmSession:
     def status_records(self) -> list[MemberRecord]:
         return list(self._state.members.values())
 
+    def coordinator_model(self) -> str:
+        return self._state.coordinator_model
+
     def has_working_members(self) -> bool:
         return any(m.state == "working" for m in self._state.members.values())
 
@@ -878,12 +881,15 @@ class SwarmSession:
         if not (model and model.strip()) and not (tier and tier.strip()):
             raise ValueError("switch_model requires 'model' or 'tier'")
         _caller_depth, _base, caller_model = self._caller_context(caller)
+        # Strict: an unavailable tier (including a bare tier name passed as
+        # `model`, normalized in ProviderRouter) must raise instead of
+        # silently falling back and restarting the worker.
         resolved, effective_tier, _fallback = _resolve_worker_route(
             self._callbacks,
             model_spec=model,
             tier=tier,
             fallback_model_ref=caller_model,
-            strict=bool(tier and tier.strip()),
+            strict=True,
         )
         targets = self._resolve_switch_targets(caller, name)
 

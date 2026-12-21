@@ -323,3 +323,45 @@ async def test_registry_op_provider_and_wire_fresh():
     from zenagent.cli.rpc.protocol import validate_registry
 
     assert validate_registry() == []
+
+
+@pytest.mark.asyncio
+async def test_tui_router_status_flags_missing_key_and_unknown_model(
+    tmp_path: Path, monkeypatch, cfg_path: Path
+):
+    from zenagent.app.chat import ChatController
+    from zenagent.app.commands.registry import AppServices, build_default_commands
+    from zenagent.app.models import ModelManager
+    from zenagent.app.sessions.manager import SessionManager
+
+    cfg_path.write_text(
+        '[router]\nenabled = true\nfast = "deepseek/deepseek-flash"\n'
+        'balanced = "ghost/removed"\nstrong = ""\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "zenagent.settings.get_api_key",
+        lambda name: None,
+    )
+    rt = await _bootstrap(tmp_path, monkeypatch)
+    try:
+        chat = ChatController(rt)
+        services = AppServices(
+            runtime=rt,
+            chat=chat,
+            models=ModelManager(rt),
+            sessions=SessionManager(rt),
+        )
+        registry = build_default_commands(services)
+        out = await registry.dispatch("router", "")
+        msg = out.message
+        # missing API key flagged inline like the Desktop warning
+        fast_line = next(line for line in msg.splitlines() if "fast:" in line)
+        assert "missing key" in fast_line
+        # unknown model flagged as not in catalog
+        balanced_line = next(line for line in msg.splitlines() if "balanced:" in line)
+        assert "not in catalog" in balanced_line
+        strong_line = next(line for line in msg.splitlines() if "strong:" in line)
+        assert "unconfigured" in strong_line
+    finally:
+        await rt.close()

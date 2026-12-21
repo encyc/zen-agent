@@ -8,7 +8,7 @@ import { useAppStore } from '../../state/appStore'
 import { useProvidersStore } from '../../state/providersStore'
 import { useSecretsStore } from '../../state/stores'
 import { useT } from '../../i18n/locale'
-import type { ProviderItem, SecretProviderRow } from '../../rpc/types'
+import type { ProviderItem, ProviderPreset, SecretProviderRow } from '../../rpc/types'
 import { AddProviderPanel } from './AddProviderPanel'
 import { ProviderEditor } from './ProviderEditor'
 import { draftFromProvider } from './providerForm'
@@ -321,12 +321,16 @@ function SearchProviderRow({ row }: { row: SecretProviderRow }) {
 
 function ModelRouterCard({
   providers,
+  presets,
   router,
   onSaved,
+  onRollback,
 }: {
   providers: ProviderItem[]
+  presets: ProviderPreset[]
   router: RouterConfig
   onSaved(router: RouterConfig, applyPending: boolean): void
+  onRollback(router: RouterConfig): void
 }) {
   const t = useT()
   const saveRouter = useAppStore((state) => state.saveRouter)
@@ -339,8 +343,8 @@ function ModelRouterCard({
     setDraft(router)
   }, [router])
 
-  const options = filterGlobalTierModels(providers)
-  const warnings = routerTierWarnings(draft, providers)
+  const options = filterGlobalTierModels(providers, presets)
+  const warnings = routerTierWarnings(draft, providers, presets)
   const tierLabel: Record<RouterTier, string> = {
     fast: t('settings.routerFast'),
     balanced: t('settings.routerBalanced'),
@@ -368,12 +372,18 @@ function ModelRouterCard({
         )
         onSaved(next, frame.apply_pending === true)
       } else {
+        // The save was refused: the control must not keep showing the
+        // rejected value as if it were persisted.
+        setDraft(router)
+        onRollback(router)
         setError(
           messageOf(frame.message) ||
             t('settings.routerSaveFailed', { message: '' }),
         )
       }
     } catch (cause) {
+      setDraft(router)
+      onRollback(router)
       setError(
         t('settings.routerSaveFailed', {
           message: cause instanceof Error ? cause.message : String(cause),
@@ -479,8 +489,10 @@ export function ModelSettings() {
     <div className={css.stack}>
       <ModelRouterCard
         providers={configured}
+        presets={availableBuiltins}
         router={router}
         onSaved={(next) => setRouter(next)}
+        onRollback={(prev) => setRouter(prev)}
       />
       <section className={css.cardBlock}>
         <div className={css.cardHeadline}>

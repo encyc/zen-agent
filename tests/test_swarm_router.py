@@ -399,3 +399,82 @@ def test_member_record_backward_compat_deserialization():
     assert rec2.route_fallback == "x"
     assert rec2.to_json()["tier"] == "fast"
     assert rec2.to_json()["route_fallback"] == "x"
+
+
+@pytest.mark.asyncio
+async def test_swarm_model_action_treats_tier_name_in_model_as_strict(tmp_path):
+    """model="strong" on action='model' is a tier alias and must be strict."""
+    cb = FakeCallbacks(router_config=_router_config(enabled=True, strong=""))
+    session = _make_session(tmp_path, cb)
+    try:
+        await session.add_members(
+            "coordinator", name="alice", brief="work", model="zai/glm-5.3"
+        )
+        import asyncio as _asyncio
+
+        for _ in range(200):
+            if session.state.members["alice"].state != "working":
+                break
+            await _asyncio.sleep(0.01)
+        model_before = session.state.members["alice"].model
+        workers_before = len(cb.created.get("alice", []))
+
+        tool = _swarm_tool(session)
+        res = await tool.execute(
+            "c1",
+            {"action": "model", "name": "alice", "model": "strong"},
+            None,
+            lambda *a: None,
+        )
+        assert res.is_error is True
+        assert "strong" in res.content[0].text
+        assert session.state.members["alice"].model == model_before
+        assert session.state.members["alice"].tier == ""
+        assert len(cb.created.get("alice", [])) == workers_before
+    finally:
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_swarm_model_action_returns_resolved_model_for_group_and_self(tmp_path):
+    cb = FakeCallbacks()
+    session = _make_session(tmp_path, cb)
+    try:
+        await session.add_members(
+            "coordinator", name="worker", brief="w", n=2, model="zai/glm-5.3"
+        )
+        import asyncio as _asyncio
+
+        for _ in range(200):
+            if all(
+                m.state != "working" for m in session.state.members.values()
+            ):
+                break
+            await _asyncio.sleep(0.01)
+
+        tool = _swarm_tool(session)
+        res = await tool.execute(
+            "c1",
+            {"action": "model", "name": "all", "tier": "strong"},
+            None,
+            lambda *a: None,
+        )
+        assert not res.is_error, res.content[0].text
+        payload = json.loads(res.content[0].text)
+        assert payload["model"] == "anthropic/claude-sonnet-4-5"
+        assert sorted(payload["switched"]) == ["worker-1", "worker-2"]
+        assert payload["tier"] == "strong"
+
+        # self switch without name resolves to the caller's member record
+        res_self = await tool.execute(
+            "c2",
+            {"action": "model", "tier": "fast"},
+            None,
+            lambda *a: None,
+        )
+        assert not res_self.is_error, res_self.content[0].text
+        payload_self = json.loads(res_self.content[0].text)
+        assert payload_self["model"] == "google/gemini-2.5-flash"
+        assert payload_self["switched"] == ["coordinator"]
+    finally:
+        await session.shutdown()

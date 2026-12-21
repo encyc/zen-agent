@@ -1,10 +1,14 @@
 /** Provider Router settings helpers for the ModelSettings card.
  *
- * Pure functions over the global-layer provider catalog (packaged + global
- * custom providers; `source_layer === 'project'` is excluded because
- * `[router]` is stored globally in ~/.zenagent/config.toml). */
+ * Pure functions over the global-layer provider catalog: packaged providers,
+ * global custom providers and built-ins a project merely overrides (an
+ * override changes connection settings, not the model's identity). Only a
+ * *project-defined custom* provider is excluded — it exists nowhere in the
+ * global catalog that ~/.zenagent/config.toml resolves against. Keyless
+ * built-ins arrive through `availableBuiltins` presets instead of `configured`
+ * and must read as `missing-key`, never as stale. */
 
-import type { ProviderItem } from '../../rpc/types.ts'
+import type { ProviderItem, ProviderPreset } from '../../rpc/types.ts'
 
 export interface RouterConfig {
   enabled: boolean
@@ -23,11 +27,23 @@ export interface TierOption {
   hasKey: boolean
 }
 
-/** Flatten the *global* catalog into selectable `provider/model-id` options. */
-export function filterGlobalTierModels(providers: readonly ProviderItem[]): TierOption[] {
+/** A provider whose definition exists only in the project's config.toml. */
+function isProjectOnlyProvider(provider: ProviderItem): boolean {
+  return provider.source_layer === 'project' && provider.kind === 'custom'
+}
+
+/** Flatten the *global* catalog into selectable `provider/model-id` options.
+ *
+ * `presets` are the unconfigured built-ins (`availableBuiltins`): they still
+ * exist in the catalog, they merely lack a key, so they join as `hasKey:
+ * false` options rather than disappearing (which would read as stale). */
+export function filterGlobalTierModels(
+  providers: readonly ProviderItem[],
+  presets: readonly ProviderPreset[] = [],
+): TierOption[] {
   const out: TierOption[] = []
   for (const provider of providers) {
-    if (provider.source_layer === 'project') continue
+    if (isProjectOnlyProvider(provider)) continue
     const hasKey = provider.configured || provider.api_key_env === ''
     for (const model of provider.models) {
       out.push({
@@ -35,6 +51,16 @@ export function filterGlobalTierModels(providers: readonly ProviderItem[]): Tier
         providerName: provider.name,
         modelId: model.id,
         hasKey,
+      })
+    }
+  }
+  for (const preset of presets) {
+    for (const model of preset.models) {
+      out.push({
+        ref: `${preset.id}/${model.id}`,
+        providerName: preset.name,
+        modelId: model.id,
+        hasKey: false,
       })
     }
   }
@@ -48,8 +74,11 @@ export type TierWarning = '' | 'missing-key' | 'stale'
 export function routerTierWarnings(
   config: RouterConfig,
   providers: readonly ProviderItem[],
+  presets: readonly ProviderPreset[] = [],
 ): Record<RouterTier, TierWarning> {
-  const options = new Map(filterGlobalTierModels(providers).map((o) => [o.ref, o]))
+  const options = new Map(
+    filterGlobalTierModels(providers, presets).map((o) => [o.ref, o]),
+  )
   const out: Record<RouterTier, TierWarning> = { fast: '', balanced: '', strong: '' }
   for (const tier of ROUTER_TIERS) {
     const ref = config[tier].trim()
