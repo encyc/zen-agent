@@ -3,6 +3,22 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.22.1 — 2026-12-21
+
+**Provider Router：按任务难度把委派工作（subagent / Swarm 成员）路由到三档模型，主 Agent 永远留在会话所选模型上。**
+
+### Added
+- `zenagent/providers/router.py`：`ProviderRouter`（`fast` / `balanced` / `strong` → `provider/model-id`，带优雅回退与 `strict` 模式）、`RouterConfig`、`RouteDecision`。
+- `~/.zenagent/config.toml` 新增全局唯一（global-only）的 `[router]` 表；`upsert_router_config` 外科式 TOML 写入（保留注释与无关表）。
+- `subagent` 与 `swarm`（`action="add"` / `"model"`）新增 `tier` 参数；`model="fast"` 这类误填会归一化为 `tier`。
+- Swarm `MemberRecord.tier` / `route_fallback` 与 wire 类型同步；`active="model"` 切档为严格模式，不可用时返回 tool error 且不重启 worker。
+- 动态提示词：Router 开启时注入 `system.subagent_router` 块，Coordinator / Worker 模板通过 `model_choice_guidance` / `helper_tier_note` 槽位给出分档指引；开关后空闲时重组系统提示。
+- RPC `providers op=router_get|router_save`、进程内 Bot 槽位热重载、TUI `/router [on|off]` 命令。
+- Desktop 设置页新增「模型路由」卡片（启用开关 + 三档全局模型下拉 + 缺 Key/失效提示）、Swarm 成员 tier 徽标。
+
+### Fixed
+- Provider Router 首版边界修复：`swarm(action="model", model="strong")` 走严格模式；Desktop 缺 Key 内置 Provider 误报 `stale`、项目级覆写内置 Provider 被误过滤；保存失败时 UI 回滚；组/自身切档返回实际解析模型；TUI `/router` 状态补上缺 Key/未在目录提示。
+
 ## v0.22.0 — 2026-12-21
 
 **三层 Harness 补齐：Bot（`zen bot`，把同一个 agent 接到飞书/钉钉/桌面）与 Coding Swarm（`/swarm`，多 worker 各居 worktree 协作），外加架构评估后的六批 P1 加固。**
