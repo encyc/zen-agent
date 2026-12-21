@@ -44,6 +44,34 @@
 | 参数解析、headless、子命令 | `zenagent/cli/main.py` |
 | REPL 主循环 | `zenagent/cli/repl.py` |
 | 斜杠命令注册表（61 条） | `zenagent/app/commands/registry.py` |
+| Bot CLI（init/up/status/logs/approve/triggers/test） | `zenagent/cli/bot_cmd.py` |
+
+## Bot（`bot/`）
+
+| 想改什么 | 文件 |
+|---|---|
+| bot.yaml 的字段与校验 | `zenagent/bot/spec.py`（`BotSpec`、`load_bot_spec`） |
+| 网关、会话槽与路由 | `zenagent/bot/gateway.py`、`zenagent/bot/router.py` |
+| 渠道适配器（飞书 / 钉钉 / mock） | `zenagent/bot/channels/` |
+| 信封、卡片与流式节流 | `zenagent/bot/protocol.py`、`zenagent/bot/streaming.py` |
+| 审批票据与控制面 | `zenagent/bot/approvals.py`、`zenagent/bot/store.py` |
+| 触发器调度 | `zenagent/bot/triggers.py` |
+| 委派护栏与配额 | `zenagent/bot/delegation.py`、`zenagent/bot/quota.py` |
+| 凭据引用（env/file/secret） | `zenagent/bot/secrets.py` |
+| 桌面端进程内托管 | `zenagent/cli/rpc/bot_host.py`、`zenagent/cli/rpc/bot_bridge.py` |
+
+## Coding Swarm（`swarm/`）
+
+| 想改什么 | 文件 |
+|---|---|
+| 消息板读写与序号 | `zenagent/swarm/board.py` |
+| 成员/编队状态落盘 | `zenagent/swarm/store.py` |
+| 运行时（成员起停、唤醒、模型继承） | `zenagent/swarm/runtime.py` |
+| 四个工具（`swarm`/`post_message`/`read_board`/`swarm_wait`） | `zenagent/swarm/tools.py` |
+| 工作区隔离（inherit/share/branch） | `zenagent/swarm/workspace.py` |
+| 协调协议提示词 | `zenagent/swarm/prompts.py`、`zenagent/prompts/blocks/swarm_*.md` |
+| app 接线（`/swarm` 命令、工具挂卸） | `zenagent/app/swarm_wiring.py`、`zenagent/app/commands/swarm.py` |
+| RPC 面（`swarm_*` 请求） | `zenagent/cli/rpc/ops_swarm.py` |
 
 ## 应用层（`app/`）
 

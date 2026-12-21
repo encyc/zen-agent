@@ -136,6 +136,31 @@ RPC 的事件与状态数据最全：`event` 带 `message`/`new_messages`/工具
 TUI 的侧栏（todo/subagent/jobs/context）、job 日志浮层、子代理转录查看器是 TUI 独有的呈现，
 见 [TUI](guide/tui.md)。REPL 额外保留 legacy 主题名（如 `/theme solarized`）。
 
+## 6.6 Bot（`zenagent/bot/`）
+
+| 功能 | 源码 | 测试 | 文档 |
+|---|---|---|---|
+| 声明式配置（`bot.yaml`、校验、模板、热重载） | `zenagent/bot/spec.py`、`zenagent/cli/bot_cmd.py` | `tests/bot/test_spec.py`、`test_spec_extensions.py`、`test_cli_and_e2e.py` | [Bot](guide/bot.md) |
+| 网关与会话槽（`BotSlot`、路由、五段式会话键） | `zenagent/bot/gateway.py`、`zenagent/bot/router.py` | `tests/bot/test_gateway.py`、`test_router.py` | 同上 |
+| 渠道适配器（飞书 / 钉钉 / mock）与信封 | `zenagent/bot/channels/`、`zenagent/bot/protocol.py` | `tests/bot/test_channels_{feishu,dingtalk,web_mock}.py`、`test_protocol.py` | 同上 |
+| 流式与卡片投影 | `zenagent/bot/streaming.py` | `tests/bot/test_streaming.py` | 同上 |
+| 票据化审批与控制面（Unix socket） | `zenagent/bot/approvals.py`、`zenagent/bot/store.py` | `tests/bot/test_approvals.py`、`test_store.py` | 同上 |
+| 触发器（cron 调度、复合作用域、幂等 key） | `zenagent/bot/triggers.py` | `tests/bot/test_triggers.py` | 同上 |
+| 委派与配额（护栏、令牌账本、密钥引用） | `zenagent/bot/delegation.py`、`zenagent/bot/quota.py`、`zenagent/bot/secrets.py` | `tests/bot/test_delegation.py`、`test_quota_and_kms.py`、`test_secrets.py` | 同上 |
+| 桌面端托管（`InProcessBotHost`、房间、`bot` 请求族） | `zenagent/cli/rpc/bot_host.py`、`zenagent/cli/rpc/bot_bridge.py` | `tests/bot/test_inprocess_bot_host.py`、`test_rpc_bot_bridge.py`、`test_desktop_room.py` | 同上 |
+
+## 6.7 Coding Swarm（`zenagent/swarm/`）
+
+| 功能 | 源码 | 测试 | 文档 |
+|---|---|---|---|
+| 消息板与成员状态机 | `zenagent/swarm/board.py`、`zenagent/swarm/store.py`、`zenagent/swarm/types.py` | `tests/swarm/test_board_and_store.py` | [命令](guide/commands.md) |
+| 运行时（成员起停、唤醒、模型继承、resume） | `zenagent/swarm/runtime.py` | `tests/swarm/test_runtime_and_tools.py` | 同上 |
+| 四个工具（`swarm`/`post_message`/`read_board`/`swarm_wait`） | `zenagent/swarm/tools.py` | 同上 | 同上 |
+| 工作区隔离（inherit / share / branch、脏检查） | `zenagent/swarm/workspace.py` | `tests/swarm/test_swarm_workspace.py` | 同上 |
+| 协调协议提示词（coordinator / worker blocks） | `zenagent/swarm/prompts.py`、`zenagent/prompts/blocks/swarm_*.md` | `tests/golden/prompts/` | [三层 Harness](internals/three-layer-harness.md) |
+| app 接线（`/swarm`、工具挂卸、审批归属） | `zenagent/app/swarm_wiring.py`、`zenagent/app/commands/swarm.py` | `tests/swarm/test_app_integration.py` | 同上 |
+| RPC 面（`swarm_*` 请求族与推送） | `zenagent/cli/rpc/ops_swarm.py` | `tests/swarm/test_rpc_swarm.py` | [RPC 与 SDK](guide/rpc-sdk.md) |
+
 ## 7. MCP
 
 | 功能 | 源码 | 测试 | 文档 |

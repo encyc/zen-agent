@@ -47,13 +47,16 @@ ACP(Zed)   ── zen acp (ACP v1 stdio) ──► AcpAgent ──► AcpSession
 | Subagent 实时进展与转录 | ● | ● | ● | — | ● | TUI/GUI/REPL/ACP 均订阅 `runtime.subagent_observer`；REPL `/jobs logs <id>` |
 | MCP 接入与协商 | ● | ● | ● | ● | ● | ACP 支持 `session/new` & `session/load` 的 `mcpServers`（`stdio` + Streamable `http`，受 `--no-mcp` 约束） |
 | Automations 调度与运行 | ● | ◐ | ◐ | ● | — | `zenagent/app/automation/run.py` 强制遵守 `read_only` 门控与退出清理 |
+| Bot 网关与控制面（`zen bot`） | ● 桌面托管 | — | — | — | — | 桌面端由 `InProcessBotHost` 挂在 RpcHost 里；终端用 `zen bot up/status/logs/approve`（`zenagent/cli/bot_cmd.py`） |
+| Coding Swarm（`/swarm` 编队） | ● 右栏标签 | ● | ● | — | — | `zenagent/app/swarm_wiring.py::AppSwarmBridge`；RPC `swarm_*`；未激活时零工具零提示词 |
 | Headless 管道与结构化错误 | — | — | — | ● | — | `zen -p -` 从 stdin 读 prompt；`--json` 启动前错误输出结构化 JSON |
 | 内置 Terminal / 多项目驻留 / 文件树 | ● | — | — | — | — | 桌面端专属能力（by design） |
 
-## RPC Op 清单（协议 v4）
+## RPC Op 清单（协议 v5）
 
-- **Slot 级（`RpcServer`）**：`hello` · `prompt` · `cancel` · `status` · `shutdown` · `steer` · `follow_up` · `tools` · `models` · `commands`（含可选 `args`）· `transcript` · `subagent_transcript` · `model` · `mode` · `usage` · `approval` · `ask` · `session` · `command` · `fs_list` · `fs_read` · `fs_exists` · `fs_index` · `memory` · `git_worktrees` · `git_changes` · `git_diff` · `git_log` · `git_show` · `git_stage` · `git_unstage` · `git_discard` · `git_commit` · `secrets` · `skills` · `prefs` / `set_pref` · `limits` · `plugins` · `mcp` · `metrics` · `rewind` · `restore` · `project`
-- **Host 级（`RpcHost`）**：`project` · `terminal` · `runs` · `automations`
+- **Slot 级（`RpcServer`）**：`hello` · `prompt` · `cancel` · `status` · `shutdown` · `steer` · `follow_up` · `tools` · `models` · `commands`（含可选 `args`）· `transcript` · `subagent_transcript` · `model` · `mode` · `usage` · `approval` · `ask` · `session` · `command` · `fs_list` · `fs_read` · `fs_exists` · `fs_index` · `memory` · `git_worktrees` · `git_changes` · `git_diff` · `git_log` · `git_show` · `git_stage` · `git_unstage` · `git_discard` · `git_commit` · `secrets` · `skills` · `prefs` / `set_pref` · `limits` · `plugins` · `mcp` · `metrics` · `rewind` · `restore` · `project` · `providers` · `job_output` · `memory_set` / `memory_state` · `usage_stats` · `browser_watch` / `browser_unwatch` / `browser_takeover` / `browser_text` / `browser_key` / `browser_input` / `browser_dialog`
+- **Host 级（`RpcHost`）**：`project` · `terminal` · `runs` · `automations` · `bot` · `ext`
+- **Swarm 族**：`swarm_snapshot` · `swarm_post` · `swarm_member_transcript` · `swarm_action`（推 `swarm_*` 事件）
 
 契约由 `desktop/src/rpc/types.ts::REQUEST_KINDS`、`scripts/gen_rpc_ts.py --check` 与 `tests/test_rpc_contract.py` / `tests/test_rpc_protocol.py` 联合锁定。
 

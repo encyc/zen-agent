@@ -32,6 +32,8 @@ features:
     details: 每次请求的 cost、usage 与预算开关都在 [limits] 里；历史会话是 agent 可以调用的工具。
   - title: 自动化是一行配置
     details: 一个保存的 prompt 加上 daily HH:MM 或 every N<m|h>，每个项目按计划跑一轮。
+  - title: 离开终端也能用
+    details: 一个 bot.yaml 把同一个 agent 接到飞书或钉钉，无人值守默认只读、要确认的开成票据；/swarm 让多个 worker 各居 worktree 同时干活。
 ---
 
 ## 从这里开始
@@ -54,6 +56,8 @@ features:
 - [ACP 与编辑器](/guide/acp)：Zed 等 ACP 客户端直接拉起 `zen acp`
 - [工具与权限](/guide/tools-permissions) · [MCP](/guide/mcp)
 - [扩展](/guide/extensions) · [插件与连接器](/guide/plugins)
+- [Bot](/guide/bot)：一个 `bot.yaml` 把 agent 接到飞书 / 钉钉 / mock 渠道
+- [自动化任务](/guide/automations)：按时间表跑一轮，定义与 CLI/桌面共用
 
 ### 项目现状
 

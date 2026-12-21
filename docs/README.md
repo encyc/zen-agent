@@ -32,7 +32,7 @@ docs/ 里只有三类东西：**给人读的产品文档**、**给未来的过�
 - [CLI](guide/cli.md) · [斜杠命令](guide/commands.md) · [项目与全局作用域](guide/projects.md) · [配置与目录](guide/config.md) · [工具与权限](guide/tools-permissions.md)
 - [MCP](guide/mcp.md) · [插件与连接器](guide/plugins.md) · [Skills 与模板](guide/skills-templates.md) · [扩展](guide/extensions.md)
 - [会话/导出/用量](guide/sessions.md) · [RPC 与 Python SDK](guide/rpc-sdk.md) · [构建下游产品](guide/downstream-apps.md) · [自动化任务](guide/automations.md)
-- [TUI](guide/tui.md) · [界面语言（i18n）](guide/i18n.md)
+- [Bot](guide/bot.md) · [TUI](guide/tui.md) · [界面语言（i18n）](guide/i18n.md)
 
 ### 3. 内核导读（internals/）
 
