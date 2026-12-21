@@ -489,6 +489,9 @@ async def test_tools_schema_and_execution(tmp_path: Path) -> None:
         # Validate prompts helpers produce non-empty protocol text.
         coord_prompt = build_coordinator_prompt(session)
         assert "swarm_wait" in coord_prompt and "post_message" in coord_prompt
+        assert "Do Not Do the Work" in coord_prompt
+        assert "wakeup doorbell" in coord_prompt
+        assert "#seq" in coord_prompt
 
         def noop_update(_res: Any) -> None:
             return None
@@ -521,6 +524,8 @@ async def test_tools_schema_and_execution(tmp_path: Path) -> None:
             session.status_records()[0], "Review auth diff"
         )
         assert "reviewer" in worker_prompt and "Review auth diff" in worker_prompt
+        assert "[done]" in worker_prompt
+        assert "wakeup doorbell" in worker_prompt
 
         # 4. post_message
         res_post = await tools["post_message"].execute(
