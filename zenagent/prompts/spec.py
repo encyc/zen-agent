@@ -24,7 +24,7 @@ __all__ = [
 
 #: Bumped whenever block content changes; recorded in eval reports and the
 #: prompt CHANGELOG.
-PROMPT_VERSION = "2026-12-21.1"
+PROMPT_VERSION = "2026-12-21.2"
 
 CacheClass = Literal["stable", "session", "volatile"]
 
@@ -94,6 +94,14 @@ BLOCKS: dict[str, BlockSpec] = {
         version=PROMPT_VERSION,
         cache_class="stable",
         budget_chars=100,
+        optional=True,
+    ),
+    "system.subagent_router": BlockSpec(
+        id="system.subagent_router",
+        path="system/subagent_router.md",
+        version=PROMPT_VERSION,
+        cache_class="session",
+        budget_chars=700,
         optional=True,
     ),
     "plan_mode": BlockSpec(
@@ -167,7 +175,7 @@ BLOCKS: dict[str, BlockSpec] = {
         version=PROMPT_VERSION,
         cache_class="session",
         budget_chars=3000,
-        required_vars=("title_line", "roster_block"),
+        required_vars=("title_line", "roster_block", "model_choice_guidance"),
         optional=True,
     ),
     "swarm_worker": BlockSpec(
@@ -176,7 +184,14 @@ BLOCKS: dict[str, BlockSpec] = {
         version=PROMPT_VERSION,
         cache_class="session",
         budget_chars=1400,
-        required_vars=("member_name", "owner", "depth", "workspace_detail", "brief"),
+        required_vars=(
+            "member_name",
+            "owner",
+            "depth",
+            "workspace_detail",
+            "brief",
+            "helper_tier_note",
+        ),
         optional=True,
     ),
     "compact.result": BlockSpec(
@@ -238,6 +253,7 @@ SYSTEM_BLOCK_ORDER: tuple[str, ...] = (
     "system.tool_policy",
     "system.tool_policy_todo",
     "system.tool_policy_parallel",
+    "system.subagent_router",
     "system.closing",
 )
 

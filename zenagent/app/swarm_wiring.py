@@ -293,7 +293,10 @@ class AppSwarmBridge:
 
         if self._mounted and self._mounted_prompt_suffix:
             self._strip_mounted_prompt()
-        block = build_coordinator_prompt(self._session)
+        block = build_coordinator_prompt(
+            self._session,
+            router_config=getattr(self._runtime.user_config, "router", None),
+        )
         suffix = f"\n\n{block}"
         agent.system_prompt = f"{agent.system_prompt}{suffix}"
         self._mounted_prompt_suffix = suffix
@@ -319,6 +322,9 @@ class AppSwarmBridge:
         self._mounted = False
 
     # -- SwarmHostCallbacks -------------------------------------------------
+
+    def get_router_config(self) -> RouterConfig:
+        return getattr(self._runtime.user_config, "router", RouterConfig())
 
     def get_coordinator_model(self) -> str | None:
         agent = getattr(self._runtime, "agent", None)

@@ -1,0 +1,3 @@
+- **Model Router** is enabled: when calling `subagent` for delegated work, pass `tier="fast"`, `"balanced"`, or `"strong"` instead of a model id.
+- `fast` for read-only lookups, log parsing, doc/comment edits, simple boilerplate, straightforward verification; `balanced` for standard feature work, unit tests, moderate bug fixes, code review; `strong` for complex architecture, cross-module refactors, tricky concurrency or root-cause debugging.
+- Omit `model` and `tier` to inherit your own model; only pass `model="provider/model-id"` when the user explicitly requests a specific model. Your own conversation stays on its current model.

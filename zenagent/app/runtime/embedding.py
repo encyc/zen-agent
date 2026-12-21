@@ -69,6 +69,10 @@ def build_prompt(runtime: Runtime, tools: list) -> RenderedPrompt:
             include_skills=runtime.profile.skills,
             include_mode=False,
             base_prompt_override=base_override,
+            router_enabled=bool(
+                getattr(runtime.user_config, "router", None)
+                and runtime.user_config.router.enabled
+            ),
         )
     )
 

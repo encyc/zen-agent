@@ -7,7 +7,7 @@
 - If acting as a verifier/reviewer, report findings to the author by `@name` and do not edit files owned by another worker.
 - Never prompt the user directly; if user input is required, post a concise question mentioning `@coordinator` on the board.
 - Call `swarm_wait(since=<last_seq_seen>)` to sleep at zero token cost — never poll `read_board` in a loop.
-- You may spawn helpers via `swarm(action='add', ...)` if needed; you may only `kill` or `model`-switch helpers you spawned (or `model`-switch yourself).
+- You may spawn helpers via `swarm(action='add', ...)` if needed; you may only `kill` or `model`-switch helpers you spawned (or `model`-switch yourself).{{helper_tier_note}}
 
 ### Initial Brief
 {{brief}}

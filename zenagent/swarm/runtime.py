@@ -344,6 +344,10 @@ class SwarmSession:
             raise ValueError(f"Cannot fork from unknown member: {fork!r}")
         return sanitize_resumed_messages(raw)
 
+    def _router_config(self) -> Any:
+        getter = getattr(self._callbacks, "get_router_config", None)
+        return getter() if callable(getter) else None
+
     async def add_members(
         self,
         caller: str,
@@ -503,7 +507,9 @@ class SwarmSession:
     ) -> None:
         record = self._state.members[member_name]
         tools = build_swarm_tools(self, caller=member_name)
-        system_prompt = build_worker_prompt(record, initial_brief)
+        system_prompt = build_worker_prompt(
+            record, initial_brief, router_config=self._router_config()
+        )
         history = _clean_resumed_history(
             self._store.load_member_messages(member_name)
         )
@@ -578,7 +584,11 @@ class SwarmSession:
                     agent = await _maybe_await(
                         self._callbacks.create_worker_agent(
                             record,
-                            system_prompt=build_worker_prompt(record, initial_brief),
+                            system_prompt=build_worker_prompt(
+                                record,
+                                initial_brief,
+                                router_config=self._router_config(),
+                            ),
                             tools=tools,
                             messages=reloaded_history,
                         )
