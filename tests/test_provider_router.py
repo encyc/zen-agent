@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import logging
+import tomllib
 from collections.abc import Callable
 
 import pytest
 
+import zenagent.config as config_module
+from zenagent.config import UserConfig, load_user_config
+from zenagent.config_errors import UnknownConfigField
 from zenagent.providers.catalog import Model, ProviderConfig
 from zenagent.providers.compat import CompatFlags
+from zenagent.providers.config_store import upsert_router_config
 from zenagent.providers.router import (
     VALID_TIERS,
     ProviderRouter,
@@ -393,3 +399,183 @@ def test_explicit_model_failures_raise_value_error(
             explicit_model="google/gemini-2.5-flash",
             resolve_key=keyless,
         )
+
+
+# ---------------------------------------------------------------------------
+# [router] config loading and surgical TOML persistence
+# ---------------------------------------------------------------------------
+
+
+def _write_router_config(tmp_path, text: str):
+    path = tmp_path / "config.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_load_user_config_parses_router_section(tmp_path) -> None:
+    path = _write_router_config(
+        tmp_path,
+        'default_model = "deepseek/deepseek-flash"\n\n'
+        "[router]\n"
+        "enabled = true\n"
+        'fast = "google/gemini-2.5-flash"\n'
+        'balanced = "anthropic/claude-sonnet-4-5"\n'
+        'strong = "anthropic/claude-opus-4-6"\n',
+    )
+    config = load_user_config(path)
+    assert config.router == RouterConfig(
+        enabled=True,
+        fast="google/gemini-2.5-flash",
+        balanced="anthropic/claude-sonnet-4-5",
+        strong="anthropic/claude-opus-4-6",
+    )
+
+    # A file without [router] (or a partial table) falls back to defaults.
+    empty = load_user_config(_write_router_config(tmp_path, ""))
+    assert empty.router == RouterConfig() == UserConfig().router
+    partial = _write_router_config(tmp_path, "[router]\nfast = 'google/x'\n")
+    assert load_user_config(partial).router == RouterConfig(fast="google/x")
+
+    # Type errors are hard config errors, not silent coercion.
+    for snippet, match in (
+        ('[router]\nenabled = "yes"\n', "enabled"),
+        ("[router]\nenabled = 1\n", "enabled"),
+        ("[router]\nfast = 7\n", "fast"),
+        ("[router]\nbalanced = ['a/b']\n", "balanced"),
+        ("[router]\nstrong = true\n", "strong"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            load_user_config(_write_router_config(tmp_path, snippet))
+
+
+def test_load_user_config_rejects_unknown_router_key(tmp_path) -> None:
+    path = _write_router_config(tmp_path, "[router]\nfast = 'google/x'\ntier = 'y'\n")
+    with pytest.raises(UnknownConfigField, match=r"\[router\].*tier"):
+        load_user_config(path)
+
+
+def test_load_user_config_warns_on_bare_tier_model_id(tmp_path, caplog) -> None:
+    path = _write_router_config(
+        tmp_path,
+        "[router]\n"
+        "enabled = true\n"
+        'fast = "gemini-2.5-flash"\n'
+        'balanced = "anthropic/claude-sonnet-4-5"\n'
+        'strong = "   "\n',
+    )
+    with caplog.at_level(logging.WARNING, logger="zenagent.config"):
+        config = load_user_config(path)
+
+    # Malformed (non-empty, no "/") and blank values are treated as unconfigured.
+    assert config.router == RouterConfig(
+        enabled=True, fast="", balanced="anthropic/claude-sonnet-4-5", strong=""
+    )
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno == logging.WARNING and record.name == "zenagent.config"
+    ]
+    assert any("router.fast" in message for message in warnings)
+    assert any("provider/model-id" in message for message in warnings)
+
+
+def test_project_config_rejects_router_section(tmp_path, monkeypatch) -> None:
+    global_cfg = tmp_path / "home" / "config.toml"
+    global_cfg.parent.mkdir(parents=True)
+    global_cfg.write_text(
+        "[router]\nenabled = true\nfast = 'google/gemini-2.5-flash'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(config_module, "config_path", lambda: global_cfg)
+
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    project_cfg = repo / ".zenagent" / "config.toml"
+    project_cfg.parent.mkdir(parents=True)
+    project_cfg.write_text(
+        "[router]\nenabled = true\nstrong = 'anthropic/claude-opus-4-6'\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match=r"\[router\].*global-only"):
+        load_user_config(cwd=repo)
+    with pytest.raises(ValueError, match=r"\[router\].*global-only"):
+        config_module._load_config_file(project_cfg, project_layer=True)
+
+    # The global layer still loads, and the merge keeps router from the base
+    # (global) layer only — a forged project object cannot override it.
+    base = config_module._load_config_file(global_cfg)
+    assert base.router == RouterConfig(enabled=True, fast="google/gemini-2.5-flash")
+    forged = UserConfig(router=RouterConfig(enabled=True, strong="anthropic/claude-opus-4-6"))
+    assert config_module._merge_user_configs(base, forged).router == base.router
+
+
+def test_upsert_router_config_preserves_comments_and_other_tables(tmp_path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text(
+        "# header comment stays\n"
+        'default_model = "deepseek/deepseek-v4-pro"\n'
+        "\n"
+        "# subagent block comment\n"
+        "[subagent]\n"
+        "retries = 1\n"
+        "\n"
+        "[providers.deepseek]\n"
+        'base_url = "https://ds.proxy.com"\n'
+        "\n"
+        "[limits]\n"
+        "max_turns = 20\n",
+        encoding="utf-8",
+    )
+    upsert_router_config(
+        path,
+        RouterConfig(
+            enabled=True,
+            fast="google/gemini-2.5-flash",
+            balanced="anthropic/claude-sonnet-4-5",
+            strong="",
+        ),
+    )
+    text = path.read_text(encoding="utf-8")
+    assert "# header comment stays" in text
+    assert "# subagent block comment" in text
+    parsed = tomllib.loads(text)
+    assert parsed["default_model"] == "deepseek/deepseek-v4-pro"
+    assert parsed["subagent"] == {"retries": 1}
+    assert parsed["providers"]["deepseek"] == {"base_url": "https://ds.proxy.com"}
+    assert parsed["limits"] == {"max_turns": 20}
+    assert parsed["router"] == {
+        "enabled": True,
+        "fast": "google/gemini-2.5-flash",
+        "balanced": "anthropic/claude-sonnet-4-5",
+        "strong": "",
+    }
+    assert text.count("[router]") == 1
+
+    # Re-upserting replaces the table instead of duplicating it, writing all
+    # four keys (empty tiers as "").
+    upsert_router_config(path, RouterConfig(enabled=False))
+    text = path.read_text(encoding="utf-8")
+    assert text.count("[router]") == 1
+    assert "# header comment stays" in text
+    parsed = tomllib.loads(text)
+    assert parsed["router"] == {
+        "enabled": False,
+        "fast": "",
+        "balanced": "",
+        "strong": "",
+    }
+    assert parsed["subagent"] == {"retries": 1}
+    assert parsed["limits"] == {"max_turns": 20}
+
+    # A missing file is created with just the [router] table.
+    fresh = tmp_path / "nested" / "fresh.toml"
+    upsert_router_config(
+        fresh, RouterConfig(enabled=True, strong="anthropic/claude-opus-4-6")
+    )
+    assert tomllib.loads(fresh.read_text(encoding="utf-8"))["router"] == {
+        "enabled": True,
+        "fast": "",
+        "balanced": "",
+        "strong": "anthropic/claude-opus-4-6",
+    }
