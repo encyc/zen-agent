@@ -52,13 +52,15 @@ def build_prompt(runtime: Runtime, tools: list) -> RenderedPrompt:
                 is_subagent=False,
             )
         )
+    from zenagent.app.runtime.skills_recompose import ssh_hosts_entries
+
     return compose_system(
         PromptContext(
             cwd=runtime.cwd,
             tool_names=tuple(tool.name for tool in tools),
             context_text=context_text,
             skill_entries=runtime._skill_entries,
-            ssh_hosts_entries=getattr(runtime, "_ssh_hosts_entries", ""),
+            ssh_hosts_entries=ssh_hosts_entries(runtime),
             memory_index=memory_index,
             extension_fragments=tuple(
                 fragment

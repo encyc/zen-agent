@@ -599,6 +599,38 @@ export interface RestoreRunRow {
   paths: Array<string>
 }
 
+/** One managed SSH host row. */
+export interface SshHostRow {
+  id: string
+  kind: 'ssh'
+  label: string
+  source: 'ssh_config' | 'manual'
+  ssh_alias: string | null
+  hostname: string | null
+  user: string | null
+  port: number | null
+  identity_file: string | null
+  proxy_jump: string | null
+  description: string
+  default_cwd: string | null
+  enabled: boolean
+  permission: 'ask' | 'auto'
+  strict_host_key: 'accept-new' | 'yes'
+  connect_timeout_s: number
+  config_missing: boolean
+}
+
+/** One host candidate scanned from ~/.ssh/config. */
+export interface SshScanCandidate {
+  alias: string
+  hostname: string | null
+  user: string | null
+  port: number | null
+  identity_file: string | null
+  proxy_jump: string | null
+  already_imported: boolean
+}
+
 
 // ---- op requests ---------------------------------------------------------
 
@@ -1665,6 +1697,124 @@ export type McpRequest =
   | McpRemoveRequest
   | McpTestRequest
   | McpBuiltinRequest
+
+
+// ---- ssh (sub-op family) ---------------------------------------------
+
+
+export interface SshListRequest {
+  op: string
+}
+
+export interface SshListResult {
+  type: 'result'
+  id: string
+  ok: true
+  hosts: Array<SshHostRow>
+  ssh_config_path: string
+  ssh_available: boolean
+  problem: string | null
+}
+
+export interface SshScanRequest {
+  op: string
+}
+
+export interface SshScanResult {
+  type: 'result'
+  id: string
+  ok: true
+  candidates: Array<SshScanCandidate>
+  ssh_config_path: string
+}
+
+export interface SshImportRequest {
+  op: string
+  aliases?: Array<string>
+  enable?: boolean
+}
+
+export interface SshImportResult {
+  type: 'result'
+  id: string
+  ok: true
+  added: Array<string>
+  skipped: Array<string>
+  hosts: Array<SshHostRow>
+  ssh_config_path: string
+  ssh_available: boolean
+  problem: string | null
+}
+
+export interface SshSaveRequest {
+  op: string
+  host: Record<string, unknown>
+}
+
+export interface SshSaveResult {
+  type: 'result'
+  id: string
+  ok: true
+  hosts: Array<SshHostRow>
+  ssh_config_path: string
+  ssh_available: boolean
+  problem: string | null
+}
+
+export interface SshToggleRequest {
+  op: string
+  id: string
+  enabled: boolean
+}
+
+export interface SshToggleResult {
+  type: 'result'
+  id: string
+  ok: true
+  hosts: Array<SshHostRow>
+  ssh_config_path: string
+  ssh_available: boolean
+  problem: string | null
+}
+
+export interface SshRemoveRequest {
+  op: string
+  id: string
+}
+
+export interface SshRemoveResult {
+  type: 'result'
+  id: string
+  ok: true
+  hosts: Array<SshHostRow>
+  ssh_config_path: string
+  ssh_available: boolean
+  problem: string | null
+}
+
+export interface SshTestRequest {
+  op: string
+  id: string
+}
+
+export interface SshTestResult {
+  type: 'result'
+  id: string
+  ok: true
+  connected: boolean
+  latency_ms: number
+  message: string
+  error_kind: string | null
+}
+
+export type SshRequest =
+  | SshListRequest
+  | SshScanRequest
+  | SshImportRequest
+  | SshSaveRequest
+  | SshToggleRequest
+  | SshRemoveRequest
+  | SshTestRequest
 
 
 // ---- project (sub-op family) ---------------------------------------------

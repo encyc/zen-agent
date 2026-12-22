@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from zenagent.app.runtime.core import Runtime, RuntimeOptions
+from zenagent.app.runtime.skills_recompose import refresh_ssh_hosts
 from zenagent.ssh.store import SshHost, set_ssh_host_enabled, upsert_ssh_host
 from zenagent.subagent.policy import assemble_child_spec
 from zenagent.tools.ssh import build_ssh_tools
@@ -26,15 +27,15 @@ async def test_runtime_mounts_ssh_tools_only_when_hosts_enabled(tmp_path, monkey
                 enabled=True,
             )
         )
-        assert rt.refresh_ssh_hosts() is True
+        assert refresh_ssh_hosts(rt) is True
         names2 = {t.name for t in rt.agent.tools}
         assert {"ssh_exec", "ssh_transfer"} <= names2
         assert "lingqiai" in rt.agent.system_prompt
         # Idempotent refresh returns False
-        assert rt.refresh_ssh_hosts() is False
+        assert refresh_ssh_hosts(rt) is False
 
         set_ssh_host_enabled("lingqiai", False)
-        assert rt.refresh_ssh_hosts() is True
+        assert refresh_ssh_hosts(rt) is True
         names3 = {t.name for t in rt.agent.tools}
         assert "ssh_exec" not in names3
     finally:

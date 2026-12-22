@@ -53,9 +53,16 @@ __all__ = [
     "refresh_skills",
     "refresh_ssh_hosts",
     "signature",
+    "ssh_hosts_entries",
 ]
 
 _ALL_SESSION_SKILLS: WeakKeyDictionary[Any, list[Any]] = WeakKeyDictionary()
+_SSH_HOSTS_ENTRIES: WeakKeyDictionary[Any, str] = WeakKeyDictionary()
+
+
+def ssh_hosts_entries(runtime: Any) -> str:
+    """Rendered SSH host prompt lines for ``runtime`` (empty when none enabled)."""
+    return _SSH_HOSTS_ENTRIES.get(runtime, "")
 
 
 def desktop_charts_enabled(runtime: Runtime) -> bool:
@@ -275,9 +282,9 @@ def recompose(runtime: Runtime) -> None:
                 max_output_bytes=runtime.limits.shell_max_output_bytes,
             )
         )
-        runtime._ssh_hosts_entries = format_ssh_hosts_entries(ssh_hosts)
+        _SSH_HOSTS_ENTRIES[runtime] = format_ssh_hosts_entries(ssh_hosts)
     else:
-        runtime._ssh_hosts_entries = ""
+        _SSH_HOSTS_ENTRIES[runtime] = ""
     tools.extend(runtime._extension_tools)
     # Desktop-only inline charts: the gate decides, the profile allow-list can
     # still veto (appended before the filter, like every other opt-in tool).
@@ -314,7 +321,7 @@ def refresh_ssh_hosts(runtime: Runtime) -> bool:
     """Reload enabled SSH hosts and recompose tools/prompt when changed."""
     ssh_hosts = enabled_ssh_hosts()
     new_entries = format_ssh_hosts_entries(ssh_hosts)
-    old_entries = getattr(runtime, "_ssh_hosts_entries", "")
+    old_entries = _SSH_HOSTS_ENTRIES.get(runtime, "")
     has_ssh_tools = any(
         tool.name in ("ssh_exec", "ssh_transfer")
         for tool in getattr(runtime, "_base_tools", ())

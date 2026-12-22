@@ -24,6 +24,7 @@ export type Tab =
   | 'skills'
   | 'limits'
   | 'mcp'
+  | 'ssh'
   | 'plugins'
   | 'projects'
   | 'about'
@@ -120,6 +121,14 @@ export const NAV_ITEMS: NavItem[] = [
     icon: <TerminalIcon size={14} />,
     group: 'resources',
     keywords: ['settings.mcpServers', 'settings.mcpAdd', 'settings.mcpLayer'],
+  },
+  {
+    id: 'ssh',
+    labelKey: 'settings.ssh',
+    hintKey: 'settings.sshHint',
+    icon: <TerminalIcon size={14} />,
+    group: 'resources',
+    keywords: ['settings.sshHosts', 'settings.sshImport', 'settings.sshAdd'],
   },
   {
     id: 'plugins',

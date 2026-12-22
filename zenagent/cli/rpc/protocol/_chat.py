@@ -290,6 +290,30 @@ class LimitsResetRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"key": Field(STRING, required=True)}
 
 
+class SshIdRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {"id": Field(STRING, required=True)}
+
+
+class SshToggleRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "id": Field(STRING, required=True),
+        "enabled": Field(BOOL, required=True),
+    }
+
+
+class SshImportRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "aliases": Field(list_of(STRING)),
+        "enable": Field(BOOL),
+    }
+
+
+class SshSaveRequest(WireRequest):
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "host": Field(record(ANY), required=True),
+    }
+
+
 class PluginsIdRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {"plugin": Field(STRING, required=True)}
 
@@ -755,6 +779,50 @@ OPS: dict[str, OpSpec] = {
     "builtin": Field(list_of(ref("BuiltinMcpRow"))),
     "problem": Field(STRING, nullable=True),
     "apply_pending": Field(BOOL),
+}),
+    }),
+    "ssh": OpSpec("ssh", NoFields, {}, subs={
+"list": OpSpec("ssh", NoFields, {
+    "hosts": Field(list_of(ref("SshHostRow"))),
+    "ssh_config_path": Field(STRING),
+    "ssh_available": Field(BOOL),
+    "problem": Field(STRING, nullable=True),
+}),
+"scan": OpSpec("ssh", NoFields, {
+    "candidates": Field(list_of(ref("SshScanCandidate"))),
+    "ssh_config_path": Field(STRING),
+}),
+"import": OpSpec("ssh", SshImportRequest, {
+    "added": Field(list_of(STRING)),
+    "skipped": Field(list_of(STRING)),
+    "hosts": Field(list_of(ref("SshHostRow"))),
+    "ssh_config_path": Field(STRING),
+    "ssh_available": Field(BOOL),
+    "problem": Field(STRING, nullable=True),
+}),
+"save": OpSpec("ssh", SshSaveRequest, {
+    "hosts": Field(list_of(ref("SshHostRow"))),
+    "ssh_config_path": Field(STRING),
+    "ssh_available": Field(BOOL),
+    "problem": Field(STRING, nullable=True),
+}),
+"toggle": OpSpec("ssh", SshToggleRequest, {
+    "hosts": Field(list_of(ref("SshHostRow"))),
+    "ssh_config_path": Field(STRING),
+    "ssh_available": Field(BOOL),
+    "problem": Field(STRING, nullable=True),
+}),
+"remove": OpSpec("ssh", SshIdRequest, {
+    "hosts": Field(list_of(ref("SshHostRow"))),
+    "ssh_config_path": Field(STRING),
+    "ssh_available": Field(BOOL),
+    "problem": Field(STRING, nullable=True),
+}),
+"test": OpSpec("ssh", SshIdRequest, {
+    "connected": Field(BOOL),
+    "latency_ms": Field(INT),
+    "message": Field(STRING),
+    "error_kind": Field(STRING, nullable=True),
 }),
     }),
     "project": OpSpec("project", NoFields, {}, subs={

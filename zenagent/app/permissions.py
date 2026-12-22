@@ -491,14 +491,9 @@ class PermissionGate:
         pattern, plan/read-only policy, then the new risk tiers, then allow.
         """
         read_only = tool_is_read_only(tool_name, tool, args)
-        if tool_name in ("bash", "ssh_exec") and not self.allow_dangerous:
-            # --yes means "don't ask me", not "run anything": catastrophic
-            # commands need the explicit --allow-dangerous escape hatch.
-            danger = dangerous_command_reason(str(args.get("command", "")))
-            if danger is not None:
-                return Verdict(
-                    "refuse", f"refused {danger}; this needs --allow-dangerous"
-                )
+        refusal = self._catastrophic_refusal(tool_name, args)
+        if refusal is not None:
+            return refusal
         denied_by = matches_any(self.deny, tool_name)
         if denied_by is not None:
             return Verdict(
@@ -621,6 +616,14 @@ class PermissionGate:
                         target=tool_target(tool_name, args),
                     )
         return Verdict("allow", "")
+
+    def _catastrophic_refusal(self, tool_name: str, args: dict) -> Verdict | None:
+        if tool_name not in ("bash", "ssh_exec") or self.allow_dangerous:
+            return None
+        danger = dangerous_command_reason(str(args.get("command", "")))
+        if danger is None:
+            return None
+        return Verdict("refuse", f"refused {danger}; this needs --allow-dangerous")
 
     def _ssh_host_is_auto(self, tool_name: str, args: dict) -> bool:
         if tool_name not in ("ssh_exec", "ssh_transfer"):

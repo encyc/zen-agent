@@ -210,7 +210,6 @@ class Runtime:
         #: Explicit tool list (embedding/test seam); ``None`` = compose.
         self._custom_tools: list | None = None
         self._skill_entries = ""
-        self._ssh_hosts_entries = ""
         #: Project memory library (<root>/.zenagent/memory/); set per-recompose.
         self.memory_store: MemoryStore | None = None
         #: Resolved by bootstrap from flag/pref/project config; read by
@@ -538,9 +537,6 @@ class Runtime:
 
     def refresh_skills(self) -> list[str]:
         return skills_recompose.refresh_skills(self)
-
-    def refresh_ssh_hosts(self) -> bool:
-        return skills_recompose.refresh_ssh_hosts(self)
 
     def limit_overrides(self) -> dict[str, str]:
         return limits_apply.overrides(self)

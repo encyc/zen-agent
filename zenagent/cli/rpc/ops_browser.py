@@ -173,6 +173,11 @@ async def dispatch_server_ext_op(
             server, request, request_id, host=_SERVER_HOSTS.get(server)
         )
         return True
+    if kind == "ssh":
+        from zenagent.cli.rpc.ops_ssh import dispatch_ssh_op
+
+        await dispatch_ssh_op(server, request, request_id)
+        return True
     if kind in ("metrics", "rewind", "restore"):
         return await dispatch_history_op(server, kind, request, request_id)
     return dispatch_browser_op(server, kind, request, request_id)

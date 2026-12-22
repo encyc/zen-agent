@@ -75,6 +75,9 @@ const LimitSettings = lazy(() =>
 const McpSettings = lazy(() =>
   import('./McpSettings').then((module) => ({ default: module.McpSettings })),
 )
+const SshSettings = lazy(() =>
+  import('./SshSettings').then((module) => ({ default: module.SshSettings })),
+)
 const PluginSettings = lazy(() =>
   import('./PluginSettings').then((module) => ({ default: module.PluginSettings })),
 )
@@ -860,6 +863,12 @@ export function SettingsPage() {
           {effectiveTab === 'mcp' && (
             <Suspense fallback={null}>
               <McpSettings />
+            </Suspense>
+          )}
+
+          {effectiveTab === 'ssh' && (
+            <Suspense fallback={null}>
+              <SshSettings />
             </Suspense>
           )}
 
