@@ -104,8 +104,15 @@ html[data-platform='darwin'] #root {
 
 /* ---- window drag regions (Tauri) ------------------------------------------ */
 
-[data-tauri-drag-region] {
+/* `="false"` is the explicit opt-out the Tauri drag script honors; matching it
+   by presence would make the opt-out region a native drag box (Windows WebView2
+   non-client area swallows the clicks inside it). */
+[data-tauri-drag-region]:not([data-tauri-drag-region='false']) {
   app-region: drag;
+}
+
+[data-tauri-drag-region='false'] {
+  app-region: no-drag;
 }
 
 /* Motion restraint, per dsh practice. */

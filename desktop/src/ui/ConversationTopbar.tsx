@@ -183,20 +183,23 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
               />
             ) : (
               <h1 className={css.titleHeading}>
-                <button
-                  type="button"
-                  className={css.titleButton}
-                  data-topbar-title
-                  data-tauri-drag-region="false"
-                  aria-label={t('topbar.rename')}
-                  onDoubleClick={startEditing}
-                  title={title}
-                >
-                  <span className={css.titleText}>{title}</span>
+                <span className={css.titleHotzone}>
+                  <button
+                    type="button"
+                    className={css.titleButton}
+                    data-topbar-title
+                    data-tauri-drag-region="false"
+                    aria-label={t('topbar.rename')}
+                    onClick={startEditing}
+                    onDoubleClick={startEditing}
+                    title={title}
+                  >
+                    {title}
+                  </button>
                   <span className={css.titleHint} aria-hidden>
                     {t('topbar.dblclickRename')}
                   </span>
-                </button>
+                </span>
               </h1>
             )}
           </>

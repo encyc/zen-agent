@@ -127,9 +127,23 @@ html[data-platform='darwin'] .brand {
 /* The title hotzone: hugs the text, not the lane. It is a non-drag island in
    the bar (data-tauri-drag-region="false" beside the button tag), so the bar's
    empty middle still drags the window while this block takes the double-click.
-   The button keeps overflow visible so the hint below is not clipped. */
-.titleButton {
+   The block carries the hover paint and owns the hint; the button inside it is
+   just the text, so its textContent stays the session title (e2e pins it). */
+.titleHotzone {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--ds-radius-control);
+  transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.titleHotzone:hover {
+  background: var(--ds-surface-hover);
+}
+
+.titleButton {
   display: block;
   width: fit-content;
   max-width: 100%;
@@ -142,24 +156,11 @@ html[data-platform='darwin'] .brand {
   font: inherit;
   letter-spacing: inherit;
   line-height: inherit;
-  text-align: left;
-  white-space: nowrap;
-  cursor: text;
-  transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
-}
-
-.titleButton:hover {
-  background: var(--ds-surface-hover);
-}
-
-/* The ellipsis stays on the text, so the hover block never grows past the
-   lane and nothing shifts when editing starts. */
-.titleText {
-  display: block;
-  min-width: 0;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: text;
 }
 
 .titleHint {
@@ -180,12 +181,13 @@ html[data-platform='darwin'] .brand {
   z-index: var(--ds-z-overlay);
 }
 
-.titleButton:hover .titleHint,
-.titleButton:focus-visible .titleHint {
+.titleHotzone:hover .titleHint,
+.titleHotzone:focus-within .titleHint {
   opacity: 1;
 }
 
-/* The title lane clips its children, so a ring would vanish; underline instead. */
+/* The title lane no longer clips, but a ring here would still sit under the
+   lane's neighbours; underline stays legible. */
 .titleButton:focus-visible {
   outline: none;
   text-decoration: underline;
@@ -198,7 +200,7 @@ html[data-platform='darwin'] .brand {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: var(--ds-space-2) var(--ds-space-6);
   border: 0;
   outline: none;
   appearance: none;
