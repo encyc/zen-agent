@@ -663,6 +663,10 @@ def _dispatch_early_subcommand(raw: list[str], *, app=None) -> int | None:
         from zenagent.cli.bot_cmd import main as bot_main
 
         return bot_main(rest)
+    if head == "ssh":
+        from zenagent.cli.sshcmd import main as ssh_main
+
+        return ssh_main(rest)
     if head == "evals":
         import importlib.util
 
