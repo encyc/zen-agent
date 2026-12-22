@@ -218,6 +218,11 @@
   background: var(--ds-surface-hover);
 }
 
+.crewPill[data-selected] {
+  background: var(--ds-surface-hover);
+  color: var(--dsw-alias-state-business-primary);
+}
+
 .crewPill[data-state='killed'] {
   opacity: 0.5;
 }
@@ -284,6 +289,165 @@
 .crewKillBtn:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover-danger);
   color: var(--dsw-alias-state-error-primary);
+}
+
+/* ── Unified Split Body (Graph + Dispatch Timeline) ─────────────────────── */
+
+.splitBody {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.splitBody[data-wide] {
+  flex-direction: row;
+}
+
+.graphPane {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  border-bottom: 1px solid var(--ds-hairline);
+}
+
+.graphPane[data-wide] {
+  flex: 1;
+  border-bottom: none;
+}
+
+.timelinePane {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.timelinePane[data-wide] {
+  flex: none;
+  border-left: 1px solid var(--ds-hairline);
+}
+
+/* ── Selection Focus Bar (Node / Handoff Filter Header) ─────────────────── */
+
+.focusBar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ds-space-6);
+  padding: var(--ds-space-8) var(--ds-space-14);
+  border-bottom: 1px solid var(--ds-hairline);
+  background: var(--ds-surface-raised);
+}
+
+.focusHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-8);
+}
+
+.focusTitleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-6);
+  min-width: 0;
+}
+
+.focusName {
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--ds-font-12);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.focusSub {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clearFocusBtn {
+  flex: none;
+  padding: var(--ds-space-2) var(--ds-space-6);
+  border: none;
+  border-radius: var(--ds-radius-small);
+  background: transparent;
+  color: var(--dsw-alias-state-business-primary);
+  font-size: var(--ds-font-11);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clearFocusBtn:hover {
+  background: var(--ds-surface-hover);
+}
+
+.focusBrief {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ds-font-12);
+  line-height: var(--ds-leading-compact);
+}
+
+.focusActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-6);
+}
+
+.focusPrimaryBtn,
+.focusSecondaryBtn,
+.focusDangerBtn {
+  padding: var(--ds-space-3) var(--ds-space-8);
+  border: none;
+  border-radius: var(--ds-radius-control);
+  font-size: var(--ds-font-11);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.focusPrimaryBtn {
+  background: var(--dsw-alias-button-info-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.focusPrimaryBtn:hover {
+  background: var(--dsw-alias-button-info-hover);
+}
+
+.focusSecondaryBtn {
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+}
+
+.focusSecondaryBtn:hover {
+  background: var(--ds-surface-hover);
+}
+
+.focusDangerBtn {
+  margin-left: auto;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.focusDangerBtn:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.focusDangerBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* ── Filter & Fold Toolbar ──────────────────────────────────────────────── */

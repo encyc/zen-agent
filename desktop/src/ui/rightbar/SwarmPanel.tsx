@@ -3,10 +3,10 @@
  * jsx-a11y/no-noninteractive-tabindex: the board scroll log is focusable on
  * purpose so keyboard users can scroll it.
  */
-/** Coding Swarm RightPanel tab — Lumen "Dispatch Timeline" layout:
- * quiet header, compact horizontal crew pills (click to inspect live transcript),
- * filter + fold bar, vertical-rail collapsible event timeline where only
- * expanded cards elevate, dirty worktree confirmation, and @mention composer. */
+/** Coding Swarm RightPanel tab — unified Live Dispatch Graph + Timeline:
+ * wide viewputs Graph on the left and full Dispatch Timeline on the right;
+ * narrow view stacks collapsible Graph above Timeline. Clicking any graph node
+ * or @handoff edge filters the adjacent Timeline and surfaces quick actions. */
 
 import {
   useEffect,
@@ -31,7 +31,8 @@ import {
   XIcon,
 } from '../icons'
 import { StateDot } from '../primitives'
-import { SwarmGraphView } from './SwarmGraphView'
+import { buildSwarmGraph } from './swarmGraphLayout'
+import { SwarmGraphView, type GraphSelection } from './SwarmGraphView'
 import {
   activeMemberCounts,
   classifyBoardMessage,
@@ -42,8 +43,7 @@ import {
   highlightMentionsInHtml,
   insertMention,
   memberDotState,
-  memberTierBadge,
-  memberTooltip,
+  shortModelName,
   summarizeBoardMessage,
   type BoardFilter,
   type MentionTrigger,
@@ -71,13 +71,16 @@ export function SwarmPanel() {
   const openMemberTranscript = useSwarmStore((state) => state.openMemberTranscript)
   const clearError = useSwarmStore((state) => state.clearError)
 
-  const [viewMode, setViewMode] = useState<'timeline' | 'graph'>('timeline')
+  const [graphOpen, setGraphOpen] = useState(true)
+  const [selection, setSelection] = useState<GraphSelection>(null)
   const [filter, setFilter] = useState<BoardFilter>('all')
   const [expandedSeqs, setExpandedSeqs] = useState<Set<number>>(() => new Set())
   const [draft, setDraft] = useState('')
   const [mentionTrigger, setMentionTrigger] = useState<MentionTrigger | null>(null)
   const [mentionIdx, setMentionIdx] = useState(0)
+  const [bodySize, setBodySize] = useState<{ w: number; h: number }>({ w: 420, h: 480 })
 
+  const splitRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const stickRef = useRef(true)
@@ -85,7 +88,27 @@ export function SwarmPanel() {
   useEffect(() => {
     setExpandedSeqs(new Set())
     setFilter('all')
+    setSelection(null)
   }, [sessionPath])
+
+  const hasSnapshot = snapshot !== null
+
+  useEffect(() => {
+    const el = splitRef.current
+    if (el === null) return
+    const update = () => {
+      const w = Math.round(el.clientWidth)
+      const h = Math.round(el.clientHeight)
+      setBodySize((prev) =>
+        Math.abs(prev.w - w) < 2 && Math.abs(prev.h - h) < 2 ? prev : { w, h },
+      )
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasSnapshot])
 
   useEffect(() => {
     if (sessionPath === null || sessionPath === '' || snapshot !== null) return
@@ -101,20 +124,61 @@ export function SwarmPanel() {
   const isActive = snapshot?.status === 'active'
   const counts = useMemo(() => activeMemberCounts(members), [members])
 
+  const isWide = bodySize.w >= 760
+  const showGraph = members.length > 0 && (isWide || graphOpen)
+  const timelinePaneW = isWide ? Math.min(480, Math.max(340, Math.round(bodySize.w * 0.42))) : bodySize.w
+  const graphAvailW = isWide ? Math.max(280, bodySize.w - timelinePaneW) : bodySize.w
+  const graphAvailH = isWide ? bodySize.h : Math.max(200, Math.round(bodySize.h * 0.44))
+
+  // Compute graph metadata so selection filtering stays 100% consistent with the graph.
+  const graphMeta = useMemo(
+    () => buildSwarmGraph(members, messages, isActive, graphAvailW >= 620 ? 3 : 2),
+    [members, messages, isActive, graphAvailW],
+  )
+
+  const selectedNode = useMemo(
+    () =>
+      selection?.kind === 'node'
+        ? graphMeta.nodes.find((n) => n.id === selection.id) ?? null
+        : null,
+    [selection, graphMeta.nodes],
+  )
+
+  const selectedEdge = useMemo(
+    () =>
+      selection?.kind === 'edge'
+        ? graphMeta.edges.find((e) => e.id === selection.id) ?? null
+        : null,
+    [selection, graphMeta.edges],
+  )
+
+  // Apply selection filter first, then semantic tone filter.
+  const scopedMessages = useMemo(() => {
+    if (selectedNode !== null) {
+      const allowed = new Set(selectedNode.relatedSeqs)
+      return messages.filter((m) => allowed.has(m.seq))
+    }
+    if (selectedEdge !== null) {
+      const allowed = new Set(selectedEdge.messageSeqs)
+      return messages.filter((m) => allowed.has(m.seq))
+    }
+    return messages
+  }, [messages, selectedNode, selectedEdge])
+
   const toneCounts = useMemo(() => {
     let done = 0
     let err = 0
-    for (const msg of messages) {
+    for (const msg of scopedMessages) {
       const tone = classifyBoardMessage(msg)
       if (tone === 'done') done += 1
       else if (tone === 'error') err += 1
     }
     return { done, error: err }
-  }, [messages])
+  }, [scopedMessages])
 
   const visibleMessages = useMemo(
-    () => filterBoardMessages(messages, filter),
-    [messages, filter],
+    () => filterBoardMessages(scopedMessages, filter),
+    [scopedMessages, filter],
   )
 
   const expandableSeqs = useMemo(
@@ -148,6 +212,18 @@ export function SwarmPanel() {
   }
 
   const client = () => useAppStore.getState().client()
+
+  const mentionInComposer = (name: string) => {
+    const prefix = `@${name} `
+    setDraft((prev) => (prev.startsWith(prefix) ? prev : `${prefix}${prev}`))
+    requestAnimationFrame(() => {
+      const el = inputRef.current
+      if (el !== null) {
+        el.focus()
+        el.setSelectionRange(el.value.length, el.value.length)
+      }
+    })
+  }
 
   const onBoardScroll = () => {
     const el = scrollRef.current
@@ -231,33 +307,44 @@ export function SwarmPanel() {
           <span className={css.title} title={snapshot.title || t('swarm.defaultTitle')}>
             {snapshot.title || t('swarm.defaultTitle')}
           </span>
-          <span className={css.liveMeta} data-active={isActive && counts.working > 0 || undefined}>
+          <span className={css.liveMeta} data-active={(isActive && counts.working > 0) || undefined}>
             {isActive
               ? t('swarm.summary', { total: counts.alive, working: counts.working })
               : t('swarm.status.closed')}
           </span>
         </div>
-        {isActive && (
-          <div className={css.headerActions}>
+        <div className={css.headerActions}>
+          {!isWide && members.length > 0 && (
             <button
               type="button"
               className={css.ghostBtn}
-              disabled={busyAction !== null}
-              onClick={() => void stopAll(client(), sessionPath)}
+              onClick={() => setGraphOpen((open) => !open)}
             >
-              <StopIcon size={11} />
-              <span>{t('swarm.action.stopAll')}</span>
+              <span>{graphOpen ? t('swarm.graph.hide') : t('swarm.graph.show')}</span>
             </button>
-            <button
-              type="button"
-              className={css.ghostDangerBtn}
-              disabled={busyAction !== null}
-              onClick={() => void closeSwarm(client(), sessionPath)}
-            >
-              <span>{t('swarm.action.close')}</span>
-            </button>
-          </div>
-        )}
+          )}
+          {isActive && (
+            <>
+              <button
+                type="button"
+                className={css.ghostBtn}
+                disabled={busyAction !== null}
+                onClick={() => void stopAll(client(), sessionPath)}
+              >
+                <StopIcon size={11} />
+                <span>{t('swarm.action.stopAll')}</span>
+              </button>
+              <button
+                type="button"
+                className={css.ghostDangerBtn}
+                disabled={busyAction !== null}
+                onClick={() => void closeSwarm(client(), sessionPath)}
+              >
+                <span>{t('swarm.action.close')}</span>
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       {error !== null && (
@@ -335,6 +422,7 @@ export function SwarmPanel() {
               <CrewPill
                 key={member.name}
                 member={member}
+                selected={selection?.kind === 'node' && selection.id === member.name}
                 canKill={isActive && member.state !== 'killed'}
                 busy={busyAction !== null}
                 onOpen={() => openMemberTranscript(member.name, sessionPath)}
@@ -345,143 +433,208 @@ export function SwarmPanel() {
         )}
       </section>
 
-      <div className={css.toolbar}>
-        {viewMode === 'timeline' ? (
-          <div className={css.filterGroup} role="tablist" aria-label={t('swarm.board.title', { count: messages.length })}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'all'}
-              className={css.filterTab}
-              data-active={filter === 'all' || undefined}
-              onClick={() => setFilter('all')}
+      <div ref={splitRef} className={css.splitBody} data-wide={isWide || undefined}>
+        {showGraph && (
+          <div
+            className={css.graphPane}
+            data-wide={isWide || undefined}
+            style={!isWide ? { height: `${graphAvailH}px` } : undefined}
+          >
+            <SwarmGraphView
+              members={members}
+              messages={messages}
+              isActive={isActive}
+              availWidth={graphAvailW}
+              availHeight={graphAvailH}
+              selection={selection}
+              onSelect={setSelection}
+              onOpenMember={(name) => openMemberTranscript(name, sessionPath)}
+            />
+          </div>
+        )}
+
+        <div
+          className={css.timelinePane}
+          data-wide={isWide || undefined}
+          style={isWide && showGraph ? { width: `${timelinePaneW}px` } : undefined}
+        >
+          {selectedNode !== null && (
+            <div className={css.focusBar}>
+              <div className={css.focusHead}>
+                <div className={css.focusTitleRow}>
+                  <StateDot state={memberDotState(selectedNode.state)} size={6} />
+                  <span className={css.focusName}>{selectedNode.id}</span>
+                  <span className={css.focusSub}>
+                    {selectedNode.role === 'coordinator'
+                      ? t('swarm.graph.coordinatorRole')
+                      : [
+                          t(`swarm.state.${selectedNode.state}`),
+                          shortModelName(selectedNode.model),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={css.clearFocusBtn}
+                  onClick={() => setSelection(null)}
+                >
+                  {t('swarm.graph.clearFilter')}
+                </button>
+              </div>
+              {selectedNode.briefSummary !== '' && (
+                <p className={css.focusBrief}>{selectedNode.briefSummary}</p>
+              )}
+              <div className={css.focusActions}>
+                {selectedNode.role !== 'coordinator' && (
+                  <button
+                    type="button"
+                    className={css.focusPrimaryBtn}
+                    onClick={() => openMemberTranscript(selectedNode.id, sessionPath)}
+                  >
+                    {t('swarm.graph.openTranscript')}
+                  </button>
+                )}
+                {isActive && selectedNode.state !== 'killed' && (
+                  <button
+                    type="button"
+                    className={css.focusSecondaryBtn}
+                    onClick={() => mentionInComposer(selectedNode.id)}
+                  >
+                    {t('swarm.graph.mentionMember', { name: selectedNode.id })}
+                  </button>
+                )}
+                {selectedNode.role !== 'coordinator' &&
+                  isActive &&
+                  selectedNode.state !== 'killed' && (
+                    <button
+                      type="button"
+                      className={css.focusDangerBtn}
+                      disabled={busyAction !== null}
+                      onClick={() => void killMember(client(), selectedNode.id, sessionPath)}
+                    >
+                      {t('swarm.action.kill')}
+                    </button>
+                  )}
+              </div>
+            </div>
+          )}
+
+          {selectedEdge !== null && (
+            <div className={css.focusBar}>
+              <div className={css.focusHead}>
+                <span className={css.focusName}>
+                  {t('swarm.graph.handoffTitle', {
+                    from: selectedEdge.from,
+                    to: selectedEdge.to,
+                    count: selectedEdge.count,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  className={css.clearFocusBtn}
+                  onClick={() => setSelection(null)}
+                >
+                  {t('swarm.graph.clearFilter')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className={css.toolbar}>
+            <div
+              className={css.filterGroup}
+              role="tablist"
+              aria-label={t('swarm.board.title', { count: scopedMessages.length })}
             >
-              <span>{t('swarm.filter.all')}</span>
-              <span className={css.filterCount}>{messages.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'done'}
-              className={css.filterTab}
-              data-active={filter === 'done' || undefined}
-              onClick={() => setFilter('done')}
-            >
-              <span>{t('swarm.filter.done')}</span>
-              {toneCounts.done > 0 && <span className={css.filterCount}>{toneCounts.done}</span>}
-            </button>
-            {toneCounts.error > 0 && (
               <button
                 type="button"
                 role="tab"
-                aria-selected={filter === 'error'}
+                aria-selected={filter === 'all'}
                 className={css.filterTab}
-                data-active={filter === 'error' || undefined}
-                data-tone="error"
-                onClick={() => setFilter('error')}
+                data-active={filter === 'all' || undefined}
+                onClick={() => setFilter('all')}
               >
-                <span>{t('swarm.filter.error')}</span>
-                <span className={css.filterCount}>{toneCounts.error}</span>
+                <span>{t('swarm.filter.all')}</span>
+                <span className={css.filterCount}>{scopedMessages.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'done'}
+                className={css.filterTab}
+                data-active={filter === 'done' || undefined}
+                onClick={() => setFilter('done')}
+              >
+                <span>{t('swarm.filter.done')}</span>
+                {toneCounts.done > 0 && <span className={css.filterCount}>{toneCounts.done}</span>}
+              </button>
+              {toneCounts.error > 0 && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === 'error'}
+                  className={css.filterTab}
+                  data-active={filter === 'error' || undefined}
+                  data-tone="error"
+                  onClick={() => setFilter('error')}
+                >
+                  <span>{t('swarm.filter.error')}</span>
+                  <span className={css.filterCount}>{toneCounts.error}</span>
+                </button>
+              )}
+            </div>
+            {expandableSeqs.length > 0 && (
+              <button
+                type="button"
+                className={css.foldAllBtn}
+                onClick={() =>
+                  setExpandedSeqs(allExpanded ? new Set() : new Set(expandableSeqs))
+                }
+              >
+                {allExpanded ? t('swarm.board.collapseAll') : t('swarm.board.expandAll')}
               </button>
             )}
           </div>
-        ) : (
-          <span className={css.toolbarSpacer} />
-        )}
-        <div className={css.toolbarRight}>
-          {viewMode === 'timeline' && expandableSeqs.length > 0 && (
-            <button
-              type="button"
-              className={css.foldAllBtn}
-              onClick={() =>
-                setExpandedSeqs(allExpanded ? new Set() : new Set(expandableSeqs))
-              }
-            >
-              {allExpanded ? t('swarm.board.collapseAll') : t('swarm.board.expandAll')}
-            </button>
-          )}
-          <div className={css.viewSwitch} role="tablist" aria-label="Swarm view">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'timeline'}
-              className={css.viewSwitchBtn}
-              data-active={viewMode === 'timeline' || undefined}
-              onClick={() => setViewMode('timeline')}
-            >
-              {t('swarm.view.timeline')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'graph'}
-              className={css.viewSwitchBtn}
-              data-active={viewMode === 'graph' || undefined}
-              onClick={() => setViewMode('graph')}
-            >
-              {t('swarm.view.graph')}
-            </button>
+
+          <div
+            ref={scrollRef}
+            className={css.timeline}
+            role="log"
+            aria-live="polite"
+            tabIndex={0}
+            onScroll={onBoardScroll}
+          >
+            {visibleMessages.length === 0 ? (
+              <p className={css.empty}>
+                {messages.length === 0
+                  ? t('swarm.board.empty')
+                  : t('swarm.board.emptyFiltered')}
+              </p>
+            ) : (
+              <div className={css.railList}>
+                {visibleMessages.map((msg, idx) => (
+                  <TimelineItem
+                    key={msg.seq}
+                    message={msg}
+                    isLast={idx === visibleMessages.length - 1}
+                    expanded={expandedSeqs.has(msg.seq)}
+                    onToggle={() =>
+                      setExpandedSeqs((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(msg.seq)) next.delete(msg.seq)
+                        else next.add(msg.seq)
+                        return next
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
-
-      {viewMode === 'graph' ? (
-        <SwarmGraphView
-          members={members}
-          messages={messages}
-          isActive={isActive}
-          busy={busyAction !== null}
-          onOpenMember={(name) => openMemberTranscript(name, sessionPath)}
-          onMentionMember={(name) => {
-            const prefix = `@${name} `
-            setDraft((prev) => (prev.startsWith(prefix) ? prev : `${prefix}${prev}`))
-            requestAnimationFrame(() => {
-              const el = inputRef.current
-              if (el !== null) {
-                el.focus()
-                el.setSelectionRange(el.value.length, el.value.length)
-              }
-            })
-          }}
-          onKillMember={(name) => void killMember(client(), name, sessionPath)}
-        />
-      ) : (
-        <div
-          ref={scrollRef}
-          className={css.timeline}
-          role="log"
-          aria-live="polite"
-          tabIndex={0}
-          onScroll={onBoardScroll}
-        >
-          {visibleMessages.length === 0 ? (
-            <p className={css.empty}>
-              {messages.length === 0
-                ? t('swarm.board.empty')
-                : t('swarm.board.emptyFiltered')}
-            </p>
-          ) : (
-            <div className={css.railList}>
-              {visibleMessages.map((msg, idx) => (
-                <TimelineItem
-                  key={msg.seq}
-                  message={msg}
-                  isLast={idx === visibleMessages.length - 1}
-                  expanded={expandedSeqs.has(msg.seq)}
-                  onToggle={() =>
-                    setExpandedSeqs((prev) => {
-                      const next = new Set(prev)
-                      if (next.has(msg.seq)) next.delete(msg.seq)
-                      else next.add(msg.seq)
-                      return next
-                    })
-                  }
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
       {isActive ? (
         <div className={css.composerWrap}>
@@ -540,12 +693,14 @@ export function SwarmPanel() {
 
 function CrewPill({
   member,
+  selected,
   canKill,
   busy,
   onOpen,
   onKill,
 }: {
   member: SwarmMemberRecord
+  selected: boolean
   canKill: boolean
   busy: boolean
   onOpen(): void
@@ -555,11 +710,10 @@ function CrewPill({
   const dot = memberDotState(member.state)
   const stateLabel = t(`swarm.state.${member.state}`)
   const workspaceLabel = t(`swarm.workspace.${member.workspace}`)
-  const tierLabel = memberTierBadge(member)
-  const tooltip = memberTooltip(member, stateLabel, workspaceLabel)
+  const tooltip = `${member.name} (${stateLabel}) — ${shortModelName(member.model)} / ${workspaceLabel}`
 
   return (
-    <div className={css.crewPill} data-state={member.state}>
+    <div className={css.crewPill} data-state={member.state} data-selected={selected || undefined}>
       <button
         type="button"
         className={css.crewPillMain}
@@ -568,7 +722,6 @@ function CrewPill({
       >
         <StateDot state={dot} size={6} />
         <span className={css.crewName}>{member.name}</span>
-        {tierLabel !== '' && <span className={css.crewTier}>{tierLabel}</span>}
         {member.workspace !== 'inherit' && (
           <span className={css.crewWs}>{workspaceLabel}</span>
         )}

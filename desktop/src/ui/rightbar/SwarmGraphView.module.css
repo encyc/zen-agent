@@ -1,29 +1,13 @@
-/* Live Dispatch Graph + Split Inspector for SwarmPanel.
+/* Interactive pan/zoom topology canvas for SwarmPanel.
  * Strict Lumen token discipline: zero hardcoded colors, radii, or timings. */
 
 .root {
   display: flex;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   flex-direction: column;
 }
-
-.emptyWrap {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  padding: var(--ds-space-16);
-}
-
-.empty {
-  margin: 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-12);
-  text-align: center;
-}
-
-/* ── Top Canvas Controls ────────────────────────────────────────────────── */
 
 .controls {
   display: flex;
@@ -32,7 +16,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-8);
-  padding: var(--ds-space-5) var(--ds-space-14);
+  padding: var(--ds-space-5) var(--ds-space-12);
   border-bottom: 1px solid var(--ds-hairline);
 }
 
@@ -101,19 +85,6 @@
   border-top: 2px solid var(--dsw-alias-state-success-primary);
 }
 
-/* ── Split Workspace (vertical in narrow rightbar, horizontal in fullscreen) */
-
-.workspace {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  flex-direction: column;
-}
-
-.workspace[data-wide] {
-  flex-direction: row;
-}
-
 .canvas {
   position: relative;
   flex: 1;
@@ -174,7 +145,7 @@
 
 .spawnPath[data-dimmed],
 .handoffPath[data-dimmed] {
-  opacity: 0.18;
+  opacity: 0.16;
 }
 
 .arrowDefault {
@@ -204,7 +175,8 @@
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
     border-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out);
+    color var(--ds-motion-fast) var(--ds-ease-out),
+    opacity var(--ds-motion-fast) var(--ds-ease-out);
 }
 
 .edgeBadge:hover,
@@ -220,6 +192,10 @@
 
 .edgeBadge[data-tone='error'] {
   color: var(--dsw-alias-state-error-primary);
+}
+
+.edgeBadge[data-dimmed] {
+  opacity: 0.16;
 }
 
 /* ── Rich Agent Node Card ───────────────────────────────────────────────── */
@@ -267,7 +243,7 @@
 }
 
 .node[data-dimmed] {
-  opacity: 0.25;
+  opacity: 0.22;
 }
 
 .nodeTop {
@@ -341,214 +317,4 @@
 
 .nodeCount {
   flex: none;
-}
-
-/* ── Inline Inspector Drawer ────────────────────────────────────────────── */
-
-.inspector {
-  flex: none;
-  max-height: 44%;
-  overflow-y: auto;
-  border-top: 1px solid var(--ds-hairline);
-  background: var(--dsw-alias-bg-layer-1);
-}
-
-.workspace[data-wide] .inspector {
-  width: 300px;
-  max-height: none;
-  border-top: none;
-  border-left: 1px solid var(--ds-hairline);
-}
-
-.inspectorEmpty {
-  padding: var(--ds-space-10) var(--ds-space-14);
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-12);
-}
-
-.inspectorBody {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-8);
-  padding: var(--ds-space-10) var(--ds-space-14);
-}
-
-.inspectorHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-8);
-}
-
-.inspectorTitleRow {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-6);
-  min-width: 0;
-}
-
-.inspectorTitle {
-  color: var(--dsw-alias-label-primary);
-  font-size: var(--ds-font-13);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.inspectorSub {
-  overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.closeBtn {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  padding: var(--ds-space-3);
-  border: none;
-  border-radius: var(--ds-radius-small);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
-}
-
-.closeBtn:hover {
-  background: var(--ds-surface-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.inspectorSection {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
-}
-
-.sectionLabel {
-  color: var(--dsw-alias-label-caption);
-  font-size: var(--ds-font-11);
-  font-weight: 600;
-}
-
-.briefText {
-  margin: 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-font-12);
-  line-height: var(--ds-leading-text);
-}
-
-.emptySmall {
-  margin: 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ds-font-11);
-}
-
-.activityList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.activityRow {
-  display: flex;
-  align-items: baseline;
-  gap: var(--ds-space-6);
-  padding: var(--ds-space-4) var(--ds-space-6);
-  border-radius: var(--ds-radius-small);
-  background: var(--dsw-alias-bg-layer-2);
-  font-size: var(--ds-font-11);
-  line-height: var(--ds-leading-compact);
-}
-
-.activityRow[data-tone='error'] .actText {
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.activityRow[data-tone='done'] .actSeq {
-  color: var(--dsw-alias-state-success-primary);
-}
-
-.actSeq {
-  flex: none;
-  color: var(--dsw-alias-label-caption);
-  font-family: var(--ds-font-family-code);
-}
-
-.actAuthor {
-  flex: none;
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-}
-
-.actText {
-  flex: 1;
-  min-width: 0;
-  color: var(--dsw-alias-label-secondary);
-  word-break: break-word;
-}
-
-.actTime {
-  flex: none;
-  color: var(--dsw-alias-label-caption);
-  font-family: var(--ds-font-family-code);
-}
-
-.inspectorActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-6);
-  padding-top: var(--ds-space-2);
-}
-
-.primaryBtn,
-.secondaryBtn,
-.dangerBtn {
-  padding: var(--ds-space-4) var(--ds-space-8);
-  border: none;
-  border-radius: var(--ds-radius-control);
-  font-size: var(--ds-font-11);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color var(--ds-motion-fast) var(--ds-ease-out),
-    color var(--ds-motion-fast) var(--ds-ease-out);
-}
-
-.primaryBtn {
-  background: var(--dsw-alias-button-info-fill);
-  color: var(--dsw-alias-label-primary-foreground);
-}
-
-.primaryBtn:hover {
-  background: var(--dsw-alias-button-info-hover);
-}
-
-.secondaryBtn {
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-primary);
-}
-
-.secondaryBtn:hover {
-  background: var(--ds-surface-hover);
-}
-
-.dangerBtn {
-  margin-left: auto;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.dangerBtn:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-danger);
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.dangerBtn:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
