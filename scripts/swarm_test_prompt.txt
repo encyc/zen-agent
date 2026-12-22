@@ -1,0 +1,11 @@
+/swarm 执行一次极简功能冒烟测试（每条消息控制在 2 句话内，不要读大文件，不修改主仓库任何已有代码）：
+
+1. 给本次 swarm 设标题为「Swarm Smoke Test」。
+2. 不要自己干活，按默认模型（不传 model）派生以下成员：
+   - `writer`（workspace="share"）：在自己的 worktree 新建一个临时文件 `.swarm-smoke.txt`（内容写 `ok`），再自己招 1 个 helper `helper-a`（workspace="inherit"）回复一句 `helper ok` 后由 `writer` 自己 kill 掉 `helper-a`；完成后发 `@verifier [done] 已写入 .swarm-smoke.txt`（不要提交也不要清理该文件）。
+   - `verifier`（workspace="inherit"）：收到 `writer` 的消息后，只检查消息板（用 `#seq` 引用），发 `@coordinator [done] 核验 #seq 通过`。
+   - `shard`（使用 tasks=["计算 1+1", "计算 2+2"]，workspace="inherit"）：各自算完直接回 `@coordinator [done] <结果>`。
+3. 等所有人汇报完后：
+   - 先对 `writer` 调用 `swarm(action="kill", name="writer")`（不传 force），验证脏 worktree 会被拒绝拦截；
+   - 再传 `force=true` 强制销毁 `writer`，并销毁 `verifier`、`shard-1`、`shard-2`；
+   - 调一次 `swarm(action="status")` 确认状态，最后用 5 行以内总结每一步的验证结果给我。
