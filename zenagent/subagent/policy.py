@@ -250,7 +250,22 @@ def _assemble_profiled_prompt(
             prompt = f"{prompt}\n\n{skill_block}"
     if sub_profile.extra_prompt and sub_profile.extra_prompt.strip():
         prompt = f"{prompt}\n\n{sub_profile.extra_prompt.strip()}"
-    return prompt
+    return _append_ssh_hosts_prompt(prompt, child_tools)
+
+
+def _append_ssh_hosts_prompt(prompt: str, child_tools: Sequence[AgentTool]) -> str:
+    if not any(tool.name in ("ssh_exec", "ssh_transfer") for tool in child_tools):
+        return prompt
+    from zenagent.prompts import render
+    from zenagent.prompts.registry import read_block
+    from zenagent.ssh.store import enabled_ssh_hosts
+    from zenagent.tools.ssh import format_ssh_hosts_entries
+
+    entries = format_ssh_hosts_entries(enabled_ssh_hosts())
+    if not entries:
+        return prompt
+    block = render(read_block("ssh_hosts"), {"entries": entries})
+    return f"{prompt}\n\n{block}"
 
 
 def assemble_child_spec(
@@ -317,7 +332,9 @@ def assemble_child_spec(
     else:
         child_gate = compose_before_tool_call(child_gate, main_before_tool_call)
         child_tools = [tool for tool in base_tools if child_allowed(tool, auto=auto)]
-        system_prompt = _default_child_system_prompt(child_tools)
+        system_prompt = _append_ssh_hosts_prompt(
+            _default_child_system_prompt(child_tools), child_tools
+        )
         profile_id = ""
 
     return ChildSpec(

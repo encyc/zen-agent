@@ -26,6 +26,7 @@ from zenagent.skills import (
     discover_skills,
     format_skill_entries,
 )
+from zenagent.ssh.store import enabled_ssh_hosts
 from zenagent.templates import default_template_roots, discover_templates
 from zenagent.tools import base_tools
 from zenagent.tools.chart import RENDER_CHART
@@ -33,6 +34,7 @@ from zenagent.tools.desktop import build_desktop_tool
 from zenagent.tools.github import build_github_tool
 from zenagent.tools.lsp import build_lsp_tool
 from zenagent.tools.memory import build_memory_tool, build_memory_write_tool
+from zenagent.tools.ssh import build_ssh_tools, format_ssh_hosts_entries
 
 if TYPE_CHECKING:
     from zenagent.app.runtime.types import RuntimeLike as Runtime
@@ -49,6 +51,7 @@ __all__ = [
     "reconcile_async",
     "rediscover",
     "refresh_skills",
+    "refresh_ssh_hosts",
     "signature",
 ]
 
@@ -264,6 +267,17 @@ def recompose(runtime: Runtime) -> None:
                 runtime.skills, max_body_bytes=runtime.limits.max_body_bytes
             )
         )
+    ssh_hosts = enabled_ssh_hosts()
+    if ssh_hosts:
+        tools.extend(
+            build_ssh_tools(
+                cwd=runtime.cwd,
+                max_output_bytes=runtime.limits.shell_max_output_bytes,
+            )
+        )
+        runtime._ssh_hosts_entries = format_ssh_hosts_entries(ssh_hosts)
+    else:
+        runtime._ssh_hosts_entries = ""
     tools.extend(runtime._extension_tools)
     # Desktop-only inline charts: the gate decides, the profile allow-list can
     # still veto (appended before the filter, like every other opt-in tool).
@@ -294,6 +308,23 @@ def recompose(runtime: Runtime) -> None:
         swarm = getattr(runtime, "swarm", None)
         if swarm is not None and getattr(swarm, "active", False):
             swarm.sync_coordinator_mount()
+
+
+def refresh_ssh_hosts(runtime: Runtime) -> bool:
+    """Reload enabled SSH hosts and recompose tools/prompt when changed."""
+    ssh_hosts = enabled_ssh_hosts()
+    new_entries = format_ssh_hosts_entries(ssh_hosts)
+    old_entries = getattr(runtime, "_ssh_hosts_entries", "")
+    has_ssh_tools = any(
+        tool.name in ("ssh_exec", "ssh_transfer")
+        for tool in getattr(runtime, "_base_tools", ())
+    )
+    if new_entries == old_entries and bool(ssh_hosts) == has_ssh_tools:
+        return False
+    if hasattr(runtime, "agent") and runtime.agent.is_streaming:
+        return False
+    recompose(runtime)
+    return True
 
 
 def refresh_skills(runtime: Runtime) -> list[str]:

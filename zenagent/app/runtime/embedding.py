@@ -58,6 +58,7 @@ def build_prompt(runtime: Runtime, tools: list) -> RenderedPrompt:
             tool_names=tuple(tool.name for tool in tools),
             context_text=context_text,
             skill_entries=runtime._skill_entries,
+            ssh_hosts_entries=getattr(runtime, "_ssh_hosts_entries", ""),
             memory_index=memory_index,
             extension_fragments=tuple(
                 fragment
