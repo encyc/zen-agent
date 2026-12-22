@@ -75,6 +75,7 @@ class PromptContext:
     mode: str = "ask"
     context_text: str = ""
     skill_entries: str = ""
+    ssh_hosts_entries: str = ""
     memory_index: str = ""
     extension_fragments: Sequence[str] = ()
     #: Named extension sections rendered after the anonymous fragments, one
@@ -193,6 +194,12 @@ def compose_system(ctx: PromptContext) -> RenderedPrompt:
         part = render(read_block("skills", ctx.root), {"entries": ctx.skill_entries})
         text = f"{text}\n\n{part}"
         blocks.append(_block("skills", part))
+    if ctx.ssh_hosts_entries.strip():
+        part = render(
+            read_block("ssh_hosts", ctx.root), {"entries": ctx.ssh_hosts_entries}
+        )
+        text = f"{text}\n\n{part}"
+        blocks.append(_block("ssh_hosts", part))
     if ctx.include_memory and ctx.memory_index.strip():
         part = render(
             read_block("memory_index", ctx.root), {"entries": ctx.memory_index}

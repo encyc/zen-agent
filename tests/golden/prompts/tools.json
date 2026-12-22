@@ -75,6 +75,14 @@
     "chars": 516,
     "text": "Search saved sessions by regular expression (case-sensitive; (?i) to ignore case). Grouped and paged by session (skip counts sessions): each shows its id, matched count, and excerpts with the message number read_session wants. This project unless all=true. include=conversation (default) is user and assistant text; tools adds tool names and arguments; all adds result bodies. Escalate on an empty level: what a session did usually lives in its tool arguments, and a no-match reply names the level that would match.\n"
   },
+  "ssh_exec": {
+    "chars": 236,
+    "text": "Run a single non-interactive shell command on an enabled SSH host managed in Zen Agent. Provide the host id and command; optionally pass a remote working directory (defaults to the host's default_cwd) and timeout in seconds (default 60, max 600)."
+  },
+  "ssh_transfer": {
+    "chars": 235,
+    "text": "Upload or download a file or directory between the local workspace and an enabled SSH host using OpenSSH scp in batch mode. Set direction to \"upload\" or \"download\", provide local_path and remote_path, and set recursive=true for directories."
+  },
   "subagent": {
     "chars": 876,
     "text": "Delegate a self-contained job to a subagent that returns only a final report. Its tools mirror this session's permission mode (read-only outside auto). async: true returns a subagent id (sub_N) at once — do not wait for it straight away, keep working and collect it via subagent_control when needed (finished envelopes also arrive on their own). model picks the child's model (provider/model-id); worktree: true isolates writes in a Git worktree (requires auto mode); resume continues a finished, timed-out, or aborted sub_N/call_id from its transcript. Before dispatch: confirm referenced files exist; precompute what the child lacks; parallel workers must not share files (or use worktree: true); state the output contract. Reviews never run tests: pass the implementer's results in the prompt and split large diffs. Re-run the full suite yourself after collecting workers.\n"

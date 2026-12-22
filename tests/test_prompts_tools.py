@@ -19,6 +19,7 @@ from zenagent.subagent.tools import build_subagent_tools
 from zenagent.swarm.tools import build_swarm_tools
 from zenagent.tools.desktop import build_desktop_tool
 from zenagent.tools.sessions import build_session_tools
+from zenagent.tools.ssh import build_ssh_tools
 from zenagent.tools.todo import build_todo_tool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +59,7 @@ def test_tool_descriptions_match_golden() -> None:
     tools.append(build_skill_tool(list(SKILLS)))
     tools.extend(build_session_tools(Path("/repo")))
     tools.append(build_desktop_tool(lambda: None, version=COMPUTE_USE_VERSION))
+    tools.extend(build_ssh_tools())
     for tool in tools:
         assert tool.description == golden[tool.name]["text"], tool.name
 

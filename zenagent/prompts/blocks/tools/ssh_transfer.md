@@ -1,0 +1,1 @@
+Upload or download a file or directory between the local workspace and an enabled SSH host using OpenSSH scp in batch mode. Set direction to "upload" or "download", provide local_path and remote_path, and set recursive=true for directories.

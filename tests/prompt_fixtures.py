@@ -117,5 +117,5 @@ TOOL_GOLDEN_NAMES = (
     + ("todo", "subagent", "subagent_control", "swarm", "post_message", "read_board", "swarm_wait", "read_skill")
     + ("list_sessions", "search_sessions", "read_session")
     + ("automations", "automation_edit", "desktop")
-    + ("render_chart",)
+    + ("render_chart", "ssh_exec", "ssh_transfer")
 )

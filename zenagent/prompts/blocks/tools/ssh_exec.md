@@ -1,0 +1,1 @@
+Run a single non-interactive shell command on an enabled SSH host managed in Zen Agent. Provide the host id and command; optionally pass a remote working directory (defaults to the host's default_cwd) and timeout in seconds (default 60, max 600).
