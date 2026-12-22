@@ -1,0 +1,220 @@
+/* Lumen topology graph view for SwarmPanel.
+ * Uses only registered design tokens; no hardcoded colors, radii, or timings. */
+
+.root {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.emptyWrap {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ds-space-16);
+}
+
+.empty {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-12);
+  text-align: center;
+}
+
+.legend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-10);
+  padding: var(--ds-space-6) var(--ds-space-14);
+  border-bottom: 1px solid var(--ds-hairline);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-4);
+}
+
+.legendDash {
+  display: inline-block;
+  width: 14px;
+  border-top: 1px dashed var(--dsw-alias-label-tertiary);
+}
+
+.legendSolid {
+  display: inline-block;
+  width: 14px;
+  border-top: 2px solid var(--dsw-alias-state-business-primary);
+}
+
+.legendHint {
+  margin-left: auto;
+  color: var(--dsw-alias-label-caption);
+}
+
+.canvasScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--ds-space-8);
+}
+
+.stage {
+  position: relative;
+  margin: 0 auto;
+}
+
+.svgLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.spawnPath {
+  fill: none;
+  stroke: var(--dsw-alias-border-l1);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+  transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.handoffPath {
+  fill: none;
+  stroke: var(--dsw-alias-state-business-primary);
+  stroke-width: 1.5;
+  transition: opacity var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.handoffPath[data-tone='done'] {
+  stroke: var(--dsw-alias-state-success-primary);
+}
+
+.handoffPath[data-tone='error'] {
+  stroke: var(--dsw-alias-state-error-primary);
+}
+
+.arrowDefault {
+  fill: var(--dsw-alias-state-business-primary);
+}
+
+.arrowDone {
+  fill: var(--dsw-alias-state-success-primary);
+}
+
+.arrowError {
+  fill: var(--dsw-alias-state-error-primary);
+}
+
+.edgePillBg {
+  fill: var(--ds-surface-raised);
+  stroke: var(--ds-hairline);
+  stroke-width: 1;
+}
+
+.edgePillText {
+  fill: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-family-code);
+  font-size: var(--ds-font-11);
+  font-weight: 600;
+}
+
+.spawnPath[data-dimmed],
+.svgLayer g[data-dimmed] {
+  opacity: 0.2;
+}
+
+.node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-6) var(--ds-space-10);
+  border: 1px solid var(--ds-hairline);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-rim);
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    border-color var(--ds-motion-fast) var(--ds-ease-out),
+    opacity var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.node:hover:not(:disabled) {
+  background: var(--ds-surface-hover);
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.node:disabled {
+  cursor: default;
+}
+
+.node[data-role='coordinator'] {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.node[data-done] {
+  border-color: var(--dsw-alias-state-success-primary);
+}
+
+.node[data-error] {
+  border-color: var(--dsw-alias-state-error-primary);
+}
+
+.node[data-state='killed'] {
+  opacity: 0.45;
+}
+
+.node[data-dimmed] {
+  opacity: 0.28;
+}
+
+.nodeTop {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-6);
+  min-width: 0;
+}
+
+.nodeName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ds-font-12);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node[data-state='killed'] .nodeName {
+  text-decoration: line-through;
+}
+
+.nodePosts {
+  flex: none;
+  padding: 0 var(--ds-space-4);
+  border-radius: var(--ds-radius-full);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--ds-font-family-code);
+  font-size: var(--ds-font-11);
+}
+
+.nodeSub {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--ds-font-family-code);
+  font-size: var(--ds-font-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

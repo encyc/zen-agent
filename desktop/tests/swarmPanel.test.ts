@@ -7,6 +7,7 @@ import { en, zh } from '../src/i18n/messages.ts'
 import { swarmEn, swarmZh } from '../src/i18n/messages-swarm.ts'
 import type { SwarmMemberRecord } from '../src/rpc/types.ts'
 import { swarmApprovalMember } from '../src/ui/approval/approvalPreview.ts'
+import { buildSwarmGraph } from '../src/ui/rightbar/swarmGraphLayout.ts'
 import {
   activeMemberCounts,
   classifyBoardMessage,
@@ -136,6 +137,34 @@ describe('SwarmPanel view helpers', () => {
       filterBoardMessages(sample, 'error').map((m) => m.seq),
       [3],
     )
+  })
+
+  it('builds a layered Swarm topology graph with spawn and aggregated handoff edges', () => {
+    const helper: SwarmMemberRecord = { ...member('helper-a', 'waiting'), owner: 'backend', depth: 2 }
+    const members = [member('backend', 'working'), member('verifier', 'waiting'), helper]
+    const msgs = [
+      { seq: 1, ts: 1, author: 'coordinator', text: '@backend build auth', mentions: ['backend'], kind: 'brief' as const },
+      { seq: 2, ts: 2, author: 'backend', text: '@verifier check #1', mentions: ['verifier'], kind: 'message' as const },
+      { seq: 3, ts: 3, author: 'backend', text: '@verifier [done] ready', mentions: ['verifier'], kind: 'message' as const },
+      { seq: 4, ts: 4, author: 'verifier', text: '@coordinator [done] LGTM', mentions: ['coordinator'], kind: 'message' as const },
+    ]
+    const graph = buildSwarmGraph(members, msgs, true)
+    assert.equal(graph.nodes.length, 4)
+    const coord = graph.nodes.find((n) => n.id === 'coordinator')
+    const back = graph.nodes.find((n) => n.id === 'backend')
+    const h = graph.nodes.find((n) => n.id === 'helper-a')
+    assert.ok(coord && back && h)
+    assert.ok(coord.y < back.y && back.y < h.y)
+    assert.equal(back.hasDone, true)
+
+    const spawnEdges = graph.edges.filter((e) => e.kind === 'spawn')
+    assert.equal(spawnEdges.length, 3)
+    const backToVerifier = graph.edges.find(
+      (e) => e.kind === 'handoff' && e.from === 'backend' && e.to === 'verifier',
+    )
+    assert.ok(backToVerifier)
+    assert.equal(backToVerifier.count, 2)
+    assert.equal(backToVerifier.hasDone, true)
   })
 
   it('ships symmetric zh/en Swarm i18n keys wired into the main catalog', () => {

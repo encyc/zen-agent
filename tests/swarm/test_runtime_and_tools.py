@@ -490,7 +490,7 @@ async def test_tools_schema_and_execution(tmp_path: Path) -> None:
         # Validate prompts helpers produce non-empty protocol text.
         coord_prompt = build_coordinator_prompt(session)
         assert "swarm_wait" in coord_prompt and "post_message" in coord_prompt
-        assert "Do Not Do the Work" in coord_prompt
+        assert "Your Part" in coord_prompt
         assert "wakeup doorbell" in coord_prompt
         assert "#seq" in coord_prompt
 
@@ -968,5 +968,77 @@ async def test_resume_members_revives_stopped_workers_and_strips_trailing_error_
             isinstance(m, AssistantMessage) and m.stop_reason == "error" and not m.content
             for m in resumed_initial_history[:-1]
         )
+    finally:
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_stall_monitor_nudges_coordinator_and_respects_alert_cap(
+    tmp_path: Path,
+) -> None:
+    """Zero-token deterministic stall monitor nudges @coordinator and caps alerts."""
+    store = SwarmStore(tmp_path / "swarm")
+    board = BoardStore(tmp_path / "swarm" / "board.jsonl")
+    cb = FakeCallbacks()
+    session = SwarmSession(
+        swarm_id="swarm-stall-1",
+        base_dir=tmp_path,
+        store=store,
+        board=board,
+        workspace_manager=SwarmWorkspaceManager(),
+        callbacks=cb,
+        stall_check_interval_s=0.04,
+        stall_max_alerts=2,
+    )
+    try:
+        await session.add_members("coordinator", name="w1", brief="Do quick step")
+        await _wait_until(
+            lambda: sum(
+                1 for m in session.board.read(limit=50) if "[stall]" in m.text
+            )
+            >= 2,
+            timeout=1.5,
+        )
+        # Wait extra intervals to confirm alert cap (max 2) is respected.
+        await asyncio.sleep(0.15)
+        stalls = [m for m in session.board.read(limit=50) if "[stall]" in m.text]
+        assert len(stalls) == 2
+        assert all(m.kind == "system" and "coordinator" in m.mentions for m in stalls)
+        assert any(
+            m.seq == stalls[0].seq
+            for batch in cb.coordinator_wakes
+            for m in batch
+        )
+    finally:
+        await session.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_stall_monitor_stays_silent_after_coordinator_done(
+    tmp_path: Path,
+) -> None:
+    """Once coordinator posts [done], stall monitor goes quiet without alerting."""
+    store = SwarmStore(tmp_path / "swarm")
+    board = BoardStore(tmp_path / "swarm" / "board.jsonl")
+    cb = FakeCallbacks()
+    session = SwarmSession(
+        swarm_id="swarm-stall-done",
+        base_dir=tmp_path,
+        store=store,
+        board=board,
+        workspace_manager=SwarmWorkspaceManager(),
+        callbacks=cb,
+        stall_check_interval_s=0.04,
+        stall_max_alerts=3,
+    )
+    try:
+        await session.add_members("coordinator", name="w1", brief="Finish work")
+        await _wait_until(
+            lambda: {m.name: m for m in session.status_records()}["w1"].state == "waiting"
+        )
+        await session.post("coordinator", "[done] All deliverables verified.")
+        await asyncio.sleep(0.16)
+        stalls = [m for m in session.board.read(limit=50) if "[stall]" in m.text]
+        assert stalls == []
     finally:
         await session.shutdown()

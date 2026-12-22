@@ -31,6 +31,7 @@ import {
   XIcon,
 } from '../icons'
 import { StateDot } from '../primitives'
+import { SwarmGraphView } from './SwarmGraphView'
 import {
   activeMemberCounts,
   classifyBoardMessage,
@@ -70,6 +71,7 @@ export function SwarmPanel() {
   const openMemberTranscript = useSwarmStore((state) => state.openMemberTranscript)
   const clearError = useSwarmStore((state) => state.clearError)
 
+  const [viewMode, setViewMode] = useState<'timeline' | 'graph'>('timeline')
   const [filter, setFilter] = useState<BoardFilter>('all')
   const [expandedSeqs, setExpandedSeqs] = useState<Set<number>>(() => new Set())
   const [draft, setDraft] = useState('')
@@ -344,92 +346,129 @@ export function SwarmPanel() {
       </section>
 
       <div className={css.toolbar}>
-        <div className={css.filterGroup} role="tablist" aria-label={t('swarm.board.title', { count: messages.length })}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === 'all'}
-            className={css.filterTab}
-            data-active={filter === 'all' || undefined}
-            onClick={() => setFilter('all')}
-          >
-            <span>{t('swarm.filter.all')}</span>
-            <span className={css.filterCount}>{messages.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filter === 'done'}
-            className={css.filterTab}
-            data-active={filter === 'done' || undefined}
-            onClick={() => setFilter('done')}
-          >
-            <span>{t('swarm.filter.done')}</span>
-            {toneCounts.done > 0 && <span className={css.filterCount}>{toneCounts.done}</span>}
-          </button>
-          {toneCounts.error > 0 && (
+        {viewMode === 'timeline' ? (
+          <div className={css.filterGroup} role="tablist" aria-label={t('swarm.board.title', { count: messages.length })}>
             <button
               type="button"
               role="tab"
-              aria-selected={filter === 'error'}
+              aria-selected={filter === 'all'}
               className={css.filterTab}
-              data-active={filter === 'error' || undefined}
-              data-tone="error"
-              onClick={() => setFilter('error')}
+              data-active={filter === 'all' || undefined}
+              onClick={() => setFilter('all')}
             >
-              <span>{t('swarm.filter.error')}</span>
-              <span className={css.filterCount}>{toneCounts.error}</span>
+              <span>{t('swarm.filter.all')}</span>
+              <span className={css.filterCount}>{messages.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filter === 'done'}
+              className={css.filterTab}
+              data-active={filter === 'done' || undefined}
+              onClick={() => setFilter('done')}
+            >
+              <span>{t('swarm.filter.done')}</span>
+              {toneCounts.done > 0 && <span className={css.filterCount}>{toneCounts.done}</span>}
+            </button>
+            {toneCounts.error > 0 && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filter === 'error'}
+                className={css.filterTab}
+                data-active={filter === 'error' || undefined}
+                data-tone="error"
+                onClick={() => setFilter('error')}
+              >
+                <span>{t('swarm.filter.error')}</span>
+                <span className={css.filterCount}>{toneCounts.error}</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <span className={css.toolbarSpacer} />
+        )}
+        <div className={css.toolbarRight}>
+          {viewMode === 'timeline' && expandableSeqs.length > 0 && (
+            <button
+              type="button"
+              className={css.foldAllBtn}
+              onClick={() =>
+                setExpandedSeqs(allExpanded ? new Set() : new Set(expandableSeqs))
+              }
+            >
+              {allExpanded ? t('swarm.board.collapseAll') : t('swarm.board.expandAll')}
             </button>
           )}
+          <div className={css.viewSwitch} role="tablist" aria-label="Swarm view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'timeline'}
+              className={css.viewSwitchBtn}
+              data-active={viewMode === 'timeline' || undefined}
+              onClick={() => setViewMode('timeline')}
+            >
+              {t('swarm.view.timeline')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'graph'}
+              className={css.viewSwitchBtn}
+              data-active={viewMode === 'graph' || undefined}
+              onClick={() => setViewMode('graph')}
+            >
+              {t('swarm.view.graph')}
+            </button>
+          </div>
         </div>
-        {expandableSeqs.length > 0 && (
-          <button
-            type="button"
-            className={css.foldAllBtn}
-            onClick={() =>
-              setExpandedSeqs(allExpanded ? new Set() : new Set(expandableSeqs))
-            }
-          >
-            {allExpanded ? t('swarm.board.collapseAll') : t('swarm.board.expandAll')}
-          </button>
-        )}
       </div>
 
-      <div
-        ref={scrollRef}
-        className={css.timeline}
-        role="log"
-        aria-live="polite"
-        tabIndex={0}
-        onScroll={onBoardScroll}
-      >
-        {visibleMessages.length === 0 ? (
-          <p className={css.empty}>
-            {messages.length === 0
-              ? t('swarm.board.empty')
-              : t('swarm.board.emptyFiltered')}
-          </p>
-        ) : (
-          <div className={css.railList}>
-            {visibleMessages.map((msg, idx) => (
-              <TimelineItem
-                key={msg.seq}
-                message={msg}
-                isLast={idx === visibleMessages.length - 1}
-                expanded={expandedSeqs.has(msg.seq)}
-                onToggle={() =>
-                  setExpandedSeqs((prev) => {
-                    const next = new Set(prev)
-                    if (next.has(msg.seq)) next.delete(msg.seq)
-                    else next.add(msg.seq)
-                    return next
-                  })
-                }
-              />
-            ))}
-          </div>
-        )}
-      </div>
+      {viewMode === 'graph' ? (
+        <SwarmGraphView
+          members={members}
+          messages={messages}
+          isActive={isActive}
+          onOpenMember={(name) => openMemberTranscript(name, sessionPath)}
+        />
+      ) : (
+        <div
+          ref={scrollRef}
+          className={css.timeline}
+          role="log"
+          aria-live="polite"
+          tabIndex={0}
+          onScroll={onBoardScroll}
+        >
+          {visibleMessages.length === 0 ? (
+            <p className={css.empty}>
+              {messages.length === 0
+                ? t('swarm.board.empty')
+                : t('swarm.board.emptyFiltered')}
+            </p>
+          ) : (
+            <div className={css.railList}>
+              {visibleMessages.map((msg, idx) => (
+                <TimelineItem
+                  key={msg.seq}
+                  message={msg}
+                  isLast={idx === visibleMessages.length - 1}
+                  expanded={expandedSeqs.has(msg.seq)}
+                  onToggle={() =>
+                    setExpandedSeqs((prev) => {
+                      const next = new Set(prev)
+                      if (next.has(msg.seq)) next.delete(msg.seq)
+                      else next.add(msg.seq)
+                      return next
+                    })
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {isActive ? (
         <div className={css.composerWrap}>

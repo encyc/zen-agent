@@ -233,6 +233,8 @@ class SwarmSession:
         state: SwarmState | None = None,
         max_alive_members: int = MAX_ALIVE_MEMBERS,
         max_depth: int = MAX_HELPER_DEPTH,
+        stall_check_interval_s: float = 180.0,
+        stall_max_alerts: int = 3,
     ) -> None:
         self._base_dir = Path(base_dir).resolve()
         self._store = store
@@ -241,6 +243,8 @@ class SwarmSession:
         self._callbacks = callbacks
         self._max_alive_members = max_alive_members
         self._max_depth = max_depth
+        self._stall_check_interval_s = stall_check_interval_s
+        self._stall_max_alerts = stall_max_alerts
 
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._agents: dict[str, SwarmWorkerAgent] = {}
@@ -250,6 +254,9 @@ class SwarmSession:
         self._coordinator_waiting = False
         self._coordinator_wait_event: asyncio.Event | None = None
         self._coordinator_interrupted = False
+        self._stall_task: asyncio.Task[None] | None = None
+        self._stall_alert_seq: int = -1
+        self._stall_alert_count: int = 0
 
         self._state = self._init_state(swarm_id, state)
 
@@ -499,6 +506,86 @@ class SwarmSession:
             name=f"swarm-worker-{member_name}",
         )
         self._tasks[member_name] = task
+        self._ensure_stall_monitor()
+
+    def _ensure_stall_monitor(self) -> None:
+        """Start the zero-token deterministic stall watcher if enabled and not running."""
+        if self._stall_check_interval_s <= 0 or self._stall_max_alerts <= 0:
+            return
+        if self._state.status != "active":
+            return
+        if self._stall_task is not None and not self._stall_task.done():
+            return
+        self._stall_task = asyncio.create_task(
+            self._stall_monitor_loop(),
+            name=f"swarm-stall-monitor-{self._state.swarm_id}",
+        )
+
+    async def _stop_stall_monitor(self) -> None:
+        task = self._stall_task
+        self._stall_task = None
+        if task is None or task.done():
+            return
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+    def _coordinator_marked_done(self) -> bool:
+        """Return True if the latest non-system board post is a coordinator `[done]`."""
+        for msg in reversed(self._board.read(limit=50)):
+            if msg.kind == "system":
+                continue
+            return msg.author == "coordinator" and "[done]" in msg.text.lower()
+        return False
+
+    async def _stall_monitor_loop(self) -> None:
+        """Periodically check for all-members-idle stalls and nudge coordinator."""
+        last_observed_seq = self._board.head_seq()
+        while self._state.status == "active":
+            await asyncio.sleep(self._stall_check_interval_s)
+            if self._state.status != "active":
+                return
+            alive = [m for m in self._state.members.values() if m.state != "killed"]
+            if not alive:
+                return
+            if any(m.state == "working" for m in alive):
+                last_observed_seq = self._board.head_seq()
+                continue
+            if self._coordinator_marked_done():
+                return
+
+            head = self._board.head_seq()
+            if head != last_observed_seq:
+                # Board moved during this window; reset stall baseline.
+                last_observed_seq = head
+                self._stall_alert_seq = -1
+                self._stall_alert_count = 0
+                continue
+
+            if self._stall_alert_seq != head:
+                self._stall_alert_seq = head
+                self._stall_alert_count = 0
+            if self._stall_alert_count >= self._stall_max_alerts:
+                continue
+
+            self._stall_alert_count += 1
+            summary = ", ".join(f"{m.name}={m.state}" for m in alive)
+            nudge = (
+                f"@coordinator [stall] All {len(alive)} member(s) are idle "
+                f"({summary}) with no board progress since #{head}. "
+                "Assign next steps, switch/resume stuck members, or post "
+                "`[done]` once the task is complete."
+            )
+            posted = await self.post(
+                "system",
+                nudge,
+                kind="system",
+                mentions=("coordinator",),
+            )
+            # Keep tracking the same stall baseline so our own system nudge
+            # does not reset the alert counter.
+            last_observed_seq = posted.seq
+            self._stall_alert_seq = posted.seq
 
     async def _worker_loop(
         self,
@@ -1095,6 +1182,7 @@ class SwarmSession:
 
     async def stop_all(self) -> None:
         """Cooperatively stop all working/waiting members without deleting worktrees."""
+        await self._stop_stall_monitor()
         active_names = [
             m.name
             for m in self._state.members.values()
@@ -1106,6 +1194,7 @@ class SwarmSession:
 
     async def close(self, *, force: bool = False) -> None:
         """Clean up remaining isolated worktrees, kill remaining members, and close the swarm."""
+        await self._stop_stall_monitor()
         alive = [
             m for m in self._state.members.values() if m.state != "killed"
         ]

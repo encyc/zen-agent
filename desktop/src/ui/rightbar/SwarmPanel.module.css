@@ -360,6 +360,49 @@
   color: var(--dsw-alias-label-primary);
 }
 
+.toolbarSpacer {
+  flex: 1;
+}
+
+.toolbarRight {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-6);
+}
+
+.viewSwitch {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ds-space-2);
+  border-radius: var(--ds-radius-control);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.viewSwitchBtn {
+  padding: var(--ds-space-2) var(--ds-space-8);
+  border: none;
+  border-radius: var(--ds-radius-small);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ds-font-11);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-motion-fast) var(--ds-ease-out),
+    color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.viewSwitchBtn:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.viewSwitchBtn[data-active] {
+  background: var(--ds-surface-raised);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--ds-rim);
+}
+
 /* ── Dispatch Timeline ──────────────────────────────────────────────────── */
 
 .timeline {
