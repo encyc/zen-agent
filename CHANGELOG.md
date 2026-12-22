@@ -5,16 +5,22 @@ matches the release tag; older history is in the repository tags and commits.
 
 ## Unreleased — 2026-12-22
 
-**桌面顶栏能拖了：会话标题变成贴着文字的悬停热区（悬停出底块 + 「双击重命名」，双击改名），热区之外整条顶栏都是窗口拖动区。**
+**桌面顶栏能拖了（会话标题悬停热区 + `deep` 拖区）；Swarm 升级：协调规模/停滞监测规则、零 token 停滞监控，以及桌面端交互式实时拓扑图与 Timeline 统一分栏视图。**
 
 ### Added
 
+- **Swarm 规模/协作规则与零 token 停滞监控**（`zenagent/prompts/blocks/swarm_coordinator.md`、`zenagent/swarm/runtime.py`、`tests/swarm/test_runtime_and_tools.py`）：Coordinator 提示词吸收成员规模约束与交接协作纪律；`SwarmSession` 新增确定性零 token 停滞监测（后台轻量巡检活跃 worker，无需独立 LLM monitor，发现长时间静默自动向 Coordinator 上报）。
+- **Swarm 实时调度拓扑图与统一分栏视图**（`desktop/src/ui/rightbar/SwarmGraphView.tsx`、`SwarmPanel.tsx`、`swarmGraphLayout.ts`、`desktop/src/i18n/messages-swarm.ts`、`desktop/tests/swarmPanel.test.ts`）：
+  - 拓扑画布支持分层布局、成员状态富卡片（角色/模型/状态/简述/最近动态）、可点击的 `@handoff` 交接连线与 `×N` 次数徽标，以及缩放/适应画布（`Fit / - / % / +`、拖拽平移、`Ctrl/Cmd+滚轮` 缩放）。
+  - 合并原 `Timeline / Graph` 双标签为统一自适应分栏：宽栏（`>= 760px`）左图右 `Dispatch Timeline`，窄栏（`< 760px`）上方可折叠拓扑图、下方 Timeline；点击任意节点或交接连线即可在右侧过滤对应消息，并展示聚焦操作栏（任务简述、`看完整转录`、`@<name> 发言`、`销毁`、`显示全部`）。
+- **Antigravity Swarm 参考调研与中文翻译**（`docs/research/antigravity-swarm-skills/`）：归档并翻译全部 6 份 Swarm skill 文档与演进说明。
 - **会话标题热区**（`desktop/src/ui/ConversationTopbar.tsx`）：鼠标移到会话标题文字上时出现一块贴着文字的底块与「双击重命名」提示（`topbar.dblclickRename`，zh/en 双语），双击进入就地改名输入框；热区块 `.titleHotzone` 标注 `data-tauri-drag-region="false"`，底块只包住标题文字（按钮自带 `max-width:100%` + 省略号），不会占满中间栏。
 - **顶栏 `deep` 拖区**：`.root` 改为 `data-tauri-drag-region="deep"`，去掉中间几层的裸属性，整条顶栏处处可拖（含面包屑之间的空隙、伸缩标题右侧的空白、右侧按钮组周围），Settings 页的 `.navTop` 同步改为 `"deep"`。`base.css` 的拖区选择器改为 `[data-tauri-drag-region]:not([data-tauri-drag-region='false']) { app-region: drag }` + `[data-tauri-drag-region='false'] { app-region: no-drag }`，修掉 `="false"` 仍被匹配成 `drag` 的问题（Windows WebView2 non-client 区会吞掉点击/悬停）。
 - **守卫**：`desktop/tests/titleHotzone.test.ts`（7 条源码断言）与 `desktop/e2e/topbar-drag-region.spec.ts`（把 Tauri 2.12.5 `drag.js` 的 `isDragRegion` 复制进页面，扫整条顶栏断言「除按钮与标题热区外处处 drag」，并验证标题按钮 `data-tauri-drag-region="false"`、双击可改名）。
 
 ### Fixed
 
+- **Swarm 拓扑图宽栏闪烁、节点重叠与无关连线徽标误导**（`desktop/src/ui/rightbar/SwarmGraphView.tsx`、`SwarmGraphView.module.css`、`SwarmPanel.tsx`、`swarmGraphLayout.ts`）：`ResizeObserver` 改为监听外层稳定容器避免宽/窄切换抖动；节点补齐 `box-sizing: border-box` 并增大行列间距与弧线拱高以消除卡片和连线重叠；选中单个成员时同步将无关连线上的 `×N` 徽标置灰（`data-dimmed`）。
 - **整条顶栏拖不动窗口**：Tauri 2 的 `data-tauri-drag-region` 裸属性只在 mousedown 的直接目标是该元素自身时生效；顶栏中间是 `flex: 1 1 auto` 的 `h1.titleHeading`，鼠标点上去会命中它，往上走遇到 `titleWrap` 的裸属性但目标不是自身，判定为拖区失败。改用 `"deep"` 后整条顶栏（除标题热区与按钮）都是拖区。
 - **键盘 Enter/Space 改名**：标题按钮保留 `onClick`（键盘激活按钮只走 `click`），双击仍是主入口；提示气泡移到 `.titleHotzone` 内、按钮外，`[data-topbar-title]` 的 `textContent` 仍只有会话标题（Playwright `toHaveText` 比对 `textContent`，`aria-hidden` 不算数），不会打翻 e2e。
 - **输入框拖动**：改名输入框带 `data-tauri-drag-region="false"`；`.titleWrap` 不再 `overflow: hidden`（否则悬停提示被裁），省略号改由标题按钮自身承担。
