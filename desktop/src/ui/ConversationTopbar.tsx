@@ -88,7 +88,11 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
       className={css.root}
       role="toolbar"
       aria-label={t('topbar.conversation')}
-      data-tauri-drag-region
+      /* deep: the whole bar drags the window wherever it is not an explicit
+         control, including the crumb spans and the empty middle. A bare
+         attribute only fires when the mousedown target is this element, so
+         any child (a flexed heading, a gap) shadows it and drag dies. */
+      data-tauri-drag-region="deep"
       data-collapsed={props.collapsed || undefined}
     >
       {/* The seat is exactly the frame's left track — rail plus panel, as the
@@ -97,9 +101,8 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
       <div
         className={css.sidebarSlot}
         style={sidebarExpanded ? { width: 'var(--ds-left-track)' } : undefined}
-        data-tauri-drag-region
       >
-        <div className={css.brand} data-tauri-drag-region>
+        <div className={css.brand}>
           <div className={css.brandMark} aria-hidden>
             <BrandMark size={16} />
           </div>
@@ -135,7 +138,7 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
         </div>
       </div>
 
-      <div className={css.titleWrap} data-tauri-drag-region>
+      <div className={css.titleWrap}>
         {props.pageTitle !== undefined ? (
           <h1 className={css.titleHeading}>
             <span className={css.titleStatic}>{props.pageTitle}</span>
@@ -183,7 +186,7 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
               />
             ) : (
               <h1 className={css.titleHeading}>
-                <span className={css.titleHotzone}>
+                <span className={css.titleHotzone} data-tauri-drag-region="false">
                   <button
                     type="button"
                     className={css.titleButton}

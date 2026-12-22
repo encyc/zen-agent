@@ -23,7 +23,24 @@ const hotzone = topbar.match(/className=\{css\.titleHotzone\}[\s\S]*?<\/h1>/)?.[
 
 test('标题按钮是显式非拖区，且热区外仍可拖窗口', () => {
   assert.match(topbar, /data-topbar-title[\s\S]{0,200}data-tauri-drag-region="false"/)
-  assert.match(topbar, /className=\{css\.titleWrap\}\s+data-tauri-drag-region/)
+  assert.match(topbar, /className=\{css\.titleWrap\}/)
+})
+
+test('顶栏用 deep 拖区，非交互区域处处可拖', () => {
+  // Tauri 2's drag script: a bare `data-tauri-drag-region` only fires when the
+  // mousedown target IS that element; a child (the flex-1 title lane, the crumb
+  // spans, the empty middle) shadows it and the bar refuses to drag. "deep"
+  // covers the whole subtree; clickable elements (buttons, the title's explicit
+  // `="false"`) still block inside it.
+  const attrs = [...topbar.matchAll(/data-tauri-drag-region(?:\s*=\s*"([^"]*)")?/g)].map(
+    (m) => m[1] ?? '',
+  )
+  assert.deepEqual([...new Set(attrs)].sort(), ['deep', 'false'])
+  const root = topbar.match(/className=\{css\.root\}[\s\S]*?>/)?.[0] ?? ''
+  assert.match(root, /data-tauri-drag-region="deep"/)
+  // The hotzone block is the one island that must NOT drag (its padding is
+  // part of the double-click target, not the drag surface).
+  assert.match(topbar, /className=\{css\.titleHotzone\}[^>]*data-tauri-drag-region="false"/)
 })
 
 test('标题改名由双击触发，单击也保留键盘可达', () => {

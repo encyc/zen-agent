@@ -701,7 +701,7 @@ export function SettingsPage() {
       <div className={css.titlebar} aria-hidden data-tauri-drag-region />
 
       <aside className={css.nav} aria-label={t('settings.title')}>
-        <div className={css.navTop} data-tauri-drag-region>
+        <div className={css.navTop} data-tauri-drag-region="deep">
           <div className={css.searchWrap}>
             <SearchIcon size={14} />
             <input
