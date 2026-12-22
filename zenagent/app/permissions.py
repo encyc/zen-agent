@@ -36,10 +36,12 @@ from zenagent.app.safety import (
     default_allow_outside,
     destructive_command_reason,
     is_auto_executable_path,
+    remote_destructive_command_reason,
     workspace_root,
 )
 from zenagent.app.shell_parse import analyze_rm, parse_shell_commands
 from zenagent.i18n import t
+from zenagent.ssh.store import get_ssh_host
 from zenagent.types import ToolCall
 
 __all__ = [
@@ -182,6 +184,18 @@ def tool_target(tool_name: str, args: dict) -> str | None:
         if not command:
             return None
         return f"bash:{command}"
+    if tool_name == "ssh_exec":
+        host = str(args.get("host") or "").strip()
+        command = str(args.get("command") or "").strip()
+        if not host or not command:
+            return None
+        return f"ssh_exec:{host}:{command}"
+    if tool_name == "ssh_transfer":
+        host = str(args.get("host") or "").strip()
+        direction = str(args.get("direction") or "").strip()
+        if not host or not direction:
+            return None
+        return f"ssh_transfer:{host}:{direction}"
     if tool_name == "desktop":
         action = str(args.get("action") or "").strip()
         output = str(args.get("output_path") or "").strip()
@@ -221,6 +235,8 @@ def expects_target(tool_name: str) -> bool:
     """Whether the tool always has a natural approval target."""
     return tool_name in _PATH_TARGET_TOOLS or tool_name in (
         "bash",
+        "ssh_exec",
+        "ssh_transfer",
         "desktop",
         "automation_edit",
     )
@@ -475,7 +491,7 @@ class PermissionGate:
         pattern, plan/read-only policy, then the new risk tiers, then allow.
         """
         read_only = tool_is_read_only(tool_name, tool, args)
-        if tool_name == "bash" and not self.allow_dangerous:
+        if tool_name in ("bash", "ssh_exec") and not self.allow_dangerous:
             # --yes means "don't ask me", not "run anything": catastrophic
             # commands need the explicit --allow-dangerous escape hatch.
             danger = dangerous_command_reason(str(args.get("command", "")))
@@ -534,6 +550,8 @@ class PermissionGate:
                     target=f"policy_rule:{rule.name}:{base_target}",
                     rule=rule.name,
                 )
+        if tool_name in ("ssh_exec", "ssh_transfer"):
+            return self._assess_ssh(tool_name, args, confirm_risks=confirm_risks)
         # auto is the "never ask" rung: the three confirmable risk tiers below
         # run instead of asking. Everything above is policy and still wins.
         if confirm_risks and tool_name == "bash" and not self.allow_dangerous:
@@ -604,6 +622,98 @@ class PermissionGate:
                     )
         return Verdict("allow", "")
 
+    def _ssh_host_is_auto(self, tool_name: str, args: dict) -> bool:
+        if tool_name not in ("ssh_exec", "ssh_transfer"):
+            return False
+        host_id = str(args.get("host") or "").strip()
+        if not host_id:
+            return False
+        host = get_ssh_host(host_id)
+        return host is not None and host.enabled and host.permission == "auto"
+
+    def _assess_ssh(
+        self, tool_name: str, args: dict, *, confirm_risks: bool
+    ) -> Verdict:
+        host_id = str(args.get("host") or "").strip()
+        host = get_ssh_host(host_id) if host_id else None
+        if host is None or not host.enabled:
+            return Verdict(
+                "refuse",
+                f"SSH host {host_id!r} is not enabled or does not exist",
+            )
+        if tool_name == "ssh_transfer":
+            direction = str(args.get("direction") or "").strip()
+            local_raw = str(args.get("local_path") or "").strip()
+            if local_raw:
+                if direction == "upload":
+                    try:
+                        scope, resolved = classify_read_path(local_raw, self.policy)
+                    except (OSError, RuntimeError) as exc:
+                        return Verdict(
+                            "refuse", f"cannot resolve {local_raw!r}: {exc}"
+                        )
+                    if scope == "protected":
+                        return Verdict(
+                            "refuse",
+                            f"refused uploading protected credential path {resolved}",
+                            risk="protected",
+                        )
+                elif direction == "download":
+                    try:
+                        scope, resolved = classify_write_path(local_raw, self.policy)
+                    except (OSError, RuntimeError) as exc:
+                        return Verdict(
+                            "refuse", f"cannot resolve {local_raw!r}: {exc}"
+                        )
+                    if (
+                        self.mode == "auto"
+                        and not self.policy.allow_protected
+                        and is_auto_executable_path(resolved)
+                    ):
+                        return Verdict(
+                            "refuse",
+                            f"{resolved} is an auto-loaded code path; use /mode ask to approve changes explicitly",
+                            risk="auto_loaded",
+                        )
+                    if confirm_risks and scope == "protected":
+                        return Verdict(
+                            "confirm",
+                            f"{resolved} is a protected credential path",
+                            risk="protected",
+                            target=tool_target(tool_name, args),
+                        )
+                    if confirm_risks and scope == "outside":
+                        return Verdict(
+                            "confirm",
+                            f"{resolved} is outside the workspace {self.policy.workspace}",
+                            risk="outside",
+                            target=tool_target(tool_name, args),
+                        )
+        if tool_name == "ssh_exec" and confirm_risks and not self.allow_dangerous:
+            reason = remote_destructive_command_reason(str(args.get("command", "")))
+            if reason is not None:
+                return Verdict(
+                    "confirm",
+                    f"destructive remote command ({reason})",
+                    risk="destructive",
+                    target=tool_target(tool_name, args),
+                )
+        if host.permission == "auto":
+            return Verdict("allow", "")
+        if confirm_risks:
+            preview = (
+                f"ssh:{host.id}: {str(args.get('command') or '').strip()}"
+                if tool_name == "ssh_exec"
+                else f"ssh:{host.id}: {args.get('direction')} {args.get('local_path')} -> {args.get('remote_path')}"
+            )
+            return Verdict(
+                "confirm",
+                preview,
+                risk="ssh_host",
+                target=tool_target(tool_name, args),
+            )
+        return Verdict("allow", "")
+
     def policy_refusal(self, tool_name: str, args: dict, tool=None) -> str | None:
         """Why a call is refused *before any confirmation*, or ``None``.
 
@@ -636,6 +746,8 @@ class PermissionGate:
         ):
             return True, ""
         if tool_is_read_only(tool_name, tool, args):
+            return True, ""
+        if self._ssh_host_is_auto(tool_name, args):
             return True, ""
         if self.mode == "auto" or self.assume_yes:
             return True, ""

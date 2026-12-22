@@ -55,7 +55,13 @@ __all__ = [
 PathScope = Literal["inside", "outside", "protected"]
 #: Risk classes raised for a *confirmable* action (never the catastrophic tier).
 RiskKind = Literal[
-    "outside", "protected", "destructive", "policy_rule", "mcp_risk", "auto_loaded"
+    "outside",
+    "protected",
+    "destructive",
+    "policy_rule",
+    "mcp_risk",
+    "auto_loaded",
+    "ssh_host",
 ]
 
 #: Credential directories under ``$HOME`` a coding task never needs to write.
@@ -396,19 +402,9 @@ def _command_summary(cmd: ParsedCommand) -> str:
     return " ".join((cmd.executable, *cmd.args)).lower()
 
 
-def destructive_command_reason(command: str, policy: GuardPolicy) -> str | None:
-    """Return why ``command`` is confirmable-destructive, or ``None``.
-
-    This is the tier below :func:`zenagent.app.permissions.dangerous_command_reason`:
-    the machine survives but work can be lost, so the gate asks instead of
-    refusing. ``policy.allow_destructive`` turns the whole layer off.
-    """
-    if policy.allow_destructive:
-        return None
-    commands = parse_shell_commands(command)
-    if not commands:
-        return None
-
+def _command_destructive_reason(
+    command: str, commands: list[ParsedCommand]
+) -> str | None:
     # Check pipe-to-interpreter across adjacent commands in the raw pipeline text
     # only when an actual curl/wget command AND an interpreter command exist.
     exes = {c.executable for c in commands if not c.is_lookup_only}
@@ -429,5 +425,37 @@ def destructive_command_reason(command: str, policy: GuardPolicy) -> str | None:
         for pattern, reason in _DESTRUCTIVE_PATTERNS[1:]:
             if pattern.search(summary):
                 return reason
+    return None
+
+
+def remote_destructive_command_reason(command: str) -> str | None:
+    """Return why a remote SSH ``command`` is confirmable-destructive, or ``None``.
+
+    Same shell-level checks as :func:`destructive_command_reason`, minus the
+    local-workspace recursive ``rm`` check (remote paths are not evaluated
+    against the local workspace).
+    """
+    commands = parse_shell_commands(command)
+    if not commands:
+        return None
+    return _command_destructive_reason(command, commands)
+
+
+def destructive_command_reason(command: str, policy: GuardPolicy) -> str | None:
+    """Return why ``command`` is confirmable-destructive, or ``None``.
+
+    This is the tier below :func:`zenagent.app.permissions.dangerous_command_reason`:
+    the machine survives but work can be lost, so the gate asks instead of
+    refusing. ``policy.allow_destructive`` turns the whole layer off.
+    """
+    if policy.allow_destructive:
+        return None
+    commands = parse_shell_commands(command)
+    if not commands:
+        return None
+
+    reason = _command_destructive_reason(command, commands)
+    if reason is not None:
+        return reason
 
     return _recursive_rm_reason(commands, policy)
