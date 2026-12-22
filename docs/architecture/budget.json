@@ -148,7 +148,7 @@
   },
   "cycles": [],
   "catalogs": {
-    "desktop/src/i18n/messages.ts": 842
+    "desktop/src/i18n/messages.ts": 844
   },
   "_notes": {
     "_readme": "架构结构预算基线（2026-12-05 换尺时登记，取代 allowlist.json 的行数口径）。只许降：任一登记值被实测超过即红；登记值与实测差 >10 是过期余量，--update 重记并打印 diff；对象消失或跌破阈值即删条目。--update 永不新增、永不放宽；新增超阈对象必须手工加条目并在这里写原因。条目 28 > 设计预期的 25：app 巨环涨到 30 模块、RpcServer 冒头、Runtime 经修正的 attrs 口径回表，均为真实债务增长，非口径误报。 2026-12-05 裁定：条目数 28>25 如实保留（逐条核实为真实债务，非口径误报，砍列表凑数即「便宜合规」）；ZenAgentApp 以棘轮登记、不强制红（80 公开方法被钉死不得再涨，实际拆分与 app 巨环同为独立后续工程）。",
@@ -196,7 +196,7 @@
       "desktop/src/ui/icons.tsx": "图标表（纯数据导出，观察后如需可给 catalog 式豁免）；0.22.0 bot/swarm 面板新增 PluginIcon，42→43"
     },
     "catalogs": {
-      "desktop/src/i18n/messages.ts": "桌面端双语词典；0.22.0 新增 bot 与 swarm 相关条目，824→842（域拆分仍待定，见 messages-*.ts 既有 11 个域文件）"
+      "desktop/src/i18n/messages.ts": "桌面端双语词典；0.22.2 新增顶栏标题双击重命名提示 topbar.dblclickRename，842→844（域拆分仍待定，见 messages-*.ts 既有 11 个域文件）"
     },
     "cycles": "全仓 0 循环依赖（原 app 27 模块巨环与 loop↔tool_exec 均已解耦清零），禁止任何新增循环"
   }
