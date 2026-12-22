@@ -58,8 +58,10 @@ async def test_rpc_ssh_ops_end_to_end(tmp_path, monkeypatch):
     assert sent[-1]["added"] == ["lingqiai"]
     assert rt.ssh_refresh_calls == 1
 
-    await dispatch_ssh_op(srv, {"op": "toggle", "id": "lingqiai", "enabled": True}, 4)
+    await dispatch_ssh_op(srv, {"op": "toggle", "host_id": "lingqiai", "enabled": True}, 4)
     assert sent[-1]["hosts"][0]["enabled"] is True
+    assert sent[-1]["hosts"][0]["resolved_hostname"] == "1.2.3.4"
+    assert sent[-1]["hosts"][0]["resolved_user"] == "root"
     assert rt.ssh_refresh_calls == 2
 
     await dispatch_ssh_op(
@@ -85,11 +87,11 @@ async def test_rpc_ssh_ops_end_to_end(tmp_path, monkeypatch):
         return SshTestResult(ok=True, latency_ms=17, message="ok")
 
     monkeypatch.setattr("zenagent.cli.rpc.ops_ssh.test_ssh_host", fake_test)
-    await dispatch_ssh_op(srv, {"op": "test", "id": "xiguang"}, 6)
+    await dispatch_ssh_op(srv, {"op": "test", "host_id": "xiguang"}, 6)
     assert sent[-1]["ok"] is True
     assert sent[-1]["connected"] is True
     assert sent[-1]["latency_ms"] == 17
 
-    await dispatch_ssh_op(srv, {"op": "remove", "id": "xiguang"}, 7)
+    await dispatch_ssh_op(srv, {"op": "remove", "host_id": "xiguang"}, 7)
     assert [h["id"] for h in sent[-1]["hosts"]] == ["lingqiai"]
     assert rt.ssh_refresh_calls == 4

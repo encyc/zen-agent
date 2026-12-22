@@ -73,10 +73,15 @@ function draftFromRow(row: SshHostRow): HostDraft {
 }
 
 function hostSummary(row: SshHostRow): string {
+  const host = row.resolved_hostname || row.hostname || ''
+  const user = row.resolved_user || row.user || ''
+  const port = row.resolved_port ?? row.port ?? null
+  if (host) {
+    const withUser = user ? `${user}@${host}` : host
+    return port !== null ? `${withUser}:${port}` : withUser
+  }
   if (row.source === 'ssh_config' && row.ssh_alias) return row.ssh_alias
-  const host = row.hostname || row.id
-  const withUser = row.user ? `${row.user}@${host}` : host
-  return row.port !== null ? `${withUser}:${row.port}` : withUser
+  return row.id
 }
 
 function messageOf(value: unknown): string {
@@ -99,6 +104,7 @@ export function SshSettings() {
   const [selectedAliases, setSelectedAliases] = useState<Set<string>>(new Set())
 
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
+  const [editingRow, setEditingRow] = useState<SshHostRow | null>(null)
   const [draft, setDraft] = useState<HostDraft>(emptyDraft)
   const [saving, setSaving] = useState(false)
 
@@ -179,7 +185,7 @@ export function SshSettings() {
       const frame = await useAppStore
         .getState()
         .client()
-        .send({ type: 'ssh', op: 'toggle', id: row.id, enabled: !row.enabled })
+        .send({ type: 'ssh', op: 'toggle', host_id: row.id, enabled: !row.enabled })
       if (frame.type === 'result' && frame.ok) {
         applyListFrame(frame)
       } else {
@@ -198,7 +204,7 @@ export function SshSettings() {
       const frame = await useAppStore
         .getState()
         .client()
-        .send({ type: 'ssh', op: 'test', id: row.id })
+        .send({ type: 'ssh', op: 'test', host_id: row.id })
       if (frame.type === 'result' && frame.ok && frame.connected === true) {
         setProbes((prev) => ({
           ...prev,
@@ -235,7 +241,7 @@ export function SshSettings() {
       const frame = await useAppStore
         .getState()
         .client()
-        .send({ type: 'ssh', op: 'remove', id: row.id })
+        .send({ type: 'ssh', op: 'remove', host_id: row.id })
       if (frame.type === 'result' && frame.ok) {
         applyListFrame(frame)
         setArmedDelete(null)
@@ -312,6 +318,7 @@ export function SshSettings() {
             type="button"
             className={clsx(css.button, css.primary)}
             onClick={() => {
+              setEditingRow(null)
               setDraft(emptyDraft())
               setEditing('new')
             }}
@@ -448,6 +455,7 @@ export function SshSettings() {
               <span className={css.label}>{t('settings.sshFieldUser')}</span>
               <input
                 className={css.input}
+                placeholder={editingRow?.resolved_user ?? ''}
                 value={draft.user}
                 onChange={(e) => setDraft({ ...draft, user: e.target.value })}
               />
@@ -459,6 +467,11 @@ export function SshSettings() {
                 type="number"
                 min={1}
                 max={65535}
+                placeholder={
+                  editingRow?.resolved_port !== null && editingRow?.resolved_port !== undefined
+                    ? String(editingRow.resolved_port)
+                    : ''
+                }
                 value={draft.port}
                 onChange={(e) => setDraft({ ...draft, port: e.target.value })}
               />
@@ -467,6 +480,7 @@ export function SshSettings() {
               <span className={css.label}>{t('settings.sshFieldIdentity')}</span>
               <input
                 className={css.input}
+                placeholder={editingRow?.resolved_identity_file ?? ''}
                 value={draft.identity_file}
                 onChange={(e) => setDraft({ ...draft, identity_file: e.target.value })}
               />
@@ -475,6 +489,7 @@ export function SshSettings() {
               <span className={css.label}>{t('settings.sshFieldProxyJump')}</span>
               <input
                 className={css.input}
+                placeholder={editingRow?.resolved_proxy_jump ?? ''}
                 value={draft.proxy_jump}
                 onChange={(e) => setDraft({ ...draft, proxy_jump: e.target.value })}
               />
@@ -628,6 +643,7 @@ export function SshSettings() {
                       type="button"
                       className={css.button}
                       onClick={() => {
+                        setEditingRow(row)
                         setDraft(draftFromRow(row))
                         setEditing('edit')
                       }}

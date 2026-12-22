@@ -27,7 +27,29 @@ __all__ = ["dispatch_ssh_op"]
 def _host_rows() -> tuple[list[dict[str, Any]], str | None]:
     snap = load_ssh_store()
     missing = missing_ssh_config_aliases(snap.hosts)
-    rows = [{**asdict(host), "config_missing": host.id in missing} for host in snap.hosts]
+    scanned = {c.alias: c for c in scan_ssh_config()}
+    rows: list[dict[str, Any]] = []
+    for host in snap.hosts:
+        cfg = (
+            scanned.get(host.ssh_alias)
+            if host.source == "ssh_config" and host.ssh_alias
+            else None
+        )
+        rows.append(
+            {
+                **asdict(host),
+                "resolved_hostname": host.hostname or (cfg.hostname if cfg else None),
+                "resolved_user": host.user or (cfg.user if cfg else None),
+                "resolved_port": host.port
+                if host.port is not None
+                else (cfg.port if cfg else None),
+                "resolved_identity_file": host.identity_file
+                or (cfg.identity_file if cfg else None),
+                "resolved_proxy_jump": host.proxy_jump
+                or (cfg.proxy_jump if cfg else None),
+                "config_missing": host.id in missing,
+            }
+        )
     return rows, snap.problem
 
 
@@ -144,7 +166,7 @@ async def dispatch_ssh_op(
         server._send(_ssh_list_payload(request_id))
         return
     if op == "toggle":
-        host_id = str(request.get("id") or "").strip()
+        host_id = str(request.get("host_id") or "").strip()
         enabled = bool(request.get("enabled", False))
         try:
             host = set_ssh_host_enabled(host_id, enabled)
@@ -157,7 +179,7 @@ async def dispatch_ssh_op(
         server._send(_ssh_list_payload(request_id))
         return
     if op == "remove":
-        host_id = str(request.get("id") or "").strip()
+        host_id = str(request.get("host_id") or "").strip()
         existing = get_ssh_host(host_id)
         if existing is not None:
             await close_control_master(existing)
@@ -166,7 +188,7 @@ async def dispatch_ssh_op(
         server._send(_ssh_list_payload(request_id))
         return
     if op == "test":
-        host_id = str(request.get("id") or "").strip()
+        host_id = str(request.get("host_id") or "").strip()
         existing = get_ssh_host(host_id)
         if existing is None:
             server._send(

@@ -611,6 +611,11 @@ export interface SshHostRow {
   port: number | null
   identity_file: string | null
   proxy_jump: string | null
+  resolved_hostname?: string | null
+  resolved_user?: string | null
+  resolved_port?: number | null
+  resolved_identity_file?: string | null
+  resolved_proxy_jump?: string | null
   description: string
   default_cwd: string | null
   enabled: boolean
@@ -1763,7 +1768,7 @@ export interface SshSaveResult {
 
 export interface SshToggleRequest {
   op: string
-  id: string
+  host_id: string
   enabled: boolean
 }
 
@@ -1779,7 +1784,7 @@ export interface SshToggleResult {
 
 export interface SshRemoveRequest {
   op: string
-  id: string
+  host_id: string
 }
 
 export interface SshRemoveResult {
@@ -1794,7 +1799,7 @@ export interface SshRemoveResult {
 
 export interface SshTestRequest {
   op: string
-  id: string
+  host_id: string
 }
 
 export interface SshTestResult {

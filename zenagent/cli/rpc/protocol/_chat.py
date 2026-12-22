@@ -291,12 +291,12 @@ class LimitsResetRequest(WireRequest):
 
 
 class SshIdRequest(WireRequest):
-    FIELDS: ClassVar[dict[str, Field]] = {"id": Field(STRING, required=True)}
+    FIELDS: ClassVar[dict[str, Field]] = {"host_id": Field(STRING, required=True)}
 
 
 class SshToggleRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
-        "id": Field(STRING, required=True),
+        "host_id": Field(STRING, required=True),
         "enabled": Field(BOOL, required=True),
     }
 
