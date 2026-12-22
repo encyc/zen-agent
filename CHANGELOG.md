@@ -3,7 +3,7 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased — 2026-12-22
+## v0.22.2 — 2026-12-22
 
 **桌面顶栏能拖了（会话标题悬停热区 + `deep` 拖区）；Swarm 升级：协调规模/停滞监测规则、零 token 停滞监控，以及桌面端交互式实时拓扑图与 Timeline 统一分栏视图。**
 

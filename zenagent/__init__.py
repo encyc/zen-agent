@@ -14,7 +14,7 @@ from zenagent.providers.registry import register_stream_fn
 from zenagent.providers.stream_options import StreamOptions
 from zenagent.usage_hook import UsageRecord, UsageSink, register_usage_sink, usage_scope
 
-__version__ = "0.22.1"
+__version__ = "0.22.2"
 
 __all__ = [
     "Agent",
