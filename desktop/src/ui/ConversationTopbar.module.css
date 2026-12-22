@@ -69,7 +69,9 @@ html[data-platform='darwin'] .brand {
   flex: 1 1 auto;
   min-width: 0;
   padding-left: var(--ds-space-4);
-  overflow: hidden;
+  /* No overflow clip: the title's rename hint hangs below its block and
+     must stay visible. Every child that can widen the lane ellipsizes on its
+     own text node instead. */
   white-space: nowrap;
 }
 
@@ -122,25 +124,65 @@ html[data-platform='darwin'] .brand {
   color: var(--dsw-alias-label-primary);
 }
 
-/* Click-to-edit: paints and measures exactly like the plain title so the
-   ellipsis stays on the text and nothing shifts when editing starts. */
+/* The title hotzone: hugs the text, not the lane. It is a non-drag island in
+   the bar (data-tauri-drag-region="false" beside the button tag), so the bar's
+   empty middle still drags the window while this block takes the double-click.
+   The button keeps overflow visible so the hint below is not clipped. */
 .titleButton {
+  position: relative;
   display: block;
   width: fit-content;
   max-width: 100%;
   margin: 0;
-  overflow: hidden;
-  padding: 0;
+  padding: var(--ds-space-2) var(--ds-space-6);
   border: 0;
+  border-radius: var(--ds-radius-control);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
   letter-spacing: inherit;
   line-height: inherit;
   text-align: left;
-  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: text;
+  transition: background-color var(--ds-motion-fast) var(--ds-ease-out);
+}
+
+.titleButton:hover {
+  background: var(--ds-surface-hover);
+}
+
+/* The ellipsis stays on the text, so the hover block never grows past the
+   lane and nothing shifts when editing starts. */
+.titleText {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleHint {
+  position: absolute;
+  left: 0;
+  top: calc(100% + var(--ds-space-4));
+  padding: var(--ds-space-4) var(--ds-space-8);
+  border-radius: var(--ds-radius-small);
+  background: var(--dsw-alias-tooltip-bg);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: var(--ds-font-12);
+  font-weight: 400;
+  line-height: var(--ds-leading-compact);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--ds-motion-fast) var(--ds-ease-out) var(--ds-motion-delay-tooltip);
+  z-index: var(--ds-z-overlay);
+}
+
+.titleButton:hover .titleHint,
+.titleButton:focus-visible .titleHint {
+  opacity: 1;
 }
 
 /* The title lane clips its children, so a ring would vanish; underline instead. */

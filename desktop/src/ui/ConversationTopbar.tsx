@@ -173,6 +173,7 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
               <input
                 ref={inputRef}
                 className={css.titleInput}
+                data-tauri-drag-region="false"
                 aria-label={t('topbar.title')}
                 defaultValue={title}
                 spellCheck={false}
@@ -186,11 +187,15 @@ export function ConversationTopbar(props: ConversationTopbarProps) {
                   type="button"
                   className={css.titleButton}
                   data-topbar-title
+                  data-tauri-drag-region="false"
                   aria-label={t('topbar.rename')}
-                  onClick={startEditing}
+                  onDoubleClick={startEditing}
                   title={title}
                 >
-                  {title}
+                  <span className={css.titleText}>{title}</span>
+                  <span className={css.titleHint} aria-hidden>
+                    {t('topbar.dblclickRename')}
+                  </span>
                 </button>
               </h1>
             )}
