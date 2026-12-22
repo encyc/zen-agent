@@ -176,7 +176,7 @@ describe('SwarmPanel view helpers', () => {
     assert.equal(backToVerifier.hasDone, true)
 
     assert.equal(computeFitScale(400, 300, 800, 600), 1)
-    assert.ok(computeFitScale(800, 600, 400, 300) >= 0.6)
+    assert.ok(computeFitScale(800, 600, 400, 300) >= 0.45)
   })
 
   it('ships symmetric zh/en Swarm i18n keys wired into the main catalog', () => {

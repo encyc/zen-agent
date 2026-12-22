@@ -52,16 +52,17 @@ function edgeGeometry(
   edge: SwarmGraphEdge,
 ): { d: string; labelX: number; labelY: number } {
   const fx = from.x + from.width / 2
-  const fy = from.y + from.height / 2
   const tx = to.x + to.width / 2
 
   if (Math.abs(from.y - to.y) < 4) {
-    // Same horizontal row: smooth arc above (left->right) or below (right->left).
+    // Same horizontal row: lift arc higher when jumping across intermediate nodes.
     const dir = fx < tx ? -1 : 1
+    const span = Math.abs(tx - fx)
+    const arch = span > from.width + 40 ? 64 : 40
     const midX = (fx + tx) / 2
-    const arcY = fy + dir * 42
     const startY = dir < 0 ? from.y : from.y + from.height
     const endY = dir < 0 ? to.y : to.y + to.height
+    const arcY = startY + dir * arch
     return {
       d: `M ${fx} ${startY} Q ${midX} ${arcY} ${tx} ${endY}`,
       labelX: midX,
@@ -70,16 +71,20 @@ function edgeGeometry(
   }
 
   const goingDown = from.y < to.y
-  const offset = edge.kind === 'handoff' ? (goingDown ? -12 : 12) : 0
+  const offset = edge.kind === 'handoff' ? (goingDown ? -14 : 14) : 0
   const startX = fx + offset
   const startY = goingDown ? from.y + from.height : from.y
   const endX = tx + offset
   const endY = goingDown ? to.y : to.y + to.height
   const midY = (startY + endY) / 2
+  // Place badge slightly closer to the target end to stay clear of middle rows.
+  const labelT = 0.35
+  const labelX = startX + (endX - startX) * labelT
+  const labelY = startY + (endY - startY) * labelT
   return {
     d: `M ${startX} ${startY} C ${startX} ${midY}, ${endX} ${midY}, ${endX} ${endY}`,
-    labelX: (startX + endX) / 2,
-    labelY: midY,
+    labelX,
+    labelY,
   }
 }
 
@@ -93,20 +98,27 @@ export function SwarmGraphView({
   onKillMember,
 }: SwarmGraphViewProps) {
   const t = useT()
+  const workspaceRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
 
-  const [viewport, setViewport] = useState<{ w: number; h: number }>({ w: 420, h: 360 })
+  const [workspaceSize, setWorkspaceSize] = useState<{ w: number; h: number }>({ w: 420, h: 420 })
   const [scale, setScale] = useState(1)
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
   const [userZoomed, setUserZoomed] = useState(false)
   const [selection, setSelection] = useState<Selection>(null)
 
+  // Observe the outer workspace (never the inner flex child) so switching
+  // between stacked and side-by-side layout can NEVER oscillate width.
   useEffect(() => {
-    const el = canvasRef.current
+    const el = workspaceRef.current
     if (el === null) return
     const update = () => {
-      setViewport({ w: el.clientWidth, h: el.clientHeight })
+      const w = Math.round(el.clientWidth)
+      const h = Math.round(el.clientHeight)
+      setWorkspaceSize((prev) =>
+        Math.abs(prev.w - w) < 2 && Math.abs(prev.h - h) < 2 ? prev : { w, h },
+      )
     }
     update()
     if (typeof ResizeObserver === 'undefined') return
@@ -115,8 +127,10 @@ export function SwarmGraphView({
     return () => observer.disconnect()
   }, [])
 
-  // Adapt column density to available width: 2 cols in narrow rightbar, 3-4 cols in wide/fullscreen.
-  const maxCols = viewport.w >= 860 ? 4 : viewport.w >= 620 ? 3 : 2
+  const isWide = workspaceSize.w >= 760
+  const canvasAvailW = isWide ? Math.max(280, workspaceSize.w - 300) : workspaceSize.w
+  const canvasAvailH = isWide ? workspaceSize.h : Math.max(200, Math.round(workspaceSize.h * 0.62))
+  const maxCols = canvasAvailW >= 620 ? 3 : 2
 
   const graph = useMemo(
     () => buildSwarmGraph(members, messages, isActive, maxCols),
@@ -125,10 +139,10 @@ export function SwarmGraphView({
 
   useEffect(() => {
     if (userZoomed) return
-    const nextScale = computeFitScale(graph.width, graph.height, viewport.w, viewport.h)
+    const nextScale = computeFitScale(graph.width, graph.height, canvasAvailW, canvasAvailH)
     setScale(nextScale)
     setPan({ x: 0, y: 0 })
-  }, [graph.width, graph.height, viewport.w, viewport.h, userZoomed])
+  }, [graph.width, graph.height, canvasAvailW, canvasAvailH, userZoomed])
 
   const nodeMap = useMemo(() => {
     const map = new Map<string, SwarmGraphNode>()
@@ -169,7 +183,7 @@ export function SwarmGraphView({
 
   const fitView = () => {
     setUserZoomed(false)
-    setScale(computeFitScale(graph.width, graph.height, viewport.w, viewport.h))
+    setScale(computeFitScale(graph.width, graph.height, canvasAvailW, canvasAvailH))
     setPan({ x: 0, y: 0 })
   }
 
@@ -265,7 +279,7 @@ export function SwarmGraphView({
         </div>
       </div>
 
-      <div className={css.workspace} data-wide={viewport.w >= 720 || undefined}>
+      <div ref={workspaceRef} className={css.workspace} data-wide={isWide || undefined}>
         <div
           ref={canvasRef}
           className={css.canvas}

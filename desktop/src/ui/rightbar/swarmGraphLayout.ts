@@ -50,11 +50,11 @@ export interface SwarmGraphModel {
 
 const NODE_W = 180
 const NODE_H = 74
-const COL_GAP = 22
-const ROW_GAP = 48
-const SUBROW_GAP = 20
-const PAD_X = 20
-const PAD_Y = 18
+const COL_GAP = 28
+const ROW_GAP = 64
+const SUBROW_GAP = 36
+const PAD_X = 24
+const PAD_Y = 24
 
 /** Compute a clamped fit scale for a graph inside a viewport. */
 export function computeFitScale(
@@ -66,10 +66,10 @@ export function computeFitScale(
   if (graphWidth <= 0 || graphHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) {
     return 1
   }
-  const scaleX = (viewportWidth - 16) / graphWidth
-  const scaleY = (viewportHeight - 16) / graphHeight
+  const scaleX = (viewportWidth - 20) / graphWidth
+  const scaleY = (viewportHeight - 20) / graphHeight
   const raw = Math.min(scaleX, scaleY, 1)
-  return Math.max(0.6, Math.min(1, Math.round(raw * 20) / 20))
+  return Math.max(0.45, Math.min(1, Math.round(raw * 20) / 20))
 }
 
 /** Build a deterministic layered DAG + handoff graph from members & board messages. */
