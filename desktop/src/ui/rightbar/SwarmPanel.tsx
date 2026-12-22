@@ -430,7 +430,20 @@ export function SwarmPanel() {
           members={members}
           messages={messages}
           isActive={isActive}
+          busy={busyAction !== null}
           onOpenMember={(name) => openMemberTranscript(name, sessionPath)}
+          onMentionMember={(name) => {
+            const prefix = `@${name} `
+            setDraft((prev) => (prev.startsWith(prefix) ? prev : `${prefix}${prev}`))
+            requestAnimationFrame(() => {
+              const el = inputRef.current
+              if (el !== null) {
+                el.focus()
+                el.setSelectionRange(el.value.length, el.value.length)
+              }
+            })
+          }}
+          onKillMember={(name) => void killMember(client(), name, sessionPath)}
         />
       ) : (
         <div

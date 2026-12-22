@@ -7,7 +7,7 @@ import { en, zh } from '../src/i18n/messages.ts'
 import { swarmEn, swarmZh } from '../src/i18n/messages-swarm.ts'
 import type { SwarmMemberRecord } from '../src/rpc/types.ts'
 import { swarmApprovalMember } from '../src/ui/approval/approvalPreview.ts'
-import { buildSwarmGraph } from '../src/ui/rightbar/swarmGraphLayout.ts'
+import { buildSwarmGraph, computeFitScale } from '../src/ui/rightbar/swarmGraphLayout.ts'
 import {
   activeMemberCounts,
   classifyBoardMessage,
@@ -139,7 +139,7 @@ describe('SwarmPanel view helpers', () => {
     )
   })
 
-  it('builds a layered Swarm topology graph with spawn and aggregated handoff edges', () => {
+  it('builds a layered Swarm topology graph with rich headlines, active handoffs, and fit scale', () => {
     const helper: SwarmMemberRecord = { ...member('helper-a', 'waiting'), owner: 'backend', depth: 2 }
     const members = [member('backend', 'working'), member('verifier', 'waiting'), helper]
     const msgs = [
@@ -148,7 +148,7 @@ describe('SwarmPanel view helpers', () => {
       { seq: 3, ts: 3, author: 'backend', text: '@verifier [done] ready', mentions: ['verifier'], kind: 'message' as const },
       { seq: 4, ts: 4, author: 'verifier', text: '@coordinator [done] LGTM', mentions: ['coordinator'], kind: 'message' as const },
     ]
-    const graph = buildSwarmGraph(members, msgs, true)
+    const graph = buildSwarmGraph(members, msgs, true, 2)
     assert.equal(graph.nodes.length, 4)
     const coord = graph.nodes.find((n) => n.id === 'coordinator')
     const back = graph.nodes.find((n) => n.id === 'backend')
@@ -156,15 +156,27 @@ describe('SwarmPanel view helpers', () => {
     assert.ok(coord && back && h)
     assert.ok(coord.y < back.y && back.y < h.y)
     assert.equal(back.hasDone, true)
+    assert.equal(back.briefSummary, 'build auth')
+    assert.equal(back.headline, 'ready')
 
     const spawnEdges = graph.edges.filter((e) => e.kind === 'spawn')
     assert.equal(spawnEdges.length, 3)
+    const coordToBack = graph.edges.find(
+      (e) => e.kind === 'handoff' && e.from === 'coordinator' && e.to === 'backend',
+    )
+    assert.ok(coordToBack)
+    assert.equal(coordToBack.active, true)
+
     const backToVerifier = graph.edges.find(
       (e) => e.kind === 'handoff' && e.from === 'backend' && e.to === 'verifier',
     )
     assert.ok(backToVerifier)
     assert.equal(backToVerifier.count, 2)
+    assert.deepEqual(backToVerifier.messageSeqs, [2, 3])
     assert.equal(backToVerifier.hasDone, true)
+
+    assert.equal(computeFitScale(400, 300, 800, 600), 1)
+    assert.ok(computeFitScale(800, 600, 400, 300) >= 0.6)
   })
 
   it('ships symmetric zh/en Swarm i18n keys wired into the main catalog', () => {
