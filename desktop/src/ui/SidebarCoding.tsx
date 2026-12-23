@@ -33,7 +33,7 @@ import { Tooltip } from './primitives'
 import { ProjectMenu } from './ProjectMenu'
 import {
   ChatIcon,
-  ChevronDownIcon,
+  FolderIcon,
   ForkIcon,
   MoreIcon,
   PlusIcon,
@@ -55,19 +55,6 @@ interface ProjectMenuAnchor {
   root: string
   left: number
   top: number
-}
-
-const SECTION_KEY = 'zen.sidebar.sections'
-
-function readClosedSections(): string[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(SECTION_KEY) ?? '[]')
-    return Array.isArray(value)
-      ? value.filter((entry): entry is string => typeof entry === 'string')
-      : []
-  } catch {
-    return []
-  }
 }
 
 export function SidebarCoding({
@@ -100,7 +87,6 @@ export function SidebarCoding({
   // Pages revealed per project: one on open, +1 per "more" click. Keyed by
   // project so an expand survives a session-list refresh.
   const [projectPages, setProjectPages] = useState<Record<string, number>>({})
-  const [closedSections, setClosedSections] = useState<string[]>(readClosedSections)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
 
@@ -162,21 +148,6 @@ export function SidebarCoding({
       top: rect.bottom + 4,
     })
   }
-
-  const toggleSection = (name: string) => {
-    setClosedSections((value) => {
-      const next = value.includes(name)
-        ? value.filter((entry) => entry !== name)
-        : [...value, name]
-      try {
-        localStorage.setItem(SECTION_KEY, JSON.stringify(next))
-      } catch {
-        // ignore
-      }
-      return next
-    })
-  }
-  const projectsClosed = !filtering && closedSections.includes('projects')
 
   const commitRename = (path: string, title: string) => {
     setEditing(null)
@@ -279,12 +250,12 @@ export function SidebarCoding({
             aria-expanded={!collapsed}
             onClick={() => toggleProject(group.project)}
           >
-            <ChevronDownIcon
-              size={13}
-              className={css.projectChevron}
-              data-collapsed={collapsed || undefined}
-            />
-            <span className={css.projectName}>{group.project}</span>
+            <span className={css.projectFolder} data-project-folder aria-hidden="true">
+              <FolderIcon size={14} />
+            </span>
+            <span className={css.projectName} data-project-name>
+              {group.project}
+            </span>
             {/* A folded group keeps its size in view: the count is what the
                 guide would have shown. */}
             {collapsed && (
@@ -365,38 +336,23 @@ export function SidebarCoding({
         </section>
       )}
 
+      {/* Everything below is a project, so this head names the list rather
+          than folding it. Only the projects themselves collapse. */}
       <div className={css.sectionHead} data-sidebar-section="projects">
-        <button
-          type="button"
-          className={css.sectionToggle}
-          aria-expanded={!projectsClosed}
-          aria-label={t(projectsClosed ? 'sidebar.expandSection' : 'sidebar.collapseSection', {
-            name: t('sidebar.projects'),
-          })}
-          onClick={() => toggleSection('projects')}
-        >
-          <ChevronDownIcon
-            size={12}
-            className={css.sectionChevron}
-            data-collapsed={projectsClosed || undefined}
-          />
-          <span className={css.sectionLabel}>{t('sidebar.projects')}</span>
-        </button>
+        <span className={css.sectionLabel}>{t('sidebar.projects')}</span>
         <SectionActions onCreateProject={() => void createProject()} />
       </div>
-      {!projectsClosed && (
-        <div>
-          {projects.map(renderProject)}
-          {empty && (
-            // No second "clear" here: the field's own key is the one way back,
-            // and two controls with one name is a menu, not a courtesy.
-            <div className={css.empty}>
-              <ChatIcon size={16} />
-              <span>{t(filtering ? 'sidebar.noMatches' : 'sidebar.empty')}</span>
-            </div>
-          )}
-        </div>
-      )}
+      <div>
+        {projects.map(renderProject)}
+        {empty && (
+          // No second "clear" here: the field's own key is the one way back,
+          // and two controls with one name is a menu, not a courtesy.
+          <div className={css.empty}>
+            <ChatIcon size={16} />
+            <span>{t(filtering ? 'sidebar.noMatches' : 'sidebar.empty')}</span>
+          </div>
+        )}
+      </div>
     </div>
 
       {menu !== null && menuSession !== null &&

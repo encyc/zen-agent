@@ -3,6 +3,16 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased — 2026-12-23
+
+**桌面会话侧栏的项目分区去掉顶层折叠：顶层只作纯标签，每个项目以文件夹图标 + 更大更粗的标题呈现，不再画倒V箭头。**
+
+### Changed
+
+- **会话侧栏的项目分区不再折叠**（`desktop/src/ui/SidebarCoding.tsx`、`desktop/src/ui/Sidebar.module.css`、`desktop/src/i18n/messages.ts`）：顶层「项目」去掉折叠按钮与旧版持久化的折叠状态（不再读写 `zen.sidebar.sections`），只保留标签与「新建项目 / 更多操作」；每个项目仍可点击标题折叠/展开。
+- **项目标题改为文件夹图标与更醒目的标题**（`desktop/src/ui/SidebarCoding.tsx`、`desktop/src/ui/Sidebar.module.css`）：每个 project 左侧只保留文件夹图标（去掉倒V形展开箭头），标题字号 13px → 14px、字重 600 → 700；会话行缩进与树状引导线重新对齐到文件夹图标下方，长名称继续省略号截断。
+- **守卫**（`desktop/e2e/layout.spec.ts`）：断言项目标题只含文件夹图标、字号/字重，以及旧折叠状态不会隐藏项目；顶层分区无折叠按钮且保留两个操作键，单个项目仍可独立折叠。
+
 ## v0.22.2 — 2026-12-22
 
 **桌面顶栏能拖了（会话标题悬停热区 + `deep` 拖区）；Swarm 升级：协调规模/停滞监测规则、零 token 停滞监控，以及桌面端交互式实时拓扑图与 Timeline 统一分栏视图。**

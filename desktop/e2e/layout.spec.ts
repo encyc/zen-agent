@@ -356,6 +356,24 @@ test('the sidebar renders pinned, sessions and collapsible project groups', asyn
   await expect(page.locator('[data-project-group="p"]')).toBeVisible()
   const header = page.getByRole('button', { name: '项目 p' })
   await expect(header).toHaveAttribute('aria-expanded', 'true')
+  // Every project names itself with a folder glyph on the left and a larger,
+  // bolder title than the sessions it holds.
+  await expect(header.locator('[data-project-folder]')).toBeVisible()
+  // The glyph is the only mark in the header: no disclosure chevron.
+  await expect(header.locator('svg')).toHaveCount(1)
+  const name = header.locator('[data-project-name]')
+  await expect(name).toHaveText('p')
+  const look = await header.evaluate((toggle) => {
+    const glyph = toggle.querySelector('[data-project-folder]')!.getBoundingClientRect()
+    const label = toggle.querySelector('[data-project-name]')!
+    const style = getComputedStyle(label)
+    return {
+      glyphLeftOfName: glyph.right <= label.getBoundingClientRect().left,
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+    }
+  })
+  expect(look).toEqual({ glyphLeftOfName: true, fontSize: '14px', fontWeight: '700' })
   await header.click()
   await expect(header).toHaveAttribute('aria-expanded', 'false')
   await expect(page.locator('[data-session-path="/sessions/b.jsonl"]')).toBeHidden()
@@ -668,14 +686,30 @@ test('a recorded project root stays openable without a current session', async (
   await expect(page.locator('[data-session-path="/sessions/b.jsonl"]')).not.toHaveAttribute('aria-disabled', 'true')
   await expect(page.locator('[data-session-path="/sessions/c.jsonl"]')).not.toHaveAttribute('aria-disabled', 'true')
 })
-test('the session and project sections collapse independently and persist', async ({ page }) => {
+test('the projects list has no top-level fold; a project group still folds independently', async ({
+  page,
+}) => {
+  // A fold persisted by an older build must not hide today's projects: the
+  // list stays open, and only the project groups fold.
+  await page.addInitScript(() => {
+    localStorage.setItem('zen.sidebar.sections', JSON.stringify(['projects']))
+  })
   await boot(page, initialState())
+  const section = page.locator('[data-sidebar-section="projects"]')
+  await expect(section).toBeVisible()
+  await expect(section.getByText('项目', { exact: true })).toBeVisible()
+  // Only the head's two actions are buttons: the list has no disclosure toggle.
+  await expect(section.getByRole('button')).toHaveCount(2)
   await expect(page.locator('[data-sidebar-project-group="p"]')).toBeVisible()
-  await page.getByRole('button', { name: '折叠项目' }).click()
-  await expect(page.locator('[data-sidebar-project-group="p"]')).toHaveCount(0)
 
-  // With the section folded the footer owns the leftover space, so the icon
-  // row stays on the sidebar's bottom edge instead of riding up under it.
+  // The head's actions still open without a fold control.
+  await openMoreActions(page)
+  await expect(page.locator('[data-export-menu]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-export-menu]')).toHaveCount(0)
+
+  // The footer owns the leftover space, so the icon row stays on the
+  // sidebar's bottom edge instead of riding up under the list.
   await expect(page.locator('[data-sidebar-footer]')).toBeVisible()
   const bottomGap = await page.evaluate(() => {
     const sidebar = document.querySelector('[data-shell-sidebar]')!.getBoundingClientRect()
@@ -688,8 +722,15 @@ test('the session and project sections collapse independently and persist', asyn
 
   await page.getByRole('button', { name: '设置' }).click()
   await page.getByRole('button', { name: '返回' }).click()
-  await expect(page.locator('[data-sidebar-project-group="p"]')).toHaveCount(0)
-
-  await page.getByRole('button', { name: '展开项目' }).click()
   await expect(page.locator('[data-sidebar-project-group="p"]')).toBeVisible()
+
+  // Each project still folds on its own, and only itself.
+  const header = page.getByRole('button', { name: '项目 p' })
+  const rows = page.locator('[data-sidebar-project-group="p"] [data-session-path]:visible')
+  await header.click()
+  await expect(header).toHaveAttribute('aria-expanded', 'false')
+  await expect(rows).toHaveCount(0)
+  await expect(page.locator('[data-sidebar-project-group="q"]')).toBeVisible()
+  await header.click()
+  await expect(rows.first()).toBeVisible()
 })

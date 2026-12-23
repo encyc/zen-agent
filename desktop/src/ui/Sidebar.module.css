@@ -308,7 +308,7 @@
 .projectToggle {
   display: flex;
   align-items: center;
-  gap: var(--ds-space-3);
+  gap: var(--ds-space-4);
   flex: 1;
   min-width: 0;
   height: 30px;
@@ -318,7 +318,7 @@
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font-family: inherit;
-  font-size: var(--ds-font-13);
+  font-size: var(--ds-font-14);
   cursor: pointer;
   transition:
     background-color var(--ds-motion-fast) var(--ds-ease-out),
@@ -330,14 +330,16 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.projectChevron {
+.projectFolder {
+  display: inline-grid;
+  place-items: center;
   flex: none;
   color: var(--dsw-alias-label-tertiary);
-  transition: transform var(--ds-motion-fast) var(--ds-ease-out);
+  transition: color var(--ds-motion-fast) var(--ds-ease-out);
 }
 
-.projectChevron[data-collapsed] {
-  transform: rotate(-90deg);
+.projectToggle:hover .projectFolder {
+  color: var(--dsw-alias-label-primary);
 }
 
 .projectName {
@@ -347,8 +349,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font-weight: 600;
-  letter-spacing: -0.005em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: var(--ds-leading-compact);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -393,11 +396,11 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* The rows hang off their header on a guide: one hairline from under the
- * chevron to the last row, and a short tick into each row. It replaces the
- * folder icon the header used to carry — the tree draws itself now. The
- * indents step by eight: section label 16 (where every row starts), project
- * name 24, a project's rows 32. */
+/* The header names each project with its folder glyph and a larger, bolder
+ * title — no disclosure chevron. The rows hang off that folder on a guide:
+ * one hairline from under the glyph to the last row, and a short tick into
+ * each row. Section captions sit at 16, a project's folder starts at 8, and
+ * its rows at 32. */
 .projectBody {
   position: relative;
   padding-bottom: var(--ds-space-4);
@@ -406,7 +409,7 @@
 .projectBody::before {
   content: '';
   position: absolute;
-  left: 13.5px;
+  left: 14.5px;
   top: -8px;
   /* The body ends in 4px of padding under a 32px row: stop at its middle. */
   bottom: 20px;
