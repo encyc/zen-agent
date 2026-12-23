@@ -3,7 +3,7 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased — 2026-12-23
+## v0.22.3 — 2026-12-23
 
 **新增 SSH 主机管理与远程执行：复用本机 `~/.ssh/config` 与系统 OpenSSH，Desktop 设置页与 `zen ssh` CLI 共享主机配置、按主机设置审批策略，Agent 按需获得 `ssh_exec` / `ssh_transfer` 专用工具；桌面会话侧栏项目分区去掉顶层折叠，改用文件夹图标 + 更大更粗的标题。**
 
