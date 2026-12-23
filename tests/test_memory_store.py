@@ -221,3 +221,24 @@ def test_search_ranks_title_and_multi_term_matches_first(tmp_path):
     assert set(ids) == {body_only.id, title_hit.id}
     assert ids[0] == title_hit.id  # a title match outranks a body-only one
     assert matches[0][1]  # excerpt is non-empty
+
+
+def test_concurrent_writers_get_distinct_ordered_timestamps(tmp_path):
+    """Two writes in one second must not share a timestamp (thread race)."""
+    import threading
+
+    store = MemoryStore(tmp_path)
+    stamps: list[str] = []
+    lock = threading.Lock()
+
+    def writer():
+        entry = store.write_entry(title="t", body="b", source="s")
+        with lock:
+            stamps.append(entry.updated)
+
+    threads = [threading.Thread(target=writer) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(set(stamps)) == len(stamps)

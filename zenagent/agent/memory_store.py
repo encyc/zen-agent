@@ -19,11 +19,14 @@ import os
 import re
 import secrets
 import tempfile
+import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+
+from zenagent.agent.memory_scope import MemoryScope
 
 __all__ = [
     "MAX_INDEX_CHARS",
@@ -66,6 +69,11 @@ def _now() -> str:
     return datetime.now(UTC).strftime(_NOW)
 
 
+#: Process-wide monotonic floor, guarded by a lock. The bump exists so two
+#: entries written in the same wall-clock second still order deterministically
+#: ("newest first" in the index); the lock keeps concurrent writers — two
+#: tools in one batch, a thread pool — from handing out the same second.
+_TS_LOCK = threading.Lock()
 _LAST_TS: str = ""
 
 
@@ -79,11 +87,12 @@ def _next_timestamp() -> str:
     index order degenerates to id order on every same-second pair.
     """
     global _LAST_TS
-    candidate = _now()
-    if candidate <= _LAST_TS:
-        candidate = _bump(_LAST_TS)
-    _LAST_TS = candidate
-    return candidate
+    with _TS_LOCK:
+        candidate = _now()
+        if candidate <= _LAST_TS:
+            candidate = _bump(_LAST_TS)
+        _LAST_TS = candidate
+        return candidate
 
 
 def _bump(stamp: str) -> str:
@@ -128,11 +137,12 @@ def _single_line(text: str, limit: int) -> str:
 class MemoryStore:
     """Read/write access to one project's memory library."""
 
-    def __init__(self, root: Path) -> None:
-        from zenagent.project import project_dotdir_name
-
+    def __init__(self, root: Path, *, scope: MemoryScope | None = None) -> None:
         self.root = Path(root)
-        self.memory_dir = self.root / project_dotdir_name() / "memory"
+        # ``None`` is the only scope that existed before: the project library.
+        resolved = scope or MemoryScope("project", self.root)
+        self.scope = resolved
+        self.memory_dir = resolved.memory_dir()
         self.entries_dir = self.memory_dir / "entries"
         self.journal_path = self.memory_dir / "journal.jsonl"
 
