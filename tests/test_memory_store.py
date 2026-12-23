@@ -191,3 +191,22 @@ def test_index_is_char_bounded_with_long_titles(tmp_path):
     assert 0 < len(data) < 80  # the char budget cut it, not the 64-entry cap
     assert sum(len(line) + 1 for line in data) <= MAX_INDEX_CHARS
     assert "memory search" in index
+
+
+def test_index_orders_by_importance_when_stats_exist(tmp_path):
+    from zenagent.agent.memory_store import format_memory_index
+
+    store = MemoryStore(tmp_path)
+    older = store.write_entry(title="常被引用", body="b", source="s")
+    newer = store.write_entry(title="刚写完", body="b", source="s")
+    stats = {
+        older.id: {
+            "reads": 9,
+            "search_hits": 3,
+            "writes": 1,
+            "last_hit": older.updated,
+        }
+    }
+    index = format_memory_index(store, stats)
+    assert index.splitlines()[0].startswith(f"- {older.id} ")
+    assert f"- {newer.id} " in index

@@ -20,6 +20,7 @@ import re
 import secrets
 import tempfile
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -329,7 +330,7 @@ class MemoryStore:
 
     # -- prompt index ------------------------------------------------------
 
-    def format_index(self) -> str:
+    def format_index(self, stats: Mapping[str, dict] | None = None) -> str:
         """One ``- <id> <title>`` line per entry, newest first, capped.
 
         The system prompt carries this index — never the full text — so the
@@ -338,11 +339,19 @@ class MemoryStore:
         count (``MAX_INDEX_ENTRIES``) and the char budget
         (``MAX_INDEX_CHARS``, which is what actually bounds the prompt block
         when titles are long).
+
+        Ordering is by :func:`importance` when usage stats exist for an entry,
+        so a note the model actually opens outranks one written a minute ago;
+        an entry with no recorded use falls back to ``updated`` alone.
         """
-        def sort_key(entry: MemoryEntry) -> tuple[str, str]:
+        usage = stats or {}
+        now = time.time()
+
+        def sort_key(entry: MemoryEntry) -> tuple[float, str, str]:
             # The frontmatter `updated` is the semantic key and survives
             # git clone/checkout/stash (file mtime does not).
-            return (entry.updated, entry.id)
+            score = importance(usage.get(entry.id), entry, now_ts=now)
+            return (score, entry.updated, entry.id)
 
         entries = sorted(self.list_entries(), key=sort_key, reverse=True)
         lines: list[str] = []
@@ -399,9 +408,11 @@ class MemoryStore:
         os.replace(handle_name, path)
 
 
-def format_memory_index(store: MemoryStore) -> str:
+def format_memory_index(
+    store: MemoryStore, stats: Mapping[str, dict] | None = None
+) -> str:
     """Module-level wrapper so prompt code does not reach into the class."""
-    return store.format_index()
+    return store.format_index(stats)
 
 
 def importance(
