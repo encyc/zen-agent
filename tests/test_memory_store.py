@@ -163,3 +163,18 @@ def test_split_title_body_without_title_line_returns_whole_text():
 
 def test_split_title_body_title_only_yields_empty_body():
     assert split_title_body("title: 只有标题") == ("只有标题", "")
+
+
+def test_suite_guard_rejects_writes_to_the_real_repo_library():
+    """The autouse guard refuses writes whose root is the checked-out repo."""
+    from pathlib import Path
+
+    import pytest
+    from conftest import _REPO_ROOT, _write_guard
+
+    guard = _write_guard(_REPO_ROOT)
+    store = MemoryStore(_REPO_ROOT)
+    with pytest.raises(AssertionError, match="real project memory"):
+        guard(store, "write_entry")
+    other = MemoryStore(Path("/tmp/not-the-repo"))
+    assert guard(other, "write_entry") is None
