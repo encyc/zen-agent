@@ -64,8 +64,10 @@ _LIVE: weakref.WeakKeyDictionary[object, MemoryConsolidator] = (
     weakref.WeakKeyDictionary()
 )
 
-#: Output budget: a handful of candidate entries, not an essay.
-CONSOLIDATE_MAX_TOKENS = 800
+#: Output budget: a handful of candidate entries, not an essay. 1600 leaves
+#: room for eight entries' bodies plus the JSON envelope — 800 was measured
+#: truncating (``stop_reason="length"``) most real rounds.
+CONSOLIDATE_MAX_TOKENS = 1600
 
 #: Wall clock for the call; a slow gateway must not keep the task alive.
 CONSOLIDATE_TIMEOUT_S = 30.0
@@ -86,19 +88,27 @@ PREF_NAME = "memory_consolidate"
 def parse_candidates(text: str) -> list[dict]:
     """A model reply -> candidate dicts; anything unusable becomes ``[]``.
 
-    Tolerates a fenced block (models add one despite the instruction), accepts
-    only ``add``/``update`` (a ``delete`` from a background sweep is refused),
-    and caps the list at :data:`MAX_CANDIDATES`.
+    Tolerates a fenced block or a preamble before the array (models add both
+    despite the instruction), accepts only ``add``/``update`` (a ``delete``
+    from a background sweep is refused), and caps the list at
+    :data:`MAX_CANDIDATES`. A reply cut at the token cap (``stop_reason
+    ="length"``) is salvaged entry by entry: every complete object survives
+    and the torn tail is dropped, instead of losing the whole round.
     """
     body = text.strip()
     if body.startswith("```"):
         body = body[3:]
         body = body.removeprefix("json")
         body = body.rsplit("```", 1)[0].strip()
+    start = body.find("[")
+    if start < 0:
+        return []
+    body = body[start:]
+    parsed: object = None
     try:
         parsed = json.loads(body)
     except ValueError:
-        return []
+        parsed = _salvage_items(body)
     if not isinstance(parsed, list):
         return []
     out: list[dict] = []
@@ -111,6 +121,46 @@ def parse_candidates(text: str) -> list[dict]:
         if len(out) >= MAX_CANDIDATES:
             break
     return out
+
+
+def _salvage_items(body: str) -> list[object]:
+    """Parse the complete top-level objects of a possibly-truncated array.
+
+    Scans for balanced ``{...}`` objects (string- and escape-aware) and keeps
+    the ones that parse; the first torn object ends the walk, so a truncated
+    body text never becomes a candidate.
+    """
+    items: list[object] = []
+    depth = 0
+    in_string = False
+    escaped = False
+    start = -1
+    for index, char in enumerate(body):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            if depth == 0:
+                start = index
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0 and start >= 0:
+                try:
+                    items.append(json.loads(body[start : index + 1]))
+                except ValueError:
+                    return items
+                start = -1
+            elif depth < 0:
+                return items
+    return items
 
 
 def apply_candidates(
@@ -207,10 +257,13 @@ class MemoryConsolidator:
 
         if not bool(settings.get_pref(PREF_NAME, True)):
             return
-        messages = list(runtime.agent.messages)
-        if not self._gated(messages):
+        # This run's messages only: gating on the whole session transcript
+        # meant a long session re-fired on every later turn once it had ever
+        # crossed three tool rounds.
+        new_messages = list(event.new_messages or [])
+        if not self._gated(new_messages):
             return
-        task = asyncio.create_task(self._run(store, messages))
+        task = asyncio.create_task(self._run(store, new_messages))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
