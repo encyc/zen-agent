@@ -5,13 +5,29 @@ matches the release tag; older history is in the repository tags and commits.
 
 ## Unreleased — 2026-12-23
 
-**桌面会话侧栏的项目分区去掉顶层折叠：顶层只作纯标签，每个项目以文件夹图标 + 更大更粗的标题呈现，不再画倒V箭头。**
+**新增 SSH 主机管理与远程执行：复用本机 `~/.ssh/config` 与系统 OpenSSH，Desktop 设置页与 `zen ssh` CLI 共享主机配置、按主机设置审批策略，Agent 按需获得 `ssh_exec` / `ssh_transfer` 专用工具；桌面会话侧栏项目分区去掉顶层折叠，改用文件夹图标 + 更大更粗的标题。**
+
+### Added
+
+- **SSH 主机配置与存储**（`zenagent/ssh/store.py`、`zenagent/ssh/__init__.py`、`tests/test_ssh_store.py`）：新增 `~/.zenagent/ssh.json`（`ZENAGENT_SSH_CONFIG_PATH` 可覆盖）保存主机元数据与策略，目录权限 `0700`、原子写入文件 `0600`。`SshHost` 记录 `id`、`kind`（固定 `"ssh"`，为后续 Relay 节点扩展预留）、`label`、`source`（`ssh_config` / `manual`）、`ssh_alias`、`hostname`、`user`、`port`、`identity_file`、`proxy_jump`、`description`、`default_cwd`、`enabled`、`permission`（`ask` / `auto`）、`strict_host_key`（`accept-new` / `yes`）与 `connect_timeout_s`（3–60s），校验 ID、端口与超时范围，描述归一化并截断到 160 字符；配置缺失时返回空列表，损坏或含非法/重复记录时返回非致命 `problem` 且不覆盖原文件、不暴露任何主机。
+- **`~/.ssh/config` 扫描与幂等导入**（`zenagent/ssh/config_parser.py`、`tests/test_ssh_config_parser.py`）：解析具名 `Host` 别名（拆分多别名并跳过多别名中的通配模式 `*` / `?` / `!`），提取 `HostName`、`User`、`Port`、`IdentityFile`、`ProxyJump` 供预览与识别，连接行为仍交给 OpenSSH；支持有界 `Include` 展开（深度 2、防循环、忽略缺失文件）。重复导入按 `id` / `ssh_alias` 跳过已有条目并保留用户设置，新条目默认 `enabled=false`、`permission=ask`（可显式启用）；本地 `~/.ssh/config` 中已消失的别名标记为缺失，不自动删除记录。
+- **OpenSSH 执行引擎**（`zenagent/ssh/runner.py`、`tests/test_ssh_runner.py`）：直接以 argv 列表调用系统 `ssh` / `scp -B`（不经过本地 shell），强制 `BatchMode=yes`、`ConnectTimeout`、`StrictHostKeyChecking`、`ServerAliveInterval=15` / `ServerAliveCountMax=3` 与 `ClearAllForwardings=yes`；POSIX 上使用 `ControlMaster=auto`、`ControlPersist=300` 与 `/tmp/za-ssh-<uid>/c-<hash>` 独占目录（`0700`、路径 <90 字节）复用连接，非 POSIX 自动降级直连。支持远端 `cwd`（`shlex.quote` 包装）、端口/私钥/`ProxyJump` 覆写、输出截断、执行超时（默认 60s / 传输 120s，上限 600s）与 abort 终止子进程；`test_ssh_host` 探测连通性并把认证失败、Host Key 失败、超时、不可达、缺少 OpenSSH 等归类；`close_control_master` 用 `ssh -O exit` 清理复用连接。
+- **SSH 专用工具与按需提示词**（`zenagent/tools/ssh.py`、`zenagent/prompts/blocks/ssh_hosts.md`、`zenagent/prompts/blocks/tools/ssh_exec.md`、`ssh_transfer.md`、`zenagent/prompts/spec.py`、`tests/test_ssh_tools.py`）：新增 `ssh_exec`（`host`、`command`，可选 `cwd` / `timeout`，默认 cwd 取主机 `default_cwd`）与 `ssh_transfer`（`host`、`direction: upload|download`、`local_path`、`remote_path`，可选 `recursive` / `timeout`；本地相对路径按会话 cwd、远端相对路径按 `default_cwd` 解析）。仅接受已启用的托管主机，否则报错并列出可用主机；新增可选 `ssh_hosts` prompt block（1500 字符预算，紧凑列出 id、名称、用途、默认目录与权限，超长截断），未启用任何主机时不注册工具、不注入提示块，静态工具集与 golden 保持不变（`tests/golden/prompts/tools.json`）。
+- **运行时挂载、热刷新与子代理**（`zenagent/app/runtime/skills_recompose.py`、`zenagent/app/runtime/embedding.py`、`zenagent/subagent/policy.py`、`tests/test_ssh_runtime.py`）：`recompose` 按 `enabled_ssh_hosts()` 的结果动态挂载 / 卸载两个工具并同步系统提示中的主机清单；RPC 变更配置后调用 `refresh_ssh_hosts` 重建工具与提示（流式回答期间跳过，避免一轮运行中途更换工具）；子代理沿用同一套 `PermissionGate` 约束，并在其系统提示中追加相同的 `ssh_hosts` 块。
+- **权限与远程安全护栏**（`zenagent/app/permissions.py`、`zenagent/app/safety.py`、`tests/test_ssh_permissions.py`）：`ssh_exec` / `ssh_transfer` 接入 `PermissionGate`，审批目标按精确命令 / 传输方向绑定（`ssh_exec:<host>:<command>`、`ssh_transfer:<host>:<direction>`）；未知或未启用主机、`plan` / `--read-only` 模式直接拒绝。`ssh_exec` 复用灾难性命令硬拒绝（即使主机 / 会话为 auto 或 `--yes`，除非显式 `--allow-dangerous`）与远程破坏性命令二次确认（`sudo`、`git reset --hard`、`curl | sh` 等，ask 模式下即使主机 `permission=auto` 也确认）；`ssh_transfer` 上传命中受保护凭证路径（`~/.ssh`、`.aws`、`.kube` 等，含 symlink）硬拒绝，项目 `.env` 保留正常上传，下载写入工作区外或受保护路径沿用现有确认 / 自动加载代码拒绝策略。主机 `permission=auto` 放行常规调用，`ask` 主机按会话模式弹审批或在 headless 无 `--yes` 时拒绝。`~/.ssh` 的本地沙箱封锁保持不变，不向模型暴露私钥或明文密码。
+- **`zen ssh` CLI**（`zenagent/cli/sshcmd.py`、`zenagent/cli/main.py`、`tests/test_cli_ssh.py`）：新增 `zen ssh [list [--json]]`、`import [--config PATH] [--enable]`、`add <id> --host … [--user --port --identity --proxy-jump --cwd --desc --label --permission ask|auto --enable]`、`edit <id> …`、`enable <id>`、`disable <id>`、`remove <id>`、`test <id>`，与 Desktop 共用 `~/.zenagent/ssh.json`；禁用或删除时清理对应 ControlMaster，`test` 输出延迟或分类错误，所有命令均不修改 `~/.ssh/config`。
+- **SSH RPC 与 Desktop 设置页**（`zenagent/cli/rpc/ops_ssh.py`、`zenagent/cli/rpc/protocol/_chat.py`、`_views.py`、`desktop/src/rpc/wire.gen.ts`、`desktop/src/ui/pages/SshSettings.tsx`、`SshSettings.module.css`、`settingsNav.tsx`、`SettingsPage.tsx`、`desktop/src/i18n/messages-settings.ts`、`tests/test_rpc_ssh.py`）：新增带类型的 `ssh` RPC 域（`list` / `scan` / `import` / `save` / `toggle` / `remove` / `test`），返回 `hosts`、`ssh_config_path`、`ssh_available`、`problem` 与扫描候选 / 已导入标记；Settings 的 Resources 分组新增「SSH 主机」页，支持扫描 `~/.ssh/config` 后勾选导入（已导入项禁用并标注）、手动添加 / 编辑 / 启用开关 / 二次确认删除、内联测试连接（成功显示延迟、失败显示归类原因）、来源 / 权限 / 本地别名缺失徽标，以及 `ssh` 不在 PATH 或 `ssh.json` 损坏时的顶部提示。表单可配置 id、名称、来源（`ssh_config` 别名或 manual）、主机地址 / 用户名 / 端口 / 私钥路径 / `ProxyJump`、默认远程目录、用途备注、权限策略、Host Key 策略与连接超时；保存 / 切换 / 删除后面板通过 `refresh_ssh_hosts` 热刷新活跃会话。
+- **设计与计划文档**（`docs/superpowers/specs/2026-12-22-ssh-management-design.md`、`docs/superpowers/plans/2026-12-22-ssh-management.md`）：归档方案 A（系统 OpenSSH + ControlMaster + 独立配置 / 专用工具）的设计规格与实施计划，以及 8 个 SSH 相关测试模块（41 个测试函数）。
 
 ### Changed
 
 - **会话侧栏的项目分区不再折叠**（`desktop/src/ui/SidebarCoding.tsx`、`desktop/src/ui/Sidebar.module.css`、`desktop/src/i18n/messages.ts`）：顶层「项目」去掉折叠按钮与旧版持久化的折叠状态（不再读写 `zen.sidebar.sections`），只保留标签与「新建项目 / 更多操作」；每个项目仍可点击标题折叠/展开。
 - **项目标题改为文件夹图标与更醒目的标题**（`desktop/src/ui/SidebarCoding.tsx`、`desktop/src/ui/Sidebar.module.css`）：每个 project 左侧只保留文件夹图标（去掉倒V形展开箭头），标题字号 13px → 14px、字重 600 → 700；会话行缩进与树状引导线重新对齐到文件夹图标下方，长名称继续省略号截断。
 - **守卫**（`desktop/e2e/layout.spec.ts`）：断言项目标题只含文件夹图标、字号/字重，以及旧折叠状态不会隐藏项目；顶层分区无折叠按钮且保留两个操作键，单个项目仍可独立折叠。
+
+### Fixed
+
+- **SSH RPC 字段与 `ssh_config` 解析值展示**（`zenagent/cli/rpc/ops_ssh.py`、`zenagent/cli/rpc/protocol/_chat.py`、`_views.py`、`desktop/src/rpc/wire.gen.ts`、`desktop/src/ui/pages/SshSettings.tsx`、`tests/test_rpc_ssh.py`）：`ssh toggle` / `remove` / `test` 的请求字段由 `id` 统一为 `host_id`；`ssh list` 为 `ssh_config` 来源主机补充 `resolved_hostname` / `resolved_user` / `resolved_port` / `resolved_identity_file` / `resolved_proxy_jump`，设置页据此显示连接摘要，并在编辑表单中以解析值作为占位提示（显式覆写仍为空）。
 
 ## v0.22.2 — 2026-12-22
 
