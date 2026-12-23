@@ -101,6 +101,7 @@ export const REQUEST_KINDS = [
   'set_pref',
   'shutdown',
   'skills',
+  'ssh',
   'status',
   'steer',
   'subagent_transcript',

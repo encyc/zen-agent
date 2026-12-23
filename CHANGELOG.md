@@ -29,6 +29,7 @@ matches the release tag; older history is in the repository tags and commits.
 ### Fixed
 
 - **OpenCode Go 共享连接池泄漏导致 `PoolTimeout`**（`zenagent/providers/registry.py`、`zenagent/providers/transport.py`、`tests/test_registry.py`、`tests/test_transport.py`）：`safe_stream` 在交付 `done/error` 终态事件前关闭底层 async generator，使 adapter 的 `response.aclose()` 及时运行；经 HTTP 代理时 CONNECT/TLS 失败留下、已不被任何请求引用的 `ACTIVE` 连接也会在 transport 错误后被回收。修复前每轮流式请求及每次建立失败各占用一个连接位，默认上限 100 耗尽后所有请求持续 `PoolTimeout` 并重试失败；重启进程会清空连接池，故表现为又能用一段时间。实测连续多轮真实 OpenCode Go 请求（含重试）后池内活跃连接为 0。
+- **SSH 工具 golden 与 RPC 契约补齐**（`scripts/prompt_goldens.py`、`tests/golden/prompts/tools.json`、`desktop/src/rpc/types.ts`）：prompt golden 采集补上 `build_ssh_tools()`，刷新 `ssh_exec` / `ssh_transfer` 的字符数；Desktop `REQUEST_KINDS` 补上 `ssh`，修复 v0.22.3 CI 的三处漂移失败。
 - **SSH RPC 字段与 `ssh_config` 解析值展示**（`zenagent/cli/rpc/ops_ssh.py`、`zenagent/cli/rpc/protocol/_chat.py`、`_views.py`、`desktop/src/rpc/wire.gen.ts`、`desktop/src/ui/pages/SshSettings.tsx`、`tests/test_rpc_ssh.py`）：`ssh toggle` / `remove` / `test` 的请求字段由 `id` 统一为 `host_id`；`ssh list` 为 `ssh_config` 来源主机补充 `resolved_hostname` / `resolved_user` / `resolved_port` / `resolved_identity_file` / `resolved_proxy_jump`，设置页据此显示连接摘要，并在编辑表单中以解析值作为占位提示（显式覆写仍为空）。
 
 ## v0.22.2 — 2026-12-22

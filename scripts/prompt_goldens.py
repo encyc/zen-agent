@@ -30,6 +30,7 @@ from zenagent.tools.automations import build_automation_tools
 from zenagent.tools.chart import RENDER_CHART
 from zenagent.tools.desktop import build_desktop_tool
 from zenagent.tools.sessions import build_session_tools
+from zenagent.tools.ssh import build_ssh_tools
 from zenagent.tools.todo import build_todo_tool
 
 DEFAULT_OUT = ROOT / "tests" / "golden" / "prompts"
@@ -81,6 +82,7 @@ def tool_descriptions() -> dict[str, dict]:
     tools.extend(build_session_tools(Path("/repo")))
     tools.extend(build_automation_tools(Path("/repo")))
     tools.append(build_desktop_tool(lambda: None, version=COMPUTE_USE_VERSION))
+    tools.extend(build_ssh_tools())
     tools.append(RENDER_CHART)
     captured = {
         tool.name: {"chars": len(tool.description), "text": tool.description}
