@@ -7,6 +7,7 @@ exercised through ``httpx.MockTransport``.
 import asyncio
 import json
 import os
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -281,6 +282,71 @@ async def test_post_stream_retries_transport_error_then_succeeds():
         assert response.status_code == 200
         await response.aclose()
     assert len(calls) == 2
+
+
+async def test_post_stream_releases_stranded_connections_after_transport_error(
+    monkeypatch,
+):
+    """A failed proxy tunnel attempt leaks a pool slot until it is reaped."""
+    calls: list[httpx.Request] = []
+    cleaned: list[object] = []
+
+    async def fake_release(client):
+        cleaned.append(client)
+
+    monkeypatch.setattr(transport, "_release_stranded_connections", fake_release)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.ConnectError("proxy tunnel closed")
+        return httpx.Response(200, content=b"ok")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        response = await post_stream(
+            client, URL, headers={}, body={}, max_attempts=2, backoff_base_s=0.001
+        )
+        await response.aclose()
+        assert cleaned == [client]
+    assert len(calls) == 2
+
+
+async def test_release_stranded_connections_spares_connections_owned_by_a_request():
+    class Conn:
+        def __init__(self, *, idle: bool = False, closed: bool = False) -> None:
+            self.idle = idle
+            self.closed = closed
+            self.aclosed = False
+
+        def is_idle(self) -> bool:
+            return self.idle
+
+        def is_closed(self) -> bool:
+            return self.closed
+
+        async def aclose(self) -> None:
+            self.aclosed = True
+            self.closed = True
+
+    idle = Conn(idle=True)
+    owned = Conn()
+    stranded = Conn()
+    pool = SimpleNamespace(
+        _connections=[idle, owned, stranded],
+        _requests=[SimpleNamespace(connection=owned)],
+        _assign_requests_to_connections=list,
+    )
+    client = SimpleNamespace(
+        _transport=SimpleNamespace(_pool=pool),
+        _mounts={},
+    )
+
+    await transport._release_stranded_connections(client)
+
+    assert stranded.aclosed is True
+    assert pool._connections == [idle, owned]
+    assert owned.aclosed is False
+    assert idle.aclosed is False
 
 
 async def test_post_stream_aborted_before_first_attempt():

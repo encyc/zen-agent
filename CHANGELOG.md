@@ -24,9 +24,11 @@ matches the release tag; older history is in the repository tags and commits.
 - **会话侧栏的项目分区不再折叠**（`desktop/src/ui/SidebarCoding.tsx`、`desktop/src/ui/Sidebar.module.css`、`desktop/src/i18n/messages.ts`）：顶层「项目」去掉折叠按钮与旧版持久化的折叠状态（不再读写 `zen.sidebar.sections`），只保留标签与「新建项目 / 更多操作」；每个项目仍可点击标题折叠/展开。
 - **项目标题改为文件夹图标与更醒目的标题**（`desktop/src/ui/SidebarCoding.tsx`、`desktop/src/ui/Sidebar.module.css`）：每个 project 左侧只保留文件夹图标（去掉倒V形展开箭头），标题字号 13px → 14px、字重 600 → 700；会话行缩进与树状引导线重新对齐到文件夹图标下方，长名称继续省略号截断。
 - **守卫**（`desktop/e2e/layout.spec.ts`）：断言项目标题只含文件夹图标、字号/字重，以及旧折叠状态不会隐藏项目；顶层分区无折叠按钮且保留两个操作键，单个项目仍可独立折叠。
+- **桌面端 provider 重试次数 3 → 10**（`desktop/src/state/prefs.ts`、`desktop/tests/prefs.test.ts`）：桌面端启动子进程时的 `--retries` 从 3 提升到 10，即最多 1 次首次请求 + 10 次额外尝试。
 
 ### Fixed
 
+- **OpenCode Go 共享连接池泄漏导致 `PoolTimeout`**（`zenagent/providers/registry.py`、`zenagent/providers/transport.py`、`tests/test_registry.py`、`tests/test_transport.py`）：`safe_stream` 在交付 `done/error` 终态事件前关闭底层 async generator，使 adapter 的 `response.aclose()` 及时运行；经 HTTP 代理时 CONNECT/TLS 失败留下、已不被任何请求引用的 `ACTIVE` 连接也会在 transport 错误后被回收。修复前每轮流式请求及每次建立失败各占用一个连接位，默认上限 100 耗尽后所有请求持续 `PoolTimeout` 并重试失败；重启进程会清空连接池，故表现为又能用一段时间。实测连续多轮真实 OpenCode Go 请求（含重试）后池内活跃连接为 0。
 - **SSH RPC 字段与 `ssh_config` 解析值展示**（`zenagent/cli/rpc/ops_ssh.py`、`zenagent/cli/rpc/protocol/_chat.py`、`_views.py`、`desktop/src/rpc/wire.gen.ts`、`desktop/src/ui/pages/SshSettings.tsx`、`tests/test_rpc_ssh.py`）：`ssh toggle` / `remove` / `test` 的请求字段由 `id` 统一为 `host_id`；`ssh list` 为 `ssh_config` 来源主机补充 `resolved_hostname` / `resolved_user` / `resolved_port` / `resolved_identity_file` / `resolved_proxy_jump`，设置页据此显示连接摘要，并在编辑表单中以解析值作为占位提示（显式覆写仍为空）。
 
 ## v0.22.2 — 2026-12-22

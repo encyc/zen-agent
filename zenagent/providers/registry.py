@@ -22,6 +22,7 @@ Two small pieces that every model API meets at the boundary:
 import this module.
 """
 
+import contextlib
 from collections.abc import AsyncIterator, Callable
 
 from zenagent.clock import now_ms
@@ -146,6 +147,21 @@ def _terminal_error(
     return AssistantEvent(type="error", partial=partial, reason=partial.stop_reason)
 
 
+async def _close_stream(stream: AsyncIterator[AssistantEvent]) -> None:
+    """Close an adapter's async iterator without masking its terminal event.
+
+    Adapters release their HTTP response in ``finally: await response.aclose()``.
+    That code only runs when the async generator is closed, so safe_stream must
+    close the source itself: consumers stop at the terminal event, and a source
+    left suspended at that yield would pin its connection in the shared pool.
+    """
+    aclose = getattr(stream, "aclose", None)
+    if aclose is None:
+        return
+    with contextlib.suppress(Exception):
+        await aclose()
+
+
 async def safe_stream(
     fn: StreamFn,
     model: Model | None,
@@ -166,14 +182,21 @@ async def safe_stream(
     """
     last_partial: AssistantMessage | None = None
     saw_terminal = False
+    stream = fn(model, messages, tools, options)  # type: ignore[arg-type]
+    closed = False
     try:
         # A None model only ever reaches the registry's no-model stream (which
         # accepts it); concrete adapters are driven with a real model.
-        async for event in fn(model, messages, tools, options):  # type: ignore[arg-type]
+        async for event in stream:
             last_partial = event.partial
             if event.type in ("done", "error"):
                 saw_terminal = True
                 await emit_usage(event.partial, session_id=options.session_id)
+                # Consumers break on a terminal event. Close the source first
+                # so the adapter's response.aclose() runs instead of leaving
+                # the response (and its HTTP pool slot) suspended.
+                await _close_stream(stream)
+                closed = True
             yield event
     except Aborted as exc:
         if saw_terminal:
@@ -192,3 +215,6 @@ async def safe_stream(
         )
         await emit_usage(terminal.partial, session_id=options.session_id)
         yield terminal
+    finally:
+        if not closed:
+            await _close_stream(stream)

@@ -147,6 +147,35 @@ async def test_no_second_terminal_after_terminal_then_raise() -> None:
     assert len([e for e in events if e.type in TERMINAL_TYPES]) == 1
 
 
+async def test_terminal_event_is_not_yielded_until_the_source_is_closed() -> None:
+    """Consumers break on the terminal event; the source must not stay suspended.
+
+    An adapter's ``finally: await response.aclose()`` only runs when its async
+    generator is closed. If safe_stream yields the terminal first and the
+    consumer breaks, the response stays open and its HTTP pool slot is never
+    returned — enough turns of that exhaust the shared client with PoolTimeout.
+    """
+    model = _model()
+    closed = False
+
+    async def source(model, messages, tools, options):
+        nonlocal closed
+        try:
+            partial = _partial(model)
+            yield AssistantEvent(type="start", partial=partial)
+            partial.stop_reason = "stop"
+            yield AssistantEvent(type="done", partial=partial, reason="stop")
+            closed = True  # only reached when the terminal is not the last step
+            yield AssistantEvent(type="done", partial=partial, reason="stop")
+        finally:
+            closed = True
+
+    async for event in safe_stream(source, model, [], [], StreamOptions()):
+        if event.type == "done":
+            assert closed, "terminal was handed out before the source was closed"
+            break
+
+
 # ---------------------------------------------------------------------------
 # safe_stream: clean fns pass through untouched
 # ---------------------------------------------------------------------------

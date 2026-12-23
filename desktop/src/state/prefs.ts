@@ -92,7 +92,7 @@ export function savePref(field: keyof SessionPrefs, value: string | null): void 
  * before the first token is retried invisibly instead of ending the run with
  * "Cannot reach the model provider". A flaky uplink loses a connect for a few
  * seconds at a time, which one extra attempt does not cover. */
-export const SPAWN_RETRIES = 3
+export const SPAWN_RETRIES = 10
 
 /** The flags every child gets.
  *

@@ -18,6 +18,7 @@ Three concerns live here so no adapter reinvents them:
 """
 
 import asyncio
+import contextlib
 import json
 from collections.abc import AsyncIterable, AsyncIterator
 
@@ -167,6 +168,58 @@ async def _sleep(delay: float, abort: AbortToken | None = None) -> None:
         raise Aborted("abort requested during backoff")
 
 
+async def _release_stranded_connections(client: httpx.AsyncClient) -> None:
+    """Release pool slots left behind by a failed HTTP-proxy tunnel attempt.
+
+    httpcore 1.0.9's proxy tunnel does not reset itself when CONNECT/TLS fails:
+    the connection stays in the pool, is neither idle nor closed, and no
+    pending request references it. Each transport error therefore burns one of
+    the client's 100 slots, until every request raises PoolTimeout. Direct
+    connections clean up after themselves; this only reaps the proxy's stranded
+    entries. Connections still owned by a live request are never touched.
+    """
+    transports = [getattr(client, "_transport", None)]
+    mounts = getattr(client, "_mounts", None)
+    if isinstance(mounts, dict):
+        transports.extend(mounts.values())
+    seen: set[int] = set()
+    for transport in transports:
+        if transport is None or id(transport) in seen:
+            continue
+        seen.add(id(transport))
+        pool = getattr(transport, "_pool", None)
+        if pool is None:
+            continue
+        connections = getattr(pool, "_connections", None)
+        requests = getattr(pool, "_requests", None)
+        if not isinstance(connections, list) or not isinstance(requests, list):
+            continue
+        live = {
+            id(request.connection)
+            for request in requests
+            if getattr(request, "connection", None) is not None
+        }
+        stranded = [
+            connection
+            for connection in connections
+            if id(connection) not in live
+            and not connection.is_idle()
+            and not connection.is_closed()
+        ]
+        if not stranded:
+            continue
+        for connection in stranded:
+            connections.remove(connection)
+        assign = getattr(pool, "_assign_requests_to_connections", None)
+        closing = assign() if assign is not None else []
+        for connection in stranded:
+            with contextlib.suppress(Exception):
+                await connection.aclose()
+        if closing:
+            with contextlib.suppress(Exception):
+                await pool._close_connections(closing)
+
+
 def _retry_after_seconds(headers: httpx.Headers) -> float | None:
     """Parse the seconds form of ``Retry-After``; None when absent or invalid."""
     raw = headers.get("retry-after")
@@ -273,6 +326,7 @@ async def post_stream(
         try:
             response = await client.send(request, stream=True)
         except Exception as exc:
+            await _release_stranded_connections(client)
             if attempt >= max_attempts or not should_retry(None, exc):
                 raise
             await _sleep(
