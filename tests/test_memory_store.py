@@ -178,3 +178,16 @@ def test_suite_guard_rejects_writes_to_the_real_repo_library():
         guard(store, "write_entry")
     other = MemoryStore(Path("/tmp/not-the-repo"))
     assert guard(other, "write_entry") is None
+
+
+def test_index_is_char_bounded_with_long_titles(tmp_path):
+    from zenagent.agent.memory_store import MAX_INDEX_CHARS, format_memory_index
+
+    store = MemoryStore(tmp_path)
+    for i in range(80):
+        store.write_entry(title=("长" * 79) + str(i % 10), body="b", source="s")
+    index = format_memory_index(store)
+    data = [line for line in index.splitlines() if line.startswith("- ")]
+    assert 0 < len(data) < 80  # the char budget cut it, not the 64-entry cap
+    assert sum(len(line) + 1 for line in data) <= MAX_INDEX_CHARS
+    assert "memory search" in index

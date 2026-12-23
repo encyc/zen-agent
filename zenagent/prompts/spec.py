@@ -233,7 +233,10 @@ BLOCKS: dict[str, BlockSpec] = {
         path="memory_index.md",
         version=PROMPT_VERSION,
         cache_class="session",
-        budget_chars=120,
+        # The rendered block carries the index body, whose own cap is
+        # MAX_INDEX_CHARS (2000) in agent/memory_store.py; the template's
+        # prose (heading + read/search hint) adds ~90 chars.
+        budget_chars=2200,
         required_vars=("entries",),
         optional=True,
     ),

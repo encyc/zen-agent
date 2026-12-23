@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 __all__ = [
+    "MAX_INDEX_CHARS",
     "MAX_INDEX_ENTRIES",
     "MAX_TITLE_CHARS",
     "MEMORY_DIR",
@@ -37,6 +38,10 @@ __all__ = [
 MEMORY_DIR = ".zenagent/memory"
 #: Index lines injected into the system prompt (never the full text).
 MAX_INDEX_ENTRIES = 64
+#: Char budget for the rendered index body. The entry count is bounded by
+#: chars, not by a number: 64 lines of 80-char titles would be ~5.6 KB, while
+#: the prompt block's ``budget_chars`` has to bound the real text.
+MAX_INDEX_CHARS = 2000
 #: One index line is the id, a space and a single-line title.
 MAX_TITLE_CHARS = 80
 _ID_RE = re.compile(r"^[0-9a-f]{4}$")
@@ -327,7 +332,10 @@ class MemoryStore:
 
         The system prompt carries this index — never the full text — so the
         prompt budget stays constant as the library grows; entries beyond the
-        cap stay reachable through ``memory search``.
+        cap stay reachable through ``memory search``. Both caps bind: the hard
+        count (``MAX_INDEX_ENTRIES``) and the char budget
+        (``MAX_INDEX_CHARS``, which is what actually bounds the prompt block
+        when titles are long).
         """
         def sort_key(entry: MemoryEntry) -> tuple[str, str]:
             # The frontmatter `updated` is the semantic key and survives
@@ -335,14 +343,19 @@ class MemoryStore:
             return (entry.updated, entry.id)
 
         entries = sorted(self.list_entries(), key=sort_key, reverse=True)
-        lines = [
-            f"- {entry.id} {entry.title}" for entry in entries[:MAX_INDEX_ENTRIES]
-        ]
+        lines: list[str] = []
+        used = 0
+        for entry in entries[:MAX_INDEX_ENTRIES]:
+            line = f"- {entry.id} {entry.title}"
+            if lines and used + len(line) + 1 > MAX_INDEX_CHARS:
+                break
+            lines.append(line)
+            used += len(line) + 1
         if not lines:
             return ""
-        if len(entries) > MAX_INDEX_ENTRIES:
+        if len(entries) > len(lines):
             lines.append(
-                f"(only the {MAX_INDEX_ENTRIES} most recent entries are listed; "
+                f"(only the {len(lines)} most recent entries are listed; "
                 "use memory search for older ones)"
             )
         return "\n".join(lines)
