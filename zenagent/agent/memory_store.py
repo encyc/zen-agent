@@ -296,25 +296,38 @@ class MemoryStore:
         return events
 
     def search(self, query: str) -> list[tuple[MemoryEntry, str]]:
-        """Case-insensitive substring over title+body; (entry, first hit line)."""
-        needle = query.strip().lower()
-        if not needle:
+        """Term-overlap search over title+body; ``(entry, first hit line)``.
+
+        The query is split into whitespace-separated terms (two chars up, so
+        a stray one-letter word cannot match everything). An entry matches
+        when any term appears; a title hit weighs twice a body hit, so the
+        entry whose *title* names the thing outranks one that only mentions it
+        in passing. Ties fall back to newest-first, the index's own order.
+        """
+        terms = [term for term in query.lower().split() if len(term) >= 2]
+        if not terms:
             return []
-        matches: list[tuple[MemoryEntry, str]] = []
+        scored: list[tuple[int, str, str, MemoryEntry, str]] = []
         for entry in self.list_entries():
-            haystack = f"{entry.title}\n{entry.body}".lower()
-            if needle not in haystack:
+            title = entry.title.lower()
+            body = entry.body.lower()
+            score = 2 * sum(1 for term in terms if term in title)
+            score += sum(1 for term in terms if term in body)
+            if score == 0:
                 continue
             excerpt = next(
                 (
                     line
                     for line in (entry.title, *entry.body.splitlines())
-                    if needle in line.lower()
+                    if any(term in line.lower() for term in terms)
                 ),
                 entry.title,
             )
-            matches.append((entry, _single_line(excerpt, 120)))
-        return matches
+            scored.append(
+                (-score, entry.updated, entry.id, entry, _single_line(excerpt, 120))
+            )
+        scored.sort(key=lambda item: item[:3], reverse=True)
+        return [(entry, excerpt) for *_, entry, excerpt in scored]
 
     def delete_entry(
         self, entry_id: str, *, reason: str = "", session: str | None = None

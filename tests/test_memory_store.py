@@ -210,3 +210,14 @@ def test_index_orders_by_importance_when_stats_exist(tmp_path):
     index = format_memory_index(store, stats)
     assert index.splitlines()[0].startswith(f"- {older.id} ")
     assert f"- {newer.id} " in index
+
+
+def test_search_ranks_title_and_multi_term_matches_first(tmp_path):
+    store = MemoryStore(tmp_path)
+    body_only = store.write_entry(title="部署", body="deploy 脚本是手写的", source="s")
+    title_hit = store.write_entry(title="deploy 流程", body="无", source="s")
+    matches = store.search("deploy 手写")
+    ids = [entry.id for entry, _ in matches]
+    assert set(ids) == {body_only.id, title_hit.id}
+    assert ids[0] == title_hit.id  # a title match outranks a body-only one
+    assert matches[0][1]  # excerpt is non-empty
