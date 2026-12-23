@@ -2,9 +2,47 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from zenagent.config import UserConfig
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _write_guard(repo_root: Path):
+    """Allow a MemoryStore write only when its library is not the real repo's."""
+    resolved = repo_root.resolve()
+
+    def guard(store, method: str) -> None:
+        memory_dir = Path(store.memory_dir)
+        try:
+            memory_dir.resolve().relative_to(resolved)
+        except ValueError:
+            return
+        raise AssertionError(
+            f"{method} would write the real project memory at {memory_dir}; "
+            "point the store at tmp_path"
+        )
+
+    return guard
+
+
+@pytest.fixture(autouse=True)
+def no_real_project_memory_writes(monkeypatch):
+    """A test run must never touch the developer's own ``.zenagent/memory/``."""
+    from zenagent.agent.memory_store import MemoryStore
+
+    guard = _write_guard(_REPO_ROOT)
+    for method in ("write_entry", "update_entry", "delete_entry", "journal"):
+        original = getattr(MemoryStore, method)
+
+        def wrapped(self, *args, _original=original, _method=method, **kwargs):
+            guard(self, _method)
+            return _original(self, *args, **kwargs)
+
+        monkeypatch.setattr(MemoryStore, method, wrapped)
 
 
 @pytest.fixture

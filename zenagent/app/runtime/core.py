@@ -610,6 +610,9 @@ class Runtime:
             if background is not None:
                 await background.finish()
         self.hint_cache = self.auto_titler = None
+        from zenagent.app.sessions.memory_consolidate import close_consolidator
+
+        await close_consolidator(self)
         self._drop_unused_session()
         leases.release_session_lease(self)
         # A mid-switch close (abort during session switch) may have left the

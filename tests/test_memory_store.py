@@ -163,3 +163,82 @@ def test_split_title_body_without_title_line_returns_whole_text():
 
 def test_split_title_body_title_only_yields_empty_body():
     assert split_title_body("title: 只有标题") == ("只有标题", "")
+
+
+def test_suite_guard_rejects_writes_to_the_real_repo_library():
+    """The autouse guard refuses writes whose root is the checked-out repo."""
+    from pathlib import Path
+
+    import pytest
+    from conftest import _REPO_ROOT, _write_guard
+
+    guard = _write_guard(_REPO_ROOT)
+    store = MemoryStore(_REPO_ROOT)
+    with pytest.raises(AssertionError, match="real project memory"):
+        guard(store, "write_entry")
+    other = MemoryStore(Path("/tmp/not-the-repo"))
+    assert guard(other, "write_entry") is None
+
+
+def test_index_is_char_bounded_with_long_titles(tmp_path):
+    from zenagent.agent.memory_store import MAX_INDEX_CHARS, format_memory_index
+
+    store = MemoryStore(tmp_path)
+    for i in range(80):
+        store.write_entry(title=("长" * 79) + str(i % 10), body="b", source="s")
+    index = format_memory_index(store)
+    data = [line for line in index.splitlines() if line.startswith("- ")]
+    assert 0 < len(data) < 80  # the char budget cut it, not the 64-entry cap
+    assert sum(len(line) + 1 for line in data) <= MAX_INDEX_CHARS
+    assert "memory search" in index
+
+
+def test_index_orders_by_importance_when_stats_exist(tmp_path):
+    from zenagent.agent.memory_store import format_memory_index
+
+    store = MemoryStore(tmp_path)
+    older = store.write_entry(title="常被引用", body="b", source="s")
+    newer = store.write_entry(title="刚写完", body="b", source="s")
+    stats = {
+        older.id: {
+            "reads": 9,
+            "search_hits": 3,
+            "writes": 1,
+            "last_hit": older.updated,
+        }
+    }
+    index = format_memory_index(store, stats)
+    assert index.splitlines()[0].startswith(f"- {older.id} ")
+    assert f"- {newer.id} " in index
+
+
+def test_search_ranks_title_and_multi_term_matches_first(tmp_path):
+    store = MemoryStore(tmp_path)
+    body_only = store.write_entry(title="部署", body="deploy 脚本是手写的", source="s")
+    title_hit = store.write_entry(title="deploy 流程", body="无", source="s")
+    matches = store.search("deploy 手写")
+    ids = [entry.id for entry, _ in matches]
+    assert set(ids) == {body_only.id, title_hit.id}
+    assert ids[0] == title_hit.id  # a title match outranks a body-only one
+    assert matches[0][1]  # excerpt is non-empty
+
+
+def test_concurrent_writers_get_distinct_ordered_timestamps(tmp_path):
+    """Two writes in one second must not share a timestamp (thread race)."""
+    import threading
+
+    store = MemoryStore(tmp_path)
+    stamps: list[str] = []
+    lock = threading.Lock()
+
+    def writer():
+        entry = store.write_entry(title="t", body="b", source="s")
+        with lock:
+            stamps.append(entry.updated)
+
+    threads = [threading.Thread(target=writer) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(set(stamps)) == len(stamps)

@@ -112,6 +112,14 @@ class MemoryManager(DialogScreen[None]):
         self._refresh()
         self.query_one("#memory-list", OptionList).focus()
 
+    def _usage(self) -> dict[str, dict]:
+        """This runtime's memory usage stats, or empty when there is no runtime."""
+        if self.runtime is None:
+            return {}
+        from zenagent.app.sessions.memory_usage import load_usage, memory_usage_path
+
+        return load_usage(memory_usage_path(self.runtime.root))
+
     def _refresh(self) -> None:
         option_list = self.query_one("#memory-list", OptionList)
         option_list.clear_options()
@@ -120,8 +128,13 @@ class MemoryManager(DialogScreen[None]):
             option_list.add_option(Option(t("cmdmsg.memory_empty"), disabled=True))
             self.query_one("#dialog-title", Static).update(self._title_text())
             return
+        usage = self._usage()
         for entry in self._entries:
-            option_list.add_option(Option(f"{entry.id}  {entry.title}  {entry.updated}"))
+            stats = usage.get(entry.id)
+            suffix = f"  r{stats['reads']} w{stats['writes']}" if stats else ""
+            option_list.add_option(
+                Option(f"{entry.id}  {entry.title}  {entry.updated}{suffix}")
+            )
         # A fresh OptionList has no highlight until a navigation key moves it;
         # select the first row so e/x work the moment the panel opens.
         if option_list.highlighted is None:

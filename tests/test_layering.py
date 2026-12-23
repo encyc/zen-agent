@@ -63,6 +63,8 @@ APP_SUBPACKAGE_MODULES = {
         "lease.py",
         "manager.py",
         "meta.py",
+        "memory_consolidate.py",
+        "memory_usage.py",
         "metrics.py",
         "records.py",
         "runs.py",

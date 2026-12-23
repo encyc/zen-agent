@@ -119,7 +119,7 @@ def test_fs_path_absent_and_null_differ():
 
 def test_memory_sub_ops_declare_their_field_sets():
     memory = protocol.OPS["memory"]
-    assert set(memory.subs or {}) == {"list", "create", "update", "delete"}
+    assert set(memory.subs or {}) == {"list", "create", "update", "delete", "usage"}
     update = (memory.subs or {})["update"]
     for field in ("entry_id", "title", "body"):
         assert update.request.FIELDS[field].required

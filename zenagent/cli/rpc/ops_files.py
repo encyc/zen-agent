@@ -30,6 +30,14 @@ def _fs_error(request_id, op: str, exc: BaseException, path: str) -> dict:
     )
 
 
+def _memory_target(request: dict, default: Path) -> Path:
+    """The project a memory request names, or ``default`` (the server's root)."""
+    raw = request.get("project")
+    if isinstance(raw, str) and raw.strip():
+        return find_project_root(raw.strip()).resolve()
+    return default
+
+
 class FilesOps:
     """Mixin: see server.py for the composed RpcServer."""
 
@@ -157,6 +165,20 @@ class FilesOps:
                 {"type": "result", "id": request_id, "ok": True, "deleted": deleted}
             )
             return True
+        if op == "usage":
+            # Machine-local, never part of the shared library: read-only fold
+            # of the sidecar the agent's tool observer appends to.
+            from zenagent.app.sessions.memory_usage import load_usage, memory_usage_path
+
+            self._send(
+                {
+                    "type": "result",
+                    "id": request_id,
+                    "ok": True,
+                    "usage": load_usage(memory_usage_path(self.root)),
+                }
+            )
+            return True
         self._send(
             {
                 "type": "error",
@@ -221,10 +243,7 @@ class FilesOps:
 
     def _memory_target(self, request: dict) -> Path:
         """The project a memory request names, or this server's own root."""
-        raw = request.get("project")
-        if isinstance(raw, str) and raw.strip():
-            return find_project_root(raw.strip()).resolve()
-        return self.root
+        return _memory_target(request, self.root)
 
     def _memory_payload(self, target: Path) -> dict:
         """``{root, enabled, source, entries}`` for one project.

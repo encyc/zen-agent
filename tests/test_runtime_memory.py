@@ -107,3 +107,14 @@ async def test_switching_off_hides_the_block_again(
     assert "## Project memory" not in runtime.agent.system_prompt
     assert "memory" not in _names(runtime)
     assert len(runtime.memory_store.list_entries()) == 1
+
+
+async def test_memory_write_tool_journals_the_live_session(
+    runtime_factory, app_env, monkeypatch
+):
+    monkeypatch.chdir(app_env)
+    runtime = await runtime_factory(memory=True)
+    tool = _tool(runtime, "memory_write")
+    await tool.execute("c1", {"action": "add", "title": "t", "body": "b"}, None)
+    events = runtime.memory_store.read_journal()
+    assert events[-1]["session"] == runtime.session.path.stem

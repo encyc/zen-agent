@@ -64,12 +64,36 @@ def test_composed_prompt_stays_within_budgets() -> None:
     # Data-driven blocks (skills entries, context text, transcript) are bounded
     # by their own caps, not by the block template budget; the template check
     # above covers them. Here we check the fixed blocks and the total ceiling.
-    data_driven = {"skills", "context_files", "compact.summary", "compact.result"}
+    data_driven = {
+        "skills",
+        "context_files",
+        "compact.summary",
+        "compact.result",
+        "memory_index",  # bounded by MAX_INDEX_CHARS; pinned by its own test below
+    }
     for block in rendered.blocks:
         spec = BLOCKS.get(block.id)
         if spec is not None and block.id not in data_driven:
             assert block.chars <= spec.budget_chars, block.id
     assert len(rendered.text) <= TOTAL_BUDGET_CHARS
+
+
+def test_memory_index_block_stays_within_its_spec_budget(tmp_path) -> None:
+    """A full library with long titles must not outgrow the block's budget."""
+    from zenagent.agent.memory_store import MemoryStore, format_memory_index
+
+    store = MemoryStore(tmp_path)
+    for i in range(64):
+        store.write_entry(title=("长" * 76) + f"{i:04d}", body="b", source="s")
+    rendered = compose_system(
+        PromptContext(
+            cwd=CWD,
+            tool_names=CONFIGS["plan"].tool_names,
+            memory_index=format_memory_index(store),
+        )
+    )
+    block = next(b for b in rendered.blocks if b.id == "memory_index")
+    assert block.chars <= BLOCKS["memory_index"].budget_chars
 
 
 def test_prompt_version_is_current() -> None:

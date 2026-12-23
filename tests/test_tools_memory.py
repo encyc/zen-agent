@@ -88,3 +88,19 @@ async def test_empty_library_is_not_an_error(read_tool, store):
     read = await call(read_tool, action="read", id="beef")
     search = await call(read_tool, action="search", query="anything")
     assert read.is_error is False and search.is_error is False
+
+
+async def test_write_tool_records_the_host_injected_session(tmp_path):
+    store = MemoryStore(tmp_path)
+    tool = build_memory_write_tool(store, session=lambda: "20261223-010000")
+    added = await tool.execute("c1", {"action": "add", "title": "t", "body": "b"}, None)
+    assert added.is_error is False
+    assert store.read_journal()[-1]["session"] == "20261223-010000"
+    assert "session" not in tool.parameters["properties"]
+
+
+async def test_write_tool_without_a_session_keeps_null(tmp_path):
+    store = MemoryStore(tmp_path)
+    tool = build_memory_write_tool(store)
+    await tool.execute("c1", {"action": "add", "title": "t", "body": "b"}, None)
+    assert store.read_journal()[-1]["session"] is None

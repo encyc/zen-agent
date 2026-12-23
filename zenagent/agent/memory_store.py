@@ -19,17 +19,24 @@ import os
 import re
 import secrets
 import tempfile
+import threading
+import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from zenagent.agent.memory_scope import MemoryScope
+
 __all__ = [
+    "MAX_INDEX_CHARS",
     "MAX_INDEX_ENTRIES",
     "MAX_TITLE_CHARS",
     "MEMORY_DIR",
     "MemoryEntry",
     "MemoryStore",
     "format_memory_index",
+    "importance",
     "split_title_body",
 ]
 
@@ -37,6 +44,10 @@ __all__ = [
 MEMORY_DIR = ".zenagent/memory"
 #: Index lines injected into the system prompt (never the full text).
 MAX_INDEX_ENTRIES = 64
+#: Char budget for the rendered index body. The entry count is bounded by
+#: chars, not by a number: 64 lines of 80-char titles would be ~5.6 KB, while
+#: the prompt block's ``budget_chars`` has to bound the real text.
+MAX_INDEX_CHARS = 2000
 #: One index line is the id, a space and a single-line title.
 MAX_TITLE_CHARS = 80
 _ID_RE = re.compile(r"^[0-9a-f]{4}$")
@@ -58,6 +69,11 @@ def _now() -> str:
     return datetime.now(UTC).strftime(_NOW)
 
 
+#: Process-wide monotonic floor, guarded by a lock. The bump exists so two
+#: entries written in the same wall-clock second still order deterministically
+#: ("newest first" in the index); the lock keeps concurrent writers — two
+#: tools in one batch, a thread pool — from handing out the same second.
+_TS_LOCK = threading.Lock()
 _LAST_TS: str = ""
 
 
@@ -71,11 +87,12 @@ def _next_timestamp() -> str:
     index order degenerates to id order on every same-second pair.
     """
     global _LAST_TS
-    candidate = _now()
-    if candidate <= _LAST_TS:
-        candidate = _bump(_LAST_TS)
-    _LAST_TS = candidate
-    return candidate
+    with _TS_LOCK:
+        candidate = _now()
+        if candidate <= _LAST_TS:
+            candidate = _bump(_LAST_TS)
+        _LAST_TS = candidate
+        return candidate
 
 
 def _bump(stamp: str) -> str:
@@ -120,11 +137,12 @@ def _single_line(text: str, limit: int) -> str:
 class MemoryStore:
     """Read/write access to one project's memory library."""
 
-    def __init__(self, root: Path) -> None:
-        from zenagent.project import project_dotdir_name
-
+    def __init__(self, root: Path, *, scope: MemoryScope | None = None) -> None:
         self.root = Path(root)
-        self.memory_dir = self.root / project_dotdir_name() / "memory"
+        # ``None`` is the only scope that existed before: the project library.
+        resolved = scope or MemoryScope("project", self.root)
+        self.scope = resolved
+        self.memory_dir = resolved.memory_dir()
         self.entries_dir = self.memory_dir / "entries"
         self.journal_path = self.memory_dir / "journal.jsonl"
 
@@ -288,25 +306,38 @@ class MemoryStore:
         return events
 
     def search(self, query: str) -> list[tuple[MemoryEntry, str]]:
-        """Case-insensitive substring over title+body; (entry, first hit line)."""
-        needle = query.strip().lower()
-        if not needle:
+        """Term-overlap search over title+body; ``(entry, first hit line)``.
+
+        The query is split into whitespace-separated terms (two chars up, so
+        a stray one-letter word cannot match everything). An entry matches
+        when any term appears; a title hit weighs twice a body hit, so the
+        entry whose *title* names the thing outranks one that only mentions it
+        in passing. Ties fall back to newest-first, the index's own order.
+        """
+        terms = [term for term in query.lower().split() if len(term) >= 2]
+        if not terms:
             return []
-        matches: list[tuple[MemoryEntry, str]] = []
+        scored: list[tuple[int, str, str, MemoryEntry, str]] = []
         for entry in self.list_entries():
-            haystack = f"{entry.title}\n{entry.body}".lower()
-            if needle not in haystack:
+            title = entry.title.lower()
+            body = entry.body.lower()
+            score = 2 * sum(1 for term in terms if term in title)
+            score += sum(1 for term in terms if term in body)
+            if score == 0:
                 continue
             excerpt = next(
                 (
                     line
                     for line in (entry.title, *entry.body.splitlines())
-                    if needle in line.lower()
+                    if any(term in line.lower() for term in terms)
                 ),
                 entry.title,
             )
-            matches.append((entry, _single_line(excerpt, 120)))
-        return matches
+            scored.append(
+                (-score, entry.updated, entry.id, entry, _single_line(excerpt, 120))
+            )
+        scored.sort(key=lambda item: item[:3], reverse=True)
+        return [(entry, excerpt) for *_, entry, excerpt in scored]
 
     def delete_entry(
         self, entry_id: str, *, reason: str = "", session: str | None = None
@@ -322,27 +353,43 @@ class MemoryStore:
 
     # -- prompt index ------------------------------------------------------
 
-    def format_index(self) -> str:
+    def format_index(self, stats: Mapping[str, dict] | None = None) -> str:
         """One ``- <id> <title>`` line per entry, newest first, capped.
 
         The system prompt carries this index — never the full text — so the
         prompt budget stays constant as the library grows; entries beyond the
-        cap stay reachable through ``memory search``.
+        cap stay reachable through ``memory search``. Both caps bind: the hard
+        count (``MAX_INDEX_ENTRIES``) and the char budget
+        (``MAX_INDEX_CHARS``, which is what actually bounds the prompt block
+        when titles are long).
+
+        Ordering is by :func:`importance` when usage stats exist for an entry,
+        so a note the model actually opens outranks one written a minute ago;
+        an entry with no recorded use falls back to ``updated`` alone.
         """
-        def sort_key(entry: MemoryEntry) -> tuple[str, str]:
+        usage = stats or {}
+        now = time.time()
+
+        def sort_key(entry: MemoryEntry) -> tuple[float, str, str]:
             # The frontmatter `updated` is the semantic key and survives
             # git clone/checkout/stash (file mtime does not).
-            return (entry.updated, entry.id)
+            score = importance(usage.get(entry.id), entry, now_ts=now)
+            return (score, entry.updated, entry.id)
 
         entries = sorted(self.list_entries(), key=sort_key, reverse=True)
-        lines = [
-            f"- {entry.id} {entry.title}" for entry in entries[:MAX_INDEX_ENTRIES]
-        ]
+        lines: list[str] = []
+        used = 0
+        for entry in entries[:MAX_INDEX_ENTRIES]:
+            line = f"- {entry.id} {entry.title}"
+            if lines and used + len(line) + 1 > MAX_INDEX_CHARS:
+                break
+            lines.append(line)
+            used += len(line) + 1
         if not lines:
             return ""
-        if len(entries) > MAX_INDEX_ENTRIES:
+        if len(entries) > len(lines):
             lines.append(
-                f"(only the {MAX_INDEX_ENTRIES} most recent entries are listed; "
+                f"(only the {len(lines)} most recent entries are listed; "
                 "use memory search for older ones)"
             )
         return "\n".join(lines)
@@ -384,6 +431,53 @@ class MemoryStore:
         os.replace(handle_name, path)
 
 
-def format_memory_index(store: MemoryStore) -> str:
+def format_memory_index(
+    store: MemoryStore, stats: Mapping[str, dict] | None = None
+) -> str:
     """Module-level wrapper so prompt code does not reach into the class."""
-    return store.format_index()
+    return store.format_index(stats)
+
+
+def importance(
+    stats: dict | None,
+    entry: MemoryEntry | None = None,
+    *,
+    now_ts: float | None = None,
+) -> float:
+    """How much a note has earned its place in a bounded prompt index.
+
+    A read is a weak signal (the model may have read because it forgot), a
+    search hit is strong (the index itself could not answer), a write says the
+    note is being maintained. Age halves the score every 30 days since the
+    last hit, so an unused old note yields to a fresh one. ``stats`` is one
+    ``load_usage`` bucket; no stats means no evidence — score 0.
+    """
+    if not stats:
+        return 0.0
+    score = (
+        0.5 * _count(stats, "writes")
+        + 1.0 * _count(stats, "reads")
+        + 1.5 * _count(stats, "search_hits")
+    )
+    if score <= 0.0:
+        return 0.0
+    last = _parse_ts(stats.get("last_hit"))
+    if last is not None:
+        now = time.time() if now_ts is None else now_ts
+        age_days = max(0.0, (now - last) / 86400.0)
+        score *= 0.5 ** (age_days / 30.0)
+    return score
+
+
+def _count(stats: dict, key: str) -> int:
+    value = stats.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _parse_ts(value: object) -> float | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(value).timestamp()
+    except ValueError:
+        return None

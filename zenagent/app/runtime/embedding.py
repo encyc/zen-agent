@@ -35,11 +35,15 @@ def build_prompt(runtime: Runtime, tools: list) -> RenderedPrompt:
         if runtime.profile.context_files
         else ""
     )
-    memory_index = (
-        format_memory_index(runtime.memory_store)
-        if runtime.memory_store is not None and runtime.memory_enabled
-        else ""
-    )
+    memory_index = ""
+    if runtime.memory_store is not None and runtime.memory_enabled:
+        # Usage stats (machine-local, optional) let the index rank a note the
+        # model actually opens above one written a minute ago.
+        from zenagent.app.sessions.memory_usage import load_usage, memory_usage_path
+
+        memory_index = format_memory_index(
+            runtime.memory_store, load_usage(memory_usage_path(runtime.root))
+        )
     base_override: str | None = None
     if runtime.profile.system_prompt_builder is not None:
         base_override = runtime.profile.system_prompt_builder(

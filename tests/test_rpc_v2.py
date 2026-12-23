@@ -2871,3 +2871,13 @@ async def test_a_refused_session_compact_answers_false_instead_of_failing(
     assert payload["type"] == "result"
     assert payload["ok"] is True
     assert payload["compacted"] is False
+
+
+async def test_memory_usage_op_returns_empty_map_for_an_empty_library(
+    runtime_factory, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    _runtime, server, writes, queue = await build(runtime_factory)
+    await run_lines(server, queue, [{"type": "memory", "id": "u", "op": "usage"}])
+    results = {message["id"]: message for message in decode(writes)}
+    assert results["u"]["ok"] is True and results["u"]["usage"] == {}

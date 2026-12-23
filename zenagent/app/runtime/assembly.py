@@ -508,6 +508,25 @@ async def _attach_agent_and_subscribers(
     runtime._metrics = MetricsSession(metrics_target)
     runtime._metrics.start(agent)
 
+    # Memory usage: which notes the model actually opens. Advisory and
+    # machine-local (beside metrics.jsonl, never in the git-shared library);
+    # the memory tool is read-tier and must not write this itself. The
+    # observer needs no slot on the runtime: the sidecar path is derivable
+    # from the root, and a listener only lives as long as the agent.
+    from zenagent.app.sessions.memory_usage import (
+        MemoryUsageObserver,
+        memory_usage_path,
+    )
+
+    MemoryUsageObserver(
+        memory_usage_path(runtime.root),
+        session=lambda: (
+            runtime.session.path.stem
+            if getattr(runtime, "session", None) is not None
+            else None
+        ),
+    ).attach(agent)
+
     # Best-effort local usage ledger: every safe_stream terminal event lands
     # in ~/.zenagent/usage (test isolation comes from conftest's
     # zenagent_home monkeypatch). SDK embeddings never mount it.
@@ -533,6 +552,12 @@ async def _attach_agent_and_subscribers(
         runtime.auto_titler = titler
         agent.subscribe(titler)
         runtime.hint_cache = HintCache()
+    if scaffold:
+        # Background memory consolidation rides the same post-run seam as the
+        # namer; it is gated on real work and killable by a pref.
+        from zenagent.app.sessions.memory_consolidate import attach_consolidator
+
+        attach_consolidator(runtime)
     runtime.session.append_meta(mode_record(runtime._mode))
     if runtime.journal is not None:
         attach_journal(agent, runtime.journal)

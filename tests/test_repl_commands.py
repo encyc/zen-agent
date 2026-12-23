@@ -477,3 +477,24 @@ def test_run_editor_without_env_returns_none(monkeypatch):
     monkeypatch.delenv("EDITOR", raising=False)
     from zenagent.cli.editor import run_editor
     assert run_editor("x") is None
+
+
+async def test_memory_manager_screen_shows_usage_counts(runtime_factory, tmp_path):
+    import json
+
+    from zenagent.app.sessions.memory_usage import memory_usage_path
+
+    services = await memory_services(runtime_factory, tmp_path)
+    entry = services.runtime.memory_store.write_entry(title="选型", body="B", source="test")
+    path = memory_usage_path(services.runtime.root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {"ts": "2026-12-23T00:00:00", "op": "read", "id": entry.id, "session": None}
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    lines: list[str] = []
+    _render(services, CommandResult(screen="memory-manager"), lines)
+    assert any("r1" in line and entry.id in line for line in lines)

@@ -93,3 +93,29 @@ async def test_manager_refresh_reflects_external_writes(fake_runtime, tmp_path):
         await pilot.pause()
         options = list(app.screen.query_one("#memory-list", OptionList).options)
         assert len(options) == 1 and "外部写入" in str(options[0].prompt)
+
+
+async def test_manager_rows_show_usage_counts_when_present(fake_runtime, tmp_path):
+    import json
+
+    from zenagent.app.sessions.memory_usage import memory_usage_path
+
+    app = ZenAgentApp(fake_runtime)
+    store = seeded_store(tmp_path, count=1)
+    app.runtime.memory_store = store
+    entry = store.list_entries()[0]
+    path = memory_usage_path(app.runtime.root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {"ts": "2026-12-23T00:00:00", "op": "read", "id": entry.id, "session": None}
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app._dispatch_command("memory", "")
+        await pilot.pause()
+        manager = app.screen
+        options = list(manager.query_one("#memory-list", OptionList).options)
+        assert any("r1" in str(option.prompt) for option in options)
