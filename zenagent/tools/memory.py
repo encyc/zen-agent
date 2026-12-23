@@ -63,7 +63,10 @@ async def _read_tool(
             for entry, excerpt in matches
         ]
         return text_result(
-            clip("\n".join(lines), _MAX_OUTPUT_CHARS)[0], action=action, count=len(matches)
+            clip("\n".join(lines), _MAX_OUTPUT_CHARS)[0],
+            action=action,
+            count=len(matches),
+            ids=[entry.id for entry, _ in matches],
         )
     # action == "read"
     entry_id = str(args.get("id") or "").strip()

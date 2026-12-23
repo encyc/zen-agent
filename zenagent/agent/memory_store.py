@@ -19,6 +19,7 @@ import os
 import re
 import secrets
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,6 +32,7 @@ __all__ = [
     "MemoryEntry",
     "MemoryStore",
     "format_memory_index",
+    "importance",
     "split_title_body",
 ]
 
@@ -400,3 +402,48 @@ class MemoryStore:
 def format_memory_index(store: MemoryStore) -> str:
     """Module-level wrapper so prompt code does not reach into the class."""
     return store.format_index()
+
+
+def importance(
+    stats: dict | None,
+    entry: MemoryEntry | None = None,
+    *,
+    now_ts: float | None = None,
+) -> float:
+    """How much a note has earned its place in a bounded prompt index.
+
+    A read is a weak signal (the model may have read because it forgot), a
+    search hit is strong (the index itself could not answer), a write says the
+    note is being maintained. Age halves the score every 30 days since the
+    last hit, so an unused old note yields to a fresh one. ``stats`` is one
+    ``load_usage`` bucket; no stats means no evidence — score 0.
+    """
+    if not stats:
+        return 0.0
+    score = (
+        0.5 * _count(stats, "writes")
+        + 1.0 * _count(stats, "reads")
+        + 1.5 * _count(stats, "search_hits")
+    )
+    if score <= 0.0:
+        return 0.0
+    last = _parse_ts(stats.get("last_hit"))
+    if last is not None:
+        now = time.time() if now_ts is None else now_ts
+        age_days = max(0.0, (now - last) / 86400.0)
+        score *= 0.5 ** (age_days / 30.0)
+    return score
+
+
+def _count(stats: dict, key: str) -> int:
+    value = stats.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _parse_ts(value: object) -> float | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(value).timestamp()
+    except ValueError:
+        return None

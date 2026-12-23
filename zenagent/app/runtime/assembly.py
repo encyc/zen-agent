@@ -508,6 +508,25 @@ async def _attach_agent_and_subscribers(
     runtime._metrics = MetricsSession(metrics_target)
     runtime._metrics.start(agent)
 
+    # Memory usage: which notes the model actually opens. Advisory and
+    # machine-local (beside metrics.jsonl, never in the git-shared library);
+    # the memory tool is read-tier and must not write this itself.
+    from zenagent.app.sessions.memory_usage import (
+        MemoryUsageObserver,
+        memory_usage_path,
+    )
+
+    runtime.memory_usage_path = memory_usage_path(runtime.root)
+    runtime.memory_usage = MemoryUsageObserver(
+        runtime.memory_usage_path,
+        session=lambda: (
+            runtime.session.path.stem
+            if getattr(runtime, "session", None) is not None
+            else None
+        ),
+    )
+    runtime.memory_usage.attach(agent)
+
     # Best-effort local usage ledger: every safe_stream terminal event lands
     # in ~/.zenagent/usage (test isolation comes from conftest's
     # zenagent_home monkeypatch). SDK embeddings never mount it.

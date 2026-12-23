@@ -131,6 +131,8 @@ class RuntimeLike(Protocol):
     memory_enabled: bool
     memory_source: str
     memory_store: Any
+    memory_usage_path: Any
+    memory_usage: Any
     skills: list[Any]
     templates: list[Any]
     hooks: Any
