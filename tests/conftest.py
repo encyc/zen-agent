@@ -20,7 +20,7 @@ def _write_guard(repo_root: Path):
         try:
             memory_dir.resolve().relative_to(resolved)
         except ValueError:
-            return None
+            return
         raise AssertionError(
             f"{method} would write the real project memory at {memory_dir}; "
             "point the store at tmp_path"

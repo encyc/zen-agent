@@ -24,7 +24,7 @@ __all__ = [
 
 #: Bumped whenever block content changes; recorded in eval reports and the
 #: prompt CHANGELOG.
-PROMPT_VERSION = "2026-12-21.2"
+PROMPT_VERSION = "2026-12-23.1"
 
 CacheClass = Literal["stable", "session", "volatile"]
 
@@ -247,6 +247,24 @@ BLOCKS: dict[str, BlockSpec] = {
         cache_class="stable",
         budget_chars=700,
         required_vars=("max_words",),
+    ),
+    # Background memory consolidation: its own provider call, never part of the
+    # system prompt (like the title blocks), so cache_class records provenance.
+    "memory.consolidate": BlockSpec(
+        id="memory.consolidate",
+        path="memory_consolidate.md",
+        version=PROMPT_VERSION,
+        cache_class="stable",
+        budget_chars=900,
+        required_vars=("index",),
+    ),
+    "memory.consolidate.user": BlockSpec(
+        id="memory.consolidate.user",
+        path="memory_consolidate_user.md",
+        version=PROMPT_VERSION,
+        cache_class="volatile",
+        budget_chars=8000,
+        required_vars=("transcript",),
     ),
     "skill.hint.user": BlockSpec(
         id="skill.hint.user",

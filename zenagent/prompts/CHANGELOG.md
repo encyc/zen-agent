@@ -4,6 +4,15 @@ Every content change bumps `PROMPT_VERSION` (`zenagent/prompts/spec.py`) and get
 one entry here: what changed, why, and the experiment/report that justified it.
 P0 extracted the v0.4.1 text verbatim — no behavior change.
 
+## 2026-12-23.1 — background memory consolidation blocks
+
+- Added two registered blocks for the new background memory consolidator
+  (`app/sessions/memory_consolidate.py`): `memory.consolidate` (system, budget
+  900, `required_vars=("index",)`) and `memory.consolidate.user` (budget 8000,
+  `volatile`, `required_vars=("transcript",)`).
+- Both are a second provider call like the title/skill-hint blocks, never part
+  of the system prompt, so the assembly order and every golden are unchanged.
+
 ## 2026-12-21.1 — Coding Swarm coordinator, worker, and tool blocks
 
 - Moved Coding Swarm protocol prompts into registered blocks:

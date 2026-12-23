@@ -31,6 +31,7 @@ __all__ = [
     "RenderedPrompt",
     "compact_result",
     "compose_compact",
+    "compose_memory_consolidate",
     "compose_skill_hint",
     "compose_system",
     "compose_title",
@@ -285,6 +286,20 @@ def compose_title(prompt: str) -> tuple[str, str]:
 def compact_result(summary: str, *, root: Path | None = None) -> str:
     """Render the user message that replaces the transcript after compaction."""
     return render(read_block("compact.result", root), {"summary": summary})
+
+
+def compose_memory_consolidate(index: str, transcript: str) -> tuple[str, str]:
+    """Render the memory-consolidation request as ``(system, user)``.
+
+    A background call like the title and skill-hint ones: the model reads a
+    round's transcript plus the current index and answers with candidate
+    entries as JSON. The host validates and applies them; the model never
+    touches the store directly.
+    """
+    return (
+        render(read_block("memory.consolidate"), {"index": index}),
+        render(read_block("memory.consolidate.user"), {"transcript": transcript}),
+    )
 
 
 def compose_skill_hint(name: str, description: str, max_words: int = 12) -> tuple[str, str]:

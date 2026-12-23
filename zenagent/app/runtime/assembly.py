@@ -552,6 +552,12 @@ async def _attach_agent_and_subscribers(
         runtime.auto_titler = titler
         agent.subscribe(titler)
         runtime.hint_cache = HintCache()
+    if scaffold:
+        # Background memory consolidation rides the same post-run seam as the
+        # namer; it is gated on real work and killable by a pref.
+        from zenagent.app.sessions.memory_consolidate import attach_consolidator
+
+        attach_consolidator(runtime)
     runtime.session.append_meta(mode_record(runtime._mode))
     if runtime.journal is not None:
         attach_journal(agent, runtime.journal)
