@@ -510,22 +510,22 @@ async def _attach_agent_and_subscribers(
 
     # Memory usage: which notes the model actually opens. Advisory and
     # machine-local (beside metrics.jsonl, never in the git-shared library);
-    # the memory tool is read-tier and must not write this itself.
+    # the memory tool is read-tier and must not write this itself. The
+    # observer needs no slot on the runtime: the sidecar path is derivable
+    # from the root, and a listener only lives as long as the agent.
     from zenagent.app.sessions.memory_usage import (
         MemoryUsageObserver,
         memory_usage_path,
     )
 
-    runtime.memory_usage_path = memory_usage_path(runtime.root)
-    runtime.memory_usage = MemoryUsageObserver(
-        runtime.memory_usage_path,
+    MemoryUsageObserver(
+        memory_usage_path(runtime.root),
         session=lambda: (
             runtime.session.path.stem
             if getattr(runtime, "session", None) is not None
             else None
         ),
-    )
-    runtime.memory_usage.attach(agent)
+    ).attach(agent)
 
     # Best-effort local usage ledger: every safe_stream terminal event lands
     # in ~/.zenagent/usage (test isolation comes from conftest's

@@ -68,7 +68,6 @@ _log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from zenagent.app.sessions.journal import SnapshotJournal
-    from zenagent.app.sessions.memory_usage import MemoryUsageObserver
     from zenagent.subagent import SubagentObserver, SubagentTools
 from zenagent.limits import Limits
 from zenagent.llm_hints import HintCache
@@ -219,9 +218,6 @@ class Runtime:
         self.memory_enabled: bool = False
         #: Which layer decided: "flag" | "pref" | "project" | "default".
         self.memory_source: str = "default"
-        #: Machine-local usage sidecar for the memory tools (never in the repo).
-        self.memory_usage_path: Path | None = None
-        self.memory_usage: MemoryUsageObserver | None = None
         self._extension_prompt = ""
         #: Messages emitted this run but not yet written to the session file.
         #: ``message_end`` schedules their write; a rewind, a switch and

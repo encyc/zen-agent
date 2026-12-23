@@ -526,6 +526,7 @@ OPS: dict[str, OpSpec] = {
 "create": OpSpec("memory", MemoryCreateRequest, {"entry": Field(ref("MemoryEntry"))}),
 "update": OpSpec("memory", MemoryUpdateRequest, {"entry": Field(ref("MemoryEntry"))}),
 "delete": OpSpec("memory", MemoryDeleteRequest, {"deleted": Field(BOOL)}),
+"usage": OpSpec("memory", NoFields, {"usage": Field(record(ANY))}),
     }),
     "memory_state": OpSpec("memory_state", MemoryStateRequest, {
 "root": Field(STRING),

@@ -285,8 +285,13 @@ def _render_memory_index(services, print_fn: PrintFn) -> None:
     if not entries:
         print_fn(t("cmdmsg.memory_empty"))
         return
+    from zenagent.app.sessions.memory_usage import load_usage, memory_usage_path
+
+    usage = load_usage(memory_usage_path(services.runtime.root))
     for entry in entries:
-        print_fn(f"{entry.id}  {entry.title}  {entry.updated}")
+        stats = usage.get(entry.id)
+        suffix = f"  r{stats['reads']} w{stats['writes']}" if stats else ""
+        print_fn(f"{entry.id}  {entry.title}  {entry.updated}{suffix}")
 
 
 def _render_secrets(

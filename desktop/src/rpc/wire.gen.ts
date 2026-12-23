@@ -1211,11 +1211,23 @@ export interface MemoryDeleteResult {
   deleted: boolean
 }
 
+export interface MemoryUsageRequest {
+  op: string
+}
+
+export interface MemoryUsageResult {
+  type: 'result'
+  id: string
+  ok: true
+  usage: Record<string, unknown>
+}
+
 export type MemoryRequest =
   | MemoryListRequest
   | MemoryCreateRequest
   | MemoryUpdateRequest
   | MemoryDeleteRequest
+  | MemoryUsageRequest
 
 
 // ---- secrets (sub-op family) ---------------------------------------------
