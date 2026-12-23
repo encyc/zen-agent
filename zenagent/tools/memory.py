@@ -11,7 +11,6 @@ ids are validated 4-hex so a crafted id cannot escape ``entries/``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 
 from zenagent.agent.memory_store import MemoryStore
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
@@ -20,7 +19,6 @@ from zenagent.tools._result import clip, text_result
 __all__ = ["build_memory_tool", "build_memory_write_tool"]
 
 _MAX_OUTPUT_CHARS = 20_000
-_ID_ACTIONS = ("read", "update", "delete")
 _READ_ACTIONS = ("read", "search")
 _WRITE_ACTIONS = ("add", "update", "delete")
 
@@ -40,19 +38,6 @@ _WRITE_USAGE_POLICY = (
     "chatty state; always fill reason so the journal explains the change. "
     "Every change is appended to .zenagent/memory/journal.jsonl."
 )
-
-
-def _store(root: Path | None) -> MemoryStore | None:
-    if root is None:
-        return None
-    return MemoryStore(Path(root))
-
-
-def _build_store_getter(store: MemoryStore) -> Callable[[], MemoryStore]:
-    def get() -> MemoryStore:
-        return store
-
-    return get
 
 
 async def _read_tool(
@@ -95,7 +80,11 @@ async def _read_tool(
 
 
 async def _write_tool(
-    store: MemoryStore, tool_call_id: str, args: dict, abort
+    store: MemoryStore,
+    tool_call_id: str,
+    args: dict,
+    abort,
+    session_fn: Callable[[], str | None] | None = None,
 ) -> ToolResultAgent:
     action = str(args.get("action") or "").strip()
     if action not in _WRITE_ACTIONS:
@@ -103,8 +92,9 @@ async def _write_tool(
             f"unknown action {action!r}; expected one of {', '.join(_WRITE_ACTIONS)}",
             is_error=True,
         )
-    session = args.get("session")
-    session_id = str(session) if session else None
+    # The session is host state, injected by whoever built the tool: the model
+    # must not be able to write another session's name into the journal.
+    session_id = session_fn() if session_fn is not None else None
     if action == "add":
         title = str(args.get("title") or "").strip()
         body = str(args.get("body") or "").strip()
@@ -184,7 +174,9 @@ def build_memory_tool(store: MemoryStore) -> AgentTool:
     )
 
 
-def build_memory_write_tool(store: MemoryStore) -> AgentTool:
+def build_memory_write_tool(
+    store: MemoryStore, *, session: Callable[[], str | None] | None = None
+) -> AgentTool:
     """Write tier: action=add / update / delete; every change hits the journal."""
     return AgentTool(
         name="memory_write",
@@ -208,7 +200,7 @@ def build_memory_write_tool(store: MemoryStore) -> AgentTool:
             "required": ["action"],
         },
         execute=lambda tool_call_id, args, abort, on_update=None: _write_tool(
-            store, tool_call_id, args, abort
+            store, tool_call_id, args, abort, session_fn=session
         ),
         approval="write",
         timeout_s=30.0,

@@ -256,7 +256,18 @@ def recompose(runtime: Runtime) -> None:
     runtime.memory_store = MemoryStore(runtime.root)
     if runtime.memory_enabled:
         tools.append(build_memory_tool(runtime.memory_store))
-        tools.append(build_memory_write_tool(runtime.memory_store))
+        tools.append(
+            build_memory_write_tool(
+                runtime.memory_store,
+                # A lambda, not a captured value: a session switch under a live
+                # runtime must journal the session that is writing now.
+                session=lambda: (
+                    runtime.session.path.stem
+                    if getattr(runtime, "session", None) is not None
+                    else None
+                ),
+            )
+        )
     if runtime.todo_tool is not None:
         tools.append(runtime.todo_tool)
     if runtime.subagent_tools is not None:
