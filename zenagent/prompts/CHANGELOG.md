@@ -4,6 +4,20 @@ Every content change bumps `PROMPT_VERSION` (`zenagent/prompts/spec.py`) and get
 one entry here: what changed, why, and the experiment/report that justified it.
 P0 extracted the v0.4.1 text verbatim — no behavior change.
 
+## 2026-12-24.1 — act/decide/ask rules + todo-first
+
+- `system.tool_policy`: four new/clarified rules from the 2026-12-24 session
+  review — Read only what you need to choose the change, then act or report
+  (Exploration); act once you know enough and do not re-open a decision whose
+  evidence has not changed (Act); record what you chose and rejected before a
+  multi-step change (Decide); ask once with a recommended option at a real
+  fork, and name the new evidence if you reverse a decision (Ask).
+- `system.tool_policy_todo`: call `todo` before the first tool call of a
+  3+ step task (the previous wording let a 34-turn read-only loop go with no
+  todo and no edit at all).
+- Budgets: `system.tool_policy` 860 -> 1320 chars; the rendered-policy word
+  ceiling in `tests/test_todo.py` 224 -> 320.
+
 ## 2026-12-23.1 — background memory consolidation blocks
 
 - Added two registered blocks for the new background memory consolidator

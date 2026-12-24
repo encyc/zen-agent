@@ -631,9 +631,11 @@ async def test_system_prompt_stays_compact():
     )
 
     # 220 -> 224: the specialized list names one more tool (read_image,
-    # 2026-11-28.2). The wall is the policy section's word count; the next
-    # tool hits it again, and the honest response is the same trade.
-    assert len(prompt.split()) < 224, "the tool policy section must stay short"
+    # 2026-11-28.2). 224 -> 320: the Act / Decide / Ask rules (2026-12-24.1)
+    # answer a session where the model re-decided from scratch every turn.
+    # The wall is the policy section's word count; the honest response to
+    # the next rule is the same trade.
+    assert len(prompt.split()) < 320, "the tool policy section must stay short"
 
 
 async def test_todo_runs_through_the_agent_loop(runtime_factory):
