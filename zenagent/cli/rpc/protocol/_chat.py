@@ -372,6 +372,24 @@ class McpTestRequest(WireRequest):
     }
 
 
+class McpToggleRequest(WireRequest):
+    """Switch one server on/off for the current project."""
+
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "name": Field(STRING, required=True),
+        "enabled": Field(BOOL, required=True),
+    }
+
+
+class McpScopeRequest(WireRequest):
+    """Move a server's definition between the global and project layers."""
+
+    FIELDS: ClassVar[dict[str, Field]] = {
+        "name": Field(STRING, required=True),
+        "layer": Field(one_of("global", "project"), required=True),
+    }
+
+
 class ApprovalResolutionRequest(WireRequest):
     FIELDS: ClassVar[dict[str, Field]] = {
         "request_id": Field(STRING_LAX),  # handler str()s it
@@ -765,10 +783,22 @@ OPS: dict[str, OpSpec] = {
 "add": OpSpec("mcp", McpAddRequest, {
     "servers": Field(list_of(ref("McpServerRow"))),
     "problem": Field(STRING, nullable=True),
+    "apply_pending": Field(BOOL),
 }),
 "remove": OpSpec("mcp", McpLayerRequest, {
     "servers": Field(list_of(ref("McpServerRow"))),
     "problem": Field(STRING, nullable=True),
+    "apply_pending": Field(BOOL),
+}),
+"toggle": OpSpec("mcp", McpToggleRequest, {
+    "servers": Field(list_of(ref("McpServerRow"))),
+    "problem": Field(STRING, nullable=True),
+    "apply_pending": Field(BOOL),
+}),
+"scope": OpSpec("mcp", McpScopeRequest, {
+    "servers": Field(list_of(ref("McpServerRow"))),
+    "problem": Field(STRING, nullable=True),
+    "apply_pending": Field(BOOL),
 }),
 "test": OpSpec("mcp", McpTestRequest, {
     "connected": Field(BOOL),
