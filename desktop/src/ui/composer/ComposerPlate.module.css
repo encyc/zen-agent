@@ -169,7 +169,7 @@ html[data-composer-resizing] * {
   border-radius: var(--ds-radius-card);
   background: var(--ds-glass-strong);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   max-height: 320px;
   overflow-y: auto;
   z-index: var(--ds-z-menu);

@@ -12,14 +12,20 @@
  * in tokens.css is closed (--ds-shadow-soft/thumb/raised/canvas/knob) and a
  * component may write only two kinds of box-shadow layer:
  *
- *   elevation  a layer with an offset or a blur — it must be a ladder token
- *              (`var(--ds-shadow-<role>)`, or the lit edge `var(--ds-rim…)`);
+ *   elevation  a layer with an offset or a blur — it must be a ladder token:
+ *              a depth (`var(--ds-shadow-<role>)`), or one of the rim family
+ *              (`var(--ds-rim…)` — the ring, the lit edge of a floating
+ *              surface, the bevel of a convex part);
  *   flat       a layer with no blur that is inset or centred — a hairline
  *              ring, a focus halo, a rule, an accent bar. It offsets no
  *              darkness, so it may name any colour.
  *
  * Anything else — a literal drop shadow, a raw blur — is elevation the ladder
  * cannot see, and is reported. `tokens.css` owns the ladder and is exempt.
+ *
+ * Material is not elevation. A sheen, a bloom or a halo is a gradient painted
+ * as a background, and a specular line is a flat inset rule — none of them is
+ * a blurred box-shadow — so "this floats" stays the only thing a shadow says.
  *
  * Not in scope, on purpose: `filter: drop-shadow()` and `text-shadow`. The
  * first is the blooms' blur, which is light rather than depth; the second is
@@ -47,8 +53,9 @@ export const EXEMPT_FILES = new Set(['tokens.css'])
  */
 export const BASELINE = []
 
-/** One whole layer that is a ladder token. */
-const TOKEN_LAYER = /^var\(--(?:ds-shadow-[\w-]+|ds-rim(?:-lit|-strong)?)\)$/
+/** One whole layer that is a ladder token: a depth, or one of the closed rim
+ * family — the ring, its strong step, the lit edge, the convex part's bevel. */
+const TOKEN_LAYER = /^var\(--(?:ds-shadow-[\w-]+|ds-rim(?:-lit|-strong|-metal)?)\)$/
 
 /** A colon-free rule body, then the declarations inside it. */
 const RULE = /([^{}]+)\{([^{}]*)\}/g

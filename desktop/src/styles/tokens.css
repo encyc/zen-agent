@@ -1,16 +1,26 @@
 /* ZenAgent desktop design tokens.
  *
  * The visual language is "Lumen": an instrument lit from within. Dark is ink
- * glass with a cool moon-glow rising through it; light is warm paper with a
- * low sun behind it. Motion is physical: geometry moves on a spring, light
- * fades slowly.
+ * glass with a cool moon-glow rising through it; light is a white sheet on a
+ * neutral desk, with a low sun standing at the corner. Motion is physical:
+ * geometry moves on a spring, light fades slowly.
  *
- * Light is a budget, not a wash. It is spent in one place at a time — a pane
- * floating on the track, a menu floating over the pane, the composer knob lit
- * from beneath — and everything else is separated the quiet way: a luminance
- * step and a hairline. A button is flat and a selected row is a tint; neither
+ * Light is a budget, not a wash — and it behaves like light. It stands
+ * somewhere (--ds-light-x/y: the sun at the top-right corner by day, the moon
+ * under the lower-left at night), it has a temperature (a core that burns
+ * toward white, a tail that deepens past the body colour), and it lands on
+ * whatever faces it. It is spent in one place at a time — a pane floating on
+ * the track, a menu floating over the pane, the composer knob lit from
+ * beneath — and everything else is separated the quiet way: a luminance step
+ * and a hairline. A button is flat and a selected row is a tint; neither
  * floats, so neither casts. What does float picks one of five named depths
- * (--ds-shadow-*), and the elevation guard holds the ladder closed.
+ * (--ds-shadow-*), the elevation guard holds the ladder closed, and every
+ * role carries its lit rim: a floating surface is a slab the light lands on.
+ *
+ * Material is painted, never blurred into being. A sheen is a gradient
+ * (--ds-sheen-*), a specular line is a flat inset rule (--ds-rim-metal), a
+ * halo is a radial gradient (--ds-emissive-*). None of them is a box-shadow,
+ * so a shadow keeps meaning exactly one thing: depth.
  *
  * Two more budgets keep the instrument calm. The spring is spent only on
  * geometry that settles (a pane gliding open, a switch locking into place);
@@ -425,18 +435,20 @@ body {
 
 body[data-ds-dark-theme] {
   /* ---- alias layer: night (dark) --------------------------------------- *
-   * Ink glass, moon light. Contrast on the canvas: primary 16.1:1 ·
-   * secondary 10.7:1 · tertiary 7.1:1 · caption 4.9:1. */
+   * Ink glass, moon light. The canvas is a charcoal with a trace of blue —
+   * a step more neutral than the glass that sits on it, so the panels read as
+   * panes of ink rather than as one blue field. Contrast on the canvas:
+   * primary 17.0:1 · secondary 10.5:1 · tertiary 7.3:1 · caption 5.7:1. */
   --ds-accent: var(--dsw-static-moon-500);
   --ds-accent-hover: var(--dsw-static-moon-400);
-  --dsw-alias-bg-base: rgb(16, 19, 27);
+  --dsw-alias-bg-base: rgb(18, 19, 23);
   --dsw-alias-bg-layer-1: var(--dsw-static-ink-900);
   --dsw-alias-bg-layer-2: var(--dsw-static-ink-850);
   --dsw-alias-bg-layer-3: var(--dsw-static-ink-800);
   --dsw-alias-bg-mask-1: color-mix(in oklab, var(--ds-shadow-ink) 56%, transparent);
   --dsw-alias-bg-mask-2: color-mix(in oklab, var(--ds-shadow-ink) 24%, transparent);
   --dsw-alias-bg-mask-3: color-mix(in oklab, var(--ds-shadow-ink) 50%, transparent);
-  --dsw-alias-bg-mask-drop: rgb(10 12 20 / 70%);
+  --dsw-alias-bg-mask-drop: rgb(11 12 15 / 70%);
   --dsw-alias-bg-module-platform: var(--dsw-static-ink-900);
   --dsw-alias-bg-overlay: var(--dsw-static-ink-800);
   --dsw-alias-bg-skeleton: rgb(255 255 255 / 6%);
@@ -567,8 +579,19 @@ body {
    * blooms, rims, the plate glow, the pixel dial — reads it, so switching
    * modes re-lights the whole instrument instead of repainting it. A named
    * palette replaces it with a light of its own, so the instrument is re-lit
-   * in that palette's temperature instead of being tinted over. */
+   * in that palette's temperature instead of being tinted over.
+   *
+   * A light has a temperature. --ds-light is the body colour; the core burns
+   * toward white, the tail deepens into the climate's ink. Both are derived,
+   * so a palette that brings its own light brings its own temperature. */
   --ds-light: var(--dsw-static-sun-500);
+  --ds-light-core: color-mix(in oklab, var(--ds-light) 34%, var(--dsw-static-neutral-00));
+  --ds-light-tail: color-mix(in oklab, var(--ds-light) 78%, var(--ds-shadow-ink));
+  /* Where the light stands, as the point a gradient is aimed from. Every
+   * directional gradient in the shell aims from here, so a bloom, a sheen and
+   * a cast shadow all agree on where the light is. */
+  --ds-light-x: 100%;
+  --ds-light-y: 0%;
   /* What a cast shadow is mixed from. It is the climate's own ink, never a
      fixed brown: a cool palette sitting in a warm shadow is a palette with
      its colour covered up. The ambient pool under a floating pane is that
@@ -579,6 +602,15 @@ body {
      soft halo of its light behind it. */
   --ds-mark-ink: var(--dsw-alias-label-primary);
   --ds-mark-halo: color-mix(in oklab, var(--ds-light) 28%, transparent);
+
+  /* ---- emissive -------------------------------------------------------- *
+   * What a thing that is ON is made of: the core at its centre, the light
+   * around it, and a halo to fall off into. A status light, a lit key and the
+   * running edge all paint from these three, so "on" is one colour of light
+   * wherever it appears. */
+  --ds-emissive-core: var(--ds-light-core);
+  --ds-emissive: var(--ds-light);
+  --ds-emissive-halo: color-mix(in oklab, var(--ds-light) 34%, transparent);
 
   /* ---- elevation ------------------------------------------------------- */
   --dsw-menu-backdrop-filter: blur(32px) saturate(160%);
@@ -591,6 +623,10 @@ body {
 
 body[data-ds-dark-theme] {
   --ds-light: var(--dsw-static-moon-500);
+  /* The moon stands low and to the left: its glow rises through the glass
+     from beneath the pane. */
+  --ds-light-x: 26%;
+  --ds-light-y: 112%;
   --ds-shadow-ink: rgb(0 0 0);
   --ds-mark-ink: var(--dsw-alias-label-primary);
   --ds-mark-halo: color-mix(in oklab, var(--ds-light) 24%, transparent);
@@ -650,13 +686,16 @@ body {
 
 body {
   /* The track is the canvas one step deeper: the pane floats on it, so it has
-     to read below the pane in both climates. It deepens toward the climate's
-     shadow ink, not toward a text colour — a palette whose "label on a filled
-     button" is white would otherwise paint the track white at night. */
+     to read below the pane in both climates. It deepens toward a desk ink,
+     not toward a text colour — a palette whose "label on a filled button" is
+     white would otherwise paint the track white at night. By day the desk is
+     a neutral grey: a warm desk under a white sheet pulls the whole window
+     toward cream, and the sun is what should carry the warmth. */
+  --ds-desk-ink: var(--dsw-static-neutral-bluish-700);
   --ds-surface-window: color-mix(
     in oklab,
-    var(--dsw-alias-bg-base) 96%,
-    var(--ds-shadow-ink) 4%
+    var(--dsw-alias-bg-base) 91%,
+    var(--ds-desk-ink)
   );
   --ds-surface-canvas: var(--dsw-alias-bg-base);
   --ds-surface-sidebar: transparent;
@@ -683,28 +722,57 @@ body {
   --ds-glass-strong: color-mix(in oklab, var(--dsw-alias-bg-base) 88%, transparent);
   --ds-glass-blur: blur(24px) saturate(150%);
 
-  /* Rim light: the top edge catches the light, the lower edge glows with it.
-     This is the border replacement — an edge you can see is lit, not drawn. */
+  /* Rim light: the top edge catches the light, the foot turns away from it.
+     This is the border replacement — an edge you can see is lit, not drawn.
+     By day the sun is high: the top edge is the sun on the sheet, a pale gold
+     a white pane would otherwise swallow, and the foot is the sheet's own
+     shade. At night the moon is low and the foot is what glows. */
   --ds-edge-top: color-mix(
     in oklab,
-    var(--dsw-alias-label-primary-foreground) 62%,
-    transparent
+    var(--ds-light) 34%,
+    var(--dsw-alias-label-primary-foreground)
   );
-  --ds-edge-bottom: color-mix(in oklab, var(--ds-light) 30%, transparent);
+  --ds-edge-bottom: color-mix(in oklab, var(--ds-shadow-ink) 10%, transparent);
   --ds-rim: 0 0 0 1px color-mix(in oklab, var(--dsw-alias-label-primary) 7%, transparent);
   --ds-rim-strong: 0 0 0 1px color-mix(in oklab, var(--dsw-alias-label-primary) 12%, transparent);
   --ds-rim-lit:
     inset 0 1px 0 var(--ds-edge-top), inset 0 -1px 0 var(--ds-edge-bottom),
     var(--ds-rim);
 
-  /* Blooms: large, soft, low-opacity washes of the current light. Day pools
-     it at the top edge, night beneath the pane; both are the palette's own
-     light, so a cool palette is lit cool. The opacity stays low enough that
-     the accent still reads against it. */
+  /* Material. A raised surface is a slab cut from the surface and lit like
+     everything else: a sheen where the light lands, a shade where it turns
+     away. By day the sun is high, so the sheen is at the top and the foot is
+     shaded; at night the moon is low, so the foot glows. Painted over the
+     surface colour, as a background image — never a blurred shadow.
+       sheen      both gradients, for a slab that rests on a surface
+       rim-metal  a convex part (a key, a thumb, a segment): a specular line
+                  on top, a shade line beneath */
+  --ds-sheen-top: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--ds-light) 9%, transparent),
+    transparent 56%
+  );
+  --ds-sheen-foot: linear-gradient(
+    0deg,
+    color-mix(in oklab, var(--ds-shadow-ink) 5%, transparent),
+    transparent 34%
+  );
+  --ds-sheen: var(--ds-sheen-top), var(--ds-sheen-foot);
+  --ds-specular: color-mix(in oklab, var(--dsw-static-neutral-00) 78%, transparent);
+  --ds-part-shade: color-mix(in oklab, var(--ds-shadow-ink) 22%, transparent);
+  --ds-rim-metal: inset 0 1px 0 var(--ds-specular), inset 0 -1px 0 var(--ds-part-shade);
+
+  /* Blooms: large, soft, low-opacity washes of the current light, aimed from
+     where the light stands. Day pools it under the sun at the top-right
+     corner — a hotter core at the corner itself — and the wash dies before the
+     middle of the wall, the way a low sun does; night beneath the pane. Both
+     are the palette's own light, so a cool palette is lit cool, and the
+     opacity stays low enough that the accent still reads against it. */
   --ds-bloom-key: radial-gradient(
-    56% 48% at 82% -12%,
-    color-mix(in oklab, var(--ds-light) 20%, transparent),
-    transparent 74%
+    74% 46% at 100% 0%,
+    color-mix(in oklab, var(--ds-light-core) 26%, transparent) 0%,
+    color-mix(in oklab, var(--ds-light) 46%, transparent) 38%,
+    transparent 70%
   );
   --ds-bloom-fill: radial-gradient(
     62% 54% at 26% 112%,
@@ -713,37 +781,46 @@ body {
   );
   --ds-bloom: var(--ds-bloom-key);
 
+  /* A halo: the light a small source throws around itself. Sized to the
+     element it is painted on, so a dot's halo is its pseudo-element's reach. */
+  --ds-halo: radial-gradient(closest-side, var(--ds-emissive-halo), transparent 74%);
+
   --ds-tint-accent: color-mix(in oklab, var(--dsw-alias-state-business-primary) 10%, transparent);
   --ds-tint-success: color-mix(in oklab, var(--dsw-alias-state-success-primary) 14%, transparent);
   --ds-tint-warn: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 14%, transparent);
   --ds-tint-error: color-mix(in oklab, var(--dsw-alias-state-error-primary) 12%, transparent);
 
   /* Depth is a closed ladder of five roles, and a shadow means exactly one
-     thing: this surface floats above another. Nothing else casts — a button
-     is flat, a selected row is a tint, a hairline is drawn with --ds-rim or an
-     inset rule. Each role is one step of the same idea, so a component picks
-     where it floats, not how hard:
-       soft     resting on a surface       a dock, a compact card
-       thumb    a small part in a track    a switch thumb, a pressed segment
-       raised   floating over content      a menu, a popover, a banner
-       canvas   a pane floating on the track
-       knob     the lit knob               the focused composer, an approval
-     The light source sits high and to the left in day, low and to the right
-     at night, so the two climates cast in opposite directions. */
+   * thing: this surface floats above another. Nothing else casts — a button
+   * is flat, a selected row is a tint, a hairline is drawn with --ds-rim or an
+   * inset rule. Each role is one step of the same idea, so a component picks
+   * where it floats, not how hard:
+   *       soft     resting on a surface       a dock, a compact card
+   *       thumb    a small part in a track    a switch thumb, a pressed segment
+   *       raised   floating over content      a menu, a popover, a banner
+   *       canvas   a pane floating on the track
+   *       knob     the lit knob               the focused composer, an approval
+   * Every role but the thumb carries its lit rim: what floats is lit along its
+   * edge without each component remembering to draw it. (A thumb is a convex
+   * part and takes --ds-rim-metal.) By day the sun stands at the top-right
+   * corner, so the pool falls to the lower-left; the moon at night rises from
+   * beneath, and its pool only grounds. */
   --ds-shadow-soft:
     0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 5%, transparent),
-    0 8px 22px color-mix(in oklab, var(--ds-shadow-ink) 6%, transparent);
+    -4px 8px 22px color-mix(in oklab, var(--ds-shadow-ink) 6%, transparent),
+    var(--ds-rim-lit);
   --ds-shadow-thumb: 0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 16%, transparent);
   --ds-shadow-raised:
     0 2px 4px color-mix(in oklab, var(--ds-shadow-ink) 7%, transparent),
-    0 14px 36px color-mix(in oklab, var(--ds-shadow-ink) 10%, transparent);
+    -6px 14px 36px color-mix(in oklab, var(--ds-shadow-ink) 10%, transparent),
+    var(--ds-rim-lit);
   --ds-shadow-canvas:
     0 2px 6px color-mix(in oklab, var(--ds-shadow-ink) 5%, transparent),
-    0 28px 64px -32px color-mix(in oklab, var(--ds-shadow-ambient) 42%, transparent),
+    -10px 28px 64px -32px color-mix(in oklab, var(--ds-shadow-ambient) 42%, transparent),
     var(--ds-rim-lit);
   --ds-shadow-knob:
     0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 6%, transparent),
-    0 18px 40px -18px color-mix(in oklab, var(--ds-shadow-ambient) 38%, transparent),
+    -8px 18px 40px -18px color-mix(in oklab, var(--ds-shadow-ambient) 38%, transparent),
     var(--ds-rim-lit);
 
   /* One motion ladder. Interaction beats are the three rungs; glide is the
@@ -776,10 +853,11 @@ body {
 }
 
 body[data-ds-dark-theme] {
+  --ds-desk-ink: var(--ds-shadow-ink);
   --ds-surface-window: color-mix(
     in oklab,
     var(--dsw-alias-bg-base) 62%,
-    var(--ds-shadow-ink) 38%
+    var(--ds-desk-ink)
   );
   --ds-surface-raised: color-mix(
     in oklab,
@@ -788,19 +866,31 @@ body[data-ds-dark-theme] {
   );
   --ds-glass: color-mix(in oklab, var(--dsw-alias-bg-base) 66%, transparent);
   --ds-glass-strong: color-mix(in oklab, var(--dsw-alias-bg-base) 84%, transparent);
-  --ds-edge-top: rgb(255 255 255 / 7%);
+  /* On ink glass a 7% line is not there: the edge has to carry more light
+     before it reads as lit rather than as a seam. */
+  --ds-edge-top: rgb(255 255 255 / 13%);
   --ds-edge-bottom: color-mix(in oklab, var(--ds-light) 26%, transparent);
-  --ds-rim: 0 0 0 1px rgb(255 255 255 / 5%);
-  --ds-rim-strong: 0 0 0 1px rgb(255 255 255 / 10%);
+  --ds-rim: 0 0 0 1px rgb(255 255 255 / 8%);
+  --ds-rim-strong: 0 0 0 1px rgb(255 255 255 / 13%);
+  --ds-sheen-top: linear-gradient(180deg, rgb(255 255 255 / 5%), transparent 52%);
+  --ds-sheen-foot: linear-gradient(
+    0deg,
+    color-mix(in oklab, var(--ds-light) 9%, transparent),
+    transparent 48%
+  );
+  --ds-specular: rgb(255 255 255 / 24%);
+  --ds-part-shade: rgb(0 0 0 / 36%);
   --ds-bloom: var(--ds-bloom-fill);
 
   --ds-shadow-soft:
     0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 32%, transparent),
-    0 10px 28px color-mix(in oklab, var(--ds-shadow-ink) 26%, transparent);
+    0 10px 28px color-mix(in oklab, var(--ds-shadow-ink) 26%, transparent),
+    var(--ds-rim-lit);
   --ds-shadow-thumb: 0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 48%, transparent);
   --ds-shadow-raised:
     0 2px 5px color-mix(in oklab, var(--ds-shadow-ink) 38%, transparent),
-    0 18px 44px color-mix(in oklab, var(--ds-shadow-ink) 34%, transparent);
+    0 18px 44px color-mix(in oklab, var(--ds-shadow-ink) 34%, transparent),
+    var(--ds-rim-lit);
   --ds-shadow-canvas:
     0 2px 6px color-mix(in oklab, var(--ds-shadow-ink) 40%, transparent),
     0 36px 84px -30px color-mix(in oklab, var(--ds-shadow-ink) 78%, transparent),

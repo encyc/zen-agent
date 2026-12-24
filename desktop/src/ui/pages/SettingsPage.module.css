@@ -476,7 +476,7 @@
   border-radius: var(--ds-radius-card);
   padding: var(--ds-space-6);
   background: var(--ds-glass-strong);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   transform-origin: top right;
   animation: settingsMenuIn var(--ds-motion-slow) var(--ds-ease-spring-soft) both;

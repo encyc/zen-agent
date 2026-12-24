@@ -794,7 +794,7 @@
   background: var(--ds-glass-strong);
   -webkit-backdrop-filter: var(--ds-glass-blur);
   backdrop-filter: var(--ds-glass-blur);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   animation: rowMenuIn var(--ds-motion-slow) var(--ds-ease-spring-soft) both;
 }
 

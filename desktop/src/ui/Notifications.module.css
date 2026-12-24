@@ -60,7 +60,7 @@
   background: var(--ds-glass-strong);
   -webkit-backdrop-filter: var(--ds-glass-blur);
   backdrop-filter: var(--ds-glass-blur);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   transform: translateY(0) scale(1);
   transform-origin: bottom left;
   transition:

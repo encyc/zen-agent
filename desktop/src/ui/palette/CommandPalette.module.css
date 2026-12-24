@@ -29,7 +29,7 @@
   overflow: hidden;
   border-radius: var(--ds-radius-panel);
   background: var(--ds-glass-strong);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   color: var(--dsw-alias-label-primary);
   transform: translateY(0) scale(1);

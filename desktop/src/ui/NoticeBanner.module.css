@@ -14,7 +14,7 @@
   background: var(--ds-glass-strong);
   -webkit-backdrop-filter: var(--ds-glass-blur);
   backdrop-filter: var(--ds-glass-blur);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-13);
   pointer-events: auto;

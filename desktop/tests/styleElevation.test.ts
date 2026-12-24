@@ -16,6 +16,9 @@ test('a layer is classified by its shape, not by what it is for', () => {
   assert.equal(classifyLayer('var(--ds-shadow-raised)'), 'token')
   assert.equal(classifyLayer('var(--ds-rim-lit)'), 'token')
   assert.equal(classifyLayer('var(--ds-rim-strong)'), 'token')
+  assert.equal(classifyLayer('var(--ds-rim-metal)'), 'token')
+  // The rim family is closed too: a name it does not know is not a token.
+  assert.equal(classifyLayer('var(--ds-rim-glow)'), 'literal')
   // Flat: no blur, and either inset or centred. These offset no darkness.
   assert.equal(classifyLayer(`0 0 0 4px ${tint}`), 'flat')
   assert.equal(classifyLayer(`inset 0 0 0 1px ${tint}`), 'flat')
