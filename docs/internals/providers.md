@@ -33,7 +33,7 @@ async def stream(model, messages, tools, options) -> AsyncIterator[AssistantEven
 
 - `thinking_format`：`deepseek` / `anthropic` / `none` —— reasoning 内容怎么回传；
 - `supports_reasoning_effort`：是否接受 `reasoning_effort`；
-- `requires_reasoning_content_on_assistant`：历史消息是否必须带回 reasoning 字段；
+- `requires_reasoning_content_on_assistant`：历史 thinking 回传的兜底——openai-completions 的每个 thinking 块在自己的 `signature` 里记着它的 wire 字段（`reasoning_content`/`reasoning`/`reasoning_text`），回传默认按这个字段走（与 pi/omp 一致，不需要按模型开开关）；只有块上没有可识别签名（旧会话、fixture）而该方言又要求 `reasoning_content` 时，才靠这个旗标兜底。
 - `anthropic_adaptive_thinking`：Anthropic 新网关用 `thinking:{type:adaptive}` 而不是 `budget_tokens`。
 
 `thinking` 用户级取值统一为 `off/low/medium/high/max`（`providers/compat.py::normalize_thinking`），

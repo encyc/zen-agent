@@ -618,3 +618,28 @@ def test_invalid_thinking_level_raises_value_error():
         build_params(
             _model(ZAI), [], StreamOptions(api_key="k", thinking="high "), ZAI
         )
+
+
+def test_assistant_reasoning_replays_on_the_field_it_arrived_on():
+    """Replay follows the recorded wire field, not a per-model compat flag."""
+    plain = CompatFlags()
+    for field in ("reasoning_content", "reasoning", "reasoning_text"):
+        message = _assistant(
+            [
+                ThinkingContent(thinking="arrived here", signature=field),
+                TextContent(text="done"),
+            ]
+        )
+        request = to_request_messages([message], plain, supports_vision=False)[0]
+        assert request[field] == "arrived here"
+        assert [k for k in request if k.startswith("reasoning")] == [field]
+
+
+def test_assistant_reasoning_with_unknown_signature_is_dropped():
+    """An Anthropic signature (or a missing one) is not a wire field name."""
+    for signature in (None, "sig-abc123", "reasoning_details"):
+        message = _assistant(
+            [ThinkingContent(thinking="hidden", signature=signature)]
+        )
+        request = to_request_messages([message], CompatFlags(), supports_vision=False)[0]
+        assert not any(k.startswith("reasoning") for k in request)

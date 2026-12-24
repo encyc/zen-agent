@@ -130,8 +130,27 @@ def _assistant_request_message(message: AssistantMessage, compat: CompatFlags) -
             }
             for call in calls
         ]
-    if compat.requires_reasoning_content_on_assistant and thinking:
-        request["reasoning_content"] = "\n".join(thinking)
+    if thinking:
+        # Replay goes to the field the stream arrived on: every thinking block
+        # records its wire field in ``signature`` (``reasoning_content`` /
+        # ``reasoning`` / ``reasoning_text``), the same round-trip pi and omp
+        # do. An endpoint that never emitted one of those fields sends no
+        # signature and receives no reasoning back. The compat flag is the
+        # fallback for blocks without a recognised signature (older
+        # transcripts, fixtures): DeepSeek's dialect wants reasoning_content.
+        field = next(
+            (
+                block.signature
+                for block in message.content
+                if isinstance(block, ThinkingContent)
+                and block.signature in _REASONING_FIELDS
+            ),
+            None,
+        )
+        if field is None and compat.requires_reasoning_content_on_assistant:
+            field = "reasoning_content"
+        if field is not None:
+            request[field] = "\n".join(thinking)
     return request
 
 
