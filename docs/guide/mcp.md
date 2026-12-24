@@ -34,6 +34,26 @@ ZenAgent 手写实现 MCP 客户端（不依赖官方 SDK），支持 **stdio** 
   等可共享部分。
 - CLI 过滤：`--mcp-server files`（可重复）、`--mcp-file PATH`、`--no-mcp`。
 
+## 项目级开关与作用域
+
+定义层（全局 / 项目两个 `mcp.json`）之外，还有一份**本机、按项目**的开关状态：
+
+`~/.zenagent/projects/<project-key>/mcp_state.json`（不进仓库）
+
+```json
+{"disabled": ["metabase", "biohub"]}
+```
+
+- 文件不存在 ⇒ 全部启用（与旧版本完全一致）。
+- 列在 `disabled` 里的 name 只在**这个项目**不挂载；全局层定义的 server 也能在这里单独关掉，
+  不影响别的项目。
+- 坏文件（非 JSON / 字段类型不对）按空集处理，不会让会话起不来。
+- 作用域（定义放在全局还是项目）仍然是定义所在的那个文件：Desktop `Settings → MCP` 每行有
+  「启用 / 停用」开关和「移入本项目 / 设为全局」按钮；移到项目层会在 `mcp_trust.json` 里记
+  trust（这是你本人的动作，等价 `zen mcp trust <name>`），带 `env`/`headers` 时会先确认——
+  项目层文件可被提交。
+- 显式 `--mcp-file PATH` 不吃这份 disabled（它是"就按这个文件来"的逃生门）。
+
 ## 内置 server（Computer Use）
 
 有些 server 的定义属于 **zen 版本**，不属于用户的 `mcp.json`：零凭据、不需要逐项目 trust、
