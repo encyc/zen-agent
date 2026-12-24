@@ -32,11 +32,20 @@ const OUT = process.env.ZEN_SHOTS_OUT
   : resolve(ROOT, 'assets', 'screenshots')
 
 const BASE = process.env.ZEN_SHOTS_BASE ?? 'http://127.0.0.1:5173'
-const only = process.argv.includes('--only')
+/** `--only dark` or `--only dark,chat`: the scenes to shoot, with or without
+ * the `desktop-` prefix. */
+const onlyArgs = process.argv.includes('--only')
   ? process.argv[process.argv.indexOf('--only') + 1]
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
   : null
+const wanted = (name) =>
+  onlyArgs === null || onlyArgs.includes(name) || onlyArgs.includes(name.replace(/^desktop-/, ''))
 const review = process.argv.includes('--review')
 const overrideCss = process.env.ZEN_SHOTS_CSS ?? null
+/** `en` is the README's language; `zh` shows the Latin face beside CJK. */
+const locale = process.env.ZEN_SHOTS_LOCALE ?? 'en'
 
 /** Close-ups for the review: where a restyle shows first. `climb` counts the
  * ancestors between the selector's element and the surface to frame. */
@@ -50,16 +59,23 @@ const DETAILS = [
     climb: 0,
     pad: 14,
   },
+  // The conversation opener: the one place the app speaks, at its largest size.
+  {
+    name: 'hero',
+    selector: ['[data-home-hero]'],
+    climb: 0,
+    pad: 0,
+  },
 ]
 
 async function shootDetails(page, shotName) {
   await mkdir(resolve(OUT, 'details'), { recursive: true })
   for (const detail of DETAILS) {
     const rect = await page.evaluate(
-      ({ selector, climb, pad, maxHeight }) => {
+      ({ selector, pick = 0, climb, pad, maxHeight, maxWidth }) => {
         let element = null
         for (const candidate of selector) {
-          element = document.querySelector(candidate)
+          element = document.querySelectorAll(candidate)[pick] ?? null
           if (element !== null) break
         }
         for (let step = 0; element !== null && step < climb; step += 1) {
@@ -68,13 +84,14 @@ async function shootDetails(page, shotName) {
         if (element === null) return null
         const box = element.getBoundingClientRect()
         const height = maxHeight === undefined ? box.height : Math.min(box.height, maxHeight)
+        const width = maxWidth === undefined ? box.width : Math.min(box.width, maxWidth)
         // A clip has to sit inside the viewport; the composer rests on its floor.
         const top = Math.max(0, box.top - pad)
         const left = Math.max(0, box.left - pad)
         return {
           x: left,
           y: top,
-          width: Math.min(box.width + pad * 2, window.innerWidth - left),
+          width: Math.min(width + pad * 2, window.innerWidth - left),
           height: Math.min(height + pad * 2, window.innerHeight - top),
         }
       },
@@ -590,13 +607,26 @@ const reviewShots = ['dark', 'light'].flatMap((theme) => [
       await page.waitForTimeout(900)
     },
   },
+  {
+    // A returning user with an empty session: the conversation opener.
+    name: `review-hero-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: { 'zen.last.cwd': '/work', 'zen.overview.open': false },
+    state: { ...baseState, title: 'zen-agent', transcript: [], running: false },
+    async run(page) {
+      await page.waitForSelector('[data-home-hero]')
+      await page.mouse.move(1200, 900)
+      await page.waitForTimeout(900)
+    },
+  },
 ])
 
 const browser = await chromium.launch()
 try {
   await mkdir(OUT, { recursive: true })
   for (const shot of review ? [...shots, ...reviewShots] : shots) {
-    if (only !== null && shot.name !== only && shot.name !== `desktop-${only}`) continue
+    if (!wanted(shot.name)) continue
     const context = await browser.newContext({
       viewport: shot.viewport,
       deviceScaleFactor: 2,
@@ -606,18 +636,18 @@ try {
       console.error(`  page error in ${shot.name}: ${String((error && error.stack) || error).slice(0, 900)}`)
     })
     await page.addInitScript(
-      ({ state, theme, storage }) => {
+      ({ state, theme, storage, locale }) => {
         window.__ZEN_E2E__ = state
         for (const [key, value] of Object.entries(storage)) {
           localStorage.setItem(key, JSON.stringify(value))
         }
-        localStorage.setItem('zen.locale', JSON.stringify('en'))
+        localStorage.setItem('zen.locale', JSON.stringify(locale))
         localStorage.setItem('zen.theme', JSON.stringify(theme))
         localStorage.setItem('zen.themeId', JSON.stringify('zen'))
         // The panel keeps its default width: a session row is one line, so
         // there is no second line to keep from truncating.
       },
-      { state: shot.state, theme: shot.theme, storage: shot.storage ?? {} },
+      { state: shot.state, theme: shot.theme, storage: shot.storage ?? {}, locale },
     )
     await page.goto(`${BASE}/`)
     await page.waitForSelector('[data-topbar-title]')
