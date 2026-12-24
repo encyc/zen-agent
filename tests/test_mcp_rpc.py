@@ -291,3 +291,99 @@ async def test_builtin_op_rejects_an_unknown_id(runtime_factory, monkeypatch, tm
         server, writes, {"type": "mcp", "op": "builtin", "name": "nope", "enabled": True}
     )
     assert result["type"] == "error"
+
+
+async def test_list_rows_report_enabled_and_toggle_persists(
+    runtime_factory, monkeypatch, tmp_path
+):
+    global_path, _ = isolate_layers(monkeypatch, tmp_path)
+    write_layer(
+        global_path,
+        {"alpha": {"command": ["alpha"]}, "beta": {"command": ["beta"]}},
+    )
+    runtime = await runtime_factory()
+    writes: list[str] = []
+    server = build_server(runtime, writes)
+
+    listed = await call(server, writes, {"type": "mcp", "op": "list"})
+    rows = {row["name"]: row for row in listed["servers"]}
+    assert rows["alpha"]["enabled"] is True
+    assert rows["beta"]["enabled"] is True
+
+    toggled = await call(
+        server,
+        writes,
+        {"type": "mcp", "op": "toggle", "name": "alpha", "enabled": False},
+    )
+    assert toggled["ok"] is True
+    assert "apply_pending" in toggled
+    rows = {row["name"]: row for row in toggled["servers"]}
+    assert rows["alpha"]["enabled"] is False
+    assert rows["beta"]["enabled"] is True
+
+    from zenagent.mcp.config import load_project_disabled
+
+    assert load_project_disabled(cwd=server.root) == {"alpha"}
+
+
+async def test_toggle_unknown_server_is_an_error(runtime_factory, monkeypatch, tmp_path):
+    isolate_layers(monkeypatch, tmp_path)
+    runtime = await runtime_factory()
+    writes: list[str] = []
+    server = build_server(runtime, writes)
+
+    result = await call(
+        server, writes, {"type": "mcp", "op": "toggle", "name": "ghost", "enabled": False}
+    )
+    assert result["type"] == "error"
+
+
+async def test_scope_moves_definition_and_trusts_project(
+    runtime_factory, monkeypatch, tmp_path
+):
+    global_path, project_path = isolate_layers(monkeypatch, tmp_path)
+    write_layer(global_path, {"remote": {"url": "https://example.test/mcp"}})
+    runtime = await runtime_factory()
+    writes: list[str] = []
+    server = build_server(runtime, writes)
+
+    moved = await call(
+        server, writes, {"type": "mcp", "op": "scope", "name": "remote", "layer": "project"}
+    )
+    assert moved["ok"] is True
+    rows = {row["name"]: row for row in moved["servers"]}
+    assert rows["remote"]["source"] == "project"
+    assert "remote" not in json.loads(global_path.read_text())["servers"]
+    assert "remote" in json.loads(project_path.read_text())["servers"]
+
+    from zenagent.mcp.config import load_trusted
+
+    assert "remote" in load_trusted(cwd=server.root)
+
+
+async def test_add_into_project_layer_records_trust(
+    runtime_factory, monkeypatch, tmp_path
+):
+    isolate_layers(monkeypatch, tmp_path)
+    runtime = await runtime_factory()
+    writes: list[str] = []
+    server = build_server(runtime, writes)
+
+    added = await call(
+        server,
+        writes,
+        {
+            "type": "mcp",
+            "op": "add",
+            "name": "github",
+            "transport": "http",
+            "url": "https://example.test/mcp",
+            "layer": "project",
+        },
+    )
+    assert added["ok"] is True
+    assert "apply_pending" in added
+
+    from zenagent.mcp.config import load_trusted
+
+    assert "github" in load_trusted(cwd=server.root)
