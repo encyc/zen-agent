@@ -77,7 +77,9 @@ BLOCKS: dict[str, BlockSpec] = {
         path="system/tool_policy_todo.md",
         version=PROMPT_VERSION,
         cache_class="session",
-        budget_chars=220,
+        # 220 -> 260 (2026-12-24.1): the todo line now also records decisions
+        # (what was chosen/rejected and why) so the record lives in visible state.
+        budget_chars=260,
         optional=True,
     ),
     "system.tool_policy_parallel": BlockSpec(

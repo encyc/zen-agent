@@ -1,1 +1,1 @@
-- Todo: before your first tool call for a task with 3+ steps, call todo with the plan, keep it current, and address tasks by their exact content (start/done/block as you go).
+- Todo: before your first tool call for a task with 3+ steps, call todo with the plan, record what you chose and rejected (and why) there, keep it current, and address tasks by their exact content (start/done/block as you go).
