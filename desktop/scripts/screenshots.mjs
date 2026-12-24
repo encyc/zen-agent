@@ -9,6 +9,15 @@
  * (`src/dev/bridge.ts`), so each scene is a fixture, not a live runtime: the
  * same sessions, diffs and automations the e2e suite drives. Writes into
  * `assets/screenshots/` at 2× so the images stay sharp on a retina README.
+ *
+ * Design review, which leaves the README's files alone:
+ *
+ *   ZEN_SHOTS_OUT=/tmp/zen-shots ZEN_SHOTS_CSS=/tmp/try.css node scripts/screenshots.mjs --review
+ *
+ * `--review` adds a running-turn scene and 2× close-ups of the surfaces a
+ * restyle touches first (the composer, the session list, the process rows).
+ * `ZEN_SHOTS_CSS` is a stylesheet added after boot, so a candidate token set
+ * can be compared against the shipped one without editing the source.
  */
 
 import { mkdir } from 'node:fs/promises'
@@ -18,12 +27,66 @@ import { chromium } from '@playwright/test'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
-const OUT = resolve(ROOT, 'assets', 'screenshots')
+const OUT = process.env.ZEN_SHOTS_OUT
+  ? resolve(process.env.ZEN_SHOTS_OUT)
+  : resolve(ROOT, 'assets', 'screenshots')
 
 const BASE = process.env.ZEN_SHOTS_BASE ?? 'http://127.0.0.1:5173'
 const only = process.argv.includes('--only')
   ? process.argv[process.argv.indexOf('--only') + 1]
   : null
+const review = process.argv.includes('--review')
+const overrideCss = process.env.ZEN_SHOTS_CSS ?? null
+
+/** Close-ups for the review: where a restyle shows first. `climb` counts the
+ * ancestors between the selector's element and the surface to frame. */
+const DETAILS = [
+  { name: 'composer', selector: ['textarea'], climb: 3, pad: 16 },
+  { name: 'sidebar', selector: ['[data-shell-sidebar]'], climb: 0, pad: 0, maxHeight: 440 },
+  // The live process row when there is one; otherwise the turn's settled steps.
+  {
+    name: 'process',
+    selector: ['[data-turn-process][data-running]', '[data-turn-process]'],
+    climb: 0,
+    pad: 14,
+  },
+]
+
+async function shootDetails(page, shotName) {
+  await mkdir(resolve(OUT, 'details'), { recursive: true })
+  for (const detail of DETAILS) {
+    const rect = await page.evaluate(
+      ({ selector, climb, pad, maxHeight }) => {
+        let element = null
+        for (const candidate of selector) {
+          element = document.querySelector(candidate)
+          if (element !== null) break
+        }
+        for (let step = 0; element !== null && step < climb; step += 1) {
+          element = element.parentElement
+        }
+        if (element === null) return null
+        const box = element.getBoundingClientRect()
+        const height = maxHeight === undefined ? box.height : Math.min(box.height, maxHeight)
+        // A clip has to sit inside the viewport; the composer rests on its floor.
+        const top = Math.max(0, box.top - pad)
+        const left = Math.max(0, box.left - pad)
+        return {
+          x: left,
+          y: top,
+          width: Math.min(box.width + pad * 2, window.innerWidth - left),
+          height: Math.min(height + pad * 2, window.innerHeight - top),
+        }
+      },
+      detail,
+    )
+    if (rect === null) continue
+    await page.screenshot({
+      path: resolve(OUT, 'details', `${shotName}-${detail.name}.png`),
+      clip: rect,
+    })
+  }
+}
 
 const now = Math.floor(Date.now() / 1000)
 
@@ -516,10 +579,23 @@ const shots = [
   },
 ]
 
+const reviewShots = ['dark', 'light'].flatMap((theme) => [
+  {
+    name: `review-running-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: { 'zen.overview.open': false },
+    state: { ...baseState, running: true },
+    async run(page) {
+      await page.waitForTimeout(900)
+    },
+  },
+])
+
 const browser = await chromium.launch()
 try {
   await mkdir(OUT, { recursive: true })
-  for (const shot of shots) {
+  for (const shot of review ? [...shots, ...reviewShots] : shots) {
     if (only !== null && shot.name !== only && shot.name !== `desktop-${only}`) continue
     const context = await browser.newContext({
       viewport: shot.viewport,
@@ -552,10 +628,12 @@ try {
       document.querySelector('[data-sidebar-project-group="e2e"]')?.closest('[data-project-group]')?.remove()
       document.querySelector('[data-project-group="e2e"]')?.remove()
     })
+    if (overrideCss !== null) await page.addStyleTag({ path: overrideCss })
     await shot.run(page)
     const path = resolve(OUT, `${shot.name}.png`)
     await page.screenshot({ path })
     console.log(`shot  ${shot.name}  ${shot.viewport.width}×${shot.viewport.height} @2x`)
+    if (review) await shootDetails(page, shot.name)
     await context.close()
   }
 } finally {
