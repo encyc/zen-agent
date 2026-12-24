@@ -108,16 +108,16 @@
       "lines": 206
     },
     "zenagent/providers/google_generative_ai.py::_events_from_chunks": {
-      "cx": 33,
-      "lines": 96
+      "cx": 29,
+      "lines": 71
     },
     "zenagent/providers/openai_completions.py::_events_from_chunks": {
       "cx": 44,
       "lines": 221
     },
     "zenagent/providers/openai_responses.py::_events_from_chunks": {
-      "cx": 49,
-      "lines": 135
+      "cx": 44,
+      "lines": 120
     },
     "zenagent/subagent/store.py::_read_meta": {
       "cx": 34,

@@ -36,6 +36,19 @@ async def stream(model, messages, tools, options) -> AsyncIterator[AssistantEven
 - `requires_reasoning_content_on_assistant`：历史 thinking 回传的兜底——openai-completions 的每个 thinking 块在自己的 `signature` 里记着它的 wire 字段（`reasoning_content`/`reasoning`/`reasoning_text`），回传默认按这个字段走（与 pi/omp 一致，不需要按模型开开关）；只有块上没有可识别签名（旧会话、fixture）而该方言又要求 `reasoning_content` 时，才靠这个旗标兜底。
 - `anthropic_adaptive_thinking`：Anthropic 新网关用 `thinking:{type:adaptive}` 而不是 `budget_tokens`。
 
+### 思考回传（thinking replay）
+
+每个适配器按自己的协议把历史 `ThinkingContent` 放回请求，规则对齐 pi-ai：
+
+| adapter | 回传方式 | 签名存什么 |
+|---|---|---|
+| `openai-completions` | 该块流进来时用的字段（`reasoning_content` / `reasoning` / `reasoning_text`）；OpenRouter `reasoning_details`（合并后的数组）；Copilot `reasoning_opaque` | 字段名，或 JSON 数组（details），或 JSON 对象 `{field?, reasoning_opaque}` |
+| `openai-responses` | 原样把保存的 `reasoning` output item 放回 `input`；请求带 `include: ["reasoning.encrypted_content"]`（`store:false` 时才能无状态重放）；`response.completed.output` 补 `encrypted_content`（Azure 只在终局给） | 整个 `reasoning` item 的 JSON |
+| `google-generative-ai` | 同 provider+model 才回：`{"thought": true, "text": ..., "thoughtSignature": ...}`；别的模型降级为纯文本；签名须是合法 base64 | `thoughtSignature` |
+| `anthropic-messages` | `{"type": "thinking", "thinking": ..., "signature": ...}` / `redacted_thinking` | 服务端签名 |
+
+已知边界：Gemini 把 `thoughtSignature` 挂到 text / functionCall part 的用法没存（`TextContent`/`ToolCall` 没有字段），只回传 thought 块上的签名。
+
 `thinking` 用户级取值统一为 `off/low/medium/high/max`（`providers/compat.py::normalize_thinking`），
 `off` 在 loop 里被转成 `None`，线上永远收不到字符串 `"off"`。
 

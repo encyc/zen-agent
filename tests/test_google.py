@@ -14,6 +14,7 @@ from zenagent.types import (
     ImageContent,
     SystemMessage,
     TextContent,
+    ThinkingContent,
     ToolCall,
     ToolDef,
     ToolResultMessage,
@@ -324,3 +325,55 @@ async def test_missing_or_other_finish_reason_is_an_error():
         last = events[-1]
         assert last.type == "error" and last.reason == "error"
         assert "finishReason" in last.partial.error_message
+
+
+async def test_thought_parts_become_thinking_with_signature():
+    async def chunks():
+        yield {"candidates": [{"content": {"role": "model", "parts": [
+            {"text": "reasoning ", "thought": True},
+            {"text": "more", "thought": True, "thoughtSignature": "c2lnLQ=="},
+        ]}}]}
+        yield {"candidates": [{
+            "content": {"role": "model", "parts": [{"text": "answer"}]},
+            "finishReason": "STOP",
+        }]}
+
+    events = [e async for e in g._events_from_chunks(model(), chunks())]
+    types = [e.type for e in events]
+    assert "thinking_start" in types and "thinking_delta" in types and "thinking_end" in types
+    final = events[-1].partial
+    block = final.content[0]
+    assert isinstance(block, ThinkingContent)
+    assert block.thinking == "reasoning more"
+    assert block.signature == "c2lnLQ=="
+    assert isinstance(final.content[1], TextContent) and final.content[1].text == "answer"
+
+
+def test_thought_signature_replays_only_for_the_same_model():
+    msg = AssistantMessage(
+        content=[
+            ThinkingContent(thinking="chain", signature="c2lnLQ=="),
+            TextContent(text="answer"),
+        ],
+        provider="google", model="gemini-3-pro",
+        usage=Usage(), stop_reason="stop", timestamp=3,
+    )
+    _, contents = g.to_contents([msg], model(model_id="gemini-3-pro"))
+    assert contents[0]["parts"][0] == {
+        "thought": True, "text": "chain", "thoughtSignature": "c2lnLQ==",
+    }
+    assert contents[0]["parts"][1] == {"text": "answer"}
+
+    _, other = g.to_contents([msg], model(model_id="gemini-2.5"))
+    assert other[0]["parts"][0] == {"text": "chain"}
+    assert "thoughtSignature" not in other[0]["parts"][0]
+
+
+def test_invalid_thought_signature_is_not_replayed():
+    msg = AssistantMessage(
+        content=[ThinkingContent(thinking="chain", signature="not base64!!")],
+        provider="google", model="gemini-3-pro",
+        usage=Usage(), stop_reason="stop", timestamp=3,
+    )
+    _, contents = g.to_contents([msg], model(model_id="gemini-3-pro"))
+    assert contents[0]["parts"] == [{"text": "chain"}]

@@ -84,6 +84,13 @@ def to_responses_input(
         elif isinstance(message, UserMessage):
             items.append({"role": "user", "content": _user_parts(message.content)})
         elif isinstance(message, AssistantMessage):
+            items.extend(
+                item
+                for block in message.content
+                if isinstance(block, ThinkingContent)
+                for item in [_replay_reasoning_item(block.signature)]
+                if item is not None
+            )
             texts = [b.text for b in message.content if isinstance(b, TextContent) if b.text]
             if texts:
                 items.append(
@@ -136,6 +143,183 @@ def to_responses_input(
     return "\n\n".join(part for part in instructions if part), items
 
 
+def _replay_reasoning_item(signature: str | None) -> dict | None:
+    """The original ``reasoning`` output item stored in a thinking signature."""
+    if not signature or not signature.startswith("{"):
+        return None
+    try:
+        item = json.loads(signature)
+    except ValueError:
+        return None
+    if not isinstance(item, dict) or item.get("type") != "reasoning":
+        return None
+    return item
+
+
+class _ResponsesReasoning:
+    """Thinking blocks of one Responses stream (``reasoning`` output items).
+
+    ``signature`` is the JSON of the original reasoning item (id, summary,
+    ``encrypted_content``) so :func:`to_responses_input` can put it back in
+    the next request — pi-ai's round-trip.
+    """
+
+    def __init__(self) -> None:
+        self.by_index: dict[int, ThinkingContent] = {}
+        self.by_id: dict[str, ThinkingContent] = {}
+
+    def handle(self, kind: str, chunk: dict, partial: AssistantMessage) -> list[AssistantEvent]:
+        if kind == "response.output_item.added":
+            return self._added(chunk, partial)
+        if kind == "response.output_item.done":
+            self._done(chunk, partial)
+            return []
+        if kind == "response.reasoning_summary_part.done":
+            return self._text(partial, chunk, "\n\n")
+        if kind in ("response.reasoning_summary_text.delta", "response.reasoning_text.delta"):
+            return self._text(partial, chunk, None)
+        return []
+
+    def _added(self, chunk: dict, partial: AssistantMessage) -> list[AssistantEvent]:
+        item = chunk.get("item") or {}
+        if item.get("type") != "reasoning":
+            return []
+        block = ThinkingContent(thinking="")
+        partial.content.append(block)
+        index = chunk.get("output_index")
+        if isinstance(index, int):
+            self.by_index[index] = block
+        item_id = item.get("id")
+        if isinstance(item_id, str) and item_id:
+            self.by_id[item_id] = block
+        return [
+            AssistantEvent(
+                type="thinking_start",
+                partial=partial,
+                content_index=partial.content.index(block),
+            )
+        ]
+
+    def _block(self, chunk: dict) -> ThinkingContent | None:
+        index = chunk.get("output_index")
+        return self.by_index.get(index) if isinstance(index, int) else None
+
+    def _text(
+        self, partial: AssistantMessage, chunk: dict, joiner: str | None
+    ) -> list[AssistantEvent]:
+        block = self._block(chunk)
+        if block is None:
+            return []
+        delta = joiner if joiner is not None else chunk.get("delta")
+        if not isinstance(delta, str) or not delta:
+            return []
+        block.thinking += delta
+        return [
+            AssistantEvent(
+                type="thinking_delta",
+                partial=partial,
+                content_index=partial.content.index(block),
+                delta=delta,
+            )
+        ]
+
+    def _done(self, chunk: dict, partial: AssistantMessage) -> None:
+        item = chunk.get("item") or {}
+        if item.get("type") != "reasoning":
+            return
+        block = self._block(chunk)
+        if block is None:
+            block = ThinkingContent(thinking="")
+            partial.content.append(block)
+        summary = "\n\n".join(
+            str(part.get("text") or "")
+            for part in item.get("summary") or []
+            if isinstance(part, dict)
+        )
+        content = "\n\n".join(
+            str(part.get("text") or "")
+            for part in item.get("content") or []
+            if isinstance(part, dict)
+        )
+        block.thinking = summary or content or block.thinking
+        block.signature = json.dumps(item, ensure_ascii=False)
+        item_id = item.get("id")
+        if isinstance(item_id, str) and item_id:
+            self.by_id[item_id] = block
+
+    def backfill(self, response: dict) -> None:
+        """Azure omits ``encrypted_content`` from ``output_item.done`` and
+        sends it only in ``response.completed`` — merge it into the stored
+        reasoning item so the replay stays stateless."""
+        output = response.get("output")
+        if not isinstance(output, list):
+            return
+        for item in output:
+            if not isinstance(item, dict) or item.get("type") != "reasoning":
+                continue
+            encrypted = item.get("encrypted_content")
+            if not isinstance(encrypted, str) or not encrypted:
+                continue
+            block = self.by_id.get(str(item.get("id") or ""))
+            if block is None or not block.signature:
+                continue
+            try:
+                stored = json.loads(block.signature)
+            except ValueError:
+                continue
+            if not isinstance(stored, dict) or stored.get("encrypted_content"):
+                continue
+            stored["encrypted_content"] = encrypted
+            block.signature = json.dumps(stored, ensure_ascii=False)
+
+
+def _append_text_delta(partial: AssistantMessage, delta: object) -> list[AssistantEvent]:
+    if not isinstance(delta, str) or not delta:
+        return []
+    events: list[AssistantEvent] = []
+    block = next((b for b in partial.content if isinstance(b, TextContent)), None)
+    if block is None:
+        block = TextContent(text="")
+        partial.content.append(block)
+        events.append(
+            AssistantEvent(
+                type="text_start", partial=partial, content_index=len(partial.content) - 1
+            )
+        )
+    block.text += delta
+    events.append(
+        AssistantEvent(
+            type="text_delta",
+            partial=partial,
+            content_index=partial.content.index(block),
+            delta=delta,
+        )
+    )
+    return events
+
+
+def _finish_function_call(
+    partial: AssistantMessage, calls: dict[str, ToolCall], item: dict
+) -> AssistantEvent | None:
+    if item.get("type") != "function_call":
+        return None
+    call = calls.get(str(item.get("call_id") or item.get("id") or ""))
+    if call is None:
+        return None
+    try:
+        call.arguments = json.loads(item.get("arguments") or "{}")
+        call.arguments_error = None
+    except ValueError:
+        call.arguments = {}
+        call.arguments_error = "invalid JSON arguments"
+    return AssistantEvent(
+        type="toolcall_end",
+        partial=partial,
+        content_index=partial.content.index(call),
+        tool_call=call,
+    )
+
+
 def build_params(
     model: Model, messages: list[Message], tools: list[ToolDef], options: StreamOptions
 ) -> tuple[str, dict, dict]:
@@ -165,6 +349,12 @@ def build_params(
         ]
     if options.thinking in _REASONING_EFFORTS:
         body["reasoning"] = {"effort": options.thinking}
+    if model.reasoning and (
+        options.thinking in _REASONING_EFFORTS or model.provider == "xai"
+    ):
+        # Without this the API sends reasoning items with no encrypted_content,
+        # so a stateless (store:false) replay has nothing to put back.
+        body["include"] = ["reasoning.encrypted_content"]
     headers = {
         "Authorization": bearer_auth(model, options),
         "Content-Type": "application/json",
@@ -192,6 +382,7 @@ async def _events_from_chunks(
     yield AssistantEvent(type="start", partial=partial)
 
     calls: dict[str, ToolCall] = {}
+    reasoning = _ResponsesReasoning()
     completed_status = "completed"
 
     async for chunk in chunks:
@@ -207,6 +398,8 @@ async def _events_from_chunks(
                 partial.response_id = response["id"]
 
         elif kind == "response.output_item.added":
+            for event in reasoning.handle(kind, chunk, partial):
+                yield event
             item = chunk.get("item") or {}
             if item.get("type") == "function_call":
                 call = ToolCall(
@@ -224,23 +417,16 @@ async def _events_from_chunks(
                 )
 
         elif kind == "response.output_text.delta":
-            delta = chunk.get("delta") or ""
-            if delta:
-                if not any(isinstance(block, TextContent) for block in partial.content):
-                    partial.content.append(TextContent(text=""))
-                    yield AssistantEvent(
-                        type="text_start",
-                        partial=partial,
-                        content_index=len(partial.content) - 1,
-                    )
-                block = next(b for b in partial.content if isinstance(b, TextContent))
-                block.text += delta
-                yield AssistantEvent(
-                    type="text_delta",
-                    partial=partial,
-                    content_index=partial.content.index(block),
-                    delta=delta,
-                )
+            for event in _append_text_delta(partial, chunk.get("delta") or ""):
+                yield event
+
+        elif kind in (
+            "response.reasoning_summary_text.delta",
+            "response.reasoning_text.delta",
+            "response.reasoning_summary_part.done",
+        ):
+            for event in reasoning.handle(kind, chunk, partial):
+                yield event
 
         elif kind == "response.function_call_arguments.delta":
             item_id = str(chunk.get("item_id") or "")
@@ -257,22 +443,10 @@ async def _events_from_chunks(
                 )
 
         elif kind == "response.output_item.done":
-            item = chunk.get("item") or {}
-            if item.get("type") == "function_call":
-                call = calls.get(str(item.get("call_id") or item.get("id") or ""))
-                if call is not None:
-                    try:
-                        call.arguments = json.loads(item.get("arguments") or "{}")
-                        call.arguments_error = None
-                    except ValueError:
-                        call.arguments = {}
-                        call.arguments_error = "invalid JSON arguments"
-                    yield AssistantEvent(
-                        type="toolcall_end",
-                        partial=partial,
-                        content_index=partial.content.index(call),
-                        tool_call=call,
-                    )
+            reasoning.handle(kind, chunk, partial)
+            event = _finish_function_call(partial, calls, chunk.get("item") or {})
+            if event is not None:
+                yield event
 
         elif kind in ("response.completed", "response.incomplete"):
             response = chunk.get("response") or {}
@@ -284,6 +458,7 @@ async def _events_from_chunks(
                 if kind == "response.incomplete"
                 else str(response.get("status") or "completed")
             )
+            reasoning.backfill(response)
             usage = response.get("usage") or {}
             partial.usage.input = usage.get("input_tokens", 0) or 0
             partial.usage.output = usage.get("output_tokens", 0) or 0

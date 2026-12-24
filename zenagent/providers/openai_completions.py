@@ -131,26 +131,22 @@ def _assistant_request_message(message: AssistantMessage, compat: CompatFlags) -
             for call in calls
         ]
     if thinking:
-        # Replay goes to the field the stream arrived on: every thinking block
-        # records its wire field in ``signature`` (``reasoning_content`` /
-        # ``reasoning`` / ``reasoning_text``), the same round-trip pi and omp
-        # do. An endpoint that never emitted one of those fields sends no
-        # signature and receives no reasoning back. The compat flag is the
-        # fallback for blocks without a recognised signature (older
-        # transcripts, fixtures): DeepSeek's dialect wants reasoning_content.
-        field = next(
-            (
-                block.signature
-                for block in message.content
-                if isinstance(block, ThinkingContent)
-                and block.signature in _REASONING_FIELDS
-            ),
-            None,
-        )
-        if field is None and compat.requires_reasoning_content_on_assistant:
-            field = "reasoning_content"
-        if field is not None:
-            request[field] = "\n".join(thinking)
+        replay = None
+        for block in message.content:
+            if isinstance(block, ThinkingContent):
+                replay = _decode_replay_signature(block.signature)
+                if replay is not None:
+                    break
+        if replay is None and compat.requires_reasoning_content_on_assistant:
+            replay = ("field", "reasoning_content")
+        if replay is not None:
+            kind, payload = replay
+            if kind == "details":
+                request["reasoning_details"] = payload
+            elif kind == "opaque":
+                request["reasoning_opaque"] = payload
+            else:
+                request[str(payload)] = "\n".join(thinking)
     return request
 
 
@@ -339,6 +335,169 @@ def _reasoning_fragment(delta: dict) -> tuple[str, str | None]:
     return "", None
 
 
+def _decode_reasoning_detail(raw: object) -> dict | None:
+    """One streamed ``reasoning_details`` entry, or None when malformed.
+
+    Mirrors pi-ai's validator: ``reasoning.summary`` / ``reasoning.encrypted``
+    / ``reasoning.text`` (a signature-only delta normalizes to ``text: ""``).
+    """
+    if not isinstance(raw, dict):
+        return None
+    id_ = raw.get("id")
+    if id_ is not None and not isinstance(id_, str):
+        return None
+    if "format" in raw and not isinstance(raw.get("format"), str):
+        return None
+    index = raw.get("index")
+    if index is not None and (isinstance(index, bool) or not isinstance(index, (int, float))):
+        return None
+    kind = raw.get("type")
+    if kind == "reasoning.summary":
+        return dict(raw) if isinstance(raw.get("summary"), str) else None
+    if kind == "reasoning.encrypted":
+        return dict(raw) if isinstance(raw.get("data"), str) else None
+    if kind == "reasoning.text":
+        text = raw.get("text")
+        signature = raw.get("signature")
+        if isinstance(text, str) and (signature is None or isinstance(signature, str)):
+            return dict(raw)
+        if text is None and isinstance(signature, str) and signature:
+            return {**raw, "text": ""}
+    return None
+
+
+def _fill_detail_fields(target: dict, source: dict) -> None:
+    if target.get("id") is None and source.get("id") is not None:
+        target["id"] = source["id"]
+    if not target.get("format") and source.get("format"):
+        target["format"] = source["format"]
+    if target.get("index") is None and source.get("index") is not None:
+        target["index"] = source["index"]
+
+
+def _append_reasoning_detail(details: list, detail: dict) -> None:
+    """Merge streamed deltas: same-index text/summary chunks extend the last entry."""
+    last = details[-1] if details else None
+    same_index = (
+        last is not None
+        and (detail.get("index") is None
+             or last.get("index") is None
+             or detail.get("index") == last.get("index"))
+    )
+    kind = detail.get("type")
+    if same_index and kind == last.get("type") == "reasoning.text":
+        last["text"] = str(last.get("text") or "") + str(detail.get("text") or "")
+        if detail.get("signature") and not last.get("signature"):
+            last["signature"] = detail["signature"]
+        _fill_detail_fields(last, detail)
+        return
+    if same_index and kind == last.get("type") == "reasoning.summary":
+        last["summary"] = str(last.get("summary") or "") + str(detail.get("summary") or "")
+        _fill_detail_fields(last, detail)
+        return
+    details.append(dict(detail))
+
+
+def _encode_replay_signature(
+    field: str | None, details: list | None, opaque: str | None
+) -> str | None:
+    """``ThinkingContent.signature`` for openai-completions.
+
+    The plain wire field name (``reasoning_content`` / ``reasoning`` /
+    ``reasoning_text``), a JSON array for OpenRouter ``reasoning_details``, or a
+    JSON object for Copilot ``reasoning_opaque`` — the same three shapes pi-ai
+    stores in ``thinkingSignature``.
+    """
+    if details is not None:
+        return json.dumps(details, ensure_ascii=False)
+    if opaque is not None:
+        payload: dict = {"reasoning_opaque": opaque}
+        if field is not None:
+            payload["field"] = field
+        return json.dumps(payload, ensure_ascii=False)
+    return field
+
+
+def _decode_replay_signature(signature: str | None) -> tuple[str, object] | None:
+    """``("field", name)`` / ``("details", list)`` / ``("opaque", value)``."""
+    if not signature:
+        return None
+    if signature in _REASONING_FIELDS:
+        return ("field", signature)
+    head = signature[:1]
+    if head not in ("[", "{"):
+        return None
+    try:
+        parsed = json.loads(signature)
+    except ValueError:
+        return None
+    if head == "[":
+        if (
+            isinstance(parsed, list)
+            and parsed
+            and all(_decode_reasoning_detail(entry) is not None for entry in parsed)
+        ):
+            return ("details", parsed)
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    opaque = parsed.get("reasoning_opaque")
+    if not isinstance(opaque, str) or not opaque:
+        return None
+    field = parsed.get("field")
+    if field is not None and (not isinstance(field, str) or field not in _REASONING_FIELDS):
+        return None
+    return ("opaque", opaque)
+
+
+class _ThinkingStream:
+    """One turn's reasoning deltas and the replay data they add up to.
+
+    The block's ``signature`` is sealed when the block closes: the plain wire
+    field name it arrived on, or the structured replay payload
+    (``reasoning_details`` / ``reasoning_opaque``) when the stream carried one.
+    """
+
+    __slots__ = ("block", "details", "field", "opaque", "open")
+
+    def __init__(self) -> None:
+        self.block: ThinkingContent | None = None
+        self.open = False
+        self.field: str | None = None
+        self.details: list | None = None
+        self.opaque: str | None = None
+
+    def feed(self, delta: dict, model: Model) -> str | None:
+        """Fold one chunk's reasoning fields; returns text to append, if any."""
+        fragment, field = _reasoning_fragment(delta)
+        if field == "reasoning" and model.provider == "opencode-go":
+            field = "reasoning_content"
+        if fragment:
+            self.field = field
+        details_delta = delta.get("reasoning_details")
+        if isinstance(details_delta, list):
+            for raw_detail in details_delta:
+                detail = _decode_reasoning_detail(raw_detail)
+                if detail is None:
+                    continue
+                if self.details is None:
+                    self.details = []
+                _append_reasoning_detail(self.details, detail)
+        opaque_delta = delta.get("reasoning_opaque")
+        if isinstance(opaque_delta, str) and opaque_delta:
+            self.opaque = opaque_delta
+        return fragment or None
+
+    def touched(self) -> bool:
+        return self.block is not None or bool(self.field or self.details is not None or self.opaque)
+
+    def seal(self) -> None:
+        if self.block is not None:
+            signature = _encode_replay_signature(self.field, self.details, self.opaque)
+            if signature:
+                self.block.signature = signature
+
+
 def _wire_index(item: dict) -> int | None:
     """The item's tool ``index`` if present and a sane non-negative int."""
     value = item.get("index")
@@ -475,8 +634,7 @@ async def _events_from_chunks(
     )
     yield AssistantEvent(type="start", partial=partial)
 
-    thinking: ThinkingContent | None = None
-    thinking_open = False
+    reasoning = _ThinkingStream()
     text: TextContent | None = None
     text_open = False
     tool_blocks: list[_ToolBlock] = []
@@ -510,44 +668,43 @@ async def _events_from_chunks(
             continue
 
         # Reasoning before content within each chunk: thinking precedes text.
-        fragment, field = _reasoning_fragment(delta)
-        if fragment:
-            if thinking is None:
-                thinking = ThinkingContent(thinking="", signature=field)
-                # pi's rule: the thinking block must precede the text block
-                # in content, so a late block is inserted before first text.
-                for i, existing in enumerate(partial.content):
-                    if isinstance(existing, TextContent):
-                        partial.content.insert(i, thinking)
-                        break
-                else:
-                    partial.content.append(thinking)
-                thinking_open = True
-                yield AssistantEvent(
-                    type="thinking_start",
-                    partial=partial,
-                    content_index=_index_of(partial.content, thinking),
-                )
+        fragment = reasoning.feed(delta, model)
+        if reasoning.touched() and reasoning.block is None:
+            reasoning.block = ThinkingContent(thinking="")
+            # pi's rule: the thinking block must precede the text block in
+            # content, so a late block is inserted before first text.
+            for i, existing in enumerate(partial.content):
+                if isinstance(existing, TextContent):
+                    partial.content.insert(i, reasoning.block)
+                    break
             else:
-                thinking.signature = field
-            thinking.thinking += fragment
+                partial.content.append(reasoning.block)
+            reasoning.open = True
+            yield AssistantEvent(
+                type="thinking_start",
+                partial=partial,
+                content_index=_index_of(partial.content, reasoning.block),
+            )
+        if fragment and reasoning.block is not None:
+            reasoning.block.thinking += fragment
             yield AssistantEvent(
                 type="thinking_delta",
                 partial=partial,
-                content_index=_index_of(partial.content, thinking),
+                content_index=_index_of(partial.content, reasoning.block),
                 delta=fragment,
             )
 
         content_fragment = delta.get("content")
         if isinstance(content_fragment, str) and content_fragment:
-            if thinking_open:  # text starts: the thinking block ends here
+            if reasoning.open:  # text starts: the thinking block ends here
+                reasoning.seal()
                 yield AssistantEvent(
                     type="thinking_end",
                     partial=partial,
-                    content_index=_index_of(partial.content, thinking),
-                    content=thinking.thinking,
+                    content_index=_index_of(partial.content, reasoning.block),
+                    content=reasoning.block.thinking,
                 )
-                thinking_open = False
+                reasoning.open = False
             if text is None:
                 text = TextContent(text="")
                 partial.content.append(text)
@@ -574,14 +731,15 @@ async def _events_from_chunks(
                 function = function if isinstance(function, dict) else {}
                 block = _find_tool_block(tool_blocks, item)
                 if block is None:
-                    if thinking_open:
+                    if reasoning.open:
+                        reasoning.seal()
                         yield AssistantEvent(
                             type="thinking_end",
                             partial=partial,
-                            content_index=_index_of(partial.content, thinking),
-                            content=thinking.thinking,
+                            content_index=_index_of(partial.content, reasoning.block),
+                            content=reasoning.block.thinking,
                         )
-                        thinking_open = False
+                        reasoning.open = False
                     if text_open:
                         yield AssistantEvent(
                             type="text_end",
@@ -629,14 +787,15 @@ async def _events_from_chunks(
     # text when both are somehow still open), assemble tool arguments once,
     # and emit the terminal event.
     for position, block in enumerate(partial.content):
-        if block is thinking and thinking_open:
+        if block is reasoning.block and reasoning.open:
+            reasoning.seal()
             yield AssistantEvent(
                 type="thinking_end",
                 partial=partial,
                 content_index=position,
                 content=block.thinking,
             )
-            thinking_open = False
+            reasoning.open = False
         elif block is text and text_open:
             yield AssistantEvent(
                 type="text_end",
