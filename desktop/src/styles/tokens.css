@@ -762,6 +762,13 @@ body {
   --ds-part-shade: color-mix(in oklab, var(--ds-shadow-ink) 22%, transparent);
   --ds-rim-metal: inset 0 1px 0 var(--ds-specular), inset 0 -1px 0 var(--ds-part-shade);
 
+  /* A well: a surface sunk into the surface it sits in — a segmented track, a
+     field on a lit slab. It is the one place light is taken away rather than
+     added: the floor is a step darker, and a shade along its top edge is what
+     makes a surface read as recessed (--ds-edge-top does the opposite). */
+  --ds-surface-well: color-mix(in oklab, var(--ds-shadow-ink) 7%, transparent);
+  --ds-well-shade: color-mix(in oklab, var(--ds-shadow-ink) 14%, transparent);
+
   /* Blooms: large, soft, low-opacity washes of the current light, aimed from
      where the light stands. Day pools it under the sun at the top-right
      corner — a hotter core at the corner itself — and the wash dies before the
@@ -780,6 +787,27 @@ body {
     transparent 72%
   );
   --ds-bloom: var(--ds-bloom-key);
+
+  /* The pane's own light: what a pane paints behind its content. The window's
+     bloom lights the track the panes float on, and the panes hide it; this
+     one is the surface the conversation is read on, so it is quieter and lies
+     where the content is not. Day: a wash across the empty top-right of the
+     sheet, and nothing else — the sheet is white and should stay so. */
+  --ds-bloom-pane: radial-gradient(
+    90% 62% at 100% 0%,
+    color-mix(in oklab, var(--ds-light) 13%, transparent),
+    transparent 70%
+  );
+  --ds-pane-light: var(--ds-bloom-pane);
+  --ds-pane-light-repeat: no-repeat;
+
+  /* Grain: a dither, not a texture. A wash on ink glass steps one level every
+   * fifty pixels, and a dark screen shows every step as a band. A grain of
+   * about one level breaks the steps into noise the eye integrates back into
+   * a smooth wash. Day has none: one level of 240 is not a step. The tile is
+   * a procedural noise (feTurbulence), not an image file, so it is sharp at
+   * any pixel ratio and costs 400 bytes. */
+  --ds-grain: none;
 
   /* A halo: the light a small source throws around itself. Sized to the
      element it is painted on, so a dot's halo is its pseudo-element's reach. */
@@ -880,7 +908,19 @@ body[data-ds-dark-theme] {
   );
   --ds-specular: rgb(255 255 255 / 24%);
   --ds-part-shade: rgb(0 0 0 / 36%);
+  --ds-surface-well: color-mix(in oklab, var(--ds-shadow-ink) 24%, transparent);
+  --ds-well-shade: color-mix(in oklab, var(--ds-shadow-ink) 44%, transparent);
   --ds-bloom: var(--ds-bloom-fill);
+  /* Night, a pane is lit along its top, and the moon rises through its
+     lower-left — under the corner the composer rests above. */
+  --ds-bloom-pane: radial-gradient(
+    72% 58% at 14% 106%,
+    color-mix(in oklab, var(--ds-light) 12%, transparent),
+    transparent 72%
+  );
+  --ds-pane-light: var(--ds-sheen-top), var(--ds-bloom-pane), var(--ds-grain);
+  --ds-pane-light-repeat: no-repeat, no-repeat, repeat;
+  --ds-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='1' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.01 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url%28%23g%29'/%3E%3C/svg%3E");
 
   --ds-shadow-soft:
     0 1px 2px color-mix(in oklab, var(--ds-shadow-ink) 32%, transparent),

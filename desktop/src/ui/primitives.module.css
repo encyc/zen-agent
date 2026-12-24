@@ -1,13 +1,44 @@
 .stateDot {
+  position: relative;
+  isolation: isolate;
   display: inline-block;
   flex: none;
   border-radius: var(--ds-radius-full);
   background: var(--dsw-alias-state-idle-primary);
 }
 
+/* A light that is on is a source, not a disc of colour. The bead burns from
+ * its core toward its tail and throws a halo — a gradient behind it, never a
+ * blurred shadow, because a shadow means depth and this means "on". The bead
+ * is the ::after so it sits over the centre of its own halo. */
+.stateDot[data-live] {
+  background: transparent;
+}
+
+.stateDot[data-live]::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  z-index: var(--ds-z-behind);
+  border-radius: inherit;
+  background: var(--ds-halo);
+}
+
+.stateDot[data-live]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle,
+    var(--ds-emissive-core) 0%,
+    var(--ds-emissive) 48%,
+    var(--ds-light-tail) 100%
+  );
+}
+
 .stateDot[data-state='running'],
 .stateDot[data-state='ongoing'] {
-  background: var(--dsw-alias-state-business-primary);
   animation: dot-pulse var(--ds-motion-loop) var(--ds-ease-out) infinite alternate;
 }
 

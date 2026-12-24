@@ -118,6 +118,7 @@ test('material is painted, never blurred into being', () => {
     '--ds-sheen-foot',
     '--ds-bloom-key',
     '--ds-bloom-fill',
+    '--ds-bloom-pane',
     '--ds-halo',
   ]) {
     assert.match(declared(tokens, name)[0] ?? '', /^(?:linear|radial)-gradient\(/, name)
@@ -127,6 +128,45 @@ test('material is painted, never blurred into being', () => {
   const [metal] = declared(tokens, '--ds-rim-metal')
   assert.ok(metal !== undefined)
   for (const layer of splitLayers(metal)) assert.equal(classifyLayer(layer), 'flat', layer)
+})
+
+test('a pane carries its own light, dithered at night and plain by day', () => {
+  // The window's bloom sits behind the panes; this is the wash the
+  // conversation is read on.
+  const [day, night] = declared(tokens, '--ds-pane-light')
+  assert.equal(day, 'var(--ds-bloom-pane)')
+  assert.ok(night !== undefined)
+  for (const layer of ['var(--ds-sheen-top)', 'var(--ds-bloom-pane)', 'var(--ds-grain)']) {
+    assert.ok(night.includes(layer), `${layer} is in the pane's night light`)
+  }
+  // Each image has its repeat: the washes lie once, the grain tiles.
+  const repeats = declared(tokens, '--ds-pane-light-repeat')
+  assert.deepEqual(repeats, ['no-repeat', 'no-repeat, no-repeat, repeat'])
+  // Grain is a dither, not a texture: about one level, and none by day where
+  // one level of 240 is not a step.
+  const grain = declared(tokens, '--ds-grain')
+  assert.equal(grain[0], 'none')
+  assert.match(grain[1] ?? '', /^url\("data:image\/svg\+xml,.*feTurbulence/s)
+})
+
+test('a well is the one place light is taken away', () => {
+  for (const name of ['--ds-surface-well', '--ds-well-shade']) {
+    // Once per climate, and mixed from the climate's ink so a palette is not
+    // left sitting in a brown groove.
+    const values = declared(tokens, name)
+    assert.equal(values.length, 2, name)
+    for (const value of values) assert.match(value, /^color-mix\(in oklab, var\(--ds-shadow-ink\)/)
+  }
+})
+
+test('the English hero keeps a word space around the project switcher', () => {
+  // The switcher is a button between the two halves of the sentence with a 3px
+  // margin on each side — a breath in Chinese, less than a word space in
+  // English. Read on screen, "with ZenAgent inzen-agent?" was one word.
+  const messages = read('../src/i18n/messages.ts')
+  assert.match(messages, /'home\.titleInProjectBefore': 'What can we build with \{app\} in ',/)
+  assert.match(messages, /'home\.titleIdleBefore': 'Open a folder with \{app\} and ',/)
+  assert.match(messages, /'home\.titleIdleAfter': ' start a new task\.',/)
 })
 
 test('night sets its type with subpixel smoothing', () => {

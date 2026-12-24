@@ -865,10 +865,13 @@ export const en: Record<MessageKey, string> = {
   'tool.stopped': 'Interrupted',
   'tool.timed_out': 'Timed out',
   'thinking.label': 'Thinking',
-  'home.titleInProjectBefore': 'What can we build with {app} in',
+  // The project switcher sits between the two halves with a 3px margin on
+  // each side — a breath in Chinese, less than a word space in English, where
+  // the space belongs to the sentence.
+  'home.titleInProjectBefore': 'What can we build with {app} in ',
   'home.titleInProjectAfter': '?',
-  'home.titleIdleBefore': 'Open a folder with {app} and',
-  'home.titleIdleAfter': 'start a new task.',
+  'home.titleIdleBefore': 'Open a folder with {app} and ',
+  'home.titleIdleAfter': ' start a new task.',
   'home.chooseProject': 'choose a project',
   'home.switchProject': 'Switch project',
   'home.currentProject': 'Current project',

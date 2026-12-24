@@ -17,10 +17,11 @@
 
 /* ---- capsule --------------------------------------------------------------- */
 
-/* The composer is the shell's knob: a slab resting on the pane, lit from
-   beneath the moment it takes focus. The light is its own layer, so focusing
-   crossfades opacity — which the compositor can do — instead of re-rasterising
-   a blurred shadow on every frame. */
+/* The composer is the shell's knob: a slab resting on the pane, one step above
+ * it, lit along its top edge like every floating surface — and lit from
+ * beneath the moment it takes focus. The light is its own layer, so focusing
+ * crossfades opacity — which the compositor can do — instead of re-rasterising
+ * a blurred shadow on every frame. */
 .card {
   position: relative;
   isolation: isolate;
@@ -29,9 +30,10 @@
   gap: var(--ds-space-6);
   width: min(100%, var(--ds-chat-content-width));
   padding-top: var(--ds-space-6);
-  border: 1px solid var(--ds-hairline-strong);
+  border: 1px solid var(--ds-hairline);
   border-radius: var(--ds-radius-surface);
-  background: var(--ds-surface-canvas);
+  background-color: var(--ds-surface-raised);
+  background-image: var(--ds-sheen);
   box-shadow: var(--ds-shadow-soft);
   font-size: var(--dsh-content-font-size, 14px);
   line-height: calc(24px + var(--dsh-content-font-delta, 0px));
@@ -53,8 +55,10 @@
   transition: opacity var(--ds-motion-slow) var(--ds-ease-out);
 }
 
+/* Focus is the light coming up through the seam: the edge takes the climate's
+ * own colour instead of a neutral grey. */
 .card:focus-within {
-  border-color: color-mix(in oklab, var(--dsw-alias-label-primary) 24%, transparent);
+  border-color: color-mix(in oklab, var(--ds-light) 46%, transparent);
 }
 
 .card:focus-within::before {
@@ -167,7 +171,8 @@ html[data-composer-resizing] * {
   flex-direction: column;
   padding: var(--ds-space-6);
   border-radius: var(--ds-radius-card);
-  background: var(--ds-glass-strong);
+  background-color: var(--ds-glass-strong);
+  background-image: var(--ds-sheen);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   box-shadow: var(--ds-shadow-raised);
   max-height: 320px;
@@ -246,8 +251,9 @@ html[data-composer-resizing] * {
   gap: var(--ds-space-12);
 }
 
-/* The send key: the switch's knob at button size. Press sinks it, release
-   springs it back, hover lets the light beneath it spread. */
+/* The send key: the switch's knob at button size — a convex part, with a
+ * specular line on top, a shade line beneath and the sheen between. Press
+ * sinks it, release springs it back, hover lets the light beneath it spread. */
 .primary {
   position: relative;
   display: grid;
@@ -257,7 +263,9 @@ html[data-composer-resizing] * {
   height: 32px;
   border: none;
   border-radius: var(--ds-radius-full);
-  background: var(--dsw-alias-button-info-fill);
+  background-color: var(--dsw-alias-button-info-fill);
+  background-image: var(--ds-sheen);
+  box-shadow: var(--ds-rim-metal);
   color: var(--dsw-alias-label-primary-foreground);
   cursor: pointer;
   transition:
@@ -317,7 +325,7 @@ html[data-composer-resizing] * {
   padding: 0 var(--ds-space-10);
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-1);
-  box-shadow: var(--ds-rim);
+  box-shadow: var(--ds-rim-metal);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-13);
   line-height: 1;

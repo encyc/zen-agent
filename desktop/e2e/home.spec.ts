@@ -214,6 +214,11 @@ test('a running session keeps an obvious dot, and the project header has none', 
     session: '/sessions/b.jsonl',
   })
   await expect(row.locator('[data-session-running]')).toBeVisible()
+  // It is the shared light, not a colour of the sidebar's own: the same
+  // source as the "Working" light in the flow, so "on" is one colour wherever
+  // it appears.
+  await expect(row.locator('[data-session-running]')).toHaveAttribute('data-state', 'running')
+  await expect(row.locator('[data-session-running]')).toHaveAttribute('data-live', 'true')
   // The old project-header dot (titled "当前项目") left with the per-session
   // indicator: an open project is not a running session.
   await expect(page.getByTitle('当前项目')).toHaveCount(0)

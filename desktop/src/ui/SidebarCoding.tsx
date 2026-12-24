@@ -29,7 +29,7 @@ import { armDelete, deleteArmed } from '../state/armedDelete'
 import { showConversation } from '../state/viewNav'
 import { useT } from '../i18n/locale'
 import type { SessionSummary } from '../rpc/types'
-import { Tooltip } from './primitives'
+import { StateDot, Tooltip } from './primitives'
 import { ProjectMenu } from './ProjectMenu'
 import {
   ChatIcon,
@@ -651,7 +651,9 @@ function SessionRow(props: {
         )}
       </span>
       {running && (
-        <span
+        <StateDot
+          state="running"
+          size={6}
           className={css.sessionRunning}
           data-session-running
           title={t('session.running')}

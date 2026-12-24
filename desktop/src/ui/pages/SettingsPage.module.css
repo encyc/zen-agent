@@ -475,7 +475,8 @@
   overflow-y: auto;
   border-radius: var(--ds-radius-card);
   padding: var(--ds-space-6);
-  background: var(--ds-glass-strong);
+  background-color: var(--ds-glass-strong);
+  background-image: var(--ds-sheen);
   box-shadow: var(--ds-shadow-raised);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   transform-origin: top right;

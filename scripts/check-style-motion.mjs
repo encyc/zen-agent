@@ -62,14 +62,14 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/AppFrame.module.css',
-    line: 105,
+    line: 110,
     value: 'background-color var(--ds-motion-calm) var(--ds-ease-out), margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft)',
     reason:
       'rides the pane glide: the pane edge follows the column track it sits in',
   },
   {
     file: 'desktop/src/ui/AppFrame.module.css',
-    line: 136,
+    line: 144,
     value: 'margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft)',
     reason:
       'rides the pane glide: the pane edge follows the column track it sits in',
