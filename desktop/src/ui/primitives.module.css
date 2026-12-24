@@ -48,6 +48,11 @@
     background: none;
     color: var(--dsw-alias-label-tertiary);
   }
+
+  /* A light that breathes holds steady: still on, no longer moving. */
+  .stateDot[data-live] {
+    animation: none;
+  }
 }
 
 /* ---- buttons -------------------------------------------------------------- *

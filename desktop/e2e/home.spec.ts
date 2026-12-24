@@ -1,10 +1,13 @@
 /** First launch, branding and the update surface: the home hero, the
  * about page's wordmark and update button, sidebar notifications and
- * the running-app mark that rotates while a turn streams. */
+ * the live light that breathes while a turn streams. */
 
 import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
 import { boot, emitFrame, initialState, presetState } from './harness.ts'
+
+/** The keys a keyframe carries besides the properties it animates. */
+const KEYFRAME_META = new Set(['offset', 'computedOffset', 'easing', 'composite'])
 
 test('a returning user lands on the home hero and auto-connects', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('zen.last.cwd', '/work'))
@@ -148,7 +151,7 @@ test('a waiting release lives in the sidebar notifications, not above the chat',
   await expect(page.locator('[data-update-notice]')).toHaveCount(0)
   await expect(page.getByTestId('notification-dot')).toHaveCount(0)
 })
-test('a running turn rotates the app mark', async ({ page }) => {
+test('a running turn is a light that breathes and never turns', async ({ page }) => {
   await boot(
     page,
     initialState({
@@ -156,14 +159,22 @@ test('a running turn rotates the app mark', async ({ page }) => {
       transcript: [{ kind: 'user', id: 'u1', text: 'go', timestamp: 1 }],
     }),
   )
-  const mark = page.locator('[data-chat-flow] [data-running-logo]')
-  await expect(mark).toBeVisible()
-  const spin = await mark.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { name: style.animationName, iterations: style.animationIterationCount }
-  })
-  assert.notEqual(spin.name, 'none')
-  assert.equal(spin.iterations, 'infinite')
+  const light = page.locator('[data-chat-flow] [data-live]')
+  await expect(light).toBeVisible()
+  // The spinning app mark used to sit here. A mark that rotates drags the eye
+  // and turns the stomach; the light that replaced it breathes — and a breath
+  // is opacity and nothing else, so nothing on the row ever moves.
+  const animated = await light.evaluate((element) =>
+    element
+      .getAnimations()
+      .flatMap((animation) => animation.effect?.getKeyframes() ?? []),
+  )
+  const breathed = new Set(
+    animated.flatMap((frame) =>
+      Object.keys(frame).filter((key) => !KEYFRAME_META.has(key)),
+    ),
+  )
+  assert.deepEqual([...breathed], ['opacity'])
   // The sidebar marks the running session itself, not the project.
   await expect(
     page.locator('[data-session-path="/sessions/a.jsonl"] [data-session-running]'),
@@ -171,11 +182,11 @@ test('a running turn rotates the app mark', async ({ page }) => {
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   assert.equal(
-    await mark.evaluate((element) => getComputedStyle(element).animationName),
+    await light.evaluate((element) => getComputedStyle(element).animationName),
     'none',
   )
 })
-test('an idle session shows no running mark', async ({ page }) => {
+test('an idle session shows no live light', async ({ page }) => {
   await boot(
     page,
     initialState({
@@ -186,7 +197,7 @@ test('an idle session shows no running mark', async ({ page }) => {
       ],
     }),
   )
-  await expect(page.locator('[data-running-logo]')).toHaveCount(0)
+  await expect(page.locator('[data-chat-flow] [data-live]')).toHaveCount(0)
   await expect(page.locator('[data-session-running]')).toHaveCount(0)
 })
 test('a running session keeps an obvious dot, and the project header has none', async ({ page }) => {
@@ -240,7 +251,7 @@ test('a finished run raises one system notification while the app is hidden', as
   assert.equal(note?.title, '运行结束')
   assert.match(note?.body ?? '', /另一个会话/)
 })
-test('a running tool turn rotates the mark in the process header', async ({ page }) => {
+test('a running tool turn lights the process header', async ({ page }) => {
   await boot(
     page,
     initialState({
@@ -260,9 +271,8 @@ test('a running tool turn rotates the mark in the process header', async ({ page
       ],
     }),
   )
-  const mark = page.locator('[data-turn-process] [data-running-logo]')
-  await expect(mark).toBeVisible()
-  await expect(page.locator('[data-chat-flow] [data-running-logo]')).toHaveCount(1)
+  await expect(page.locator('[data-turn-process] [data-live]')).toBeVisible()
+  await expect(page.locator('[data-chat-flow] [data-live]')).toHaveCount(1)
 })
 test('a first launch goes straight into the chat shell', async ({ page }) => {
   await presetState(page, initialState())

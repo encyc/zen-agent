@@ -10,7 +10,7 @@ import { isBackgroundRunning } from '../../state/chatStore'
 import type { ToolNode } from '../../state/chatStore'
 import { useT } from '../../i18n/locale'
 import { clipTail, textLength } from '../../shared/text.ts'
-import { RunningMark } from '../RunningMark'
+import { StateDot } from '../primitives'
 import { CheckIcon, ChevronRightIcon, TerminalIcon, WarningIcon } from '../icons'
 import css from './BackgroundRow.module.css'
 
@@ -55,7 +55,7 @@ export const BackgroundRow = ({ node }: { node: ToolNode }) => {
         <span className={css.job}>{job}</span>
         {running ? (
           <span className={css.state}>
-            <RunningMark size={11} />
+            <StateDot state="running" size={7} />
             {t('tool.running')}
           </span>
         ) : (

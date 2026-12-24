@@ -4,6 +4,10 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import clsx from 'clsx'
 import css from './primitives.module.css'
 
+/** A status light. `running` and `ongoing` are the one state that moves, and
+ * it moves as a breath: opacity only. It never turns — a mark that spins drags
+ * the eye across the row, and for some people the stomach with it. `data-live`
+ * is set on a light that is on, for the styles and the e2e assertions. */
 export function StateDot({
   state,
   size = 8,
@@ -11,10 +15,12 @@ export function StateDot({
   state: 'running' | 'ok' | 'error' | 'warning' | 'idle' | 'ongoing'
   size?: number
 }) {
+  const live = state === 'running' || state === 'ongoing'
   return (
     <span
       className={css.stateDot}
       data-state={state}
+      data-live={live || undefined}
       style={{ width: size, height: size }}
       aria-hidden
     />
