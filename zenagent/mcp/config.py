@@ -31,14 +31,19 @@ from zenagent.project import project_dir
 __all__ = [
     "McpServerConfig",
     "config_path",
+    "filter_disabled",
     "layer_path",
     "load_mcp_config",
     "load_mcp_layers",
+    "load_project_disabled",
     "make_transport",
+    "move_mcp_server",
     "parse_server",
+    "project_state_path",
     "remove_mcp_server",
     "save_mcp_server",
     "save_server",
+    "set_project_enabled",
 ]
 
 
@@ -250,6 +255,93 @@ def save_server(
     data["servers"][name.strip()] = {"command": list(command)}
     _write_layer(target, data)
     return target
+
+
+def project_state_path(cwd: Path | None = None) -> Path:
+    """Machine-local, per-project MCP state: ``mcp_state.json``.
+
+    Sits next to the project's sessions under the app home, never in the repo:
+    which servers this person wants in this project is not a commit.
+    """
+    return project.project_dir(cwd=cwd) / "mcp_state.json"
+
+
+def _state_doc(cwd: Path | None = None) -> dict:
+    """The ``{"disabled": [...]}`` document, or an empty one on any doubt."""
+    path = project_state_path(cwd)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"disabled": []}
+    raw = data.get("disabled") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        return {"disabled": []}
+    return {"disabled": sorted(set(raw))}
+
+
+def load_project_disabled(cwd: Path | None = None) -> set[str]:
+    """Names switched off for this project (missing/broken file -> empty)."""
+    return set(_state_doc(cwd)["disabled"])
+
+
+def set_project_enabled(name: str, enabled: bool, cwd: Path | None = None) -> None:
+    """Switch one server on/off for this project only (atomic, mode 0600)."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("mcp server name must not be empty")
+    name = name.strip()
+    disabled = set(_state_doc(cwd)["disabled"])
+    if enabled:
+        disabled.discard(name)
+    else:
+        disabled.add(name)
+    _write_layer(project_state_path(cwd), {"disabled": sorted(disabled)})
+
+
+def filter_disabled(
+    configs: dict[str, McpServerConfig], cwd: Path | None = None
+) -> dict[str, McpServerConfig]:
+    """Drop the servers this project switched off; input dict untouched."""
+    disabled = load_project_disabled(cwd)
+    if not disabled:
+        return dict(configs)
+    return {name: cfg for name, cfg in configs.items() if name not in disabled}
+
+
+def move_mcp_server(
+    name: str, target_layer: str, cwd: Path | None = None
+) -> Path:
+    """Move a server's effective definition into ``target_layer``.
+
+    ``global`` and ``project`` are the two files a definition can live in; the
+    project file must stay committable, so the UI warns before calling this
+    with credentials. Landing in the project layer records trust: the person
+    just moved it there, which is the same act as ``zen mcp trust``.
+    """
+    if target_layer not in ("global", "project"):
+        raise ValueError(f"unknown MCP layer: {target_layer}")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("mcp server name must not be empty")
+    name = name.strip()
+    global_doc = _read_layer(layer_path("global"))
+    project_doc = _read_layer(layer_path("project", cwd=cwd))
+    if name in project_doc["servers"]:
+        entry, source_layer = project_doc["servers"][name], "project"
+    elif name in global_doc["servers"]:
+        entry, source_layer = global_doc["servers"][name], "global"
+    else:
+        raise ValueError(f"no MCP server {name!r}")
+    target_path = layer_path(target_layer, cwd=cwd)
+    if source_layer == target_layer:
+        return target_path
+    target_doc = project_doc if target_layer == "project" else global_doc
+    other_doc = global_doc if target_layer == "project" else project_doc
+    target_doc["servers"][name] = entry
+    _write_layer(target_path, target_doc)
+    other_doc["servers"].pop(name, None)
+    _write_layer(layer_path(source_layer, cwd=cwd), other_doc)
+    if target_layer == "project":
+        trust_project_server(name, cwd=cwd)
+    return target_path
 
 
 def make_transport(config: McpServerConfig) -> Transport:
