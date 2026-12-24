@@ -145,7 +145,14 @@ export function PaneView({ pane }: { pane: SessionPane }) {
           </button>
         )}
         {pane.busy && (
-          <span className={css.running} data-pane-running title={t('session.running')} />
+          <StateDot
+            state="running"
+            size={7}
+            className={css.running}
+            data-pane-running
+            title={t('session.running')}
+            aria-label={t('session.running')}
+          />
         )}
         {!pane.live && pane.loaded && (
           <span className={css.staticBadge} data-pane-static>

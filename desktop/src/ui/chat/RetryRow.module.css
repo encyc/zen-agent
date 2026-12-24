@@ -46,22 +46,6 @@
   color: var(--dsw-alias-label-caption);
 }
 
-.spin {
-  animation: retry-spin var(--ds-motion-loop) linear infinite;
-}
-
-@keyframes retry-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
-  }
-}
-
 .label {
   flex: none;
 }

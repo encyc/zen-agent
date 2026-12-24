@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 import type { FailureNode, RetryNode } from '../../state/chatStore'
 import { useT } from '../../i18n/locale'
 import { ChevronDownIcon, ChevronRightIcon, RefreshIcon } from '../icons'
+import { StateDot } from '../primitives'
 import { usePresence, PRESENCE_LEAVE_MS } from '../presence'
 import css from './RetryRow.module.css'
 
@@ -58,7 +59,10 @@ export function RetryRow({ node }: { node: RetryNode }) {
         onClick={() => setOpen((value) => !value)}
       >
         <span className={css.glyph} aria-hidden>
-          <RefreshIcon size={12} className={live ? css.spin : undefined} />
+          {/* While the attempt is live the glyph gives way to the shared light.
+              The refresh arrow used to turn for the length of the backoff; a
+              shape that spins drags the eye, and a breath says the same. */}
+          {live ? <StateDot state="running" size={7} /> : <RefreshIcon size={12} />}
         </span>
         <span className={css.label}>{retryLabel(t, node.state)}</span>
         {node.maxRetries > 0 && (

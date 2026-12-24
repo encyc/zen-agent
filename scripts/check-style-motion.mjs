@@ -104,7 +104,7 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/chat/RetryRow.module.css',
-    line: 98,
+    line: 82,
     value: 'grid-template-rows var(--ds-motion) var(--ds-ease-out), padding-bottom var(--ds-motion) var(--ds-ease-out), opacity var(--ds-motion) var(--ds-ease-out)',
     reason:
       'a retried turn unfolding to its content height',
