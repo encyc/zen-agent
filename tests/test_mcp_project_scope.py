@@ -123,3 +123,54 @@ def test_move_unknown_server_raises(layers):
 
     with pytest.raises(ValueError, match="nope"):
         move_mcp_server("nope", "project", layers["root"])
+
+
+def _runtime(layers):
+    from types import SimpleNamespace
+
+    from zenagent.app.runtime.agent_profile import AgentProfile
+
+    return SimpleNamespace(root=layers["root"], profile=AgentProfile(mcp=True))
+
+
+def test_runtime_mcp_drops_disabled_servers(layers, monkeypatch):
+    from zenagent.app.runtime import plugin_wiring
+    from zenagent.app.runtime.types import RuntimeOptions
+    from zenagent.mcp.config import set_project_enabled
+
+    monkeypatch.setattr(
+        plugin_wiring,
+        "load_mcp_config",
+        lambda path=None, *, cwd=None: {
+            "alpha": McpServerConfig(name="alpha", command=["a"]),
+            "beta": McpServerConfig(name="beta", command=["b"]),
+        },
+    )
+    monkeypatch.setattr(
+        plugin_wiring,
+        "withhold_untrusted_project_servers",
+        lambda cfgs, cwd=None: (cfgs, []),
+    )
+    set_project_enabled("alpha", False, layers["root"])
+    got = plugin_wiring._load_runtime_mcp(_runtime(layers), RuntimeOptions())
+    assert set(got) == {"beta"}
+
+
+def test_explicit_mcp_file_ignores_project_disabled(layers, monkeypatch):
+    from zenagent.app.runtime import plugin_wiring
+    from zenagent.app.runtime.types import RuntimeOptions
+    from zenagent.mcp.config import set_project_enabled
+
+    monkeypatch.setattr(
+        plugin_wiring,
+        "load_mcp_config",
+        lambda path=None, *, cwd=None: {
+            "alpha": McpServerConfig(name="alpha", command=["a"]),
+            "beta": McpServerConfig(name="beta", command=["b"]),
+        },
+    )
+    set_project_enabled("alpha", False, layers["root"])
+    got = plugin_wiring._load_runtime_mcp(
+        _runtime(layers), RuntimeOptions(mcp_file=layers["root"] / "explicit.json")
+    )
+    assert set(got) == {"alpha", "beta"}

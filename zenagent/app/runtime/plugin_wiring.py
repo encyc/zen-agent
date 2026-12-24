@@ -17,6 +17,7 @@ from zenagent.app.runtime import browser_wiring
 from zenagent.i18n import t
 from zenagent.mcp.config import (
     McpServerConfig,
+    filter_disabled,
     load_mcp_config,
     parse_server,
     withhold_untrusted_project_servers,
@@ -151,6 +152,7 @@ def _load_runtime_mcp(
                 f"mcp: project server '{name}' is not trusted; "
                 f"run: zen mcp trust {name}"
             )
+        configs = filter_disabled(configs, cwd=runtime.root)
     return configs
 
 
