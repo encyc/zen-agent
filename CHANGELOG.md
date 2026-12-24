@@ -3,7 +3,9 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased
+## v0.22.4 — 2026-12-24
+
+**MCP 按项目的开关与作用域移动、技能索引超预算时只列名字、思考回传对齐 pi-ai；项目记忆的后台整合、使用统计与重要性排序，并修掉测试写脏真实记忆库。**
 
 ### Added
 
