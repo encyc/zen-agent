@@ -6,9 +6,10 @@ import { RAIL_WIDTH } from '../src/ui/columns.ts'
 const css = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8')
 
 test('the parity layer carries the shell font stack, ramp, radii and the 760px band', () => {
-  // Avenir Next is the Latin voice; the platform CJK face sits directly behind
-  // it so a Chinese sentence never renders in a fallback Latin face first.
-  assert.match(css, /--ds-font-family-sans:\s*'Avenir Next', 'Avenir', -apple-system,/)
+  // Onest is the Latin voice, shipped with the app (styles/fonts.css); the
+  // platform CJK face sits directly behind it so a Chinese sentence never
+  // renders in a fallback Latin face first.
+  assert.match(css, /--ds-font-family-sans:\s*'Onest', -apple-system, BlinkMacSystemFont,/)
   assert.match(css, /'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',/)
   assert.match(css, /system-ui, sans-serif;/)
   assert.match(css, /--ds-font-32:\s*calc\(/)

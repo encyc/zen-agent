@@ -202,9 +202,15 @@ on links, focus and selection. Its label ladder is authored to the house
 floor — every tier clears 4.5:1 on the canvas and on the sidebar rail — and
 `tests/labelContrast.test.ts` holds it there.
 
-Type is one family: Avenir Next for Latin over the platform CJK face, with a
-short ladder (11 micro · 12 metadata · 13 chrome · 14 body · 16 section ·
-28 page · 32 the conversation opener) on a unitless leading ladder. The code
+Type is one family: Onest for Latin over the platform CJK face, with a short
+ladder (11 micro · 12 metadata · 13 chrome · 14 body · 16 section · 28 page ·
+32 the conversation opener) on a unitless leading ladder. Onest ships with the
+app — four weights, Latin subset, woff2, under the SIL Open Font License
+(`public/licenses/Onest-OFL.txt`) — so the Latin voice is the same face on
+every platform; before it the shell borrowed the system's, which was Avenir
+Next on macOS and something else everywhere else. Night sets it with subpixel
+smoothing (`-webkit-font-smoothing: auto`): the thinned stems of `antialiased`
+are right for dark type on paper and read a weight lighter on ink. The code
 face stays separate. Nothing is set below 11: a timestamp, a count or a key
 hint is 11, a description or a section label is 12, and anything the user
 clicks or reads as the name of a row is 13. A section label is a sentence

@@ -34,13 +34,14 @@
 :root {
   /* Parity layer — the single tuning point for shell geometry. */
   --ds-font-scale: 1;
-  /* Avenir Next carries the Latin voice: a geometric humanist whose open
-     apertures and round dots echo the pill geometry of the shell. CJK rides
-     the platform face directly behind it, so a Chinese sentence never renders
-     in a fallback Latin face first. */
-  --ds-font-family-sans: 'Avenir Next', 'Avenir', -apple-system, BlinkMacSystemFont,
-    'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
-    system-ui, sans-serif;
+  /* Onest carries the Latin voice: a geometric with round dots, echoing the
+     pill geometry of the shell, whose x-height meets the CJK face mid-line so
+     the Latin word inside a Chinese sentence sits level with it. It ships with
+     the app (styles/fonts.css): the Latin voice is the same on every platform.
+     CJK rides the platform face directly behind it, so a Chinese sentence
+     never renders in a fallback Latin face first. */
+  --ds-font-family-sans: 'Onest', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text',
+    'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
   /* The type ladder is deliberately short: six steps, all whole pixels, each
      one a role rather than a size — 11 micro label (a timestamp, a count, a
      key hint), 12 metadata, 13 UI chrome (anything you click, type in, or
