@@ -299,9 +299,11 @@ def format_skill_entries(
     When the library outgrows the cap, the hints shrink before anything is
     dropped: a 30-character hint for every skill beats a full paragraph for
     half of them, because the model's first question is *which* skills exist,
-    not what each one says in detail. Only when even that floor overflows does
-    the list get cut, and the names stay reachable (the ``read_skill`` error
-    lists them).
+    not what each one says in detail. Past the shrink floor the hints go and
+    the names stay (one ``- name`` line each; ``read_skill`` loads the
+    instructions), so a 200-skill library costs a name list, not a truncated
+    one. Only a name list that itself overflows gets cut, with
+    ``... more skills omitted``.
     """
     if not skills:
         return ""
@@ -312,6 +314,9 @@ def format_skill_entries(
         entries = _render_entries(skills, step, hint)
         if len(entries.encode("utf-8")) <= budget:
             return entries
+    names = "\n".join(f"- {skill.name}" for skill in skills)
+    if len(names.encode("utf-8")) <= budget:
+        return names
     kept: list[str] = []
     for skill in skills:
         text = (

@@ -66,8 +66,8 @@ async def test_get_lists_every_knob_with_defaults(runtime_factory, config_file):
     # The retired turn/spend and orchestration knobs are gone from the registry.
     assert len(knobs) == 17
     index = knobs["limits.skills.max_index_bytes"]
-    assert index["value"] == 16384
-    assert index["default"] == 16384
+    assert index["value"] == 12288
+    assert index["default"] == 12288
     assert index["explicit"] is False
     assert index["apply"] == "immediate"
     assert index["unit"] == "bytes"

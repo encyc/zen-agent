@@ -43,10 +43,11 @@ description: Build a PDF status report from a CSV
   （`Use when…` / `当…时`），按子句边界截断到 `[limits.skills].description_chars`
   （默认 90 字符）。200 个技能的原始描述会长到 30–40KB，hint 让它落在 15KB 量级，
   而"什么时候该用"这个关键信息还在。
-- 索引上限 `[limits.skills].max_index_bytes`（默认 16KB）。超预算时先**缩 hint**
-  （90 → 70 → 55 → 40）再考虑丢条目——模型第一个要回答的问题是"有哪些技能"，
-  不是"每个技能细节"。只有缩到地板还放不下才显示 "more skills omitted"，
-  被省略的名字仍能按 `read_skill` / `/skill:<name>` 调用。
+- 索引上限 `[limits.skills].max_index_bytes`（默认 12KB）。超预算时先**缩 hint**
+  （90 → 70 → 55 → 40），再**去掉 hint 只列名字**（每个技能一行 `- 名字`，`read_skill`
+  读正文）——模型第一个要回答的问题是"有哪些技能"，不是"每个技能细节"。
+  只有连名字都放不下才显示 "more skills omitted"；200 个技能的库现在是
+  ~3.6KB 的名字表而不是截断后的 11KB hint 列表。
 - hint 有**两档来源**，取"现在能拿到的最好那个"：
   1. **确定性预览**（默认，永远可用、零延迟）：首句 + 触发子句，纯函数，无网络。
   2. **模型压缩**（后台填充，命中即用）：同一份提示词走一次小请求，压成

@@ -216,7 +216,7 @@ test('limit settings: 修改 dims the copy, 保存 submits the whole batch', asy
   await expect(stack).toBeVisible()
   const index = page.locator('[data-knob="limits.skills.max_index_bytes"]')
   const guard = page.locator('[data-knob="limits.agent.loop_guard_threshold"]')
-  // Deliberately not the default (16384): filling the default in would leave
+  // Deliberately not the default (12288): filling the default in would leave
   // the batch at one change and the button's label would stop matching.
   await index.getByRole('textbox').fill('24576')
   await guard.getByRole('textbox').fill('50')

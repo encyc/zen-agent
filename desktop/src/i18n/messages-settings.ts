@@ -286,7 +286,7 @@ export const settingsZh = {
   'settings.limitGroupCaption.tools': 'bash 输出保留量（超出只留头尾）。',
   'settings.limitGroup.goal': '目标（Goal）',
   'settings.limitGroupCaption.goal': '一个 goal 的续跑轮数、墙钟与 token 预算，以及校验命令和裁判的上限。',
-  'settings.limit.skills.max_index_bytes': '系统提示里技能索引的总大小上限；超出时先压缩每条 hint，再考虑省略条目。',
+  'settings.limit.skills.max_index_bytes': '系统提示里技能索引的总大小上限；超出时先压缩每条 hint，再去掉 hint 只列名字，最后才省略条目。',
   'settings.limit.skills.description_chars': '每条技能提示（routing hint）的字符上限：首句 + 触发子句，按子句边界截断。',
   'settings.limit.skills.max_body_bytes': '单次 read_skill / /skill: 注入正文的上限，超出截断并标注。',
   'settings.limit.context.max_context_bytes': 'AGENTS.md / CLAUDE.md 注入上下文的总大小上限。',
@@ -705,7 +705,7 @@ export const settingsEn = {
   'settings.limitGroup.goal': 'Goal',
   'settings.limitGroupCaption.goal': 'Continuation turns, wall clock and token budget for one goal, plus check and verifier caps.',
   'settings.limit.skills.max_index_bytes':
-    'Total size of the skill index in the system prompt; past it, each hint shrinks before entries are dropped.',
+    'Total size of the skill index in the system prompt; past it, hints shrink, then names are listed alone, and only then are entries dropped.',
   'settings.limit.skills.description_chars':
     'Cap on one routing hint: the first sentence plus the trigger clause, cut at a clause boundary.',
   'settings.limit.skills.max_body_bytes': 'Cap on one read_skill / /skill: injection; larger bodies are truncated and marked.',
