@@ -66,6 +66,11 @@ const DETAILS = [
     climb: 0,
     pad: 0,
   },
+  // What floats: a menu, the command palette, the notifications popover. Each
+  // is only in a shot that opened it.
+  { name: 'menu', selector: ['[role="menu"]'], climb: 0, pad: 10 },
+  { name: 'palette', selector: ['[data-palette]'], climb: 0, pad: 14 },
+  { name: 'notify', selector: ['[data-notifications-popover]'], climb: 0, pad: 10 },
 ]
 
 async function shootDetails(page, shotName) {
@@ -618,6 +623,49 @@ const reviewShots = ['dark', 'light'].flatMap((theme) => [
       await page.waitForSelector('[data-home-hero]')
       await page.mouse.move(1200, 900)
       await page.waitForTimeout(900)
+    },
+  },
+  {
+    // What floats over the opener: the model menu, the one menu every
+    // session opens, on the knob it opens from.
+    name: `review-float-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: { 'zen.last.cwd': '/work', 'zen.overview.open': false },
+    state: { ...baseState, title: 'zen-agent', transcript: [], running: false },
+    async run(page) {
+      await page.waitForSelector('[data-home-hero]')
+      await page.getByRole('button', { name: /deepseek-flash/ }).click()
+      await page.locator('[role="menu"]').first().waitFor({ state: 'visible' })
+      await page.waitForTimeout(700)
+    },
+  },
+  {
+    name: `review-palette-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: { 'zen.overview.open': false },
+    state: { ...baseState, title: 'zen-agent', transcript: [], running: false },
+    async run(page) {
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k')
+      await page.locator('[data-palette]').waitFor({ state: 'visible' })
+      await page.waitForTimeout(700)
+    },
+  },
+  {
+    // A waiting release, so the popover has a card to show.
+    name: `review-notify-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: {
+      'zen.overview.open': false,
+      'zen.update.cache': { checkedAt: Date.now(), latest: '99.0.0', notified: null },
+    },
+    state: { ...baseState, title: 'zen-agent', transcript: [], running: false },
+    async run(page) {
+      await page.getByRole('button', { name: 'Notifications' }).click()
+      await page.locator('[data-notifications-popover]').waitFor({ state: 'visible' })
+      await page.waitForTimeout(700)
     },
   },
 ])
