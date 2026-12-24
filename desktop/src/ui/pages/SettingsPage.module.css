@@ -691,15 +691,6 @@
   text-align: right;
 }
 
-.widthControl {
-  display: flex;
-  width: 240px;
-  max-width: 100%;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--ds-space-8);
-}
-
 .reset {
   height: 28px;
   border: 0;
@@ -822,9 +813,6 @@
     justify-content: flex-start;
   }
 
-  .widthControl {
-    width: 100%;
-  }
 }
 
 /* About tab: manual update check next to the version line. */

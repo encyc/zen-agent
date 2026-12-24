@@ -6,7 +6,7 @@
 }
 
 /* Shrink-wraps to the prompt instead of the band: `max-content` keeps short
- * turns short, and the flow already owns the 760px reading width. */
+ * turns short, and the flow already owns the band's width. */
 /* The prompt is a slip of lit paper laid on the desk: warm in day, cool at
    night, held by its own edge rather than a drawn outline. */
 .bubble {

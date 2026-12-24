@@ -38,12 +38,6 @@ import { useT } from '../../i18n/locale'
 import { compareVersions } from '../../state/update'
 import { ensureRunNotificationPermission } from '../../state/runNotifier'
 import { useUpdateStore } from '../../state/updateStore'
-import {
-  CHAT_WIDTH_DEFAULT,
-  CHAT_WIDTH_MAX,
-  CHAT_WIDTH_MIN,
-  clampChatWidth,
-} from '../columns'
 import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '../icons'
 import { NAV_GROUPS, NAV_ITEMS } from './settingsNav'
 import type { MessageKey } from '../../i18n/messages'
@@ -447,7 +441,6 @@ export function SettingsPage() {
   const themeId = useSettingsStore((state) => state.themeId)
   const locale = useSettingsStore((state) => state.locale)
   const fontScale = useSettingsStore((state) => state.fontScale)
-  const chatWidth = useSettingsStore((state) => state.chatWidth)
   const sessionTime = useSettingsStore((state) => state.sessionTime)
   const runNotifications = useSettingsStore((state) => state.runNotifications)
   const updateChecks = useSettingsStore((state) => state.updateChecks)
@@ -459,7 +452,6 @@ export function SettingsPage() {
   const setThemeId = useSettingsStore((state) => state.setThemeId)
   const setLocale = useSettingsStore((state) => state.setLocale)
   const setFontScale = useSettingsStore((state) => state.setFontScale)
-  const setChatWidth = useSettingsStore((state) => state.setChatWidth)
   const setSessionTime = useSettingsStore((state) => state.setSessionTime)
   const setRunNotifications = useSettingsStore((state) => state.setRunNotifications)
   const setUpdateChecks = useSettingsStore((state) => state.setUpdateChecks)
@@ -966,29 +958,6 @@ export function SettingsPage() {
                     />
                   </Row>
                 )}
-                <Row title={t('settings.chatWidth')} detail={t('settings.chatWidthHint')}>
-                  <div className={css.widthControl}>
-                    <div className={css.sliderRow}>
-                      <input
-                        type="range"
-                        min={CHAT_WIDTH_MIN}
-                        max={CHAT_WIDTH_MAX}
-                        step={10}
-                        value={clampChatWidth(chatWidth)}
-                        aria-label={t('settings.chatWidth')}
-                        onChange={(event) => setChatWidth(clampChatWidth(Number(event.target.value)))}
-                      />
-                      <span className={css.value}>{clampChatWidth(chatWidth)}px</span>
-                    </div>
-                    <button
-                      type="button"
-                      className={css.reset}
-                      onClick={() => setChatWidth(CHAT_WIDTH_DEFAULT)}
-                    >
-                      {t('settings.reset')}
-                    </button>
-                  </div>
-                </Row>
               </Card>
               <Card title={t('settings.chatInput')}>
                 <Row title={t('settings.enterToSend')} detail={t('settings.enterToSendHint')}>

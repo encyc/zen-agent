@@ -66,7 +66,7 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/chat/AssistantNodeView.module.css',
-    line: 223,
+    line: 209,
     concern: 'leading',
     value: '19px',
     reason: 'line-height for a code block whose font-size comes from the code context, not this rule',

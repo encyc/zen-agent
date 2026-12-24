@@ -81,10 +81,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-:global(html[data-chat-resizing]) .flow {
-  transition: none;
-}
-
 .jump {
   position: absolute;
   right: 24px;

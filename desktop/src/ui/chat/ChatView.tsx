@@ -32,17 +32,15 @@ import {
 } from '../../state/transcriptWindow'
 import { useTranscriptScroll } from './useTranscriptScroll'
 import { useAppStore } from '../../state/appStore'
-import { useAskStore, useProjectStore, useSessionStore, useSettingsStore } from '../../state/stores'
+import { useAskStore, useProjectStore, useSessionStore } from '../../state/stores'
 import { pendingForProject } from '../../state/pendingProject'
 import { useT } from '../../i18n/locale'
 import { HomeHero } from '../HomeHero'
 import { pickProjectFolder } from '../sessions/fileDialog'
-import { clampChatWidth } from '../columns'
 import { UserMessage, SkillMessage } from './MessageItem'
 import { AssistantNodeView } from './AssistantNodeView'
 import { TurnProcess } from './TurnProcess'
 import { ConversationMinimap } from './ConversationMinimap'
-import { ChatWidthHandles } from './ChatWidthHandles'
 import { NoticeRow, CommandCard, UsageRow } from './AuxRows'
 import { AskCard } from '../ask/AskCard'
 import { RetryRow, FailureRow } from './RetryRow'
@@ -98,8 +96,6 @@ export function ChatView(props: ChatViewProps) {
   const currentPath = useSessionStore((state) => state.currentPath)
   const t = useT()
   const recents = useProjectStore((state) => state.projects)
-  const chatWidth = useSettingsStore((state) => state.chatWidth)
-  const setChatWidth = useSettingsStore((state) => state.setChatWidth)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const flowRef = useRef<HTMLDivElement | null>(null)
   const tailRef = useRef<HTMLDivElement | null>(null)
@@ -440,9 +436,6 @@ export function ChatView(props: ChatViewProps) {
       </div>
       {!isEmpty && (
         <ConversationMinimap users={userRows} activeId={activeId} onJump={jumpTo} />
-      )}
-      {props.chat === undefined && (
-        <ChatWidthHandles width={clampChatWidth(chatWidth)} onChange={setChatWidth} />
       )}
       {(snap.showJump || askPending) && (
         <button

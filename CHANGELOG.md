@@ -3,6 +3,12 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## Unreleased
+
+### Changed
+
+- **桌面对话宽度随窗口自适应，正文不再有独立阅读宽度**（`desktop/src/ui/useChatBand.ts`、`desktop/src/ui/AppFrame.tsx`、`desktop/src/ui/panes/PaneView.tsx`、`desktop/src/ui/columns.ts`、`desktop/src/styles/tokens.css`、`desktop/src/ui/chat/AssistantNodeView.module.css`）：对话栏原本是写死在 `html` 上的 760px token（可在 560–900px 间手动拖拽），拉宽窗口只会让两侧留白变宽，正文、composer、ask 卡片都不动；而正文另有一层 `--ds-chat-prose-width: 600px` 上限，段落右边缘比工具行短一截。现在对话栏由宿主（壳的中心列、分屏时每个会话 pane 的 body）实测宽度减去两侧各 24px gutter（`CHAT_GUTTER`）写入，随窗口/拖拽/折叠等比伸缩，上限 1000px（`CHAT_BAND_MAX`，避免超宽屏下 14px 正文一行拉得过长）；`--ds-chat-prose-width` 删除，段落、列表、引用、thinking 卡片与工具行共用同一条右边缘。`useChatBand` 用 callback ref + `ResizeObserver` 跟踪宿主，工作面板全屏导致中心列卸载重建时也能立刻重新发布。连带移除：`ChatWidthHandles` 组件与其样式、设置页「对话宽度」滑块、settings store 的 `chatWidth`（`zen.chat.width`）、`clampChatWidth` / `CHAT_WIDTH_*` / `--ds-chat-composer-width` / `--dsh-chat-content-width` / `--dsh-composer-card-max-width` 别名，以及三个对应 i18n 键；`chat.resizeWidth` 文案改为「调整面板宽度」（现仅用于工作面板分隔条）。`desktop/tests/columns.test.ts` 改为断言 `chatBand(900) === 852`、`chatBand(1764) === 1000` 等随宿主伸缩并封顶的取值，`desktop/tests/tokens.test.ts` 守住 token 缺省值与 gutter 常量一致；`desktop/e2e/transcript.spec.ts` 改为断言栏宽 = 中心列 − 48、正文右边缘与工具行右边缘对齐（±2px）、窗口从 1400 拉到 2000 时栏宽增长 >100px，拉到 2600 时栏宽封顶 1000px 且正文仍与工具行右缘对齐。
+
 ## v0.22.3 — 2026-12-23
 
 **新增 SSH 主机管理与远程执行：复用本机 `~/.ssh/config` 与系统 OpenSSH，Desktop 设置页与 `zen ssh` CLI 共享主机配置、按主机设置审批策略，Agent 按需获得 `ssh_exec` / `ssh_transfer` 专用工具；桌面会话侧栏项目分区去掉顶层折叠，改用文件夹图标 + 更大更粗的标题。**

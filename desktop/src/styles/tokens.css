@@ -133,13 +133,16 @@
   --ds-z-menu: 30;
   --ds-z-overlay: 40;
   --ds-z-modal: 60;
+  /* The conversation band is whatever the room gives: the host column less
+     one gutter on each side (`CHAT_GUTTER` in ui/columns.ts, measured by
+     ui/useChatBand.ts), capped at 1000px (`CHAT_BAND_MAX`) so 14px prose does
+     not stretch without bound on a very wide screen. It used to plateau at a
+     fixed 760px, so widening the window only grew the gutters while the
+     transcript, the composer and the ask card stayed the same width. The px
+     below is only the pre-measure default; a surface that reads the token —
+     transcript, composer, ask card, notice banner — resizes with the host
+     because the host writes it at runtime. */
   --ds-chat-content-width: 760px;
-  /* The lane code and tool rows need: a path, a diff, a table. Prose does
-     not need it — 760px at 14px set about 105 characters on a line, and
-     about 54 for a Chinese sentence. The reading column is capped inside the
-     lane: roughly 80 Latin characters, 42 Chinese ones. */
-  --ds-chat-prose-width: 600px;
-  --ds-chat-composer-width: 768px;
   --ds-toolbar-height: 46px;
   --ds-topbar-height: var(--ds-toolbar-height);
   --ds-sidebar-footer-height: 44px;
@@ -633,9 +636,9 @@ body {
 /* ---- chat layout axis --------------------------------------------------- */
 
 body {
-  /* dsh publishes the conversation content axis; 748px is its default. */
-  --dsh-chat-content-width: var(--ds-chat-content-width);
-  --dsh-composer-card-max-width: var(--ds-chat-content-width);
+  /* dsh's conversation content axis is gone: the band is a measured value
+     written on the center column, and re-aliasing it on `body` would resolve
+     against the pre-measure default instead of the inherited number. */
   --dsh-composer-text-max-height: 360px;
   --dsh-composer-side-clearance: 32px;
 }

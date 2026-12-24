@@ -173,20 +173,6 @@
   margin-bottom: 0;
 }
 
-/* The measure. Prose stops at a reading width; a code block, a table or an
- * image is not prose and keeps the whole column, because its width belongs to
- * the content. The token is a ceiling, so a column dragged narrower wins. */
-.markdown p,
-.markdown ul,
-.markdown ol,
-.markdown blockquote {
-  max-width: min(100%, var(--ds-chat-prose-width));
-}
-
-.markdown p:has(> img:only-child) {
-  max-width: none;
-}
-
 .markdown ul,
 .markdown ol {
   margin: 0 0 var(--ds-space-8);

@@ -84,7 +84,6 @@ export const NAV_ITEMS: NavItem[] = [
     group: 'preferences',
     keywords: [
       'settings.sessionTime',
-      'settings.chatWidth',
       'settings.showThinking',
       'settings.desktopCharts',
       'settings.autoCollapseThinking',

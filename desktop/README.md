@@ -208,10 +208,12 @@ short ladder (11 micro · 12 metadata · 13 chrome · 14 body · 16 section ·
 face stays separate. Nothing is set below 11: a timestamp, a count or a key
 hint is 11, a description or a section label is 12, and anything the user
 clicks or reads as the name of a row is 13. A section label is a sentence
-("Working tree"), never tracked capitals. Prose keeps a measure — paragraphs,
-lists and quotes stop at `--ds-chat-prose-width` (600px) inside the 760px
-lane — while a code block, a table or an image keeps the whole lane, because
-its width belongs to the content.
+("Working tree"), never tracked capitals. The conversation band is the pane's
+own width less one `CHAT_GUTTER` (24px) on each side, capped at
+`CHAT_BAND_MAX` (1000px), measured at runtime by `src/ui/useChatBand.ts` — it
+follows the window instead of plateauing at a fixed width (up to the ceiling),
+and prose shares the band's right edge with tool rows, thinking cards, the
+composer and the ask card.
 
 The one ornament is the pixel dial (`src/ui/PixelDial.tsx`): a 15 × 15 field of
 7px rounded cells that resolves into a moon at night and a sun by day. It marks

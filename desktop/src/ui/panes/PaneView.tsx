@@ -17,6 +17,7 @@ import { NoticeBanner } from '../NoticeBanner'
 import { InputBar } from '../composer/InputBar'
 import { StopIcon, XIcon } from '../icons'
 import { StateDot, Tooltip } from '../primitives'
+import { useChatBand } from '../useChatBand'
 import { PaneComposer } from './PaneComposer'
 import css from './panes.module.css'
 
@@ -40,6 +41,9 @@ export function PaneView({ pane }: { pane: SessionPane }) {
     )
   const locale = useSettingsStore((state) => state.locale)
   const [dragging, setDragging] = useState(false)
+  // A pane owns half (or a third) of the center column: it measures its own
+  // conversation band instead of inheriting the shell's.
+  const bodyRef = useChatBand<HTMLDivElement>()
   const panes = usePanesStore.getState()
 
   const focus = () => {
@@ -188,7 +192,7 @@ export function PaneView({ pane }: { pane: SessionPane }) {
           </button>
         </Tooltip>
       </header>
-      <div className={css.body}>
+      <div className={css.body} ref={bodyRef}>
         <SessionView
           sessionPath={pane.path}
           chat={pane.chat}

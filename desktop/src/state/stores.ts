@@ -2,7 +2,6 @@
  * composer draft, settings (theme/locale). */
 
 import { create } from 'zustand'
-import { CHAT_WIDTH_DEFAULT } from '../shared/layout.ts'
 import { projectName } from './sessionGroups.ts'
 import type {
   AskQuestion,
@@ -614,7 +613,6 @@ interface SettingsState {
   themeId: ThemeId
   locale: Locale
   sidebarCollapsed: boolean
-  chatWidth: number
   fontScale: number
   sessionTime: boolean
   /** Announce a finished run through the OS when the window is in the background. */
@@ -630,7 +628,6 @@ interface SettingsState {
   setThemeId(themeId: ThemeId): void
   setLocale(locale: Locale): void
   setSidebarCollapsed(collapsed: boolean): void
-  setChatWidth(width: number): void
   setFontScale(scale: number): void
   setSessionTime(enabled: boolean): void
   setRunNotifications(enabled: boolean): void
@@ -672,7 +669,6 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   themeId: loadThemeId(),
   locale: load('zen.locale', 'zh' as Locale),
   sidebarCollapsed: load('zen.sidebar.collapsed', false),
-  chatWidth: load('zen.chat.width', CHAT_WIDTH_DEFAULT),
   fontScale: clampFontScale(load('zen.fontScale', FONT_SCALE_DEFAULT)),
   sessionTime: load('zen.sidebar.sessionTime', true),
   runNotifications: load('zen.notify.runEnd', true),
@@ -700,10 +696,6 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setSidebarCollapsed: (sidebarCollapsed) => {
     persist('zen.sidebar.collapsed', sidebarCollapsed)
     set({ sidebarCollapsed })
-  },
-  setChatWidth: (chatWidth) => {
-    persist('zen.chat.width', chatWidth)
-    set({ chatWidth })
   },
   setFontScale: (fontScale) => {
     const next = clampFontScale(fontScale)

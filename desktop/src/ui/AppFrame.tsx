@@ -21,6 +21,7 @@ import {
   computeFullscreenColumns,
   sidebarMax,
 } from './columns'
+import { useChatBand } from './useChatBand'
 import css from './AppFrame.module.css'
 
 interface AppFrameProps {
@@ -48,6 +49,7 @@ interface AppFrameProps {
 
 export function AppFrame(props: AppFrameProps) {
   const frameRef = useRef<HTMLDivElement | null>(null)
+  const centerRef = useChatBand<HTMLDivElement>()
   const [viewport, setViewport] = useState(() => window.innerWidth)
 
   useEffect(() => {
@@ -143,7 +145,7 @@ export function AppFrame(props: AppFrameProps) {
         </div>
       )}
       {!fullscreen && (
-        <div className={css.centerCol} data-shell-center>
+        <div className={css.centerCol} ref={centerRef} data-shell-center>
           {props.children}
         </div>
       )}

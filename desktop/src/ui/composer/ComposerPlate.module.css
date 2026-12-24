@@ -9,7 +9,7 @@
   gap: var(--ds-space-8);
   width: min(100%, var(--ds-chat-content-width));
   /* The room drops the plate into a plain column; auto margins keep the same
-   * centred 760px band the chat dock gets from its own layout. */
+   * centred band the chat dock gets from its own layout. */
   margin-inline: auto;
   padding: 0 0 var(--ds-space-4);
   flex: none;

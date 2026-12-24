@@ -36,7 +36,7 @@ import { bootSessionWindow } from './state/sessionBoot'
 import { listenSessionDetached } from './state/detachWindow'
 import { parseBootOverride } from './state/bootMode'
 import { SessionPanes } from './ui/panes/SessionPanes'
-import { SIDEBAR_DEFAULT, RIGHTBAR_DEFAULT, clampChatWidth } from './ui/columns'
+import { SIDEBAR_DEFAULT, RIGHTBAR_DEFAULT } from './ui/columns'
 import { useShellConfig, useShellSlots } from './shell/index.ts'
 import css from './App.module.css'
 
@@ -109,7 +109,6 @@ export function App() {
   const setCollapsed = useSettingsStore((state) => state.setSidebarCollapsed)
   const theme = useSettingsStore((state) => state.theme)
   const themeId = useSettingsStore((state) => state.themeId)
-  const chatWidth = useSettingsStore((state) => state.chatWidth)
   const fontScale = useSettingsStore((state) => state.fontScale)
   const view = useSettingsStore((state) => state.view)
   const openPanes = usePanesStore((state) => state.panes)
@@ -151,15 +150,6 @@ export function App() {
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
   }, [theme, themeId])
-
-  // The band width is a shell-wide custom property: both the transcript and
-  // the docked composer read it.
-  useEffect(() => {
-    document.documentElement.style.setProperty(
-      '--ds-chat-content-width',
-      `${clampChatWidth(chatWidth)}px`,
-    )
-  }, [chatWidth])
 
   useEffect(() => {
     document.documentElement.style.setProperty(

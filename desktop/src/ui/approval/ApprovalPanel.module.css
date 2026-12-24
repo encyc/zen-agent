@@ -1,6 +1,6 @@
 .root {
   width: 100%;
-  max-width: var(--dsh-composer-card-max-width);
+  max-width: var(--ds-chat-content-width);
   opacity: 1;
   transform: translateY(0);
   transition:

@@ -1,8 +1,6 @@
 /** Column solve — port of dsh ui-layout columns.ts. The right column shrinks,
  * then loses its track, before the center drops below its minimum. */
 
-import { CHAT_WIDTH_DEFAULT } from '../shared/layout.ts'
-
 export interface Columns {
   /** The whole left track: the destination rail plus the open panel. */
   sidebar: number
@@ -34,16 +32,28 @@ export const RIGHTBAR_DEFAULT = 360
 export const RIGHTBAR_MAX_RATIO = 0.7
 export const RIGHTBAR_DEFAULT_RATIO = 0.45
 
-export const CHAT_WIDTH_MIN = 560
-export const CHAT_WIDTH_MAX = 900
-export { CHAT_WIDTH_DEFAULT } from '../shared/layout.ts'
-
-export function clampChatWidth(px: number): number {
-  return Number.isFinite(px) ? clampWidth(px, CHAT_WIDTH_MIN, CHAT_WIDTH_MAX) : CHAT_WIDTH_DEFAULT
-}
-
 export function clampWidth(px: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(px)))
+}
+
+/** The conversation band's side gutters, in pixels: the empty margin the
+ * centred lane leaves on each side of its host. `useChatBand` subtracts both
+ * from the host column it measures. */
+export const CHAT_GUTTER = 24
+
+/** The conversation band's ceiling, in pixels. The band follows the window
+ * instead of plateauing at a fixed 760px, but on a very wide screen an
+ * uncapped band would stretch 14px prose past ~125 Latin characters a line —
+ * so it stops here. Prose shares this edge with tool rows and the composer. */
+export const CHAT_BAND_MAX = 1000
+
+/** The conversation band: the center column less one gutter on each side,
+ * capped at `CHAT_BAND_MAX`. It used to plateau at a fixed 760px, so widening
+ * the window only grew the gutters while the transcript, the composer and the
+ * ask card stayed put. The composer and the ask card read the same number, so
+ * they stay flush with the transcript at every window size. */
+export function chatBand(center: number): number {
+  return Math.min(CHAT_BAND_MAX, Math.max(0, Math.round(center) - 2 * CHAT_GUTTER))
 }
 
 /** `sidebar` is the panel's preference: a width, or zero while it is folded.

@@ -101,33 +101,96 @@ test('a long transcript mounts a bounded window and reveals earlier turns on dem
   await expect(rows).toHaveCount(300)
   await expect(page.locator('[data-minimap-id="u0"]')).toHaveCount(1)
 })
-test('the width handles resize the band and the minimap marks each turn', async ({ page }) => {
+test('the band fills the center column and follows the window; the minimap marks each turn', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 900 })
   await boot(
     page,
     initialState({
       running: false,
       transcript: [
         { kind: 'user', id: 'u1', text: 'go', timestamp: 1 },
-        { kind: 'assistant', id: 'a1', text: 'done', timestamp: 2 },
+        {
+          kind: 'assistant',
+          id: 'a1',
+          text: '段落与工具行共用一条右边缘。'.repeat(20),
+          timestamp: 2,
+        },
+        {
+          id: 't1',
+          kind: 'tool',
+          call_id: 'c1',
+          name: 'read_file',
+          args_preview: '{"path":"a.ts"}',
+          args: { path: 'a.ts' },
+          status: 'ok',
+          result_text: 'file',
+          duration_ms: 400,
+        },
       ],
     }),
   )
   await expect(page.locator('[data-minimap-dash]').first()).toBeVisible()
   // Only the user's own turns get a dash; the assistant reply does not.
   await expect(page.locator('[data-minimap-dash]')).toHaveCount(1)
-  const flow = page.locator('[data-chat-flow]')
-  const before = await flow.evaluate((el) => el.getBoundingClientRect().width)
-  assert.equal(Math.round(before), 760)
-  const handle = page.locator('[data-chat-width-handles] [data-side="right"]')
-  const box = await handle.boundingBox()
-  assert.ok(box !== null)
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2)
-  await page.mouse.up()
-  const after = await flow.evaluate((el) => el.getBoundingClientRect().width)
-  assert.ok(after < before)
-  await expect(handle).toHaveAttribute('aria-valuenow', String(Math.round(after)))
+  // The manual width handles are gone: the band is the center column less its
+  // two gutters, not a 760px plateau the window cannot move.
+  await expect(page.locator('[data-chat-width-handles]')).toHaveCount(0)
+  // Measure the shapes that carry the band: the transcript lane, a prose
+  // paragraph and a tool row. No class names: CSS Modules hash them.
+  const geometry = () =>
+    page.evaluate(() => {
+      const box = (el: Element | null) => {
+        if (el === null) return null
+        const r = el.getBoundingClientRect()
+        return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) }
+      }
+      const flow = document.querySelector('[data-chat-flow]')
+      const prose = flow?.querySelector('div[data-selectable] p') ?? null
+      const toolRow = flow?.querySelector('[data-tool] button') ?? null
+      return {
+        center: box(document.querySelector('[data-shell-center]')),
+        flow: box(flow),
+        prose: box(prose),
+        toolRow: box(toolRow),
+      }
+    })
+  const before = await geometry()
+  assert.ok(before.center !== null && before.flow !== null)
+  assert.ok(before.prose !== null && before.toolRow !== null)
+  // The band is the center column less its two 24px gutters — no 760px plateau
+  // — capped at 1000px.
+  assert.equal(before.flow.width, Math.min(1000, before.center.width - 48))
+  // Prose reaches the band: the retired 600px reading measure no longer caps it,
+  // and the paragraph ends where the tool row ends.
+  assert.ok(
+    before.prose.width > 600,
+    `prose ${before.prose.width} must exceed the retired 600px measure`,
+  )
+  assert.ok(
+    Math.abs(before.prose.right - before.toolRow.right) <= 2,
+    `prose right ${before.prose.right} vs tool row right ${before.toolRow.right}`,
+  )
+  // Widening the window widens the band; it is not capped at the retired 900px
+  // drag ceiling either.
+  assert.ok(before.flow.width < 1000, `band ${before.flow.width} must start below the cap`)
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await expect
+    .poll(async () => (await geometry()).flow?.width ?? 0)
+    .toBeGreaterThan(before.flow.width + 100)
+  // At the 1000px ceiling the band stops while the center column keeps growing,
+  // and prose still ends where the tool row ends.
+  await page.setViewportSize({ width: 2600, height: 900 })
+  const wide = await geometry()
+  assert.ok(wide.center !== null && wide.flow !== null)
+  assert.ok(wide.prose !== null && wide.toolRow !== null)
+  assert.ok(wide.center.width - 48 > 1000, `center ${wide.center.width} must exceed the cap`)
+  assert.equal(wide.flow.width, 1000)
+  assert.ok(
+    Math.abs(wide.prose.right - wide.toolRow.right) <= 2,
+    `prose right ${wide.prose.right} vs tool row right ${wide.toolRow.right}`,
+  )
 })
 test('undo and compact are composer commands, not row-menu entries', async ({ page }) => {
   await boot(page, initialState({ running: false }))

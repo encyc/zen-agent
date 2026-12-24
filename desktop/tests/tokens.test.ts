@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { RAIL_WIDTH } from '../src/ui/columns.ts'
+import { CHAT_GUTTER, RAIL_WIDTH } from '../src/ui/columns.ts'
 
 const css = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8')
 
@@ -46,9 +46,14 @@ test('the parity layer carries the shell font stack, ramp, radii and the 760px b
   assert.match(css, /--ds-radius-composer:\s*var\(--ds-radius-panel\);/)
   assert.match(css, /--ds-radius-knob:\s*var\(--ds-radius-panel\);/)
   assert.doesNotMatch(css, /--ds-composer-radius:/)
+  // The band is measured at runtime by its host (useChatBand), so the
+  // stylesheet only carries the pre-measure default; the gutters it is
+  // measured with are the layout constant.
   assert.match(css, /--ds-chat-content-width:\s*760px;/)
-  // The lane stays wide for code and tool rows; prose is capped inside it.
-  assert.match(css, /--ds-chat-prose-width:\s*600px;/)
+  assert.equal(CHAT_GUTTER, 24)
+  // Prose has no narrower measure of its own any more: paragraphs share the
+  // band's right edge with tool rows and thinking cards.
+  assert.doesNotMatch(css, /--ds-chat-prose-width/)
   assert.match(css, /--ds-toolbar-height:\s*46px;/)
   assert.match(css, /--ds-topbar-height:\s*var\(--ds-toolbar-height\);/)
   assert.match(css, /--ds-sidebar-footer-height:\s*44px;/)
@@ -57,12 +62,9 @@ test('the parity layer carries the shell font stack, ramp, radii and the 760px b
   // too.
   assert.match(css, /--ds-rail-width:\s*48px;/)
   assert.equal(RAIL_WIDTH, 48)
-  assert.match(css, /--ds-chat-composer-width:\s*768px;/)
   // Elevation is a closed ladder of five roles (styleElevation.test.ts holds
   // it closed); the unused composer composite is not one of them.
   assert.doesNotMatch(css, /--ds-shadow-composer:/)
-  assert.match(css, /--dsh-chat-content-width:\s*var\(--ds-chat-content-width\);/)
-  assert.match(css, /--dsh-composer-card-max-width:\s*var\(--ds-chat-content-width\);/)
   // One light token names the climate's light; every emissive surface reads it,
   // so a flip re-lights the instrument instead of repainting it.
   assert.match(css, /--ds-light:\s*var\(--dsw-static-sun-500\);/)

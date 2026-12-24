@@ -2,16 +2,15 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   CENTER_MIN,
-  CHAT_WIDTH_DEFAULT,
-  CHAT_WIDTH_MAX,
-  CHAT_WIDTH_MIN,
+  CHAT_BAND_MAX,
+  CHAT_GUTTER,
   RAIL_WIDTH,
   RIGHTBAR_DEFAULT,
   RIGHTBAR_MIN,
   SIDEBAR_DEFAULT,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
-  clampChatWidth,
+  chatBand,
   computeColumns,
   computeFullscreenColumns,
   sidebarMax,
@@ -61,13 +60,20 @@ test('work-panel floors: 450 center, 244 panel, 360 default', () => {
   assert.equal(computeColumns(900, 280, 360).rightbar, 0)
 })
 
-test('the conversation band clamps to the pi 560–900 range', () => {
-  assert.equal(CHAT_WIDTH_DEFAULT, 760)
-  assert.equal(CHAT_WIDTH_MIN, 560)
-  assert.equal(CHAT_WIDTH_MAX, 900)
-  assert.equal(clampChatWidth(500), 560)
-  assert.equal(clampChatWidth(760), 760)
-  assert.equal(clampChatWidth(1200), 900)
+test('the conversation band is the host width less its two gutters, capped at 1000', () => {
+  assert.equal(CHAT_GUTTER, 24)
+  assert.equal(CHAT_BAND_MAX, 1000)
+  // A 900px center column leaves an 852px band — no 760px plateau: widening
+  // the window must widen the transcript, the composer and the ask card.
+  assert.equal(chatBand(900), 852)
+  // The band follows the host down too; a host narrower than the gutters
+  // collapses to zero rather than a negative width.
+  assert.equal(chatBand(700), 652)
+  assert.equal(chatBand(20), 0)
+  // At the ceiling the band stops: 1048 - 48 = 1000, and a wider host keeps
+  // it there rather than stretching prose line length without bound.
+  assert.equal(chatBand(1048), 1000)
+  assert.equal(chatBand(1764), 1000)
 })
 
 test('fullscreen gives the work rail everything and drops the destination rail', () => {
