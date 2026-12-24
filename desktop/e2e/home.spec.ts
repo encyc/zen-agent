@@ -3,7 +3,7 @@
  * the live light that breathes while a turn streams. */
 
 import assert from 'node:assert/strict'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { boot, emitFrame, initialState, presetState } from './harness.ts'
 
 /** The keys a keyframe carries besides the properties it animates. */
@@ -278,6 +278,74 @@ test('a running tool turn lights the process header', async ({ page }) => {
   )
   await expect(page.locator('[data-turn-process] [data-live]')).toBeVisible()
   await expect(page.locator('[data-chat-flow] [data-live]')).toHaveCount(1)
+  // Every step is settled, so nothing is in flight: the turn is thinking.
+  await expect(page.locator('[data-turn-process]')).toHaveAttribute('data-phase', 'thinking')
+  await expect(page.locator('[data-turn-process] > button')).toContainText('思考中 · 1 个步骤')
+})
+/** A running turn with a single tool step: `tool` still in flight — or, with
+ * `null`, a settled read, so the turn is between tools. */
+async function bootRunningTool(page: Page, tool: string | null) {
+  const transcript: Record<string, unknown>[] = [{ kind: 'user', id: 'u1', text: 'go', timestamp: 1 }]
+  transcript.push({
+    id: 't1',
+    kind: 'tool',
+    call_id: 'c1',
+    name: tool ?? 'read_file',
+    args_preview: '{}',
+    status: tool === null ? 'ok' : 'running',
+    result_text: '',
+    duration_ms: tool === null ? 5 : null,
+  })
+  await boot(page, initialState({ running: true, transcript }))
+}
+test('the process row says what kind of thing is happening', async ({ context }) => {
+  // "Working" was true of all of these and told the person none of what they
+  // track while they wait: is it looking, is it changing something, is
+  // something executing. The phase is read from the tool that is active now.
+  const cases = [
+    ['read_file', 'gathering', '查阅中 · 1 个步骤'],
+    ['web_search', 'gathering', '查阅中 · 1 个步骤'],
+    ['edit_file', 'editing', '编辑中 · 1 个步骤'],
+    ['bash', 'executing', '执行中 · 1 个步骤'],
+    ['mcp__docs__lookup', 'executing', '执行中 · 1 个步骤'],
+    [null, 'thinking', '思考中 · 1 个步骤'],
+  ] as const
+  for (const [tool, phase, label] of cases) {
+    const page = await context.newPage()
+    await bootRunningTool(page, tool)
+    const row = page.locator('[data-turn-process]')
+    await expect(row).toHaveAttribute('data-phase', phase)
+    await expect(row.locator('> button')).toContainText(label)
+    await page.close()
+  }
+})
+test('the vitals mark is a still lattice the light travels through, and never turns', async ({
+  page,
+}) => {
+  await bootRunningTool(page, 'bash')
+  const mark = page.locator('[data-turn-process] [data-vitals]')
+  await expect(mark).toBeVisible()
+  // Nothing in it rotates: the lattice holds still and the only thing that
+  // moves is the light inside it, and it moves by translation.
+  const frames = await mark.evaluate((element) =>
+    element
+      .getAnimations({ subtree: true })
+      .flatMap((animation) => animation.effect?.getKeyframes() ?? []),
+  )
+  const moving = new Set(
+    frames.flatMap((frame) => Object.keys(frame).filter((key) => !KEYFRAME_META.has(key))),
+  )
+  assert.deepEqual([...moving], ['transform'])
+  for (const frame of frames) {
+    const value = String(frame.transform ?? '')
+    assert.ok(!/rotate|matrix/.test(value), `a keyframe that turns: ${value}`)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // The light holds still at the centre: lit, no longer travelling.
+  assert.equal(
+    await mark.evaluate((element) => getComputedStyle(element, '::before').animationName),
+    'none',
+  )
 })
 test('a first launch goes straight into the chat shell', async ({ page }) => {
   await presetState(page, initialState())

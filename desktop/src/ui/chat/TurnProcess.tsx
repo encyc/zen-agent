@@ -3,10 +3,11 @@
 
 import { useState } from 'react'
 import type { ToolNode } from '../../state/chatStore'
-import { useT } from '../../i18n/locale'
+import { useT, type MessageKey } from '../../i18n/locale'
 import { formatDuration } from '../format'
 import { ChevronRightIcon } from '../icons'
-import { StateDot } from '../primitives'
+import { activeTool, agentPhase, type AgentPhase } from '../agentPhase'
+import { VitalsMark } from '../VitalsMark'
 import { BackgroundRow } from './BackgroundRow'
 import { isBackgroundCard } from '../../state/chatStore'
 import { ToolRowView } from './ToolRowView'
@@ -18,6 +19,13 @@ export interface TurnProcessProps {
   running: boolean
 }
 
+const PHASE_LABEL = {
+  thinking: 'turn.phase.thinking',
+  gathering: 'turn.phase.gathering',
+  editing: 'turn.phase.editing',
+  executing: 'turn.phase.executing',
+} satisfies Record<AgentPhase, MessageKey>
+
 export function TurnProcess({ tools, durationMs, running }: TurnProcessProps) {
   const t = useT()
   const [open, setOpen] = useState(true)
@@ -26,21 +34,31 @@ export function TurnProcess({ tools, durationMs, running }: TurnProcessProps) {
   // count can pick it without the sentence knowing the language's plural rule.
   const count = tools.length
   const unit = count === 1 ? t('turn.stepOne') : t('turn.stepOther')
-  const label = running
-    ? t('turn.running', { steps: count, unit })
-    : durationMs === null
-      ? t('turn.processedShort', { steps: count, unit })
-      : t('turn.processed', { duration: formatDuration(durationMs), steps: count, unit })
+  // While the turn runs, the row says what kind of thing is happening, read
+  // from the tool that is active now — "Reading", "Editing", "Running" —
+  // rather than the one word "Working" that was true of all of them.
+  const phase = running ? agentPhase(activeTool(tools)) : null
+  const label =
+    phase !== null
+      ? t('turn.running', { phase: t(PHASE_LABEL[phase]), steps: count, unit })
+      : durationMs === null
+        ? t('turn.processedShort', { steps: count, unit })
+        : t('turn.processed', { duration: formatDuration(durationMs), steps: count, unit })
 
   return (
-    <div className={css.root} data-turn-process data-running={running || undefined}>
+    <div
+      className={css.root}
+      data-turn-process
+      data-running={running || undefined}
+      data-phase={phase ?? undefined}
+    >
       <button
         type="button"
         className={css.header}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        {running && <StateDot state="running" size={7} />}
+        {phase !== null && <VitalsMark size={14} phase={phase} />}
         <span className={css.label}>{label}</span>
         <span className={css.chevron} data-open={open || undefined} aria-hidden>
           <ChevronRightIcon size={11} />
