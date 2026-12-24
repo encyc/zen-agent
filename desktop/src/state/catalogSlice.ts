@@ -57,6 +57,8 @@ type CatalogSlice = Pick<
   | 'setBuiltinMcp'
   | 'addMcpServer'
   | 'removeMcpServer'
+  | 'setMcpEnabled'
+  | 'moveMcpServer'
   | 'testMcpServer'
   | 'relocateProject'
 >
@@ -371,6 +373,22 @@ export const catalogSlice: StateCreator<AppState, [], [], CatalogSlice> = (_set,
     const frame = await get()
       .client()
       .send({ type: 'mcp', op: 'remove', name, layer })
+    if (frame.type === 'result' && frame.ok) await get().refreshMcp()
+    return frame
+  },
+
+  async setMcpEnabled(name, enabled) {
+    const frame = await get()
+      .client()
+      .send({ type: 'mcp', op: 'toggle', name, enabled })
+    if (frame.type === 'result' && frame.ok) await get().refreshMcp()
+    return frame
+  },
+
+  async moveMcpServer(name, layer) {
+    const frame = await get()
+      .client()
+      .send({ type: 'mcp', op: 'scope', name, layer })
     if (frame.type === 'result' && frame.ok) await get().refreshMcp()
     return frame
   },

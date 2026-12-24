@@ -523,6 +523,7 @@ export interface McpServerRow {
   header_keys: Array<string>
   source: 'global' | 'project'
   overrides_global: boolean
+  enabled: boolean
   state: 'connected' | 'failed' | 'off'
   tools: Array<string>
   error: string | null
@@ -1661,6 +1662,7 @@ export interface McpAddResult {
   ok: true
   servers: Array<McpServerRow>
   problem: string | null
+  apply_pending: boolean
 }
 
 export interface McpRemoveRequest {
@@ -1675,6 +1677,37 @@ export interface McpRemoveResult {
   ok: true
   servers: Array<McpServerRow>
   problem: string | null
+  apply_pending: boolean
+}
+
+export interface McpToggleRequest {
+  op: string
+  name: string
+  enabled: boolean
+}
+
+export interface McpToggleResult {
+  type: 'result'
+  id: string
+  ok: true
+  servers: Array<McpServerRow>
+  problem: string | null
+  apply_pending: boolean
+}
+
+export interface McpScopeRequest {
+  op: string
+  name: string
+  layer: 'global' | 'project'
+}
+
+export interface McpScopeResult {
+  type: 'result'
+  id: string
+  ok: true
+  servers: Array<McpServerRow>
+  problem: string | null
+  apply_pending: boolean
 }
 
 export interface McpTestRequest {
@@ -1712,6 +1745,8 @@ export type McpRequest =
   | McpListRequest
   | McpAddRequest
   | McpRemoveRequest
+  | McpToggleRequest
+  | McpScopeRequest
   | McpTestRequest
   | McpBuiltinRequest
 

@@ -14,7 +14,15 @@ import shlex
 from zenagent import settings
 from zenagent.cli.rpc.errors import failure_frame
 from zenagent.mcp.builtin import BUILTIN_SERVERS, builtin_row, set_builtin_enabled
-from zenagent.mcp.config import load_mcp_layers, remove_mcp_server, save_mcp_server
+from zenagent.mcp.config import (
+    load_mcp_layers,
+    load_project_disabled,
+    move_mcp_server,
+    remove_mcp_server,
+    save_mcp_server,
+    set_project_enabled,
+    trust_project_server,
+)
 from zenagent.skills import (
     MAX_SKILL_BODY_BYTES,
     default_skill_roots,
@@ -26,6 +34,41 @@ from zenagent.skills import (
 logger = logging.getLogger(__name__)
 
 __all__ = ["SkillsOps"]
+
+
+def _parse_mcp_add(
+    request: dict, string_map
+) -> tuple[str, list[str] | None, str | None, dict | None, dict | None]:
+    """Validate an ``mcp.add`` request: ``(layer, command, url, env, headers)``."""
+    layer = request.get("layer", "global")
+    if layer not in ("global", "project"):
+        raise ValueError(f"unknown MCP layer: {layer}")
+    command_text = request.get("command")
+    raw_url = request.get("url")
+    has_command = isinstance(command_text, str) and bool(command_text.strip())
+    has_url = isinstance(raw_url, str) and bool(raw_url.strip())
+    if has_command and has_url:
+        raise ValueError("an MCP server cannot have both command and url")
+    transport = request.get("transport") or ("http" if has_url else "stdio")
+    command: list[str] | None = None
+    url: str | None = None
+    if transport == "stdio":
+        if not has_command:
+            raise ValueError("stdio MCP server needs a command")
+        command = shlex.split(command_text)
+    elif transport == "http":
+        if not has_url:
+            raise ValueError("http MCP server needs a url")
+        url = raw_url.strip()
+    else:
+        raise ValueError(f"unknown MCP transport: {transport}")
+    return (
+        layer,
+        command,
+        url,
+        string_map(request.get("env"), "env"),
+        string_map(request.get("headers"), "headers"),
+    )
 
 
 class SkillsOps:
@@ -163,6 +206,7 @@ class SkillsOps:
 
     def _mcp_rows(self) -> list[dict]:
         global_layer, project_layer = load_mcp_layers(cwd=self.root)
+        disabled = load_project_disabled(cwd=self.root)
         statuses = {}
         if self.runtime is not None and getattr(self.runtime, "mcp", None) is not None:
             statuses = {item.name: item for item in self.runtime.mcp.status()}
@@ -181,6 +225,7 @@ class SkillsOps:
                     "header_keys": sorted(config.headers),
                     "source": source,
                     "overrides_global": source == "project" and name in global_layer,
+                    "enabled": name not in disabled,
                     "state": status.state if status is not None else "off",
                     "tools": list(status.tools) if status is not None else [],
                     "error": status.error if status is not None else None,
@@ -257,7 +302,7 @@ class SkillsOps:
             f"{row['error'] or 'the server was never started'}"
         )
 
-    def _mcp_result(self, request_id) -> dict:
+    def _mcp_result(self, request_id, *, pending: bool | None = None) -> dict:
         try:
             servers = self._mcp_rows()
             problem = None
@@ -267,7 +312,7 @@ class SkillsOps:
             logger.warning("mcp config read failed: %s", exc, exc_info=True)
             servers = []
             problem = "mcp config could not be read"
-        return {
+        result = {
             "type": "result",
             "id": request_id,
             "ok": True,
@@ -275,6 +320,9 @@ class SkillsOps:
             "builtin": self._builtin_mcp_rows_safe(),
             "problem": problem,
         }
+        if pending is not None:
+            result["apply_pending"] = pending
+        return result
 
     async def _mcp_builtin(self, request: dict, request_id) -> None:
         """Switch one builtin server on/off, then re-apply the runtime.
@@ -385,107 +433,128 @@ class SkillsOps:
             return
         name = name.strip()
 
-        if op == "add":
-            try:
-                layer = self._mcp_layer(request)
-                command_text = request.get("command")
-                raw_url = request.get("url")
-                has_command = isinstance(command_text, str) and bool(
-                    command_text.strip()
-                )
-                has_url = isinstance(raw_url, str) and bool(raw_url.strip())
-                if has_command and has_url:
-                    raise ValueError("an MCP server cannot have both command and url")
-                transport = request.get("transport") or ("http" if has_url else "stdio")
-                command = url = None
-                if transport == "stdio":
-                    if not has_command:
-                        raise ValueError("stdio MCP server needs a command")
-                    command = shlex.split(command_text)
-                elif transport == "http":
-                    if not has_url:
-                        raise ValueError("http MCP server needs a url")
-                    url = raw_url.strip()
-                else:
-                    raise ValueError(f"unknown MCP transport: {transport}")
-                save_mcp_server(
-                    name,
-                    command=command,
-                    url=url,
-                    env=self._string_map(request.get("env"), "env"),
-                    headers=self._string_map(request.get("headers"), "headers"),
-                    layer=layer,
-                    cwd=self.root,
-                )
-            except (ValueError, OSError) as exc:
-                self._send(
-                    failure_frame(
-                        request_id,
-                        code="mcp_failed",
-                        message="mcp failed",
-                        exc=exc,
-                        op=str(op or ""),
-                    )
-                )
-                return
-            self._send(self._mcp_result(request_id))
+        handlers = {
+            "add": self._mcp_add,
+            "remove": self._mcp_remove,
+            "test": self._mcp_test,
+            "toggle": self._mcp_toggle,
+            "scope": self._mcp_scope,
+        }
+        handler = handlers.get(str(op))
+        if handler is None:
+            self._send(
+                {"type": "error", "id": request_id, "message": f"unknown mcp op: {op}"}
+            )
             return
+        await handler(name, request, request_id)
 
-        if op == "remove":
-            try:
-                remove_mcp_server(name, layer=self._mcp_layer(request), cwd=self.root)
-            except (ValueError, OSError) as exc:
-                self._send(
-                    failure_frame(
-                        request_id,
-                        code="mcp_failed",
-                        message="mcp failed",
-                        exc=exc,
-                        op=str(op or ""),
-                    )
-                )
-                return
-            self._send(self._mcp_result(request_id))
+    def _mcp_failed(self, request_id, op, exc: Exception) -> None:
+        self._send(
+            failure_frame(
+                request_id,
+                code="mcp_failed",
+                message="mcp failed",
+                exc=exc,
+                op=str(op or ""),
+            )
+        )
+
+    async def _mcp_finish(self, request_id, op: str) -> None:
+        """Re-apply the runtime (or defer it) after the config changed."""
+        apply_now = getattr(self, "_apply_or_defer", None)
+        pending = None if apply_now is None else not await apply_now()
+        self._send(self._mcp_result(request_id, pending=pending))
+
+    async def _mcp_add(self, name: str, request: dict, request_id) -> None:
+        try:
+            layer, command, url, env, headers = _parse_mcp_add(
+                request, self._string_map
+            )
+            save_mcp_server(
+                name,
+                command=command,
+                url=url,
+                env=env,
+                headers=headers,
+                layer=layer,
+                cwd=self.root,
+            )
+            if layer == "project":
+                # Written from the settings page by the person: same act as
+                # `zen mcp trust`.
+                trust_project_server(name, cwd=self.root)
+        except (ValueError, OSError) as exc:
+            self._mcp_failed(request_id, request.get("op"), exc)
             return
+        await self._mcp_finish(request_id, "add")
 
-        if op == "test":
-            from zenagent.app import probes
+    async def _mcp_remove(self, name: str, request: dict, request_id) -> None:
+        try:
+            remove_mcp_server(name, layer=self._mcp_layer(request), cwd=self.root)
+        except (ValueError, OSError) as exc:
+            self._mcp_failed(request_id, request.get("op"), exc)
+            return
+        await self._mcp_finish(request_id, "remove")
 
-            try:
-                config = self._effective_mcp(name)
-            except ValueError as exc:
-                self._send(
-                    failure_frame(
-                        request_id,
-                        code="mcp_failed",
-                        message="mcp failed",
-                        exc=exc,
-                        op=str(op or ""),
-                    )
-                )
-                return
-            if config is None:
-                self._send(
-                    {
-                        "type": "error",
-                        "id": request_id,
-                        "message": f"unknown MCP server: {name}",
-                    }
-                )
-                return
-            result = await probes.probe_mcp_server(config)
+    async def _mcp_toggle(self, name: str, request: dict, request_id) -> None:
+        enabled = bool(request.get("enabled"))
+        try:
+            known = self._effective_mcp(name) is not None
+        except ValueError as exc:
+            self._mcp_failed(request_id, "toggle", exc)
+            return
+        if not known:
             self._send(
                 {
-                    "type": "result",
+                    "type": "error",
                     "id": request_id,
-                    "ok": True,
-                    "connected": result.connected,
-                    "tools": list(result.tools),
-                    "message": result.message,
+                    "message": f"unknown MCP server: {name}",
                 }
             )
             return
+        try:
+            set_project_enabled(name, enabled, cwd=self.root)
+        except (ValueError, OSError) as exc:
+            self._mcp_failed(request_id, "toggle", exc)
+            return
+        await self._mcp_finish(request_id, "toggle")
 
+    async def _mcp_scope(self, name: str, request: dict, request_id) -> None:
+        target = request.get("layer")
+        try:
+            if target not in ("global", "project"):
+                raise ValueError(f"unknown MCP layer: {target}")
+            move_mcp_server(name, str(target), cwd=self.root)
+        except (ValueError, OSError) as exc:
+            self._mcp_failed(request_id, "scope", exc)
+            return
+        await self._mcp_finish(request_id, "scope")
+
+    async def _mcp_test(self, name: str, request: dict, request_id) -> None:
+        from zenagent.app import probes
+
+        try:
+            config = self._effective_mcp(name)
+        except ValueError as exc:
+            self._mcp_failed(request_id, request.get("op"), exc)
+            return
+        if config is None:
+            self._send(
+                {
+                    "type": "error",
+                    "id": request_id,
+                    "message": f"unknown MCP server: {name}",
+                }
+            )
+            return
+        result = await probes.probe_mcp_server(config)
         self._send(
-            {"type": "error", "id": request_id, "message": f"unknown mcp op: {op}"}
+            {
+                "type": "result",
+                "id": request_id,
+                "ok": True,
+                "connected": result.connected,
+                "tools": list(result.tools),
+                "message": result.message,
+            }
         )

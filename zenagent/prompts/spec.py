@@ -24,7 +24,7 @@ __all__ = [
 
 #: Bumped whenever block content changes; recorded in eval reports and the
 #: prompt CHANGELOG.
-PROMPT_VERSION = "2026-12-23.1"
+PROMPT_VERSION = "2026-12-24.2"
 
 CacheClass = Literal["stable", "session", "volatile"]
 
@@ -65,11 +65,11 @@ BLOCKS: dict[str, BlockSpec] = {
         path="system/tool_policy.md",
         version=PROMPT_VERSION,
         cache_class="stable",
-        # 700 -> 860: the history rule (2026-11-26 session search) adds 132
-        # chars to a block already at 689. `test_system_prompt_stays_compact`
-        # caps the rendered policy at 220 words, so the rule is deliberately
-        # terse (21 words) rather than raising that ceiling.
-        budget_chars=860,
+        # 860 -> 1320 (2026-12-24.1): Act / Decide / Ask rules answer the
+        # 2026-12-24 session review (re-deciding from scratch every turn; a
+        # 34-turn read-only loop with zero edits). The word ceiling in
+        # tests/test_todo.py rose with it.
+        budget_chars=1320,
         optional=True,
     ),
     "system.tool_policy_todo": BlockSpec(
@@ -77,7 +77,9 @@ BLOCKS: dict[str, BlockSpec] = {
         path="system/tool_policy_todo.md",
         version=PROMPT_VERSION,
         cache_class="session",
-        budget_chars=220,
+        # 220 -> 260 (2026-12-24.1): the todo line now also records decisions
+        # (what was chosen/rejected and why) so the record lives in visible state.
+        budget_chars=260,
         optional=True,
     ),
     "system.tool_policy_parallel": BlockSpec(

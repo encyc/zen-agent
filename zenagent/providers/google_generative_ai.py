@@ -35,6 +35,7 @@ from zenagent.types import (
     StopReason,
     SystemMessage,
     TextContent,
+    ThinkingContent,
     ToolCall,
     ToolDef,
     ToolResultMessage,
@@ -78,6 +79,169 @@ def _supports_multimodal_function_response(model_id: str) -> bool:
     if match is None:
         return True
     return int(match.group(1)) >= 3
+
+
+#: A Gemini thought signature is base64 (standard or URL-safe); anything else is
+#: foreign metadata (or corrupt) and is not sent back.
+_BASE64_SIGNATURE = re.compile(r"^[A-Za-z0-9+/_-]+={0,2}$")
+
+
+def _thought_signature(signature: object, *, same_model: bool) -> str | None:
+    if not same_model or not isinstance(signature, str) or not signature:
+        return None
+    if len(signature) % 4 != 0 or not _BASE64_SIGNATURE.match(signature):
+        return None
+    return signature
+
+
+def _assistant_parts(message: AssistantMessage, model: Model) -> list[dict]:
+    """Model history blocks → Gemini parts.
+
+    A thinking block replays as a ``thought: true`` part carrying its
+    ``thoughtSignature`` only when it came from this same provider and model
+    (pi-ai's rule); another model's thinking is sent as plain text, unsigned.
+    """
+    same_model = message.provider == model.provider and message.model == model.id
+    parts: list[dict] = []
+    for block in message.content:
+        if isinstance(block, TextContent):
+            if block.text:
+                parts.append({"text": block.text})
+        elif isinstance(block, ThinkingContent):
+            signature = _thought_signature(block.signature, same_model=same_model)
+            if not block.thinking.strip() and signature is None:
+                continue
+            if signature is not None:
+                parts.append(
+                    {
+                        "thought": True,
+                        "text": block.thinking,
+                        "thoughtSignature": signature,
+                    }
+                )
+            else:
+                parts.append({"text": block.thinking})
+        elif isinstance(block, ToolCall):
+            parts.append(
+                {
+                    "functionCall": {
+                        "name": block.name,
+                        "args": {} if block.arguments_error else block.arguments,
+                    }
+                }
+            )
+    return parts
+
+
+class _GoogleThinking:
+    """``thought: true`` parts of one stream → a single ThinkingContent.
+
+    The signature can arrive on any part of a thought block and only on the
+    first delta sometimes (pi-ai's ``retainThoughtSignature``); the last
+    non-empty value is kept.
+    """
+
+    __slots__ = ("block", "open")
+
+    def __init__(self) -> None:
+        self.block: ThinkingContent | None = None
+        self.open = False
+
+    def feed(self, part: dict, partial: AssistantMessage) -> list[AssistantEvent]:
+        if part.get("thought") is not True:
+            return []
+        events: list[AssistantEvent] = []
+        if self.block is None:
+            self.block = ThinkingContent(thinking="")
+            partial.content.append(self.block)
+            self.open = True
+            events.append(
+                AssistantEvent(
+                    type="thinking_start",
+                    partial=partial,
+                    content_index=partial.content.index(self.block),
+                )
+            )
+        signature = part.get("thoughtSignature")
+        if isinstance(signature, str) and signature:
+            self.block.signature = signature
+        text = part.get("text")
+        if isinstance(text, str) and text:
+            self.block.thinking += text
+            events.append(
+                AssistantEvent(
+                    type="thinking_delta",
+                    partial=partial,
+                    content_index=partial.content.index(self.block),
+                    delta=text,
+                )
+            )
+        return events
+
+    def close(self, partial: AssistantMessage) -> list[AssistantEvent]:
+        if not self.open or self.block is None:
+            return []
+        self.open = False
+        return [
+            AssistantEvent(
+                type="thinking_end",
+                partial=partial,
+                content_index=partial.content.index(self.block),
+                content=self.block.thinking,
+            )
+        ]
+
+
+def _append_text(partial: AssistantMessage, text: object) -> list[AssistantEvent]:
+    if not isinstance(text, str) or not text:
+        return []
+    events: list[AssistantEvent] = []
+    block = next((b for b in partial.content if isinstance(b, TextContent)), None)
+    if block is None:
+        block = TextContent(text="")
+        partial.content.append(block)
+        events.append(
+            AssistantEvent(
+                type="text_start", partial=partial, content_index=len(partial.content) - 1
+            )
+        )
+    block.text += text
+    events.append(
+        AssistantEvent(
+            type="text_delta",
+            partial=partial,
+            content_index=partial.content.index(block),
+            delta=text,
+        )
+    )
+    return events
+
+
+def _part_events(partial: AssistantMessage, part: dict) -> list[AssistantEvent]:
+    if part.get("thought") is True:
+        return []
+    events = _append_text(partial, part.get("text"))
+    function_call = part.get("functionCall")
+    if not isinstance(function_call, dict):
+        return events
+    call = ToolCall(
+        id=f"call_{len(partial.content)}",
+        name=str(function_call.get("name") or ""),
+        arguments=function_call.get("args") or {},
+    )
+    partial.content.append(call)
+    index = len(partial.content) - 1
+    events.append(
+        AssistantEvent(
+            type="toolcall_start", partial=partial, content_index=index, tool_call=call
+        )
+    )
+    events.append(
+        AssistantEvent(
+            type="toolcall_end", partial=partial, content_index=index, tool_call=call
+        )
+    )
+    return events
 
 
 def to_contents(messages: list[Message], model: Model) -> tuple[str, list[dict]]:
@@ -124,21 +288,7 @@ def to_contents(messages: list[Message], model: Model) -> tuple[str, list[dict]]
         elif isinstance(message, UserMessage):
             push("user", _user_parts(message.content))
         elif isinstance(message, AssistantMessage):
-            parts: list[dict] = []
-            for block in message.content:
-                if isinstance(block, TextContent):
-                    if block.text:
-                        parts.append({"text": block.text})
-                elif isinstance(block, ToolCall):
-                    parts.append(
-                        {
-                            "functionCall": {
-                                "name": block.name,
-                                "args": {} if block.arguments_error else block.arguments,
-                            }
-                        }
-                    )
-            push("model", parts)
+            push("model", _assistant_parts(message, model))
         elif isinstance(message, ToolResultMessage):
             text = "\n".join(
                 b.text for b in message.content if isinstance(b, TextContent)
@@ -222,6 +372,7 @@ async def _events_from_chunks(
 
     stop_reason: StopReason | None = None
     error_message: str | None = None
+    thinking = _GoogleThinking()
 
     async for chunk in chunks:
         if abort is not None and abort.aborted:
@@ -244,38 +395,10 @@ async def _events_from_chunks(
         for candidate in chunk.get("candidates") or []:
             content = candidate.get("content") or {}
             for part in content.get("parts") or []:
-                text = part.get("text")
-                if text:
-                    if not any(isinstance(block, TextContent) for block in partial.content):
-                        partial.content.append(TextContent(text=""))
-                        yield AssistantEvent(
-                            type="text_start",
-                            partial=partial,
-                            content_index=len(partial.content) - 1,
-                        )
-                    block = next(b for b in partial.content if isinstance(b, TextContent))
-                    block.text += text
-                    yield AssistantEvent(
-                        type="text_delta",
-                        partial=partial,
-                        content_index=partial.content.index(block),
-                        delta=text,
-                    )
-                function_call = part.get("functionCall")
-                if isinstance(function_call, dict):
-                    call = ToolCall(
-                        id=f"call_{len(partial.content)}",
-                        name=str(function_call.get("name") or ""),
-                        arguments=function_call.get("args") or {},
-                    )
-                    partial.content.append(call)
-                    index = len(partial.content) - 1
-                    yield AssistantEvent(
-                        type="toolcall_start", partial=partial, content_index=index, tool_call=call
-                    )
-                    yield AssistantEvent(
-                        type="toolcall_end", partial=partial, content_index=index, tool_call=call
-                    )
+                if not isinstance(part, dict):
+                    continue
+                for event in thinking.feed(part, partial) + _part_events(partial, part):
+                    yield event
             reason = candidate.get("finishReason")
             if isinstance(reason, str) and reason:
                 mapped = _STOP_REASONS.get(reason)
@@ -286,6 +409,8 @@ async def _events_from_chunks(
                     stop_reason = "error"
                     error_message = f"provider stopped with finishReason {reason!r}"
 
+    for event in thinking.close(partial):
+        yield event
     has_calls = any(isinstance(block, ToolCall) for block in partial.content)
     if stop_reason is None:
         stop_reason = "error"

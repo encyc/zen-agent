@@ -4,6 +4,32 @@ Every content change bumps `PROMPT_VERSION` (`zenagent/prompts/spec.py`) and get
 one entry here: what changed, why, and the experiment/report that justified it.
 P0 extracted the v0.4.1 text verbatim — no behavior change.
 
+## 2026-12-24.2 — skills index names-only fallback
+
+- `tool.read_skill`: the description no longer promises a hint per skill; it
+  says the prompt lists them and names alone when the library is large.
+- The skills index (`zenagent/skills.py::format_skill_entries`) now falls
+  back to a names-only list once the hint ladder (down to 40 chars) does not
+  fit the byte budget, instead of truncating with "... more skills omitted".
+  A 194-skill library costs 3.6 KB of names rather than 11.4 KB of 40-char
+  hints — every skill stays discoverable and `read_skill` loads the body.
+
+## 2026-12-24.1 — act/decide/ask rules + todo-first
+
+- `system.tool_policy`: four new/clarified rules from the 2026-12-24 session
+  review — Read only what you need to choose the change, then act or report
+  (Exploration); act once you know enough and do not re-open a decision whose
+  evidence has not changed (Act); record what you chose and rejected before a
+  multi-step change (Decide); ask once with a recommended option at a real
+  fork, and name the new evidence if you reverse a decision (Ask).
+- `system.tool_policy_todo`: call `todo` before the first tool call of a
+  3+ step task, and record the decisions there (the previous wording let a
+  34-turn read-only loop go with no todo and no edit at all). The Decide
+  line in tool_policy.md names no tool, because that block renders even when
+  `todo` is not registered (pinned by test_prompts_frontends).
+- Budgets: `system.tool_policy` 860 -> 1320 chars; the rendered-policy word
+  ceiling in `tests/test_todo.py` 224 -> 320.
+
 ## 2026-12-23.1 — background memory consolidation blocks
 
 - Added two registered blocks for the new background memory consolidator

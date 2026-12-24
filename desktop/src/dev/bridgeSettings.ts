@@ -212,7 +212,7 @@ const handleLimits: BridgeHandler = (ctx, payload) => {
   // Ranges mirror the backend registry (zenagent/limits.py) so specs can
   // rely on client-side range rejection.
   const knobs = [
-    ['limits.skills', 'max_index_bytes', 16384, 'int', 'immediate', 1024, 262144, []],
+    ['limits.skills', 'max_index_bytes', 12288, 'int', 'immediate', 1024, 262144, []],
     ['limits.skills', 'description_chars', 90, 'int', 'immediate', 32, 400, []],
     ['limits.skills', 'max_body_bytes', 32768, 'int', 'immediate', 1024, 1048576, []],
     ['limits.context', 'max_context_bytes', 32768, 'int', 'session', 0, 1048576, []],
@@ -301,6 +301,7 @@ const handleMcp: BridgeHandler = (ctx, payload) => {
         header_keys: [],
         source: 'global',
         overrides_global: false,
+        enabled: true,
         state: 'off',
         tools: [],
         error: null,
@@ -314,6 +315,7 @@ const handleMcp: BridgeHandler = (ctx, payload) => {
         header_keys: ['Authorization'],
         source: 'project',
         overrides_global: true,
+        enabled: true,
         state: 'off',
         tools: [],
         error: null,
@@ -343,6 +345,7 @@ const handleMcp: BridgeHandler = (ctx, payload) => {
         header_keys: keys(payload.headers),
         source: payload.layer === 'project' ? 'project' : 'global',
         overrides_global: false,
+        enabled: true,
         state: 'off',
         tools: [],
         error: null,
@@ -353,6 +356,21 @@ const handleMcp: BridgeHandler = (ctx, payload) => {
   if (payload.op === 'remove') {
     state.mcpServers = rows().filter(
       (row) => !(row.name === name && row.source === payload.layer),
+    )
+    return list()
+  }
+  if (payload.op === 'toggle') {
+    state.mcpServers = rows().map((row) =>
+      row.name === name ? { ...row, enabled: payload.enabled === true } : row,
+    )
+    return list()
+  }
+  if (payload.op === 'scope') {
+    const layer = payload.layer === 'project' ? 'project' : 'global'
+    state.mcpServers = rows().map((row) =>
+      row.name === name
+        ? { ...row, source: layer, overrides_global: false }
+        : row,
     )
     return list()
   }

@@ -112,6 +112,10 @@ providers:
         max_tokens: 384000
         reasoning: true
         cost: {input: 0, output: 0}
+        # live probe 2026-12-24 (deepseek-v4.1-flash): gateway accepts and
+        # counts reasoning_content back on a tool-call assistant turn
+        compat:
+          requires_reasoning_content_on_assistant: true
       deepseek-v4.1-flash:
         adapter: openai-completions
         context_window: 1048576
@@ -119,7 +123,10 @@ providers:
         reasoning: true
         supports_vision: true   # live image request answered (2026-11-28)
         cost: {input: 0, output: 0}
-        # gateway normalizes the upstream dialect — compat intentionally empty
+        # gateway normalizes the upstream dialect (no thinking params), but
+        # it keeps reasoning_content back on assistant tool-call turns
+        compat:
+          requires_reasoning_content_on_assistant: true
   openai:
     # synced from @mariozechner/pi-ai@0.73.1 (2026-11-02)
     name: OpenAI

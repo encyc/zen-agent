@@ -213,3 +213,24 @@ def test_index_shrinks_hints_before_dropping_entries():
     assert "more skills omitted" not in entries
     assert len(entries.splitlines()) == 178
     assert len(entries.encode("utf-8")) <= 16384
+
+
+def test_index_drops_hints_before_dropping_names():
+    """Past the hint floor every name still shows, without its hint."""
+    from zenagent.skills import format_skill_entries
+
+    skills = [
+        Skill(
+            name=f"skill-{index:03d}",
+            description="A long-winded description. Use when doing the thing. " * 6,
+            path=Path("/x/SKILL.md"),
+            body="",
+        )
+        for index in range(200)
+    ]
+    entries = format_skill_entries(skills, max_bytes=6000, hint_chars=90)
+    assert "more skills omitted" not in entries
+    lines = entries.splitlines()
+    assert len(lines) == 200
+    assert lines[0] == "- skill-000"
+    assert ":" not in entries

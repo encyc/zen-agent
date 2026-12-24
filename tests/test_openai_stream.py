@@ -760,3 +760,67 @@ async def test_top_level_string_error_chunk_ends_as_error():
     last = events[-1]
     assert last.type == "error" and last.reason == "error"
     assert "upstream down" in last.partial.error_message
+
+
+async def test_reasoning_details_replay_signature_round_trips():
+    events = await _inline(
+        [
+            {"choices": [{"delta": {"reasoning_details": [
+                {"type": "reasoning.text", "index": 0, "id": "r1", "text": "Think "}
+            ]}}]},
+            {"choices": [{"delta": {"reasoning_details": [
+                {"type": "reasoning.text", "index": 0, "text": "more"}
+            ]}}]},
+            {"choices": [{"delta": {"content": "answer"}}]},
+            {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+        ]
+    )
+    final = events[-1].partial
+    block = final.content[0]
+    assert isinstance(block, ThinkingContent)
+    details = json.loads(block.signature)
+    assert details == [
+        {"type": "reasoning.text", "index": 0, "id": "r1", "text": "Think more"}
+    ]
+    message = oc.to_request_messages([final], CompatFlags(), supports_vision=False)[0]
+    assert message["reasoning_details"] == details
+    assert "reasoning_content" not in message
+
+
+async def test_reasoning_opaque_replay_signature_round_trips():
+    events = await _inline(
+        [
+            {"choices": [{"delta": {"reasoning": "plan ", "reasoning_opaque": "opq-1"}}]},
+            {"choices": [{"delta": {"reasoning": "more"}}]},
+            {"choices": [{"delta": {"content": "ok"}}]},
+            {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+        ]
+    )
+    final = events[-1].partial
+    block = final.content[0]
+    assert isinstance(block, ThinkingContent)
+    assert block.thinking == "plan more"
+    assert json.loads(block.signature) == {
+        "reasoning_opaque": "opq-1",
+        "field": "reasoning",
+    }
+    message = oc.to_request_messages([final], CompatFlags(), supports_vision=False)[0]
+    assert message["reasoning_opaque"] == "opq-1"
+
+
+async def test_opencode_go_reasoning_field_is_normalized_to_reasoning_content():
+    model = Model(
+        id="deepseek-v4.1-flash", provider="opencode-go", api="openai-completions",
+        base_url="https://opencode.ai/inference/go/v1", context_window=1000000,
+        max_tokens=393216, reasoning=True, cost=Cost(), compat=CompatFlags(),
+    )
+
+    async def source():
+        yield {"choices": [{"delta": {"reasoning": "hmm"}}]}
+        yield {"choices": [{"delta": {"content": "ok"}}]}
+        yield {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+
+    events = [event async for event in _events_from_chunks(model, source())]
+    block = events[-1].partial.content[0]
+    assert isinstance(block, ThinkingContent)
+    assert block.signature == "reasoning_content"

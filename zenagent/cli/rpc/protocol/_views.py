@@ -448,6 +448,7 @@ SHAPES: dict[str, dict] = dict(
             "header_keys": Field(list_of(STRING)),
             "source": Field(one_of("global", "project")),
             "overrides_global": Field(BOOL),
+            "enabled": Field(BOOL),
             "state": Field(one_of("connected", "failed", "off")),
             "tools": Field(list_of(STRING)),
             "error": Field(STRING, nullable=True),

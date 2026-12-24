@@ -1,1 +1,1 @@
-Load a skill's instructions by name before following it. {{skill_count}} skills are installed; the system prompt lists each one's name and when to use it.
+Load a skill's instructions by name before following it. {{skill_count}} skills are installed; the system prompt lists them — names alone when the library is large.

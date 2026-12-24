@@ -52,7 +52,10 @@ class CompatFlags:
     supports_reasoning_effort: bool = False
     #: Z.AI streaming tool-call frames need special handling.
     zai_tool_stream: bool = False
-    #: DeepSeek reasoner: assistant turns must echo ``reasoning_content`` back.
+    #: DeepSeek reasoner: echo history thinking back as ``reasoning_content``
+    #: even when the block carries no recognised wire-field signature. Replay
+    #: otherwise follows ``ThinkingContent.signature`` (the field the stream
+    #: arrived on), for every openai-completions endpoint.
     requires_reasoning_content_on_assistant: bool = False
     #: Whether streamed responses include usage (OpenAI ``stream_options``).
     supports_usage_in_streaming: bool = True

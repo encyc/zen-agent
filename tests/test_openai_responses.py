@@ -14,6 +14,7 @@ from zenagent.types import (
     ImageContent,
     SystemMessage,
     TextContent,
+    ThinkingContent,
     ToolCall,
     ToolDef,
     ToolResultMessage,
@@ -217,3 +218,112 @@ def test_empty_and_whitespace_tool_output_gets_a_placeholder():
             model(), messages, [], StreamOptions(api_key="k")
         )
         assert body["input"][1]["output"] == "(no tool output)"
+
+
+async def _reasoning_events(chunks: list[dict]):
+    async def source():
+        for chunk in chunks:
+            yield chunk
+
+    return [event async for event in resp._events_from_chunks(model(), source())]
+
+
+async def test_reasoning_items_round_trip_through_the_signature():
+    events = await _reasoning_events(
+        [
+            {"type": "response.created", "response": {"id": "resp_r1"}},
+            {
+                "type": "response.output_item.added",
+                "output_index": 0,
+                "item": {"type": "reasoning", "id": "rs_1", "summary": []},
+            },
+            {
+                "type": "response.reasoning_summary_text.delta",
+                "output_index": 0,
+                "delta": "thinking ",
+            },
+            {
+                "type": "response.reasoning_summary_text.delta",
+                "output_index": 0,
+                "delta": "hard",
+            },
+            {
+                "type": "response.output_item.done",
+                "output_index": 0,
+                "item": {
+                    "type": "reasoning",
+                    "id": "rs_1",
+                    "encrypted_content": "enc-1",
+                    "summary": [{"type": "summary_text", "text": "thinking hard"}],
+                },
+            },
+            {"type": "response.output_text.delta", "delta": "answer"},
+            {
+                "type": "response.completed",
+                "response": {"status": "completed", "id": "resp_r1"},
+            },
+        ]
+    )
+    types = [event.type for event in events]
+    assert types[0] == "start"
+    assert types.count("thinking_start") == 1
+    assert types.count("thinking_end") == 1
+    assert "thinking_delta" in types
+    final = events[-1].partial
+    block = final.content[0]
+    assert isinstance(block, ThinkingContent)
+    assert block.thinking == "thinking hard"
+    stored = json.loads(block.signature)
+    assert stored["id"] == "rs_1" and stored["encrypted_content"] == "enc-1"
+
+    messages = [final, UserMessage(content="next", timestamp=9)]
+    _, _, body = resp.build_params(
+        model(), messages, [], StreamOptions(api_key="k", thinking="high")
+    )
+    assert body["include"] == ["reasoning.encrypted_content"]
+    assert body["input"][0] == stored
+
+
+async def test_completed_event_backfills_encrypted_reasoning_content():
+    """Azure sends encrypted_content only on response.completed.output."""
+    events = await _reasoning_events(
+        [
+            {
+                "type": "response.output_item.added",
+                "output_index": 0,
+                "item": {"type": "reasoning", "id": "rs_2", "summary": []},
+            },
+            {
+                "type": "response.output_item.done",
+                "output_index": 0,
+                "item": {
+                    "type": "reasoning",
+                    "id": "rs_2",
+                    "summary": [{"type": "summary_text", "text": "x"}],
+                },
+            },
+            {
+                "type": "response.completed",
+                "response": {
+                    "status": "completed",
+                    "output": [
+                        {
+                            "type": "reasoning",
+                            "id": "rs_2",
+                            "encrypted_content": "enc-2",
+                        }
+                    ],
+                },
+            },
+        ]
+    )
+    block = events[-1].partial.content[0]
+    assert isinstance(block, ThinkingContent)
+    assert json.loads(block.signature)["encrypted_content"] == "enc-2"
+
+
+def test_include_is_only_sent_for_reasoning_effort_requests():
+    messages = [UserMessage(content="hi", timestamp=1)]
+    _, _, body = resp.build_params(model(), messages, [], StreamOptions(api_key="k"))
+    assert "include" not in body
+    assert "reasoning" not in body

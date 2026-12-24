@@ -67,7 +67,7 @@ test('limits get carries the registry tables with their choices', async () => {
   const knobs = frame.knobs as { key: string; default?: unknown }[]
   const byKey = new Map(knobs.map((knob) => [knob.key, knob]))
 
-  assert.equal(byKey.get('limits.skills.max_index_bytes')?.default, 16384)
+  assert.equal(byKey.get('limits.skills.max_index_bytes')?.default, 12288)
   assert.equal(byKey.get('limits.skills.description_chars')?.default, 90)
   assert.equal(byKey.get('subagent.idle_timeout_s')?.table, 'subagent')
   assert.equal(byKey.get('subagent.idle_timeout_s')?.default, 300)
