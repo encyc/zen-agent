@@ -227,8 +227,13 @@ def test_opencode_go_multi_protocol_gateway():
     assert all(m.cost == Cost() for m in models.values())
     # gateway claude rejects thinking.type.enabled, so it opts into adaptive
     assert models["claude-haiku-5-5"].compat.anthropic_adaptive_thinking is True
-    for model_id in ("glm-5.3", "deepseek-v4-pro", "deepseek-v4.1-flash"):
-        assert models[model_id].compat == CompatFlags()
+    assert models["glm-5.3"].compat == CompatFlags()
+    for model_id in ("deepseek-v4-pro", "deepseek-v4.1-flash"):
+        # live probe 2026-12-24: the gateway accepts and counts reasoning_content
+        # echoed back on assistant tool-call turns
+        assert models[model_id].compat == CompatFlags(
+            requires_reasoning_content_on_assistant=True
+        )
 
 
 # ------------------------------------------------- parser (on synthetic input)

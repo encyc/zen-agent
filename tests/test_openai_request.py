@@ -542,6 +542,21 @@ def test_stream_options_omitted_when_usage_not_streamed():
 # ----------------------------------------------- packaged-catalog dialects
 
 
+def test_opencode_go_deepseek_backfills_reasoning_content():
+    """The gateway accepts (and counts) reasoning_content on tool-call turns."""
+    from zenagent.providers.catalog import resolve_model_ref
+
+    model = resolve_model_ref(load_catalog(), "opencode-go/deepseek-v4.1-flash")
+    message = _assistant(
+        [
+            ThinkingContent(thinking="chose the small fix"),
+            ToolCall(id="call_1", name="get_weather", arguments={"city": "SF"}),
+        ]
+    )
+    out = to_request_messages([message], model.compat, supports_vision=False)[0]
+    assert out["reasoning_content"] == "chose the small fix"
+
+
 def test_packaged_catalog_models_build_expected_params():
     catalog = load_catalog()
 
