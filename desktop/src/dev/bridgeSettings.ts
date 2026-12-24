@@ -301,6 +301,7 @@ const handleMcp: BridgeHandler = (ctx, payload) => {
         header_keys: [],
         source: 'global',
         overrides_global: false,
+        enabled: true,
         state: 'off',
         tools: [],
         error: null,
@@ -314,6 +315,7 @@ const handleMcp: BridgeHandler = (ctx, payload) => {
         header_keys: ['Authorization'],
         source: 'project',
         overrides_global: true,
+        enabled: true,
         state: 'off',
         tools: [],
         error: null,
@@ -343,6 +345,7 @@ const handleMcp: BridgeHandler = (ctx, payload) => {
         header_keys: keys(payload.headers),
         source: payload.layer === 'project' ? 'project' : 'global',
         overrides_global: false,
+        enabled: true,
         state: 'off',
         tools: [],
         error: null,
@@ -353,6 +356,21 @@ const handleMcp: BridgeHandler = (ctx, payload) => {
   if (payload.op === 'remove') {
     state.mcpServers = rows().filter(
       (row) => !(row.name === name && row.source === payload.layer),
+    )
+    return list()
+  }
+  if (payload.op === 'toggle') {
+    state.mcpServers = rows().map((row) =>
+      row.name === name ? { ...row, enabled: payload.enabled === true } : row,
+    )
+    return list()
+  }
+  if (payload.op === 'scope') {
+    const layer = payload.layer === 'project' ? 'project' : 'global'
+    state.mcpServers = rows().map((row) =>
+      row.name === name
+        ? { ...row, source: layer, overrides_global: false }
+        : row,
     )
     return list()
   }

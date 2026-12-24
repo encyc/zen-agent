@@ -331,6 +331,27 @@ test('mcp settings adds a project server and removes one', async ({ page }) => {
   const removed = calls.find((call) => call.type === 'mcp' && call.op === 'remove')
   assert.deepEqual([removed?.name, removed?.layer], ['docs', 'project'])
 })
+test('mcp settings toggles a server and moves its scope', async ({ page }) => {
+  await boot(page, initialState({ running: false }))
+  await page.getByRole('button', { name: '设置' }).click()
+  await page.getByRole('button', { name: 'MCP' }).click()
+
+  const filesystem = page.locator('[data-server="filesystem"]')
+  await expect(filesystem).toHaveAttribute('data-enabled', 'true')
+  await filesystem.getByRole('switch').click()
+  await expect(filesystem).toHaveAttribute('data-enabled', 'false')
+  await expect(filesystem).toContainText('已停用')
+
+  const docs = page.locator('[data-server="docs"]')
+  await docs.getByRole('button', { name: '设为全局' }).click()
+  await expect(docs).toContainText('全局')
+
+  const calls = await page.evaluate(() => window.__ZEN_E2E__.calls)
+  const toggle = calls.find((call) => call.type === 'mcp' && call.op === 'toggle')
+  assert.deepEqual([toggle?.name, toggle?.enabled], ['filesystem', false])
+  const scope = calls.find((call) => call.type === 'mcp' && call.op === 'scope')
+  assert.deepEqual([scope?.name, scope?.layer], ['docs', 'global'])
+})
 test('project settings lists folders, shows one detail and forgets another', async ({
   page,
 }) => {

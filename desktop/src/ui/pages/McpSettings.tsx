@@ -47,9 +47,12 @@ function McpRow({ row }: { row: McpServerRow }) {
   const locale = useLocale()
   const removeMcpServer = useAppStore((state) => state.removeMcpServer)
   const testMcpServer = useAppStore((state) => state.testMcpServer)
+  const setMcpEnabled = useAppStore((state) => state.setMcpEnabled)
+  const moveMcpServer = useAppStore((state) => state.moveMcpServer)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [busy, setBusy] = useState(false)
   const [armed, setArmed] = useState(false)
+  const [scopeArmed, setScopeArmed] = useState(false)
   const [error, setError] = useState('')
 
   async function test() {
@@ -100,16 +103,68 @@ function McpRow({ row }: { row: McpServerRow }) {
     }
   }
 
+  async function toggleEnabled() {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const frame = await setMcpEnabled(row.name, !row.enabled)
+      if (!(frame.type === 'result' && frame.ok)) {
+        setError(
+          frameErrorNotice(frame, locale) ??
+            (messageOf(frame.message) || t('settings.mcpToggleFailed')),
+        )
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function moveScope() {
+    if (busy) return
+    const target: McpLayer = row.source === 'global' ? 'project' : 'global'
+    const hasSecrets = row.env_keys.length > 0 || row.header_keys.length > 0
+    if (target === 'project' && hasSecrets && !scopeArmed) {
+      setScopeArmed(true)
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const frame = await moveMcpServer(row.name, target)
+      if (!(frame.type === 'result' && frame.ok)) {
+        setError(
+          frameErrorNotice(frame, locale) ??
+            (messageOf(frame.message) || t('settings.mcpMoveFailed')),
+        )
+        setScopeArmed(false)
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
+      setScopeArmed(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const endpoint = row.transport === 'http' ? row.url ?? '' : row.command ?? ''
-  const stateLabel =
-    row.state === 'connected'
+  const stateLabel = !row.enabled
+    ? t('settings.mcpStateDisabled')
+    : row.state === 'connected'
       ? t('settings.mcpStateConnected', { count: row.tools.length })
       : row.state === 'failed'
         ? t('settings.mcpStateFailed')
         : t('settings.mcpStateOff')
 
   return (
-    <div className={css.server} data-server={row.name} data-state={row.state}>
+    <div
+      className={css.server}
+      data-server={row.name}
+      data-state={row.state}
+      data-enabled={row.enabled ? 'true' : 'false'}
+    >
       <span className={css.monogram} aria-hidden>
         {row.transport === 'http' ? 'H' : 'S'}
       </span>
@@ -147,6 +202,30 @@ function McpRow({ row }: { row: McpServerRow }) {
         </div>
       </div>
       <div className={css.actions}>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={row.enabled}
+          className={css.action}
+          disabled={busy}
+          data-mcp-toggle
+          onClick={() => void toggleEnabled()}
+        >
+          {row.enabled ? t('settings.mcpDisable') : t('settings.mcpEnable')}
+        </button>
+        <button
+          type="button"
+          className={clsx(css.action, scopeArmed && css.actionDanger)}
+          disabled={busy}
+          data-mcp-scope
+          onClick={() => void moveScope()}
+        >
+          {scopeArmed
+            ? t('settings.mcpMoveConfirm')
+            : row.source === 'global'
+              ? t('settings.mcpMoveToProject')
+              : t('settings.mcpMoveToGlobal')}
+        </button>
         <button type="button" className={css.action} disabled={busy} onClick={() => void test()}>
           {feedback?.kind === 'testing' ? t('settings.testing') : t('settings.testConnection')}
         </button>

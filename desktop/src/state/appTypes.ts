@@ -99,6 +99,8 @@ export interface AppState {
   setBuiltinMcp(id: string, enabled: boolean): Promise<Record<string, unknown>>
   addMcpServer(input: McpServerInput): Promise<Record<string, unknown>>
   removeMcpServer(name: string, layer: McpLayer): Promise<Record<string, unknown>>
+  setMcpEnabled(name: string, enabled: boolean): Promise<Record<string, unknown>>
+  moveMcpServer(name: string, layer: McpLayer): Promise<Record<string, unknown>>
   testMcpServer(name: string): Promise<Record<string, unknown>>
   relocateProject(from: string, to: string): Promise<Record<string, unknown>>
   /** Delete a project: leave it when it is on screen, close its runtimes and
