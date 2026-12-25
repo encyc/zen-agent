@@ -61,7 +61,7 @@ def add_runtime_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--thinking",
         choices=THINKING_CHOICES,
-        help="reasoning level (default: high for reasoning models, off otherwise; max when supported)",
+        help="reasoning level (default: medium for reasoning models, off otherwise; max when supported)",
     )
     parser.add_argument(
         "--yes", action="store_true", help="run everything without asking (auto mode)"

@@ -98,7 +98,7 @@ def _reconcile_model_after_reload(runtime: Any) -> None:
         return
 
     runtime.agent.thinking = (
-        "off" if not runtime.model.reasoning else (runtime.agent.thinking or "high")
+        "off" if not runtime.model.reasoning else (runtime.agent.thinking or "medium")
     )
     runtime.agent.session_id = session_id_for(runtime.model)
     if not runtime.reload_api_key():

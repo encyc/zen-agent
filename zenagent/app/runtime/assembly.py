@@ -453,7 +453,7 @@ async def _attach_agent_and_subscribers(
     # No model selected: leave thinking unset so the first ``/model`` pick
     # derives it from the chosen model instead of a stale default.
     if thinking is None and model is not None:
-        thinking = "high" if model.reasoning else "off"
+        thinking = "medium" if model.reasoning else "off"
     prompt = runtime._prompt_with_mode()
     agent = Agent(
         model=model,

@@ -130,8 +130,8 @@ def test_main_headless_streams_text_and_returns_zero(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Hello from fake" in out
     assert captured["model"].id == "glm-5.3"
-    # a reasoning model defaults to thinking=high
-    assert captured["thinking"] == "high"
+    # a reasoning model defaults to thinking=medium (2026-12-25, Pi parity)
+    assert captured["thinking"] == "medium"
 
 
 def test_thinking_flag_is_forwarded(monkeypatch):

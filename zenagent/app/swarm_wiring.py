@@ -437,7 +437,7 @@ class AppSwarmBridge:
         messages: list[Message],
     ) -> Agent:
         worker_model, worker_key = self._resolve_model_and_key(member.model)
-        worker_thinking = "high" if worker_model.reasoning else "off"
+        worker_thinking = "medium" if worker_model.reasoning else "off"
 
         source_tools = (
             list(self._runtime._base_tools)
