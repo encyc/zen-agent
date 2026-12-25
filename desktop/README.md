@@ -153,22 +153,36 @@ node scripts/screenshots.mjs --only review
 
 ![The same session at night: ink glass, and a moon-glow rising under the panes](../assets/screenshots/desktop-dark.png)
 
-The desktop is one instrument lit from within. **Night is ink glass with a cool
-moon-glow rising through it; day is white paper with a low sun behind it.** But
-light is a budget, not a wash: it is spent on what floats and on what is
-selected, and everything else is separated by a luminance step and a hairline.
-Four rules carry the idea.
+The desktop is one instrument standing in a light. **Day is white paper with a
+low sun behind the glass; night is ink glass with a cool moon rising through
+it.** The light is a budget, not a wash: it is spent on what floats and on
+what is selected, everything else is separated by a luminance step and a
+hairline — and the light itself now has the three facts the eye reads
+anywhere: it *stands somewhere*, it *has a temperature*, and what it touches
+*has a material*. Five rules carry the idea.
 
-- **Only what floats casts.** Elevation is a closed ladder of five depths —
-  `--ds-shadow-soft`, `-thumb`, `-raised`, `-canvas`, `-knob` — and a component
-  names a role, never a shadow. A button is flat, a selected row is a tint, and
-  a ring, a rule or a focus halo is drawn flat (`inset` or centred, no blur),
-  so it offsets no darkness.
+- **Only what floats casts, and everything that floats is lit.** Elevation is
+  a closed ladder of five depths — `--ds-shadow-soft`, `-thumb`, `-raised`,
+  `-canvas`, `-knob` — and a component names a role, never a shadow. Every
+  depth but the thumb ends in `--ds-rim-lit`: the rim the light paints on the
+  edge of a slab. A button is flat, a selected row is a tint, and a ring, a
+  rule or a focus halo is drawn flat (`inset` or centred, no blur), so it
+  offsets no darkness.
+- **Material is painted, never blurred into being.** A convex part takes
+  `--ds-rim-metal` — a specular line on top, a shade beneath — and a lit
+  surface carries `--ds-sheen`, arriving from the light's corner. The panes
+  are lit with `--ds-pane-light`: the sheen, a bloom from where the light
+  stands, and at night a grain (`--ds-grain`) that dithers the wash so a dark
+  gradient does not band. A well is the one place light is taken away —
+  `--ds-surface-well`, shaded across its top by `--ds-well-shade`.
 - **The spring is spent on geometry that settles.** A pane gliding in, a menu,
   a switch thumb, the send key: these take `--ds-ease-spring`. A hover is a
   colour change on `--ds-ease-out`. A transition may animate only `opacity`,
   `transform` and colour — never a layout property, never `box-shadow`; a
-  shadow that fades is a pseudo-element whose opacity fades.
+  shadow that fades is a pseudo-element whose opacity fades. And a loop that
+  never stops moves only light — opacity, a transform, a shimmer sweep — and
+  **never turns**: the motion guard's loop budget rejects a spinning keyframe
+  outright.
 - **The pill belongs to the lights.** A status dot, a chip, a switch track and
   the send key are round. A button or a field takes `--ds-radius-control`, a
   row `--ds-radius-small`, a card or a pane `--ds-radius-card`.
@@ -179,12 +193,39 @@ Four rules carry the idea.
   dark surface came out brown. OKLab is rectangular, so a neutral steps
   through neutrals.
 
-Two tokens carry the light:
+While a run is on, the shell says so in light, and a surface carries one
+living thing at most:
+
+- **"On" is one colour of light.** `--ds-emissive-core/-emissive/-halo` paint
+  every status light, from the sidebar's running rows to the retry glyph; the
+  breath is opacity alone, and nothing spins.
+- **The vitals mark** (`src/ui/VitalsMark.tsx`) is a still lattice of dots
+  with the emissive light drifting through it on a slow pendulum. It sits in
+  the process header and names the phase — thinking, reading, editing,
+  running — read from the tool that is active now.
+- **The composer's rim glints.** While its primary key is stop or steer, a
+  glint travels the top rim — the way a polished edge catches a passing
+  light — with `--ds-glint` at full strength by day and the light's
+  near-white core at night. Between runs the light holds where it got to and
+  fades in place.
+
+Reduced motion holds all three still: a lit field instead of a travelling
+one, the lit seam instead of a glint.
+
+The light vocabulary, all derived so a flip re-lights the instrument rather
+than repainting it:
 
 | Token | Role |
 | --- | --- |
-| `--ds-light` | The climate's light (`sun-500` by day, `moon-500` at night). Every emissive surface reads it, so a flip re-lights the app instead of repainting it. A named palette brings its own. |
-| `--ds-shadow-ink` | What a cast shadow is mixed from: the climate's ink, never a fixed brown, so a cool palette is not left sitting in a warm shadow. `--ds-shadow-ambient` is that ink with the room's light in it. |
+| `--ds-light` / `-core` / `-tail` | The climate's light and its temperature: the body (`sun-500` by day, `moon-500` at night), the burning core, the tail that deepens into the ink. A named palette brings its own. |
+| `--ds-light-x` / `--ds-light-y` | Where the light stands; every directional gradient in the shell aims from there. |
+| `--ds-shadow-ink` | What a cast shadow is mixed from: the climate's ink, never a fixed brown, so a cool palette is not left sitting in a warm shadow. |
+| `--ds-emissive-core` / `-emissive` / `-halo` | What a thing that is ON is made of — "on" is one colour of light wherever it appears. |
+| `--ds-glint` / `--ds-glint-glow` | The brightest a light can be on a rim, and the glow it spills onto the surface beneath. |
+| `--ds-sheen` / `-top` / `-foot` | The wash a lit surface carries, arriving from the light's corner and from beneath. |
+| `--ds-rim-metal` / `--ds-specular` | The bevel of a convex part: a specular line above, a part-shade below. |
+| `--ds-surface-well` / `--ds-well-shade` | A well: where light is taken away, shaded across its top. |
+| `--ds-pane-light` / `--ds-grain` | What a pane is lit with, and the night dither that keeps its gradients from banding. |
 
 Everything else is mixed from the alias layer, so a named palette (VS Code,
 GitHub, Tokyo Night, Linear) replaces the light, the shadow ink and the aliases and the
