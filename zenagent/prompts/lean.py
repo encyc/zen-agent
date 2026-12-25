@@ -55,10 +55,16 @@ SNIPPETS: dict[str, str] = {
     "automations": "List this project's scheduled tasks (title, id, schedule, status, cost); action=show adds details.",
     "automation_edit": "Create, change, pause, delete or run-now a scheduled task; create needs prompt and schedule.",
     "desktop": "See and operate desktop apps via the OS accessibility tree; action=help first, then re-snapshot after changes.",
+    "checkpoint": "Mark a checkpoint with an investigation goal before a detour; rewind(report) later replaces everything after it.",
+    "rewind": "Replace everything after the last checkpoint with a compact report summarizing what you learned.",
+    "github": "Read GitHub PRs and CI runs via gh (read-only): op=pr_view|pr_diff|pr_checks|run_logs.",
+    "lsp": "Semantic code intelligence via language server (read-only): action=diagnostics|symbols|references|definition|rename.",
+    "memory": "Read project durable notes: action=read (id) for full text, action=search (query) for excerpts.",
+    "memory_write": "Edit project durable notes: action=add|update|delete; search before adding to avoid duplicates.",
 }
 
 #: One sentence ends at the first of these; the first one wins.
-_TERMINATORS = ("。", "！", "？", ". ", ".\n", "; ", "；")
+_TERMINATORS = ("。", "！", "？", ". ", "; ", "；")
 
 
 def docs_mode() -> str:

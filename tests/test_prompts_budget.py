@@ -126,35 +126,40 @@ def test_no_mandated_process_ritual_in_system_prompt() -> None:
 
 
 def _default_roster():
-    """The tools a default session mounts (the same list test_tool_budgets_hold pins)."""
-    from prompt_fixtures import golden_tools
+    """The 25 tools a default session mounts in ``skills_recompose.recompose``.
 
-    from zenagent.mcp.builtin import COMPUTE_USE_VERSION
+    Excludes opt-in tools (``swarm``, ``desktop``, ``memory``, ``ssh``, MCP)
+    and always includes ``GITHUB`` directly so the test does not depend on
+    whether ``gh`` is installed on the runner.
+    """
+    from zenagent.app.commands.rewind import RewindState, build_checkpoint_tools
     from zenagent.skills import build_skill_tool
     from zenagent.subagent.config import SubagentRuntimeConfig
     from zenagent.subagent.tools import build_subagent_tools
-    from zenagent.swarm.tools import build_swarm_tools
-    from zenagent.tools.desktop import build_desktop_tool
-    from zenagent.tools.sessions import build_session_tools
+    from zenagent.tools import base_tools
+    from zenagent.tools.ask import build_ask_tool
+    from zenagent.tools.github import GITHUB
+    from zenagent.tools.lsp import build_lsp_tool
 
-    tools = golden_tools()
+    tools = base_tools(build_ask_tool(lambda: None), session_root=Path("/repo"))
+    tools.extend(build_checkpoint_tools(lambda: None, RewindState()))
+    tools.append(GITHUB)
+    tools.append(build_lsp_tool())
     tools.append(build_todo_tool(None))
     sub = build_subagent_tools(
         model=None, base_tools=[], get_config=lambda: SubagentRuntimeConfig()
     )
     tools.extend([sub.subagent, sub.control])
-    tools.extend(build_swarm_tools(None, caller="coordinator"))  # type: ignore[arg-type]
     tools.append(build_skill_tool([]))
-    tools.extend(build_session_tools(Path("/repo")))
-    tools.append(build_desktop_tool(lambda: None, version=COMPUTE_USE_VERSION))
     return tools
 
 
 def test_harness_prompt_tokens_stay_within_budget() -> None:
     """The prompt the harness owns — text and tool schemas — only ratchets down.
 
-    Measured 2026-12-25 after the lean default: text 830, schemas 2,868. Before
-    it: text ~4,700, schemas ~3,000, plus 25k of MCP prose.
+    Measured 2026-12-25 for the real 25-tool default roster: text 886,
+    schemas 2,695. Before the lean default: text ~4,700, schemas ~3,000,
+    plus 25k of MCP prose.
     """
     import json
 

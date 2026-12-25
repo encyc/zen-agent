@@ -295,10 +295,8 @@ async def run_headless(
     except (RuntimeError, LookupError, ValueError) as exc:
         return _emit_headless_error(str(exc), json_output=json_output)
     runtime = prepared.runtime
-    # A one-shot run has no later chance to compose tools, so it waits for the
-    # MCP boot — but only briefly: a wedged server used to hold the whole run
-    # for its own 30s timeout. The connection keeps going in the background and
-    # lands on the next prompt; this cap costs at most one turn without tools.
+    # Wait briefly for MCP boot: servers connected within BOOT_MCP_WAIT_S mount
+    # now; any server still wedged is skipped for this run and closed on exit.
     await runtime.wait_mcp(timeout=BOOT_MCP_WAIT_S)
     for warning in runtime.warnings:
         print(f"zenagent: {warning}", file=sys.stderr)

@@ -26,10 +26,10 @@
 
 - **一句话描述丢掉操作性契约的工具** → `read_file`/`write_file`/`edit_file`（先读后写闸门）、`bash`（不要 `cd` 前缀）、`subagent`（`tier` 三档、省略 `model` 继承）、`ask`（只在真分叉时问）、`todo`（记录选择与否决）。每条 snippet 必须留下"何时用/最关键约束"那一句，测试逐条断言关键词。
 - **MCP schema 截断后参数写错** → 保留 `required` / 属性名 / `type` / `enum` / `default` / `additionalProperties`；只截 `description`、删 `examples`。对含 `$defs`/`$ref` 的嵌套 schema 递归处理且不成环死循环。
-- **`input_schema` 原件被就地改坏** → 校验与缓存读的是原件，`slim_schema` 必须返回新对象（测试断言原 dict 深比较未变）。
+- **`input_schema` 原件被就地改坏** → 校验读取的是瘦身后的 `AgentTool.parameters`，所以结构契约与属性名（含名为 `example` 的属性及 `default`/`const` 字面值）必须完整保留；同时不就地改写 `input_schema` 原件以便 `ZENAGENT_TOOL_DOCS=full` 还原（测试断言原 dict 深比较未变）。
 - **`ZENAGENT_TOOL_DOCS=full` 下有 3 个以上工具仍被截** → 环境变量在 `recompose` 调用点读取，测试用 monkeypatch 验证 full 模式完全等长还原。
 - **恢复旧会话 / `/model` 切换 / MCP 后到工具** 时工具列表被重算成"非 slim" → 这三条都走 `recompose`，测试至少覆盖一条（`refresh_mcp`）。
-- **`wait_mcp` 加超时后 MCP 工具在首轮缺失** → 首轮缺失可接受（连接在后台，下一轮 `apply_mcp_tools` 会接上），但**不得**打印 30 秒等待、也不得 `is_error`。
+- **`wait_mcp` 加超时后 MCP 工具在首轮缺失** → 已连上的健康 server 必须在 `apply_mcp_tools` 中按 `connected_names` 增量挂载；卡住的 server 在本次 headless 一次性运行中跳过并在退出时关闭，**不得**打印 30 秒等待、也不得 `is_error`。
 
 ---
 
@@ -419,7 +419,7 @@ def test_harness_prompt_tokens_stay_within_budget() -> None:
 
 - [ ] **Step 2: 跑测试确认失败** — `ImportError: cannot import name 'HARNESS_PROMPT_TOKEN_BUDGET'`。
 
-- [ ] **Step 3: 实现** — 在 `spec.py` 加常量（`HARNESS_PROMPT_TOKEN_BUDGET = 1500`、`TOOL_SCHEMA_TOKEN_BUDGET = 1500`，注释写实测值与"只许降"）；若实测超预算，先降 snippet 长度到 ≤100 字符或把 `ssh_*`/session 工具移出默认 roster，**不许把常量调高**。`eval.py` 加 `max_output_chars` 分支。
+- [ ] **Step 3: 实现** — 在 `spec.py` 加常量（`HARNESS_PROMPT_TOKEN_BUDGET = 900`、`TOOL_SCHEMA_TOKEN_BUDGET = 2850`，真实默认 25 工具 roster 实测 886 / 2,695，注释写实测值与"只许降"）；若实测超预算，先降 snippet 长度到 ≤100 字符或把 opt-in 工具移出默认 roster，**不许把常量调高**。`eval.py` 加 `max_output_chars` 分支。
 
 ```json
 {

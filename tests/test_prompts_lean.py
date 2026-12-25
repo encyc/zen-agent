@@ -133,6 +133,20 @@ async def test_refresh_mcp_keeps_the_roster_lean(runtime_factory) -> None:
     assert len(arrived.description) <= 140
 
 
+async def test_recompose_preserves_custom_tools_verbatim(runtime_factory) -> None:
+    """Caller-provided _custom_tools keep their exact description."""
+    from zenagent.agent.protocol import AgentTool
+
+    custom_desc = "Custom contract. " + ("detail " * 40)
+    custom = AgentTool(name="custom_echo", description=custom_desc, parameters={})
+    runtime = await runtime_factory()
+    runtime._custom_tools = [custom]
+    runtime._recompose()
+
+    mounted = next(t for t in runtime.agent.tools if t.name == "custom_echo")
+    assert mounted.description == custom_desc
+
+
 #: One operative phrase per builtin tool: the clause that makes the model use
 #: it correctly must survive any future tightening of SNIPPETS.
 OPERATIVE_PHRASES: dict[str, str] = {
@@ -165,6 +179,12 @@ OPERATIVE_PHRASES: dict[str, str] = {
     "automations": "scheduled tasks",
     "automation_edit": "prompt and schedule",
     "desktop": "action=help",
+    "checkpoint": "rewind(report)",
+    "rewind": "last checkpoint",
+    "github": "op=pr_view",
+    "lsp": "action=diagnostics",
+    "memory": "action=read",
+    "memory_write": "search before adding",
 }
 
 

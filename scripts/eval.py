@@ -62,6 +62,7 @@ from zenagent.extensions import load_extensions
 from zenagent.mcp.config import load_mcp_config
 from zenagent.mcp.manager import McpManager
 from zenagent.prompts import PromptContext, compose_system
+from zenagent.prompts.lean import lean_tools
 from zenagent.providers.catalog import load_catalog
 from zenagent.skills import (
     build_skill_tool,
@@ -209,10 +210,7 @@ async def run_case(
                 },
             )
 
-            system_override = (
-                options.get("system_prompt_override")
-                or "You are zenagent, a coding agent. Be concise."
-            )
+            system_override = options.get("system_prompt_override")
 
             tool_list = list(ALL_TOOLS)
             skill_entries = ""
@@ -264,6 +262,7 @@ async def run_case(
                 )
             ).text
 
+            tool_list = lean_tools(tool_list)
             gate = PermissionGate(
                 assume_yes=options.get("assume_yes", True),
                 interactive=False,
@@ -283,6 +282,8 @@ async def run_case(
                 transform_context=guard.transform,
             )
 
+            max_turns_opt = options.get("max_turns")
+            max_cost_opt = options.get("max_cost")
             collected = {
                 "text": [],
                 "tools": [],
@@ -290,11 +291,33 @@ async def run_case(
                 "results": [],
                 "errors": [],
                 "turns": 0,
+                "limit_termination": None,
             }
 
-            def on_event(event: AgentEvent, _collected=collected) -> None:
+            def on_event(
+                event: AgentEvent,
+                _collected=collected,
+                _agent=agent,
+                _max_turns=max_turns_opt,
+                _max_cost=max_cost_opt,
+            ) -> None:
                 if event.type == "turn_start":
                     _collected["turns"] += 1
+                    if (
+                        _max_turns is not None
+                        and _collected["turns"] > int(_max_turns)
+                        and _collected["limit_termination"] is None
+                    ):
+                        _collected["limit_termination"] = "max_turns"
+                        _agent.abort()
+                elif event.type == "turn_end":
+                    if (
+                        _max_cost is not None
+                        and _collected["limit_termination"] is None
+                        and _total_usage(_agent.messages)[2] > float(_max_cost)
+                    ):
+                        _collected["limit_termination"] = "max_cost"
+                        _agent.abort()
                 elif event.type == "message_update" and event.assistant_event:
                     assistant_event = event.assistant_event
                     if assistant_event.type == "text_delta" and assistant_event.delta:
@@ -345,7 +368,7 @@ async def run_case(
                 calls=collected["calls"],
                 tool_results=collected["results"],
                 tool_errors=collected["errors"],
-                termination=agent.termination,
+                termination=collected["limit_termination"] or agent.termination,
                 error_message=agent.error_message,
                 cost=usage[2],
                 tokens_in=usage[0],

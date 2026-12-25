@@ -81,3 +81,71 @@ def test_slim_schema_survives_examples_and_lists() -> None:
     assert len(slim["properties"]["a"]["description"]) <= 160
     assert len(slim["properties"]["anyOf"][0]["description"]) <= 160
     assert len(slim["items"]["description"]) <= 160
+
+
+def test_slim_schema_preserves_property_and_def_names_matching_drop_keys() -> None:
+    schema = {
+        "type": "object",
+        "required": ["example", "examples"],
+        "properties": {
+            "example": {
+                "type": "string",
+                "description": "第一句。" + "长" * 300,
+                "examples": ["should-drop"],
+            },
+            "examples": {
+                "type": "array",
+                "example": "should-drop-too",
+                "items": {"type": "string"},
+            },
+            "description": {"type": "string", "description": "字段本身叫 description。"},
+            "title": {"type": "string"},
+        },
+        "$defs": {
+            "example": {
+                "type": "object",
+                "properties": {"v": {"type": "string"}},
+            }
+        },
+    }
+    slim = slim_schema(schema)
+    assert set(slim["properties"]) == {"example", "examples", "description", "title"}
+    assert "examples" not in slim["properties"]["example"]
+    assert "example" not in slim["properties"]["examples"]
+    assert len(slim["properties"]["example"]["description"]) <= 160
+    assert slim["properties"]["description"]["type"] == "string"
+    assert slim["properties"]["title"]["type"] == "string"
+    assert "example" in slim["$defs"]
+
+
+def test_slim_schema_preserves_literal_defaults_and_const_verbatim() -> None:
+    long_text = "第一句。第二句。" + "长" * 300
+    default_obj = {
+        "description": long_text,
+        "title": long_text,
+        "example": "keep-me",
+        "examples": ["keep-me-too"],
+    }
+    const_obj = {"description": long_text, "example": 123}
+    schema = {
+        "type": "object",
+        "properties": {
+            "cfg": {
+                "type": "object",
+                "default": default_obj,
+                "const": const_obj,
+                "description": long_text,
+            }
+        },
+    }
+    slim = slim_schema(schema)
+    assert slim["properties"]["cfg"]["default"] == default_obj
+    assert slim["properties"]["cfg"]["const"] == const_obj
+    assert len(slim["properties"]["cfg"]["description"]) <= 160
+
+
+def test_slim_schema_handles_circular_references() -> None:
+    schema: dict = {"type": "object", "properties": {}}
+    schema["properties"]["self"] = schema
+    slim = slim_schema(schema)
+    assert slim["properties"]["self"] == {}

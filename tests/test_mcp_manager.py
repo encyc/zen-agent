@@ -286,7 +286,7 @@ async def test_cancelling_start_closes_the_half_built_transport(monkeypatch):
 
 
 def test_mcp_tool_enters_the_prompt_slimmed_but_the_schema_stays_intact():
-    """The model gets one sentence; validation keeps the whole original schema."""
+    """Descriptions fit the lean cap; the original input_schema stays unmutated."""
     import json
 
     from zenagent.mcp.client import McpTool
@@ -308,7 +308,7 @@ def test_mcp_tool_enters_the_prompt_slimmed_but_the_schema_stays_intact():
             input_schema=schema,
         ),
     )
-    assert len(tool.description) <= 160, len(tool.description)
+    assert len(tool.description) <= 140, len(tool.description)
     assert tool.description.startswith("[dingtalk] 获取钉钉文档内容。")
     assert len(tool.parameters["properties"]["nodeId"]["description"]) <= 160
     assert tool.parameters["required"] == ["nodeId"]

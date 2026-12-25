@@ -139,3 +139,48 @@ async def test_closing_a_runtime_abandons_the_connection(runtime_factory):
 
     assert runtime._mcp_task is None
     assert manager.closed is True
+
+
+async def test_wait_mcp_mounts_fast_server_even_when_another_server_hangs(
+    runtime_factory,
+):
+    """A slow sibling still inside start() must not hide an already-connected server."""
+    from zenagent.agent.protocol import AgentTool
+
+    class MixedManager:
+        def __init__(self) -> None:
+            self.gate = asyncio.Event()
+            self.closed = False
+
+        @property
+        def connected_names(self) -> list[str]:
+            return ["fast"]
+
+        def tool_defs(self) -> list[AgentTool]:
+            return [
+                AgentTool(
+                    name="mcp__fast__ping",
+                    description="Ping the fast server.",
+                    parameters={"type": "object", "properties": {}},
+                )
+            ]
+
+        async def start(self) -> list[str]:
+            await self.gate.wait()
+            return ["slow: timed out"]
+
+        async def close(self) -> None:
+            self.closed = True
+
+    runtime = await runtime_factory()
+    manager = MixedManager()
+    runtime.mcp = manager
+    runtime.begin_mcp_start(manager)
+
+    assert await runtime.wait_mcp(0.05) is True
+    assert any(t.name == "mcp__fast__ping" for t in runtime.agent.tools)
+    # No new servers connected since the last compose: no redundant rebuild.
+    assert runtime.apply_mcp_tools() is False
+
+    manager.gate.set()
+    await runtime.close()

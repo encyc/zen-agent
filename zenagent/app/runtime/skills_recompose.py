@@ -217,7 +217,7 @@ def recompose(runtime: Runtime) -> None:
     prompt's skill index and ``agent.tools`` from drifting apart.
     """
     if runtime._custom_tools is not None:
-        tools = lean_tools([*runtime._custom_tools, *runtime._extension_tools])
+        tools = [*runtime._custom_tools, *lean_tools(runtime._extension_tools)]
         runtime._skill_entries = ""
         runtime._base_tools = tools
         runtime._base_prompt = runtime._build_prompt(tools)

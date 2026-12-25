@@ -136,12 +136,11 @@ def _check_skills() -> Check | None:
     details = duplicate_skill_details()
     if not details:
         return None
-    shown = "; ".join(details[:5])
-    more = f"; +{len(details) - 5} more" if len(details) > 5 else ""
+    shown = "; ".join(details)
     return Check(
         "skills",
         True,
-        f"{len(details)} duplicate skills differ (earlier root wins): {shown}{more}",
+        f"{len(details)} duplicate skills differ (earlier root wins): {shown}",
         advisory=True,
     )
 
