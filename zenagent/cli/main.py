@@ -414,7 +414,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "mcp_server",
         nargs="?",
-        help="server name for: mcp trust <name> | mcp enable|disable <builtin>",
+        help="server name for: mcp trust|enable|disable|scope <name>",
+    )
+    parser.add_argument(
+        "mcp_extra",
+        nargs="?",
+        help="target layer (global|project) for: mcp scope <name> <layer>",
     )
     parser.add_argument(
         "--format", choices=("md", "html"), default="md", help="export format (default md)"
@@ -732,7 +737,7 @@ def main(argv: list[str] | None = None, *, app=None) -> int:
     if args.command == "export":
         return run_export(args.session, args.format, args.output)
     if args.command == "mcp":
-        return run_mcp_command(args.session, args.mcp_server)
+        return run_mcp_command(args.session, args.mcp_server, args.mcp_extra)
     if args.command == "doctor":
         if args.report:
             from zenagent.cli.doctor import collect_report

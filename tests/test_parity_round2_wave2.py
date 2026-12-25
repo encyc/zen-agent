@@ -98,3 +98,54 @@ async def test_slash_mcp_lists_layers_and_toggles_project_enabled(
     res_retry = await run_mcp_command(services, "retry")
     runtime.refresh_mcp.assert_awaited_once()
     assert res_retry.message
+
+
+def test_cli_zen_mcp_project_enable_disable_and_scope(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    from zenagent.cli.main import main as cli_main
+    from zenagent.mcp.config import (
+        layer_path,
+        load_project_disabled,
+        untrusted_project_servers,
+    )
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.chdir(proj)
+
+    global_cfg = layer_path("global")
+    global_cfg.parent.mkdir(parents=True, exist_ok=True)
+    global_cfg.write_text(
+        json.dumps({"servers": {"g_cli": {"command": ["echo", "g"]}}}),
+        encoding="utf-8",
+    )
+    proj_cfg = layer_path("project", cwd=proj)
+    proj_cfg.parent.mkdir(parents=True, exist_ok=True)
+    proj_cfg.write_text(
+        json.dumps({"servers": {"p_cli": {"command": ["echo", "p"]}}}),
+        encoding="utf-8",
+    )
+
+    # 1. zen mcp list
+    assert cli_main(["mcp", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "g_cli" in out
+    assert "p_cli" in out
+
+    # 2. zen mcp disable g_cli / enable g_cli
+    assert cli_main(["mcp", "disable", "g_cli"]) == 0
+    assert "g_cli" in load_project_disabled(cwd=proj)
+    assert cli_main(["mcp", "enable", "g_cli"]) == 0
+    assert "g_cli" not in load_project_disabled(cwd=proj)
+
+    # 3. unknown server exits 2
+    assert cli_main(["mcp", "enable", "nonexistent_srv"]) == 2
+
+    # 4. zen mcp scope g_cli project / invalid layer exits 2
+    assert cli_main(["mcp", "scope", "g_cli", "project"]) == 0
+    assert cli_main(["mcp", "scope", "g_cli", "bogus"]) == 2
+
+    # 5. enable untrusted p_cli does not auto-trust
+    assert cli_main(["mcp", "enable", "p_cli"]) == 0
+    assert "p_cli" in untrusted_project_servers(cwd=proj)
