@@ -304,6 +304,10 @@ async def _resolve_repl_turn(
     if command:
         if chat.busy and command in DEFERRED_COMMANDS:
             await chat.wait_for_idle()
+        if await handle_repl_local_slash(
+            command, argument, chat=chat, runtime=runtime, print_fn=print_fn
+        ):
+            return "continue", None
         if (
             command == "theme"
             or (command == "mcp" and argument.strip().lower().startswith("retry"))

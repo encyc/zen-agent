@@ -10,11 +10,12 @@ __all__ = ["run_ssh_command"]
 
 
 def _format_target(host: SshHost) -> str:
-    if host.kind == "alias":
-        return host.ssh_alias or host.id
+    if host.source == "ssh_config" and host.ssh_alias:
+        return host.ssh_alias
     user_prefix = f"{host.user}@" if host.user else ""
     target = host.hostname or host.id
-    return f"{user_prefix}{target}:{host.port}"
+    port_suffix = f":{host.port}" if host.port is not None else ""
+    return f"{user_prefix}{target}{port_suffix}"
 
 
 def _list_hosts() -> CommandResult:

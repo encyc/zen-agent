@@ -96,17 +96,15 @@ async def test_headless_views_false_never_wakes_on_background_job(
 async def test_acp_background_wakeup_false_skips_idle_wakeup_but_keeps_active_turn_drain(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from zenagent.app import chat as chat_mod
+    from zenagent.tools.jobs import get_job_manager
 
-    subscribed: list[object] = []
-    orig_subscribe = chat_mod._subscribe_wake_hooks
+    calls = 0
 
-    def spy_subscribe(controller, *, enabled=True):
-        if enabled:
-            subscribed.append(controller)
-        return orig_subscribe(controller, enabled=enabled)
-
-    monkeypatch.setattr(chat_mod, "_subscribe_wake_hooks", spy_subscribe)
+    async def counting_stream(model, messages, tools, options):
+        nonlocal calls
+        calls += 1
+        async for ev in text_stream("ok")(model, messages, tools, options):
+            yield ev
 
     prepared = await prepare(
         RuntimeOptions(
@@ -114,12 +112,21 @@ async def test_acp_background_wakeup_false_skips_idle_wakeup_but_keeps_active_tu
             mcp_servers=False,
             api_key="test-key",
         ),
-        stream_fn=text_stream("ok"),
+        stream_fn=counting_stream,
         assume_yes=True,
         background_wakeup=False,
     )
     try:
         assert prepared.chat is not None
-        assert subscribed == []
+        # Firing job finish hook while idle must NOT start an unsolicited LLM turn
+        jm = get_job_manager()
+        job = await jm.start("echo done", cwd=str(tmp_path))
+        await jm.wait(job.id, timeout_s=5.0)
+        assert calls == 0
+
+        # Active turn still works and drains normally
+        await prepared.chat.submit("hello")
+        await prepared.chat.wait_for_idle()
+        assert calls == 1
     finally:
         await prepared.runtime.close()

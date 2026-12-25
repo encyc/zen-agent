@@ -28,11 +28,33 @@ def _project_root(services: Any) -> Path:
     return Path(root) if root is not None else Path.cwd()
 
 
-async def _maybe_refresh(services: Any) -> tuple[bool, str | None]:
+async def _maybe_refresh(
+    services: Any, *, force: bool = False
+) -> tuple[bool, str | None]:
     if services.runtime.agent.is_streaming:
         return False, None
     try:
-        await services.runtime.refresh_mcp()
+        if force:
+            try:
+                await services.runtime.refresh_mcp(force=True)
+            except TypeError:
+                await services.runtime.refresh_mcp()
+        else:
+            await services.runtime.refresh_mcp()
+    except RuntimeError as exc:
+        return False, str(exc)
+    return True, None
+
+
+async def _maybe_reconfigure(services: Any) -> tuple[bool, str | None]:
+    if services.runtime.agent.is_streaming:
+        return False, None
+    try:
+        reconfigure = getattr(services.runtime, "reconfigure_plugins", None)
+        if callable(reconfigure):
+            await reconfigure()
+        else:
+            await services.runtime.refresh_mcp()
     except RuntimeError as exc:
         return False, str(exc)
     return True, None
@@ -112,16 +134,21 @@ async def _handle_toggle(
             message=f"Unknown MCP server: {name} (known: {known_text})"
         )
 
-    refreshed, err = await _maybe_refresh(services)
+    refreshed, err = await _maybe_reconfigure(services)
+    untrusted_note = (
+        f" (still untrusted; run `/mcp trust {name}` to connect)"
+        if enabled and name in set(untrusted_project_servers(cwd=cwd))
+        else ""
+    )
     if err is not None:
         return CommandResult(
-            message=f"MCP server '{name}' {verb} in config, refresh deferred: {err}"
+            message=f"MCP server '{name}' {verb} in config, reload deferred: {err}{untrusted_note}"
         )
     if not refreshed:
         return CommandResult(
-            message=f"MCP server '{name}' {verb}; takes effect after the current turn."
+            message=f"MCP server '{name}' {verb}; takes effect after the current turn.{untrusted_note}"
         )
-    return CommandResult(message=f"MCP server '{name}' {verb}.")
+    return CommandResult(message=f"MCP server '{name}' {verb}.{untrusted_note}")
 
 
 async def _handle_scope(
@@ -137,10 +164,10 @@ async def _handle_scope(
         dest = move_mcp_server(name, target_layer, cwd=cwd)
     except (KeyError, ValueError) as exc:
         return CommandResult(message=str(exc))
-    refreshed, err = await _maybe_refresh(services)
+    refreshed, err = await _maybe_reconfigure(services)
     if err is not None:
         return CommandResult(
-            message=f"Moved '{name}' to {target_layer} ({dest}); refresh deferred: {err}"
+            message=f"Moved '{name}' to {target_layer} ({dest}); reload deferred: {err}"
         )
     if not refreshed:
         return CommandResult(
@@ -156,10 +183,10 @@ async def _handle_trust(
     if name not in project_map:
         return CommandResult(message=f"Unknown project MCP server: {name}")
     trust_project_server(name, cwd=cwd)
-    refreshed, err = await _maybe_refresh(services)
+    refreshed, err = await _maybe_reconfigure(services)
     if err is not None:
         return CommandResult(
-            message=f"Trusted project MCP server '{name}'; refresh deferred: {err}"
+            message=f"Trusted project MCP server '{name}'; reload deferred: {err}"
         )
     if not refreshed:
         return CommandResult(
@@ -198,7 +225,7 @@ async def run_mcp_command(services: Any, argument: str) -> CommandResult:
     if action == "retry" or not raw:
         if services.runtime.mcp is None and not _known_configured_names(cwd):
             return CommandResult(message=t("cmdmsg.no_mcp"))
-        refreshed, err = await _maybe_refresh(services)
+        refreshed, err = await _maybe_refresh(services, force=(action == "retry"))
         if err is not None:
             return CommandResult(message=err)
         return CommandResult(

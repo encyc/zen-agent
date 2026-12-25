@@ -18,6 +18,7 @@ def _make_services(root: Path, *, streaming: bool = False):
     runtime.mcp.connected_names = ["g_srv"]
     runtime.mcp.status.return_value = ()
     runtime.refresh_mcp = AsyncMock(return_value=None)
+    runtime.reconfigure_plugins = AsyncMock(return_value=None)
     services = MagicMock()
     services.runtime = runtime
     return services, runtime
@@ -59,44 +60,46 @@ async def test_slash_mcp_lists_layers_and_toggles_project_enabled(
     assert "p_srv" in res.message
     assert "untrusted" in res.message.lower()
 
-    # 2. /mcp disable g_srv writes project disabled set and refreshes MCP
+    # 2. /mcp disable g_srv writes project disabled set and reconfigures plugins
     runtime.refresh_mcp.reset_mock()
+    runtime.reconfigure_plugins.reset_mock()
     res = await run_mcp_command(services, "disable g_srv")
     assert "disabled" in res.message.lower()
-    runtime.refresh_mcp.assert_awaited_once()
+    runtime.reconfigure_plugins.assert_awaited_once()
     assert "g_srv" in load_project_disabled(cwd=proj)
 
     # 3. /mcp enable g_srv re-enables it; unknown name returns error without mutating
-    runtime.refresh_mcp.reset_mock()
+    runtime.reconfigure_plugins.reset_mock()
     res = await run_mcp_command(services, "enable g_srv")
     assert "enabled" in res.message.lower()
     assert "g_srv" not in load_project_disabled(cwd=proj)
-    runtime.refresh_mcp.assert_awaited_once()
+    runtime.reconfigure_plugins.assert_awaited_once()
 
     res_unknown = await run_mcp_command(services, "enable nonexistent")
     assert "unknown" in res_unknown.message.lower()
 
-    # 4. /mcp enable p_srv (untrusted) does NOT add it to trust list
-    await run_mcp_command(services, "enable p_srv")
+    # 4. /mcp enable p_srv (untrusted) does NOT add it to trust list and warns user
+    res_untrusted = await run_mcp_command(services, "enable p_srv")
     assert "p_srv" in untrusted_project_servers(cwd=proj)
+    assert "untrusted" in res_untrusted.message.lower()
 
     # 5. /mcp scope g_srv project moves layer
-    runtime.refresh_mcp.reset_mock()
+    runtime.reconfigure_plugins.reset_mock()
     res_scope = await run_mcp_command(services, "scope g_srv project")
     assert "project" in res_scope.message.lower()
-    runtime.refresh_mcp.assert_awaited_once()
+    runtime.reconfigure_plugins.assert_awaited_once()
 
-    # 6. /mcp trust p_srv trusts it and refreshes MCP
-    runtime.refresh_mcp.reset_mock()
+    # 6. /mcp trust p_srv trusts it and reconfigures plugins
+    runtime.reconfigure_plugins.reset_mock()
     res_trust = await run_mcp_command(services, "trust p_srv")
     assert "trusted" in res_trust.message.lower()
     assert "p_srv" not in untrusted_project_servers(cwd=proj)
-    runtime.refresh_mcp.assert_awaited_once()
+    runtime.reconfigure_plugins.assert_awaited_once()
 
-    # 7. /mcp retry refreshes MCP
+    # 7. /mcp retry refreshes MCP with force=True
     runtime.refresh_mcp.reset_mock()
     res_retry = await run_mcp_command(services, "retry")
-    runtime.refresh_mcp.assert_awaited_once()
+    runtime.refresh_mcp.assert_awaited_once_with(force=True)
     assert res_retry.message
 
 
@@ -146,9 +149,12 @@ def test_cli_zen_mcp_project_enable_disable_and_scope(
     assert cli_main(["mcp", "scope", "g_cli", "project"]) == 0
     assert cli_main(["mcp", "scope", "g_cli", "bogus"]) == 2
 
-    # 5. enable untrusted p_cli does not auto-trust
+    # 5. enable untrusted p_cli does not auto-trust and warns; trust nonexistent exits 2
     assert cli_main(["mcp", "enable", "p_cli"]) == 0
+    enable_out = capsys.readouterr().out
+    assert "untrusted" in enable_out.lower()
     assert "p_cli" in untrusted_project_servers(cwd=proj)
+    assert cli_main(["mcp", "trust", "nonexistent_proj_srv"]) == 2
 
 
 def _rec(
@@ -356,3 +362,70 @@ async def test_slash_ssh_list_show_test_and_write_guidance(
     services, _ = _make_services(tmp_path)
     reg = build_default_commands(services)
     assert reg.get("ssh") is not None
+
+    # 7. ssh_config alias host & port=None never print ':None'
+    upsert_ssh_host(
+        SshHost(
+            id="cfg-alias",
+            label="cfg-alias",
+            source="ssh_config",
+            ssh_alias="bastion",
+            hostname="bastion.internal",
+            port=None,
+            enabled=True,
+        )
+    )
+    upsert_ssh_host(
+        SshHost(
+            id="no-port",
+            label="no-port",
+            hostname="10.0.0.20",
+            user="ubuntu",
+            port=None,
+            enabled=True,
+        )
+    )
+    res_alias = await run_ssh_command("show cfg-alias")
+    assert "bastion" in res_alias.message
+    assert ":None" not in res_alias.message
+    res_noport = await run_ssh_command("show no-port")
+    assert "ubuntu@10.0.0.20" in res_noport.message
+    assert ":None" not in res_noport.message
+
+
+def test_tui_open_usage_dashboard_uses_ledger(tmp_path: Path, monkeypatch) -> None:
+    import time
+
+    from zenagent.cli.tui.screens.pickers import open_usage_dashboard
+    from zenagent.usage_ledger import JsonlUsageLedger
+
+    usage_dir = tmp_path / "tui_usage"
+    monkeypatch.setenv("ZENAGENT_USAGE_DIR", str(usage_dir))
+    ledger = JsonlUsageLedger(usage_dir)
+    ledger.record(
+        _rec(
+            timestamp_ms=int(time.time() * 1000) - 3600 * 1000,
+            provider="p",
+            model="m_tui_ledger",
+            input=80,
+            output=20,
+            cost_total=0.04,
+        )
+    )
+
+    app = MagicMock()
+    app.chat.status.input_tokens = 1
+    app.chat.status.output_tokens = 1
+    app.chat.status.cache_read = 0
+    app.chat.status.cost = 0.0
+    app.chat.status.context_used = 10
+    app.chat.status.context_window = 100
+    app.chat.status.subagent_cost = 0.0
+    app.chat.status.subagent_tokens = 0
+    opened = []
+    app.open_menu.side_effect = lambda kind, factory, cb: opened.append(factory())
+
+    open_usage_dashboard(app)
+    assert len(opened) == 1
+    text = "\n".join(opened[0].lines)
+    assert "m_tui_ledger" in text

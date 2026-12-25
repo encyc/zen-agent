@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 
-from zenagent.app.commands.skill import SKILL_COMMAND_PREFIX, build_skill_submission
+from zenagent.app.commands.skill import SKILL_COMMAND_PREFIX
 from zenagent.app.support import model_id_of, model_ref_of
 from zenagent.cli.rpc import protocol
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
@@ -164,14 +164,7 @@ async def _dispatch_rpc_command(server, request: dict, request_id) -> bool:
 
     name = request.get("name")
     if not isinstance(name, str) or not name.strip():
-        server._send(
-            {
-                "type": "error",
-                "id": request_id,
-                "code": "command_failed",
-                "message": "command needs name",
-            }
-        )
+        server._send(error_frame(request_id, "command needs name", "command_failed"))
         return True
     name = name.strip()
     argument = str(request.get("argument") or "")
@@ -179,14 +172,7 @@ async def _dispatch_rpc_command(server, request: dict, request_id) -> bool:
         await server._skill_command(name, argument, request_id)
         return True
     if server.commands is None or server.runtime is None:
-        server._send(
-            {
-                "type": "error",
-                "id": request_id,
-                "code": "command_failed",
-                "message": "commands need a runtime",
-            }
-        )
+        server._send(error_frame(request_id, "commands need a runtime", "command_failed"))
         return True
 
     res = await resolve_slash_input(
@@ -196,24 +182,17 @@ async def _dispatch_rpc_command(server, request: dict, request_id) -> bool:
     )
     resolution_type = res.kind
     if resolution_type == "none":
-        server._send(
-            {
-                "type": "error",
-                "id": request_id,
-                "code": "command_failed",
-                "message": f"unknown command: {name}",
-            }
-        )
+        server._send(error_frame(request_id, f"unknown command: {name}", "command_failed"))
         return True
     if resolution_type == "prompt":
         if server.chat is None:
+            server._send(error_frame(request_id, "templates need a runtime", "command_failed"))
+            return True
+        if not res.prompt_text.strip():
             server._send(
-                {
-                    "type": "error",
-                    "id": request_id,
-                    "code": "command_failed",
-                    "message": "templates need a runtime",
-                }
+                error_frame(
+                    request_id, "template expanded to empty prompt", "command_failed"
+                )
             )
             return True
         await server.chat.submit(res.prompt_text)
@@ -230,12 +209,9 @@ async def _dispatch_rpc_command(server, request: dict, request_id) -> bool:
     if resolution_type == "extension":
         if res.is_error:
             server._send(
-                {
-                    "type": "error",
-                    "id": request_id,
-                    "code": "command_failed",
-                    "message": res.message or "command failed",
-                }
+                error_frame(
+                    request_id, res.message or "command failed", "command_failed"
+                )
             )
             return True
         server._send(
@@ -459,49 +435,41 @@ class ConfigOps:
         return await _dispatch_rpc_command(self, request, request_id)
 
     async def _skill_command(self, name: str, argument: str, request_id) -> None:
-        """Inject ``/skill:<name>`` as the next user turn, like the TUI does."""
+        """Inject ``/skill:<name>`` as the next user turn, via unified dispatch."""
         if self.runtime is None or self.chat is None:
             self._send(
-                {"type": "error", "id": request_id, "message": "skills need a runtime"}
+                error_frame(request_id, "skills need a runtime", "command_failed")
             )
             return
-        templates = {template.name for template in (self.runtime.templates or [])}
-        extensions = set(self.runtime.extension_commands or {})
-        resolution = build_skill_submission(
+        from zenagent.app.commands.dispatch import resolve_slash_input
+
+        res = await resolve_slash_input(
             f"/{name} {argument}".strip(),
-            list(self.runtime.skills or []),
-            reserved_names={*templates, *extensions},
-            max_body_bytes=self.runtime.limits.max_body_bytes,
+            runtime=self.runtime,
+            commands=self.commands,
+            prompt_only=True,
         )
-        if resolution is None:
+        resolution_type = res.kind
+        if resolution_type == "blocked":
             self._send(
-                {
-                    "type": "error",
-                    "id": request_id,
-                    "message": f"unknown command: {name}",
-                }
+                error_frame(
+                    request_id, res.message or f"unknown command: {name}", "command_failed"
+                )
             )
             return
-        if resolution.error is not None:
-            self._send({"type": "error", "id": request_id, "message": resolution.error})
-            return
-        submission = resolution.submission
-        if submission is None:
+        if resolution_type != "prompt" or not res.prompt_text.strip():
             self._send(
-                {
-                    "type": "error",
-                    "id": request_id,
-                    "message": f"unknown command: {name}",
-                }
+                error_frame(request_id, f"unknown command: {name}", "command_failed")
             )
             return
-        await self.chat.submit(submission.prompt)
+        await self.chat.submit(res.prompt_text)
         self._send(
             {
                 "type": "result",
                 "id": request_id,
                 "ok": True,
                 "command": name,
+                "submitted": True,
                 "message": None,
             }
         )

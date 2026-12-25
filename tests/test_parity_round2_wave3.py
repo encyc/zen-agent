@@ -210,6 +210,71 @@ async def test_rpc_prompt_command_and_commands_unified_dispatch(tmp_path) -> Non
             if isinstance(m, UserMessage)
         ]
         assert "RPC SKILL BODY" in "\n".join(str(t) for t in user_texts)
+
+        # 6. command op empty template returns error instead of fake submitted=True
+        (tpl_dir / "empty-tpl.md").write_text("   \n", encoding="utf-8")
+        prepared.runtime.reload_templates() if hasattr(prepared.runtime, "reload_templates") else prepared.runtime.templates.append(
+            PromptTemplate(name="empty-tpl", description="empty", body="   ", path=tpl_dir / "empty-tpl.md")
+        )
+        await server._handle_line(
+            json.dumps({"type": "command", "id": "c5", "name": "empty-tpl"})
+        )
+        empty_frame = next(f for f in sent if f.get("id") == "c5")
+        assert empty_frame["type"] == "error"
+        assert empty_frame["code"] == "command_failed"
+
+        # 7. command op /skill:demo-rpc returns submitted=True via unified dispatch
+        await server._handle_line(
+            json.dumps({"type": "command", "id": "c6", "name": "skill:demo-rpc", "argument": "go"})
+        )
+        skill_frame = next(f for f in sent if f.get("id") == "c6")
+        assert skill_frame["ok"] is True
+        assert skill_frame["submitted"] is True
+        await prepared.chat.wait_for_idle()
+    finally:
+        await prepared.runtime.close()
+
+
+async def test_repl_local_slash_commands_not_bypassed(tmp_path) -> None:
+    from conftest import text_stream
+
+    from zenagent.app.runtime.bootstrap import prepare
+    from zenagent.app.runtime.core import RuntimeOptions
+    from zenagent.cli.interaction import split_input
+    from zenagent.cli.repl import _resolve_repl_turn
+
+    prepared = await prepare(
+        RuntimeOptions(root=str(tmp_path), mcp_servers=False, api_key="test-key"),
+        stream_fn=text_stream("ok"),
+        assume_yes=True,
+    )
+    try:
+        printed: list[str] = []
+
+        async def noop_dispatch(name: str, arg: str):
+            return None
+
+        for line in ("/followup next step", "/queue"):
+            cmd, arg = split_input(line)
+            action, _ = await _resolve_repl_turn(
+                line,
+                cmd,
+                arg,
+                runtime=prepared.runtime,
+                commands=prepared.commands,
+                services=prepared.services,
+                chat=prepared.chat,
+                dispatch_slash=noop_dispatch,
+                print_fn=printed.append,
+                print_help=lambda: None,
+                active_keybindings={},
+                set_theme=lambda _: None,
+                set_language=lambda _: None,
+                printer=MagicMock(),
+                refresh_lists=lambda: None,
+            )
+            assert action == "continue"
+        assert not any("unknown" in p.lower() for p in printed)
     finally:
         await prepared.runtime.close()
 
