@@ -21,8 +21,8 @@
  */
 
 import { mkdir } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -129,7 +129,7 @@ const row = (path, title, project, messages, ageMinutes, current = false) => ({
   derived_from: '',
 })
 
-const sessions = [
+export const sessions = [
   row('/sessions/reconnect.jsonl', 'Fix the reconnect listener', 'zen-agent', 12, 27, true),
   row('/sessions/budget.jsonl', 'Token budget panel', 'zen-agent', 8, 120),
   row('/sessions/search.jsonl', 'Session search tools', 'zen-agent', 9, 1500),
@@ -139,7 +139,7 @@ const sessions = [
 ]
 
 const todo = (content, status) => ({ content, status })
-const todos = [
+export const todos = [
   {
     name: 'Tasks',
     tasks: [
@@ -150,7 +150,7 @@ const todos = [
   },
 ]
 
-const readReconnectTranscript = [
+export const readReconnectTranscript = [
   {
     kind: 'user',
     id: 'u1',
@@ -255,7 +255,7 @@ const readReconnectTranscript = [
   },
 ]
 
-const gitChanges = {
+export const gitChanges = {
   is_repo: true,
   branch: 'main',
   files: [
@@ -269,7 +269,7 @@ const gitChanges = {
   untracked_more: 0,
 }
 
-const gitDiff = {
+export const gitDiff = {
   text: [
     '@@ -112,10 +112,13 @@ export async function connect(cwd: string) {',
     '   if (active !== null) {',
@@ -288,7 +288,7 @@ const gitDiff = {
   missing: false,
 }
 
-const worktrees = {
+export const worktrees = {
   root: '/work/zen-agent',
   is_repo: true,
   is_worktree: false,
@@ -317,7 +317,7 @@ const worktrees = {
   status: { branch: 'main', staged: 2, dirty: 3, untracked: 1, clean: false },
 }
 
-const gitLog = [
+export const gitLog = [
   {
     hash: 'a81b2c3d4e5f6071',
     short: 'a81b2c3',
@@ -374,7 +374,7 @@ const gitLog = [
   },
 ]
 
-const fsEntries = {
+export const fsEntries = {
   '': [
     { name: 'desktop', path: 'desktop', kind: 'dir', size: 0, hidden: false },
     { name: 'docs', path: 'docs', kind: 'dir', size: 0, hidden: false },
@@ -395,7 +395,7 @@ const fsEntries = {
   ],
 }
 
-const fsFiles = {
+export const fsFiles = {
   'desktop/src/rpc/client.ts': {
     path: 'desktop/src/rpc/client.ts',
     kind: 'text',
@@ -451,7 +451,7 @@ const liveTask = (over) => ({
   ...over,
 })
 
-const automations = {
+export const automations = {
   tasks: [
     liveTask({
       id: 'a_1',
@@ -509,7 +509,7 @@ const automations = {
   schedulerActive: true,
 }
 
-const baseState = {
+export const baseState = {
   running: false,
   pending: [],
   calls: [],
@@ -670,50 +670,60 @@ const reviewShots = ['dark', 'light'].flatMap((theme) => [
   },
 ])
 
-const browser = await chromium.launch()
-try {
-  await mkdir(OUT, { recursive: true })
-  for (const shot of review ? [...shots, ...reviewShots] : shots) {
-    if (!wanted(shot.name)) continue
-    const context = await browser.newContext({
-      viewport: shot.viewport,
-      deviceScaleFactor: 2,
-    })
-    const page = await context.newPage()
-    page.on('pageerror', (error) => {
-      console.error(`  page error in ${shot.name}: ${String((error && error.stack) || error).slice(0, 900)}`)
-    })
-    await page.addInitScript(
-      ({ state, theme, storage, locale }) => {
-        window.__ZEN_E2E__ = state
-        for (const [key, value] of Object.entries(storage)) {
-          localStorage.setItem(key, JSON.stringify(value))
-        }
-        localStorage.setItem('zen.locale', JSON.stringify(locale))
-        localStorage.setItem('zen.theme', JSON.stringify(theme))
-        localStorage.setItem('zen.themeId', JSON.stringify('zen'))
-        // The panel keeps its default width: a session row is one line, so
-        // there is no second line to keep from truncating.
-      },
-      { state: shot.state, theme: shot.theme, storage: shot.storage ?? {}, locale },
-    )
-    await page.goto(`${BASE}/`)
-    await page.waitForSelector('[data-topbar-title]')
-    // The scripted bridge reports its cwd as /Users/e2e, which the shell
-    // registers as a project on boot. No session lives there, so the rail would
-    // show an empty third group; drop it — the fixture's, not the app's.
-    await page.evaluate(() => {
-      document.querySelector('[data-sidebar-project-group="e2e"]')?.closest('[data-project-group]')?.remove()
-      document.querySelector('[data-project-group="e2e"]')?.remove()
-    })
-    if (overrideCss !== null) await page.addStyleTag({ path: overrideCss })
-    await shot.run(page)
-    const path = resolve(OUT, `${shot.name}.png`)
-    await page.screenshot({ path })
-    console.log(`shot  ${shot.name}  ${shot.viewport.width}×${shot.viewport.height} @2x`)
-    if (review) await shootDetails(page, shot.name)
-    await context.close()
+// Shooting is the script's own job; importing it for its fixtures must not
+// open a browser (a review probe imports it for the session state).
+const invokedDirectly =
+  process.argv[1] !== undefined &&
+  pathToFileURL(resolve(process.argv[1])).href === pathToFileURL(join(HERE, 'screenshots.mjs')).href
+
+async function shoot() {
+  const browser = await chromium.launch()
+  try {
+    await mkdir(OUT, { recursive: true })
+    for (const shot of review ? [...shots, ...reviewShots] : shots) {
+      if (!wanted(shot.name)) continue
+      const context = await browser.newContext({
+        viewport: shot.viewport,
+        deviceScaleFactor: 2,
+      })
+      const page = await context.newPage()
+      page.on('pageerror', (error) => {
+        console.error(`  page error in ${shot.name}: ${String((error && error.stack) || error).slice(0, 900)}`)
+      })
+      await page.addInitScript(
+        ({ state, theme, storage, locale }) => {
+          window.__ZEN_E2E__ = state
+          for (const [key, value] of Object.entries(storage)) {
+            localStorage.setItem(key, JSON.stringify(value))
+          }
+          localStorage.setItem('zen.locale', JSON.stringify(locale))
+          localStorage.setItem('zen.theme', JSON.stringify(theme))
+          localStorage.setItem('zen.themeId', JSON.stringify('zen'))
+          // The panel keeps its default width: a session row is one line, so
+          // there is no second line to keep from truncating.
+        },
+        { state: shot.state, theme: shot.theme, storage: shot.storage ?? {}, locale },
+      )
+      await page.goto(`${BASE}/`)
+      await page.waitForSelector('[data-topbar-title]')
+      // The scripted bridge reports its cwd as /Users/e2e, which the shell
+      // registers as a project on boot. No session lives there, so the rail would
+      // show an empty third group; drop it — the fixture's, not the app's.
+      await page.evaluate(() => {
+        document.querySelector('[data-sidebar-project-group="e2e"]')?.closest('[data-project-group]')?.remove()
+        document.querySelector('[data-project-group="e2e"]')?.remove()
+      })
+      if (overrideCss !== null) await page.addStyleTag({ path: overrideCss })
+      await shot.run(page)
+      const path = resolve(OUT, `${shot.name}.png`)
+      await page.screenshot({ path })
+      console.log(`shot  ${shot.name}  ${shot.viewport.width}×${shot.viewport.height} @2x`)
+      if (review) await shootDetails(page, shot.name)
+      await context.close()
+    }
+  } finally {
+    await browser.close()
   }
-} finally {
-  await browser.close()
 }
+
+if (invokedDirectly) void shoot()
