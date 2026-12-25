@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -461,17 +462,36 @@ async def _session(services: AppServices, argument: str) -> CommandResult:
 
 @_command("usage")
 async def _usage(services: AppServices, argument: str) -> CommandResult:
+    from zenagent.usage import render_ledger_summary
+    from zenagent.usage_ledger import JsonlUsageLedger
+
+    raw = argument.strip()
+    days = 30
+    if raw:
+        try:
+            parsed = int(raw)
+        except ValueError:
+            return CommandResult(message="Usage: /usage [days]", screen="usage-dashboard")
+        if parsed <= 0:
+            return CommandResult(message="Usage: /usage [days]", screen="usage-dashboard")
+        days = parsed
+
     status = services.chat.status
+    session_line = t(
+        "cmdmsg.usage_info",
+        input=status.input_tokens,
+        output=status.output_tokens,
+        cache=status.cache_read,
+        cost=f"{status.cost:.4f}",
+    )
+
+    def _query() -> dict:
+        return JsonlUsageLedger().summarize_window(days=days)
+
+    stats = await asyncio.to_thread(_query)
+    ledger_text = render_ledger_summary(stats, days=days)
     return CommandResult(
-        message=(
-            t(
-                "cmdmsg.usage_info",
-                input=status.input_tokens,
-                output=status.output_tokens,
-                cache=status.cache_read,
-                cost=f"{status.cost:.4f}",
-            )
-        ),
+        message=f"{session_line}\n\n{ledger_text}",
         screen="usage-dashboard",
     )
 

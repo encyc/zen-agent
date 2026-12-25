@@ -149,3 +149,149 @@ def test_cli_zen_mcp_project_enable_disable_and_scope(
     # 5. enable untrusted p_cli does not auto-trust
     assert cli_main(["mcp", "enable", "p_cli"]) == 0
     assert "p_cli" in untrusted_project_servers(cwd=proj)
+
+
+def _rec(
+    *,
+    timestamp_ms: int,
+    provider: str,
+    model: str,
+    input: int,
+    output: int,
+    cost_total: float,
+):
+    from zenagent.usage_hook import UsageRecord
+
+    return UsageRecord(
+        timestamp_ms=timestamp_ms,
+        provider=provider,
+        model=model,
+        input=input,
+        output=output,
+        cache_read=0,
+        cache_write=0,
+        reasoning=0,
+        cost_input=0.0,
+        cost_output=0.0,
+        cost_cache_read=0.0,
+        cost_cache_write=0.0,
+        cost_total=cost_total,
+        stop_reason="stop",
+        session_id=None,
+        source="live",
+    )
+
+
+def test_ledger_summarize_window_filters_by_days_and_keeps_cost(tmp_path: Path) -> None:
+    import time
+    from zenagent.usage_ledger import JsonlUsageLedger
+
+    ledger = JsonlUsageLedger(tmp_path / "usage")
+    now_ms = int(time.time() * 1000)
+    recent_ms = now_ms - 2 * 86400 * 1000
+    old_ms = now_ms - 45 * 86400 * 1000
+
+    ledger.record(
+        _rec(
+            timestamp_ms=recent_ms,
+            provider="p1",
+            model="m_recent",
+            input=100,
+            output=50,
+            cost_total=0.12,
+        )
+    )
+    ledger.record(
+        _rec(
+            timestamp_ms=old_ms,
+            provider="p2",
+            model="m_old",
+            input=900,
+            output=100,
+            cost_total=9.99,
+        )
+    )
+
+    win = ledger.summarize_window(days=7)
+    assert win["calls"] == 1
+    assert win["total_tokens"] == 150
+    assert win["total_cost"] == 0.12
+    assert "m_recent" in win["models"]
+    assert "m_old" not in win["models"]
+
+    # Desktop summarize() contract remains full-history
+    legacy = ledger.summarize(days=7)
+    assert legacy["overview"]["total_tokens"] == 1150
+
+
+def test_cli_usage_days_flag_and_backward_compat_json(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import time
+    from zenagent.cli.main import main as cli_main
+    from zenagent.usage_ledger import JsonlUsageLedger
+
+    usage_dir = tmp_path / "usage_cli"
+    monkeypatch.setenv("ZENAGENT_USAGE_DIR", str(usage_dir))
+    ledger = JsonlUsageLedger(usage_dir)
+    now_ms = int(time.time() * 1000)
+    ledger.record(
+        _rec(
+            timestamp_ms=now_ms - 86400 * 1000,
+            provider="p",
+            model="m_day",
+            input=20,
+            output=10,
+            cost_total=0.05,
+        )
+    )
+    ledger.record(
+        _rec(
+            timestamp_ms=now_ms - 40 * 86400 * 1000,
+            provider="p",
+            model="m_stale",
+            input=500,
+            output=500,
+            cost_total=5.0,
+        )
+    )
+
+    assert cli_main(["usage", "--days", "7", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert "sessions" in payload
+    assert payload["total_tokens"] == 30
+    assert "m_day" in payload["models"]
+    assert "m_stale" not in payload["models"]
+
+
+async def test_slash_usage_includes_ledger_summary(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import time
+    from zenagent.app.commands.registry import build_default_commands
+    from zenagent.usage_ledger import JsonlUsageLedger
+
+    usage_dir = tmp_path / "usage_slash"
+    monkeypatch.setenv("ZENAGENT_USAGE_DIR", str(usage_dir))
+    ledger = JsonlUsageLedger(usage_dir)
+    ledger.record(
+        _rec(
+            timestamp_ms=int(time.time() * 1000) - 3600 * 1000,
+            provider="p",
+            model="m_slash",
+            input=40,
+            output=10,
+            cost_total=0.02,
+        )
+    )
+
+    services, _ = _make_services(tmp_path)
+    services.chat.status.input_tokens = 10
+    services.chat.status.output_tokens = 5
+    services.chat.status.cache_read = 0
+    services.chat.status.cost = 0.001
+
+    reg = build_default_commands(services)
+    res = await reg.dispatch("usage", "7")
+    assert res.screen == "usage-dashboard"
+    assert "m_slash" in res.message or "50" in res.message

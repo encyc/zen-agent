@@ -13,7 +13,13 @@ from pathlib import Path
 
 from zenagent.types import AssistantMessage, message_from_json
 
-__all__ = ["ModelUsage", "UsageReport", "collect_usage", "render_report"]
+__all__ = [
+    "ModelUsage",
+    "UsageReport",
+    "collect_usage",
+    "render_ledger_summary",
+    "render_report",
+]
 
 
 @dataclass
@@ -119,6 +125,34 @@ def session_paths(since: str | None = None) -> list[Path]:
                 continue
             paths.append(path)
     return paths
+
+
+def render_ledger_summary(
+    stats: dict, *, days: int | None = None, sessions: int | None = None
+) -> str:
+    """Human-readable table from ``JsonlUsageLedger.summarize_window()``."""
+    models: dict[str, dict] = stats.get("models") or {}
+    if not models:
+        return "no usage recorded"
+    header = f"{'model':<24}{'calls':>7}{'input':>9}{'output':>9}{'cache_r':>9}{'cache_w':>9}{'cost':>10}"
+    rows = [header, "-" * len(header)]
+    for model, entry in sorted(
+        models.items(), key=lambda item: -float(item[1].get("cost", 0.0))
+    ):
+        rows.append(
+            f"{model[:23]:<24}{entry['calls']:>7}{entry['input']:>9}{entry['output']:>9}"
+            f"{entry['cache_read']:>9}{entry['cache_write']:>9}${entry['cost']:>9.4f}"
+        )
+    rows.append("-" * len(header))
+    parts: list[str] = []
+    if days is not None:
+        parts.append(f"last {days}d")
+    if sessions is not None:
+        parts.append(f"{sessions} session(s)")
+    parts.append(f"{stats.get('total_tokens', 0)} tokens")
+    parts.append(f"${float(stats.get('total_cost', 0.0)):.4f}")
+    rows.append("total: " + ", ".join(parts))
+    return "\n".join(rows)
 
 
 def render_report(report: UsageReport) -> str:

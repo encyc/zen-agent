@@ -428,6 +428,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--since", metavar="YYYY-MM-DD", help="usage: only newer sessions"
     )
     parser.add_argument(
+        "--days", type=int, metavar="N", help="usage: aggregate last N days from ledger"
+    )
+    parser.add_argument(
         "-o", "--output", type=Path, help="export output path (default: next to the session)"
     )
     add_runtime_flags(parser)
@@ -733,7 +736,7 @@ def main(argv: list[str] | None = None, *, app=None) -> int:
             )
         os.chdir(target.resolve())
     if args.command == "usage":
-        return run_usage(args.since, args.json)
+        return run_usage(args.since, args.json, days=args.days)
     if args.command == "export":
         return run_export(args.session, args.format, args.output)
     if args.command == "mcp":
