@@ -17,8 +17,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from zenagent.app.commands.dispatch import resolve_slash_input
 from zenagent.app.commands.goal import run_goal_command
-from zenagent.app.commands.skill import SKILL_COMMAND_PREFIX, build_skill_submission
+from zenagent.app.commands.skill import SKILL_COMMAND_PREFIX
 from zenagent.app.commands.slash_args import ARG_VALUES
 from zenagent.app.goal.runner import GoalRunner
 from zenagent.app.goal.state import parse_goal_args
@@ -65,11 +66,13 @@ class SlashOutcome:
 def available_commands(prepared: PreparedFrontend) -> list[dict]:
     """Build ACP ``available_commands_update`` command descriptors."""
     entries: list[dict] = []
+    seen: set[str] = set()
     registry = prepared.commands
     if registry is not None:
         for cmd in registry.names():
             if cmd.name in _FILTERED_COMMANDS:
                 continue
+            seen.add(cmd.name)
             item: dict = {
                 "name": cmd.name,
                 "description": cmd.description,
@@ -78,6 +81,26 @@ def available_commands(prepared: PreparedFrontend) -> list[dict]:
             if arg_hints:
                 item["input"] = {"hint": " | ".join(arg_hints[:6])}
             entries.append(item)
+    for tpl in getattr(prepared.runtime, "templates", None) or ():
+        if tpl.name in _FILTERED_COMMANDS or tpl.name in seen:
+            continue
+        seen.add(tpl.name)
+        entries.append(
+            {
+                "name": tpl.name,
+                "description": tpl.description or f"Template {tpl.name}",
+            }
+        )
+    for ext in (getattr(prepared.runtime, "extension_commands", None) or {}).values():
+        if ext.name in _FILTERED_COMMANDS or ext.name in seen:
+            continue
+        seen.add(ext.name)
+        entries.append(
+            {
+                "name": ext.name,
+                "description": ext.description or f"Extension command {ext.name}",
+            }
+        )
     for skill in getattr(prepared.runtime, "skills", []) or []:
         name = getattr(skill, "name", None)
         if not isinstance(name, str) or not name:
@@ -163,69 +186,60 @@ async def _handle_goal(session, arg: str, images) -> dict:
 async def handle_slash_prompt(
     session, text: str, images=None
 ) -> SlashOutcome:
-    """Handle leading ``/`` commands and ``/skill:<name>`` inside ``prompt()``."""
+    """Handle leading ``/`` commands, ``/skill:<name>``, templates, and extensions."""
     parsed = _parse_slash(text)
-    if parsed is None:
-        return SlashOutcome(handled=False, prompt_text=text)
-    name, arg = parsed
-
-    if name in BLOCKED_SESSION_COMMANDS:
-        _emit_text(
-            session,
-            f"/{name} is managed by the ACP client. Use your editor's session "
-            "controls (session/new, session/fork, or session/close) instead.",
-        )
-        return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
-
-    if name.startswith(SKILL_COMMAND_PREFIX):
-        registry = session.prepared.commands
-        reserved = (
-            {cmd.name for cmd in registry.names()} if registry is not None else set()
-        )
-        resolution = build_skill_submission(
-            text.strip(),
-            list(getattr(session.runtime, "skills", []) or []),
-            reserved_names=reserved,
-        )
-        if resolution is None:
-            return SlashOutcome(handled=False, prompt_text=text)
-        if resolution.error:
-            _emit_text(session, resolution.error)
-            return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
-        prompt_text = (
-            resolution.submission.prompt if resolution.submission is not None else text
-        )
-        return SlashOutcome(handled=False, prompt_text=prompt_text)
-
-    if name == "goal":
-        response = await _handle_goal(session, arg, images)
+    if parsed is not None and parsed[0] == "goal":
+        response = await _handle_goal(session, parsed[1], images)
         return SlashOutcome(handled=True, response=response)
-
-    registry = session.prepared.commands
-    if registry is None or registry.get(name) is None:
-        # Unknown slash prefix: let the model see it as normal text unless it's a
-        # known command.
-        return SlashOutcome(handled=False, prompt_text=text)
-
-    if name in LOCAL_UI_COMMANDS:
-        _emit_text(
-            session,
-            f"/{name} is only available in the interactive terminal UI.",
-        )
-        return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
-
-    if name in UNSUPPORTED_ACP_COMMANDS:
-        _emit_text(
-            session,
-            f"/{name} requires a local swarm board and is unavailable over ACP. "
-            "Use Desktop, TUI, or REPL instead.",
-        )
-        return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
 
     before_mode = session.runtime.mode
     before_model = session.services.models.current_ref()
     before_thinking = session.runtime.agent.thinking
-    result = await registry.dispatch(name, arg)
+
+    res = await resolve_slash_input(
+        text,
+        runtime=session.runtime,
+        commands=session.prepared.commands,
+        blocked_names=_FILTERED_COMMANDS,
+    )
+    if res.kind == "none":
+        return SlashOutcome(handled=False, prompt_text=text)
+    if res.kind == "prompt":
+        return SlashOutcome(handled=False, prompt_text=res.prompt_text)
+    if res.kind == "blocked":
+        name = res.command_name
+        if name in BLOCKED_SESSION_COMMANDS:
+            _emit_text(
+                session,
+                f"/{name} is managed by the ACP client. Use your editor's session "
+                "controls (session/new, session/fork, or session/close) instead.",
+            )
+        elif name in LOCAL_UI_COMMANDS:
+            _emit_text(
+                session,
+                f"/{name} is only available in the interactive terminal UI.",
+            )
+        elif name in UNSUPPORTED_ACP_COMMANDS:
+            _emit_text(
+                session,
+                f"/{name} requires a local swarm board and is unavailable over ACP. "
+                "Use Desktop, TUI, or REPL instead.",
+            )
+        else:
+            _emit_text(session, res.message)
+        return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
+    if res.kind == "extension":
+        _emit_text(
+            session,
+            res.message or f"/{res.command_name} completed.",
+        )
+        return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
+
+    name = res.command_name
+    result = res.command_result
+    if res.is_error or result is None:
+        _emit_text(session, res.message or f"/{name} failed.")
+        return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
     if result.model:
         switch = session.services.models.switch(result.model)
         if switch.ok:

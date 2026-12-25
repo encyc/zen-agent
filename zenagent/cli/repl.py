@@ -312,7 +312,9 @@ async def _resolve_repl_turn(
                 return "exit", None
             return "continue", None
 
-    res = await resolve_slash_input(line, runtime=runtime, commands=commands)
+    res = await resolve_slash_input(
+        line, runtime=runtime, commands=commands, templates_first=True
+    )
     if res.kind == "blocked":
         print_fn(res.message)
         return "continue", None

@@ -184,6 +184,7 @@ def _rec(
 
 def test_ledger_summarize_window_filters_by_days_and_keeps_cost(tmp_path: Path) -> None:
     import time
+
     from zenagent.usage_ledger import JsonlUsageLedger
 
     ledger = JsonlUsageLedger(tmp_path / "usage")
@@ -228,6 +229,7 @@ def test_cli_usage_days_flag_and_backward_compat_json(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
     import time
+
     from zenagent.cli.main import main as cli_main
     from zenagent.usage_ledger import JsonlUsageLedger
 
@@ -268,6 +270,7 @@ async def test_slash_usage_includes_ledger_summary(
     tmp_path: Path, monkeypatch
 ) -> None:
     import time
+
     from zenagent.app.commands.registry import build_default_commands
     from zenagent.usage_ledger import JsonlUsageLedger
 

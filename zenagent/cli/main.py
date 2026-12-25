@@ -715,6 +715,12 @@ def _safe_install_crash_hook() -> None:
         pass
 
 
+def _dispatch_mcp_cli(args: argparse.Namespace) -> int:
+    if args.mcp_extra is not None:
+        return run_mcp_command(args.session, args.mcp_server, args.mcp_extra)
+    return run_mcp_command(args.session, args.mcp_server)
+
+
 def main(argv: list[str] | None = None, *, app=None) -> int:
     _safe_install_crash_hook()
     early = _dispatch_early_subcommand(sys.argv[1:] if argv is None else list(argv), app=app)
@@ -740,7 +746,7 @@ def main(argv: list[str] | None = None, *, app=None) -> int:
     if args.command == "export":
         return run_export(args.session, args.format, args.output)
     if args.command == "mcp":
-        return run_mcp_command(args.session, args.mcp_server, args.mcp_extra)
+        return _dispatch_mcp_cli(args)
     if args.command == "doctor":
         if args.report:
             from zenagent.cli.doctor import collect_report

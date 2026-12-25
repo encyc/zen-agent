@@ -63,6 +63,13 @@ def _format_status(services: Any, cwd: Path, *, refreshed: bool) -> str:
         lines.append(builtin_line)
 
     global_map, project_map = load_mcp_layers(cwd=cwd)
+    if not global_map and not project_map and builtin_line is None:
+        if manager is not None:
+            status_fn = getattr(manager, "status", None)
+            for st in status_fn() if callable(status_fn) else ():
+                for warn in getattr(st, "warnings", ()):
+                    lines.append(f"  ! {st.name}: {warn}")
+        return "\n".join(lines)
     disabled = load_project_disabled(cwd=cwd)
     untrusted = set(untrusted_project_servers(cwd=cwd))
 

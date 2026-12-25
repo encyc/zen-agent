@@ -3,7 +3,8 @@
 > **维护型文档**：回答「哪个前端有哪些能力」。与 [feature-map.md](feature-map.md) 互补——那篇回答
 > 「功能在哪实现、怎么测」，本篇回答「TUI / RPC+GUI / REPL / Headless / ACP 五个面各自有什么」。
 >
-> - 最近盘点：**2026-12-25**（Round 2 基线盘点：`v0.22.5`，协议 `v5`，`62` 条共享斜杠命令，`66` 个 RPC `REQUEST_KINDS`，`10` 个 CLI 子命令）。
+> - 最近盘点：**2026-12-25**（完成五面能力对齐 Round 2 Wave 1–3：`v0.22.5`，协议 `v5`，63 条共享斜杠命令，66 个 RPC `REQUEST_KINDS`，10 个 CLI 子命令）。
+> - 本轮成果（Round 2, 2026-12-25）：锁盘 ACP `/swarm` 过滤与 Headless/ACP 非空闲唤醒边界（`background_wakeup=False`）；对齐 MCP 项目级启停与作用域切换（共享 `/mcp` + `zen mcp` CLI）；将 `zen usage` 与共享 `/usage` 统一到 `JsonlUsageLedger.summarize_window`；新增共享 `/ssh` 只读与连通性测试命令；TUI `/settings` 补齐 Provider Router 开关；抽取 `app/commands/dispatch.py` 统一收口 `/skill:<name>`（含句中）、共享命令、`templates` 与 `extension_commands` 到 TUI / REPL / RPC / ACP 四端。
 > - 本轮成果（Round 1, 2026-12-06）：修复 9 项跨面回归与缺陷；对齐 OS Sandbox / Memory / Compaction / Worktree / Goal 预算可观测性与 Session/Project 生命周期；抽取 `app/goal/runner.py::GoalRunner` 打通 Headless `--goal` 与 ACP 单回合 `/goal`；补齐 `metrics` / `rewind` / `restore` 与 `commands[].args` Wire 面；ACP 深度补齐 `session/list|resume|fork`、slash/skills、`elicitation/create`、`diff` 块、回合 `usage`、全量回放、`mcpServers` 与 `sandbox` 选项；TUI 新增 `/review` Git Review 面板，REPL 新增 `/followup` / `/queue` / `/jobs logs` / subagent 实时流与审批前 diff 预览，Desktop 补接 `session.retry`、`runs`、`usage`、`tools`、`metrics`、`rewind`、`restore` 与参数补全。
 > - 图例：`●` 完整 · `◐` 部分（文本降级 / 仅启动期 / 子集）· `—` 无（含设计边界刻意不做）
 
@@ -29,8 +30,8 @@ ACP(Zed)   ── zen acp (ACP v1 stdio) ──► AcpAgent ──► AcpSession
 | 队列管理（排队/晋升/取回/中断） | ● | ● | ● | — | — | REPL `/queue [list\|promote\|drop\|clear\|interrupt]` |
 | 工具审批 + 审批前 Diff 预览 | ● | ● | ● | ◐ | ● | 共享 `app/diff_preview.py::preview_diff`；ACP 走 `session/request_permission` |
 | `ask` 结构化问答 | ● | ● | ● | — | ● | ACP 在 `clientCapabilities.elicitation` 时桥接 `elicitation/create`，否则降级 |
-| 共享斜杠命令（62 条）+ 参数提示 | ● | ● | ● | — | ● | `app/commands/registry.py` + `app/commands/slash_args.py`；RPC 暴露 `commands[].args`；ACP 过滤会话切换类命令 |
-| `/skill:<name>` 与模板 | ● | ● | ● | — | ● | `app/commands/skill.py::build_skill_submission` |
+| 共享斜杠命令（63 条）+ 参数提示 | ● | ● | ● | — | ● | `app/commands/registry.py` + `app/commands/slash_args.py`；RPC 暴露 `commands[].args` 与 `source`；ACP 过滤会话切换类与 `/swarm` |
+| `/skill:<name>`、模板与扩展命令 | ● | ● | ● | — | ● | `app/commands/dispatch.py::resolve_slash_input` 统一四端（含句中 `/skill:`、模板展开、扩展命令执行） |
 | 无 Key 降级启动 + 切换恢复 | ● | ● | ● | ◐ | ● | 全交互面 `allow_missing_key=True`；切换已配置模型自动清错 |
 | OS Sandbox 开关与可见性 | ● | ● | ● | ● | ● | 全 5 面 `--sandbox` + `/sandbox`；TUI `SettingsPanel`/`StatusBand`；Headless `[bash: sandbox-denied]` + `--json.sandbox_denials`；ACP `sandbox` configOption |
 | Context Compaction 通知 | ● | ● | ● | ● | ● | `AgentEvent(type="context_compacted")` + `CompactionNotice` |
@@ -46,11 +47,11 @@ ACP(Zed)   ── zen acp (ACP v1 stdio) ──► AcpAgent ──► AcpSession
 | Runs 历史账本 | ● | ● | ◐ | — | — | Host `runs` op；TUI `/runs`；GUI `RuntimeDiagnostics` |
 | Subagent 实时进展与转录 | ● | ● | ● | — | ● | TUI/GUI/REPL/ACP 均订阅 `runtime.subagent_observer`；REPL `/jobs logs <id>` |
 | MCP 接入与协商 | ● | ● | ● | ● | ● | ACP 支持 `session/new` & `session/load` 的 `mcpServers`（`stdio` + Streamable `http`，受 `--no-mcp` 约束） |
-| MCP 项目级作用域与开关 | ● | ◐ | ◐ | ◐ | ◐ | 项目级启停/作用域目前仅 RPC `ops_skills.py` 接入；CLI `zen mcp` 仅支持 `trust` 与 `builtin` 开关 |
-| SSH 专用工具与主机管理 | ● | ◐ | ◐ | ◐ | ◐ | `ssh_exec`/`ssh_transfer` 工具五面共享；主机管理仅 RPC `ops_ssh.py` 与 CLI `zen ssh`，TUI/REPL 缺 `/ssh` |
+| MCP 项目级作用域与开关 | ● | ● | ● | ◐ | ● | 共享 `/mcp [enable\|disable\|scope\|trust\|retry]` 与 `zen mcp` CLI 对齐 `zenagent/mcp/config.py` |
+| SSH 专用工具与主机管理 | ● | ● | ● | ◐ | ● | `ssh_exec`/`ssh_transfer` 全端可用；新增共享 `/ssh [list\|show\|test]`，增删配置走 `zen ssh` 或 Desktop |
 | Model Provider 自定义与热重载 | ● | ◐ | ◐ | — | — | 自定义 Provider CRUD 仅 Desktop/RPC `ops_providers.py`；TUI/REPL 仅查看、选模型、配 Key 与 `/reload` |
-| Provider Router（fast/balanced/strong） | ● | ◐ | ● | ● | ● | 路由推理与 `/router` 共享命令全端可用；RPC `ops_router.py` 挂在 `providers` 下；TUI `/settings` 缺开关行 |
-| Core Usage Ledger（跨会话账本） | ● | ◐ | ◐ | — | — | `JsonlUsageLedger` 仅接 RPC `usage_stats`；CLI `zen usage` 与 `/usage` 仍走旧扫描口径 |
+| Provider Router（fast/balanced/strong） | ● | ● | ● | ● | ● | 路由推理、`/router` 与 TUI `/settings` Router 行全端对齐；RPC `ops_router.py` 挂在 `providers` 下 |
+| Core Usage Ledger（跨会话账本） | ● | ● | ● | ◐ | ● | `JsonlUsageLedger.summarize_window` 统一驱动 `zen usage --days`、`/usage [days]` 与 RPC `usage_stats` |
 | Background Job Wakeup（后台唤醒） | ● | ● | ● | — | — | `ChatController` 挂载后台完成唤醒；Headless 与 ACP 刻意不做空闲无主唤醒 |
 | Built-in Browser（MCP vs 桌面接管） | ● | ◐ | ◐ | ◐ | ◐ | Playwright MCP 工具五面可用；侧栏推流与 `browser_*` 7 op 为桌面专属 |
 | Desktop Chart Tool（`render_chart`） | ● | — | — | — | — | `skills_recompose.py` 双门控，仅 `zen rpc --desktop-charts` 开启 |

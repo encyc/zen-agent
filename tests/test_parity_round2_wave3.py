@@ -117,3 +117,174 @@ async def test_resolve_slash_input_priority_and_mid_sentence_skill(tmp_path) -> 
         "/my-ext foo", runtime=rt, commands=cmds, prompt_only=True
     )
     assert r7_ext.kind == "none"
+
+
+async def test_rpc_prompt_command_and_commands_unified_dispatch(tmp_path) -> None:
+    from conftest import text_stream
+
+    from zenagent.app.runtime.bootstrap import prepare
+    from zenagent.app.runtime.core import RuntimeOptions
+    from zenagent.cli.rpc.server import RpcServer
+    from zenagent.extensions import ExtensionCommand
+
+    skill_dir = tmp_path / ".zenagent" / "skills" / "demo-rpc"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: demo-rpc\ndescription: rpc skill\n---\nRPC SKILL BODY",
+        encoding="utf-8",
+    )
+    tpl_dir = tmp_path / ".zenagent" / "commands"
+    tpl_dir.mkdir(parents=True)
+    (tpl_dir / "tpl-rpc.md").write_text("Check {{args}}", encoding="utf-8")
+
+    prepared = await prepare(
+        RuntimeOptions(root=str(tmp_path), mcp_servers=False, api_key="test-key"),
+        stream_fn=text_stream("ok"),
+        assume_yes=True,
+    )
+    try:
+        prepared.runtime.extension_commands["ext-rpc"] = ExtensionCommand(
+            name="ext-rpc",
+            description="ext rpc",
+            handler=lambda agent, arg: f"ext-ok:{arg}",
+        )
+        import json
+
+        sent: list[dict] = []
+        server = RpcServer(
+            prepared.runtime.agent,
+            write_line=lambda line: sent.append(json.loads(line)),
+            runtime=prepared.runtime,
+            chat=prepared.chat,
+            models=prepared.services.models,
+            sessions=prepared.services.sessions,
+            commands=prepared.commands,
+        )
+
+        # 1. commands op includes builtin + template + extension with source
+        await server._handle_line(json.dumps({"type": "commands", "id": "c1"}))
+        cmds_frame = next(f for f in sent if f.get("id") == "c1")
+        by_name = {c["name"]: c for c in cmds_frame["commands"]}
+        assert by_name["help"]["source"] == "builtin"
+        assert by_name["tpl-rpc"]["source"] == "template"
+        assert by_name["ext-rpc"]["source"] == "extension"
+
+        # 2. command op executes extension command
+        await server._handle_line(
+            json.dumps({"type": "command", "id": "c2", "name": "ext-rpc", "argument": "x"})
+        )
+        ext_frame = next(f for f in sent if f.get("id") == "c2")
+        assert ext_frame["ok"] is True
+        assert ext_frame["message"] == "ext-ok:x"
+
+        # 3. command op submits template
+        await server._handle_line(
+            json.dumps({"type": "command", "id": "c3", "name": "tpl-rpc", "argument": "main.py"})
+        )
+        tpl_frame = next(f for f in sent if f.get("id") == "c3")
+        assert tpl_frame["ok"] is True
+        assert tpl_frame["submitted"] is True
+        await prepared.chat.wait_for_idle()
+
+        # 4. command op unknown command returns error frame with code
+        await server._handle_line(
+            json.dumps({"type": "command", "id": "c4", "name": "no-such-cmd"})
+        )
+        err_frame = next(f for f in sent if f.get("id") == "c4")
+        assert err_frame["type"] == "error"
+        assert err_frame["code"] == "command_failed"
+
+        # 5. prompt op expands /tpl-rpc and mid-sentence /skill:demo-rpc, leaves /help alone
+        await server._handle_line(
+            json.dumps({"type": "prompt", "id": "p1", "text": "please /skill:demo-rpc inspect"})
+        )
+        if server._task is not None:
+            await server._task
+        p1_frame = next(f for f in sent if f.get("id") == "p1")
+        assert p1_frame["ok"] is True
+        from zenagent.types import UserMessage
+
+        user_texts = [
+            m.content
+            for m in prepared.runtime.agent.messages
+            if isinstance(m, UserMessage)
+        ]
+        assert "RPC SKILL BODY" in "\n".join(str(t) for t in user_texts)
+    finally:
+        await prepared.runtime.close()
+
+
+async def test_acp_unified_dispatch_supports_templates_extensions_and_mid_sentence_skill(
+    tmp_path,
+) -> None:
+    from conftest import text_stream
+
+    from zenagent.app.runtime.bootstrap import prepare
+    from zenagent.app.runtime.core import RuntimeOptions
+    from zenagent.cli.acp.commands import available_commands, handle_slash_prompt
+    from zenagent.cli.acp.session import AcpSession
+    from zenagent.extensions import ExtensionCommand
+
+    skill_dir = tmp_path / ".zenagent" / "skills" / "demo-acp"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: demo-acp\ndescription: acp skill\n---\nACP SKILL BODY",
+        encoding="utf-8",
+    )
+    tpl_dir = tmp_path / ".zenagent" / "commands"
+    tpl_dir.mkdir(parents=True)
+    (tpl_dir / "tpl-acp.md").write_text("Audit {{args}}", encoding="utf-8")
+
+    class _Conn:
+        def __init__(self) -> None:
+            self.frames: list[dict] = []
+
+        def notify(self, method: str, params: dict) -> None:
+            self.frames.append({"method": method, "params": params})
+
+        async def request(self, method: str, params: dict, **kwargs) -> dict:
+            return {"outcome": {"outcome": "selected", "optionId": "allow_once"}}
+
+        @property
+        def text(self) -> str:
+            return "".join(
+                f["params"]["update"]["content"]["text"]
+                for f in self.frames
+                if f.get("method") == "session/update"
+                and f["params"]["update"].get("sessionUpdate") == "agent_message_chunk"
+            )
+
+    prepared = await prepare(
+        RuntimeOptions(root=str(tmp_path), mcp_servers=False, api_key="test-key"),
+        stream_fn=text_stream("ok"),
+        assume_yes=True,
+        background_wakeup=False,
+    )
+    try:
+        prepared.runtime.extension_commands["ext-acp"] = ExtensionCommand(
+            name="ext-acp",
+            description="ext acp",
+            handler=lambda agent, arg: f"acp-ext:{arg}",
+        )
+        names = {c["name"] for c in available_commands(prepared)}
+        assert "tpl-acp" in names
+        assert "ext-acp" in names
+        assert "swarm" not in names
+
+        conn = _Conn()
+        session = AcpSession("s-acp", str(tmp_path), prepared, conn)
+
+        o1 = await handle_slash_prompt(session, "please /skill:demo-acp check")
+        assert o1.handled is False
+        assert "ACP SKILL BODY" in o1.prompt_text
+
+        o2 = await handle_slash_prompt(session, "/tpl-acp foo.py")
+        assert o2.handled is False
+        assert "foo.py" in o2.prompt_text
+
+        o3 = await handle_slash_prompt(session, "/ext-acp bar")
+        assert o3.handled is True
+        assert o3.response == {"stopReason": "end_turn"}
+        assert "acp-ext:bar" in conn.text
+    finally:
+        await prepared.runtime.close()

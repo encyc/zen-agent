@@ -339,6 +339,10 @@ async def _images(services: AppServices, argument: str) -> CommandResult:
 
 @_command("mcp")
 async def _mcp(services: AppServices, argument: str) -> CommandResult:
+    if argument.strip().lower() in ("add", "wizard"):
+        return CommandResult(
+            message=t("cmdmsg.mcp_add_hint"), screen="mcp-add"
+        )
     return await run_mcp_command(services, argument)
 
 

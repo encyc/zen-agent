@@ -74,7 +74,12 @@ def adopt_frontend_stack(
     for others. The TUI used to rebuild the whole stack for exactly that
     reason, so the pieces it was handed win.
     """
-    chat = chat or ChatController(runtime, background_wakeup=background_wakeup)
+    if chat is None:
+        chat = (
+            ChatController(runtime)
+            if background_wakeup
+            else ChatController(runtime, background_wakeup=False)
+        )
     if services is None:
         services = AppServices(
             runtime=runtime,

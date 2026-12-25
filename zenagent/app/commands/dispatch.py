@@ -64,6 +64,7 @@ async def resolve_slash_input(
     commands: Any | None = None,
     blocked_names: Collection[str] = (),
     prompt_only: bool = False,
+    templates_first: bool = False,
 ) -> SlashResolution:
     """Resolve user input with deterministic priority across all interactive surfaces.
 
@@ -80,7 +81,9 @@ async def resolve_slash_input(
     templates = {tpl.name: tpl for tpl in (getattr(runtime, "templates", None) or [])}
     extension_commands = getattr(runtime, "extension_commands", None) or {}
     cmd_names = (
-        {cmd.name for cmd in commands.names()} if commands is not None else set()
+        {cmd.name for cmd in commands.names()}
+        if commands is not None and hasattr(commands, "names")
+        else set()
     )
 
     if "/skill:" in text:
@@ -121,6 +124,16 @@ async def resolve_slash_input(
             argument=argument,
             message=f"/{name} is not available on this surface.",
         )
+
+    if templates_first:
+        template = templates.get(name)
+        if template is not None:
+            return SlashResolution(
+                kind="prompt",
+                command_name=name,
+                argument=argument,
+                prompt_text=expand(template.body, argument),
+            )
 
     if not prompt_only and commands is not None and commands.get(name) is not None:
         try:

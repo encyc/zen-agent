@@ -751,6 +751,28 @@ class RpcServer(
 
     async def _run_prompt(self, text: str, request_id, images=None) -> None:
         try:
+            if self.runtime is not None and text:
+                from zenagent.app.commands.dispatch import resolve_slash_input
+
+                res = await resolve_slash_input(
+                    text,
+                    runtime=self.runtime,
+                    commands=self.commands,
+                    prompt_only=True,
+                )
+                resolution_type = res.kind
+                if resolution_type == "blocked":
+                    self._send(
+                        {
+                            "type": "error",
+                            "id": request_id,
+                            "message": res.message or "invalid prompt",
+                            "code": "prompt_failed",
+                        }
+                    )
+                    return
+                if resolution_type == "prompt":
+                    text = res.prompt_text
             if self.chat is not None:
                 # Speaking in an automation run session claims it: the claim
                 # record lands before the prompt, so the session is a
