@@ -38,7 +38,14 @@ ARG_VALUES: dict[str, list[tuple[str, str]]] = {
         ("en", "arg.lang.en"),
         ("zh", "arg.lang.zh"),
     ],
-    "/mcp": [("retry", "arg.mcp.retry")],
+    "/mcp": [
+        ("enable", "arg.mcp.enable"),
+        ("disable", "arg.mcp.disable"),
+        ("scope", "arg.mcp.scope"),
+        ("trust", "arg.mcp.trust"),
+        ("retry", "arg.mcp.retry"),
+        ("add", "arg.mcp.add"),
+    ],
     "/images": [("clear", "arg.images.clear")],
     "/sandbox": [
         ("status", "arg.sandbox.status"),

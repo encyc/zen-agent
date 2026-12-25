@@ -437,7 +437,12 @@ CATALOG: dict[str, str] = {
     "arg.lang.auto": "follow the system locale",
     "arg.lang.en": "English",
     "arg.lang.zh": "简体中文",
+    "arg.mcp.enable": "enable a server for this project",
+    "arg.mcp.disable": "disable a server for this project",
+    "arg.mcp.scope": "move a server between global and project",
+    "arg.mcp.trust": "trust a project-local server",
     "arg.mcp.retry": "reconnect failed servers",
+    "arg.mcp.add": "add an MCP server",
     "arg.images.clear": "forget attached images",
     # shared: mode summary
     "mode.describe": "modes: plan = read-only planning · ask = confirm writes/commands · auto = run everything without asking (credential reads still confirm; catastrophic commands still refuse)",

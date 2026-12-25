@@ -435,7 +435,12 @@ CATALOG: dict[str, str] = {
     "arg.lang.auto": "跟随系统 locale",
     "arg.lang.en": "English",
     "arg.lang.zh": "简体中文",
+    "arg.mcp.enable": "在当前项目启用指定 server",
+    "arg.mcp.disable": "在当前项目禁用指定 server",
+    "arg.mcp.scope": "在全局与项目层之间迁移 server",
+    "arg.mcp.trust": "信任项目级 server",
     "arg.mcp.retry": "重连失败的 server",
+    "arg.mcp.add": "添加 MCP server",
     "arg.images.clear": "清空已附加图片",
     # 共享：模式摘要
     "mode.describe": "模式：plan = 只读规划 · ask = 写操作/命令需确认 · auto = 全部放行（读凭据仍确认，灾难命令仍拒绝）",

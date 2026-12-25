@@ -12,8 +12,9 @@ from zenagent.app import clipboard
 from zenagent.app.appearance import THEME_CHOICES
 from zenagent.app.chat import ChatController
 from zenagent.app.commands.background import run_jobs_command
-from zenagent.app.commands.desktop import desktop_command, desktop_mcp_line
+from zenagent.app.commands.desktop import desktop_command
 from zenagent.app.commands.goal import run_goal_command
+from zenagent.app.commands.mcp import run_mcp_command
 from zenagent.app.commands.restore import run_restore_command
 from zenagent.app.commands.router import run_router_command
 from zenagent.app.commands.subagent import run_subagents_command
@@ -336,30 +337,7 @@ async def _images(services: AppServices, argument: str) -> CommandResult:
 
 @_command("mcp")
 async def _mcp(services: AppServices, argument: str) -> CommandResult:
-    if argument.strip().lower() in ("add", "wizard"):
-        return CommandResult(
-            message=t("cmdmsg.mcp_add_hint"), screen="mcp-add"
-        )
-    manager = services.runtime.mcp
-    if manager is None:
-        return CommandResult(message=t("cmdmsg.no_mcp"))
-    streaming = services.runtime.agent.is_streaming
-    if not streaming:
-        try:
-            await services.runtime.refresh_mcp()
-        except RuntimeError as exc:  # a run started while we waited
-            return CommandResult(message=str(exc))
-    connected = ", ".join(manager.connected_names) or "(none)"
-    suffix = " · tools not refreshed while the agent is working" if streaming else ""
-    lines = [t("cmdmsg.mcp_connected", connected=connected, suffix=suffix)]
-    builtin_line = desktop_mcp_line(services.runtime)
-    if builtin_line is not None:
-        lines.append(builtin_line)
-    status_fn = getattr(manager, "status", None)
-    for st in (status_fn() if callable(status_fn) else ()):
-        for warn in getattr(st, "warnings", ()):
-            lines.append(f"  ! {st.name}: {warn}")
-    return CommandResult(message="\n".join(lines))
+    return await run_mcp_command(services, argument)
 
 
 def _desktop(services: AppServices):
