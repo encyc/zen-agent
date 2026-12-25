@@ -1,0 +1,6 @@
+{
+  "id": "crisp_fizzbuzz",
+  "prompt": "在当前目录写一个 fizzbuzz.py，实现 fizzbuzz(n) 返回长度 n 的字符串列表；再写 test_fizzbuzz.py 用 pytest 覆盖 3/5/15；然后运行 pytest。",
+  "options": {"max_turns": 8, "thinking": "medium"},
+  "expect": {"max_turns": 6, "max_output_chars": 400, "termination": "stop"}
+}

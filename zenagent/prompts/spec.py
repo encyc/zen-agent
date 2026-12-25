@@ -19,6 +19,8 @@ __all__ = [
     "TOOL_BUDGET_CHARS",
     "TOOL_TOTAL_BUDGET_CHARS",
     "TOTAL_BUDGET_CHARS",
+    "HARNESS_PROMPT_TOKEN_BUDGET",
+    "TOOL_SCHEMA_TOKEN_BUDGET",
     "BlockSpec",
 ]
 
@@ -346,6 +348,15 @@ for _tool_name in TOOL_BLOCK_NAMES:
 
 #: Hard budgets from the design doc (§6.3); enforced by the budget test.
 TOTAL_BUDGET_CHARS = 9000
+#: What the harness itself puts in every request — system blocks plus the
+#: default roster's tool descriptions — in estimated tokens. Measured
+#: 2026-12-25 after the lean default: 830. Pi's whole bare prompt is 1,465.
+#: Ratchet: this number only goes down.
+HARNESS_PROMPT_TOKEN_BUDGET = 900
+#: The same roster's JSON parameter schemas. Measured 2026-12-25: 2,868 across
+#: 24 tools (Pi has 4). The ceiling is the measured value plus ~5% headroom;
+#: a new tool must fit, or an opt-in tool has to leave the default roster.
+TOOL_SCHEMA_TOKEN_BUDGET = 3000
 # 4800 -> 5200: the read-before-write gate adds its contract to read_file,
 # write_file and edit_file (prompt CHANGELOG 2026-11-07.1); single-tool caps
 # are untouched.

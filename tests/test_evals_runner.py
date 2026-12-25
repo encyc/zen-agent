@@ -82,3 +82,32 @@ def test_eval_runner_imports_the_canonical_attachment_helper():
     spec.loader.exec_module(module)
 
     assert module.read_image_argument.__module__ == "zenagent.attachments"
+
+
+def test_check_result_enforces_max_output_chars():
+    """A crispness budget for real models: the final text, not just the tools."""
+    import importlib.util
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "eval.py"
+    spec = importlib.util.spec_from_file_location("zenagent_eval_script_budget", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    case = module.Case(id="c", prompt="p", expect={"max_output_chars": 10})
+    result = module.RunResult(
+        output="x" * 11,
+        tools=[],
+        calls=[],
+        tool_results=[],
+        tool_errors=[],
+        termination="stop",
+        error_message=None,
+        cost=0.0,
+        tokens_in=0,
+        tokens_out=0,
+        turns=1,
+        duration_ms=1,
+    )
+    problems = module.check_result(case, result, Path("/tmp"))
+    assert any("max_output_chars" in p for p in problems), problems

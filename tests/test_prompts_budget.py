@@ -123,3 +123,52 @@ def test_no_mandated_process_ritual_in_system_prompt() -> None:
     ):
         assert banned not in text, banned
     assert "Be concise in your responses." in text
+
+
+def _default_roster():
+    """The tools a default session mounts (the same list test_tool_budgets_hold pins)."""
+    from prompt_fixtures import golden_tools
+    from zenagent.mcp.builtin import COMPUTE_USE_VERSION
+    from zenagent.skills import build_skill_tool
+    from zenagent.subagent.config import SubagentRuntimeConfig
+    from zenagent.subagent.tools import build_subagent_tools
+    from zenagent.swarm.tools import build_swarm_tools
+    from zenagent.tools.desktop import build_desktop_tool
+    from zenagent.tools.sessions import build_session_tools
+
+    tools = golden_tools()
+    tools.append(build_todo_tool(None))
+    sub = build_subagent_tools(
+        model=None, base_tools=[], get_config=lambda: SubagentRuntimeConfig()
+    )
+    tools.extend([sub.subagent, sub.control])
+    tools.extend(build_swarm_tools(None, caller="coordinator"))  # type: ignore[arg-type]
+    tools.append(build_skill_tool([]))
+    tools.extend(build_session_tools(Path("/repo")))
+    tools.append(build_desktop_tool(lambda: None, version=COMPUTE_USE_VERSION))
+    return tools
+
+
+def test_harness_prompt_tokens_stay_within_budget() -> None:
+    """The prompt the harness owns — text and tool schemas — only ratchets down.
+
+    Measured 2026-12-25 after the lean default: text 830, schemas 2,676. Before
+    it: text ~4,700, schemas ~3,000, plus 25k of MCP prose.
+    """
+    import json
+
+    from zenagent.prompts.lean import lean_tools
+    from zenagent.prompts.registry import read_block
+    from zenagent.prompts.spec import (
+        HARNESS_PROMPT_TOKEN_BUDGET,
+        SYSTEM_BLOCK_ORDER,
+        TOOL_SCHEMA_TOKEN_BUDGET,
+    )
+    from zenagent.providers.limits import estimate_text_tokens
+
+    tools = lean_tools(_default_roster())
+    text_tokens = sum(estimate_text_tokens(read_block(b)) for b in SYSTEM_BLOCK_ORDER)
+    text_tokens += sum(estimate_text_tokens(t.description) for t in tools)
+    schema_tokens = sum(estimate_text_tokens(json.dumps(t.parameters)) for t in tools)
+    assert text_tokens <= HARNESS_PROMPT_TOKEN_BUDGET, text_tokens
+    assert schema_tokens <= TOOL_SCHEMA_TOKEN_BUDGET, schema_tokens
