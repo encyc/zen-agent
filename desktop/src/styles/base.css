@@ -28,6 +28,14 @@ body {
     color var(--ds-motion-calm) var(--ds-ease-out);
 }
 
+/* Night puts subpixel smoothing back on. `antialiased` thins the stems, which
+ * is right for dark type on paper and wrong for light type on ink: on a dark
+ * canvas the thinned strokes lose their edge and the face reads a weight
+ * lighter than it is. */
+body[data-ds-dark-theme] {
+  -webkit-font-smoothing: auto;
+}
+
 /* Transcript prose stays selectable; chrome does not. */
 [data-selectable],
 [data-selectable] * {

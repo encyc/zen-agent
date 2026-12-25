@@ -33,6 +33,14 @@
  *              On a colour or an opacity there is nothing to overshoot into,
  *              and on a hover the overshoot announces a state that did not
  *              change.
+ *  loop        a keyframes block that runs `infinite` is a thing that never
+ *              stops moving, so it carries the strictest budget: opacity, a
+ *              transform, and a background-position sweep (a shimmer is a
+ *              gradient translated across text). And a transform in a loop
+ *              may not TURN — a shape that spins drags the eye and, for some
+ *              people, the stomach with it; light travels through a still
+ *              field instead (a lattice, a rim). A one-shot animation (a card
+ *              arriving, a pulse on press) is not budgeted here.
  *
  * Known violations go into `BASELINE` pinned to file/line/value with a reason,
  * printed as skipped on every run; an entry that stops matching fails the run so
@@ -62,14 +70,14 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/AppFrame.module.css',
-    line: 105,
+    line: 110,
     value: 'background-color var(--ds-motion-calm) var(--ds-ease-out), margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft)',
     reason:
       'rides the pane glide: the pane edge follows the column track it sits in',
   },
   {
     file: 'desktop/src/ui/AppFrame.module.css',
-    line: 136,
+    line: 144,
     value: 'margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft)',
     reason:
       'rides the pane glide: the pane edge follows the column track it sits in',
@@ -104,7 +112,7 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/chat/RetryRow.module.css',
-    line: 98,
+    line: 82,
     value: 'grid-template-rows var(--ds-motion) var(--ds-ease-out), padding-bottom var(--ds-motion) var(--ds-ease-out), opacity var(--ds-motion) var(--ds-ease-out)',
     reason:
       'a retried turn unfolding to its content height',
@@ -197,6 +205,74 @@ const EDGE_COLOUR = /^border-(?:top|right|bottom|left|inline|block)(?:-(?:start|
 /** Geometry: the only properties a spring may settle. */
 const GEOMETRY =
   /^(?:transform|translate|rotate|scale|width|height|margin(?:-[\w]+)?|grid-template-columns|flex-basis)$/
+
+/** What a loop that never stops may move: opacity (a breathing light), a
+ * transform (a layer the compositor translates), and a background-position
+ * sweep (a shimmer is a gradient travelling across text). Anything else
+ * repaints forever, and a transform here may not turn. */
+const LOOPABLE = new Set(['opacity', 'transform', 'background-position'])
+const TURNS = /rotate|skew|matrix/i
+
+/** The keywords an `animation` shorthand can lead with that are not the name. */
+const ANIMATION_KEYWORDS = new Set([
+  'normal', 'reverse', 'alternate', 'alternate-reverse', 'none', 'forwards',
+  'backwards', 'both', 'running', 'paused', 'infinite', 'linear', 'ease',
+  'ease-in', 'ease-out', 'ease-in-out', 'steps', 'cubic-bezier',
+])
+
+/** The name an animation shorthand points at: the first token that is neither
+ * a timing function nor a state keyword. Every declaration in this tree writes
+ * the name first, and the keyword test is the backstop. */
+function animationName(value) {
+  const token = value.trim().split(/[\s,]+/)[0] ?? ''
+  if (token === '' || token.includes('(') || ANIMATION_KEYWORDS.has(token.toLowerCase())) return null
+  return token
+}
+
+/** Pull the `@keyframes NAME { … }` blocks out of a comment-stripped sheet,
+ * with balanced braces, as `{ name, body, index }` — `index` is where the
+ * block starts, so a diagnostic can carry its source line. */
+export function keyframesBlocks(css) {
+  const blocks = []
+  const head = /@keyframes\s+([-\w]+)\s*\{/g
+  for (const match of css.matchAll(head)) {
+    let depth = 1
+    let index = match.index + match[0].length
+    for (; index < css.length && depth > 0; index += 1) {
+      if (css[index] === '{') depth += 1
+      else if (css[index] === '}') depth -= 1
+    }
+    blocks.push({ name: match[1], body: css.slice(match.index + match[0].length, index - 1), index: match.index })
+  }
+  return blocks
+}
+
+/**
+ * The loop budget for one keyframes block that an infinite animation runs:
+ * only what can move forever without repainting the frame, and nothing turns.
+ * @returns {string[]} one entry per broken rule, empty when the loop is within budget
+ */
+export function loopBudget(body) {
+  const reasons = []
+  let turnReported = false
+  for (const inner of body.matchAll(RULE)) {
+    for (const declaration of inner[2].matchAll(DECLARATION)) {
+      const [, property, raw] = declaration
+      if (property.startsWith('-webkit-')) continue
+      if (!LOOPABLE.has(property)) {
+        const reason = `a loop animates ${property}`
+        if (!reasons.includes(reason)) reasons.push(reason)
+        continue
+      }
+      // One finding for a turning loop, whatever the frames wrote.
+      if (property === 'transform' && !turnReported && TURNS.test(raw)) {
+        turnReported = true
+        reasons.push(`a loop turns: ${raw.trim()}`)
+      }
+    }
+  }
+  return reasons
+}
 
 /** Split a transition on the commas that are not inside a function. */
 function splitSegments(value) {
@@ -299,6 +375,26 @@ export function scanMotionCss(source, { file = '', baseline = [] } = {}) {
       }
     }
   }
+
+  // The loop budget: every keyframes block a never-ending animation runs has
+  // to move within it, whatever rule declared the run.
+  const looping = new Set()
+  for (const rule of css.matchAll(RULE)) {
+    for (const declaration of rule[2].matchAll(DECLARATION)) {
+      const [, property, raw] = declaration
+      if (property !== 'animation' && property !== 'animation-name') continue
+      if (!/\binfinite\b/.test(raw)) continue
+      const name = animationName(raw)
+      if (name !== null) looping.add(name)
+    }
+  }
+  for (const block of keyframesBlocks(css)) {
+    if (!looping.has(block.name)) continue
+    const budget = loopBudget(block.body)
+    if (budget.length === 0) continue
+    const line = css.slice(0, block.index).split('\n').length
+    result.violations.push({ line, property: `@keyframes ${block.name}`, value: 'infinite', budget })
+  }
   result.stale = entries.filter((entry) => !matched.has(entry))
   return result
 }
@@ -344,9 +440,10 @@ function main() {
     console.error('Motion token violations:')
     for (const entry of violations) {
       const budget = entry.budget.length === 0 ? '' : ` — ${entry.budget.join('; ')}`
-      console.error(
-        `  ${entry.file}:${entry.line} ${entry.property} value "${entry.value}"${budget || ' — use a duration/easing token'}`,
-      )
+      const hint = entry.property.startsWith('@keyframes')
+        ? ' — a loop moves light (opacity, transform, background-position) and never turns'
+        : ' — use a duration/easing token'
+      console.error(`  ${entry.file}:${entry.line} ${entry.property} value "${entry.value}"${budget || hint}`)
     }
     console.error(
       `\n${violations.length} violation(s). Use the ladder in desktop/src/styles/tokens.css (--ds-motion*, --ds-ease-*).`,

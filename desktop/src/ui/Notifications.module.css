@@ -57,10 +57,11 @@
   width: min(314px, calc(100vw - 24px));
   max-height: 360px;
   border-radius: var(--ds-radius-card);
-  background: var(--ds-glass-strong);
+  background-color: var(--ds-glass-strong);
+  background-image: var(--ds-sheen);
   -webkit-backdrop-filter: var(--ds-glass-blur);
   backdrop-filter: var(--ds-glass-blur);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   transform: translateY(0) scale(1);
   transform-origin: bottom left;
   transition:

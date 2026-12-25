@@ -1,0 +1,60 @@
+/* A still lattice with a light drifting through it. Three dots across at a
+ * pitch of a third of the mark's side, so the mark scales without the dots
+ * thickening relative to their spacing. Nine is the count that reads as a
+ * field and not as a halftone square: sixteen drew the eye to the texture. */
+
+.mark {
+  --pitch: 4px;
+  /* A dot's radius: a fifth of the pitch, so the lattice reads as points of
+   * light with room between them. */
+  --dot: calc(var(--pitch) * 0.2);
+  --hole: calc(var(--dot) + 0.4px);
+  position: relative;
+  /* The light is larger than the lattice so it can drift in from beyond an
+   * edge; only the lattice's own holes may show it. */
+  overflow: hidden;
+  flex: none;
+  width: calc(var(--pitch) * 3);
+  height: calc(var(--pitch) * 3);
+  /* The lattice at rest: every dot, lit only by the tail of the light. */
+  background-image: radial-gradient(circle, var(--ds-light-tail) 0 var(--dot), transparent var(--hole));
+  background-size: var(--pitch) var(--pitch);
+}
+
+/* The light: a soft source a pitch wider than the lattice on every side,
+ * seen only through dot-shaped holes that line up with the lattice (the inset
+ * is a whole number of pitches, so the holes need no offset). It drifts along
+ * the diagonal and back; the transform is all that moves. */
+.mark::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--pitch) * -1);
+  background: radial-gradient(
+    circle closest-side,
+    var(--ds-emissive-core),
+    var(--ds-emissive) 44%,
+    transparent 100%
+  );
+  -webkit-mask-image: radial-gradient(circle, #000 0 var(--dot), transparent var(--hole));
+  mask-image: radial-gradient(circle, #000 0 var(--dot), transparent var(--hole));
+  -webkit-mask-size: var(--pitch) var(--pitch);
+  mask-size: var(--pitch) var(--pitch);
+  animation: vitals-drift var(--ds-motion-loop-slow) var(--ds-ease-out) infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes vitals-drift {
+  from {
+    transform: translate(calc(var(--pitch) * -1.5), calc(var(--pitch) * -1.5));
+  }
+  to {
+    transform: translate(calc(var(--pitch) * 1.5), calc(var(--pitch) * 1.5));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The light holds still at the centre: a lit field, no longer travelling. */
+  .mark::before {
+    animation: none;
+  }
+}

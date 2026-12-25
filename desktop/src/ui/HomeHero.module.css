@@ -120,10 +120,11 @@
   transform: translateX(-50%);
   transform-origin: top center;
   border-radius: var(--ds-radius-card);
-  background: var(--ds-glass-strong);
+  background-color: var(--ds-glass-strong);
+  background-image: var(--ds-sheen);
   -webkit-backdrop-filter: var(--ds-glass-blur);
   backdrop-filter: var(--ds-glass-blur);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   text-align: left;
   animation: menuIn var(--ds-motion-slow) var(--ds-ease-spring-soft) both;
 }
@@ -248,7 +249,8 @@
   line-height: var(--ds-leading-ui);
 }
 
-/* A keycap, not a badge: paper with a printed edge and no accent fill. */
+/* A keycap, not a badge: a convex part in paper, bevelled like every other —
+ * a specular line on top, a shade beneath — and no accent fill. */
 .kbd {
   display: inline-flex;
   align-items: center;
@@ -260,7 +262,7 @@
   background: var(--ds-surface-raised);
   box-shadow:
     inset 0 0 0 1px var(--ds-hairline-strong),
-    inset 0 -1px 0 color-mix(in oklab, var(--dsw-alias-label-primary) 10%, transparent);
+    var(--ds-rim-metal);
   color: var(--dsw-alias-label-secondary);
   font-family: var(--ds-font-family-code);
   font-size: var(--ds-font-11);

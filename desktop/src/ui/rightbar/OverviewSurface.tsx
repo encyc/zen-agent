@@ -29,7 +29,7 @@ import {
   WarningIcon,
   XIcon,
 } from '../icons'
-import { RunningMark } from '../RunningMark'
+import { StateDot } from '../primitives'
 import {
   mergeExtensionItems,
   resolveText,
@@ -417,7 +417,7 @@ function StatusGlyph({ status }: { status: string }) {
   if (status === 'running') {
     return (
       <span className={css.glyphRunning} aria-hidden>
-        <RunningMark />
+        <StateDot state="running" size={7} />
       </span>
     )
   }

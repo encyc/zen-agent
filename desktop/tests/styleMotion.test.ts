@@ -1,8 +1,10 @@
 /** The motion guard's matcher: a raw duration or a bare easing in a component
  * stylesheet is reported, token-driven declarations pass, and a looping
  * animation may keep its timing keyword while its duration must still be a
- * token. Two budgets ride along: a transition animates only what the
- * compositor can move, and spends a spring only on geometry. */
+ * token. Three budgets ride along: a transition animates only what the
+ * compositor can move; a spring settles only geometry; and a keyframes run
+ * `infinite` moves only light — opacity, transform, background-position — and
+ * never turns. */
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -113,4 +115,42 @@ test('a broken budget is reported like a raw value, carries its reason, and can 
   const kept = scanMotionCss(css, { file, baseline: [entry] })
   assert.deepEqual(kept.violations, [])
   assert.equal(kept.stale.length, 0)
+})
+
+test('an infinite loop may move only light: opacity, transform, a shimmer sweep', () => {
+  const loop = (body: string) =>
+    scanMotionCss(`@keyframes go { ${body} } .a { animation: go var(--ds-motion-loop) linear infinite; }`, { file })
+      .violations.filter((entry) => entry.property.startsWith('@keyframes'))
+  // A breathing light and a travelling one are the two shapes a run takes.
+  assert.deepEqual(loop('from { opacity: 0.35; } to { opacity: 1; }'), [])
+  assert.deepEqual(loop('from { transform: translateX(-100%); } to { transform: translateX(500%); }'), [])
+  assert.deepEqual(loop('from { background-position: 200% 0; } to { background-position: -200% 0; }'), [])
+
+  // Anything that repaints forever is out; a loop that turns most of all.
+  assert.deepEqual(
+    loop('from { width: 0; } to { width: 8px; }').map((entry) => entry.budget),
+    [['a loop animates width']],
+  )
+  assert.deepEqual(
+    loop('from { transform: rotate(0deg); } to { transform: rotate(360deg); }').map((entry) => entry.budget),
+    [['a loop turns: rotate(0deg)']],
+  )
+})
+
+test('a one-shot animation is not loop-budgeted', () => {
+  // The same turning keyframes, run once: a card arriving, a ring on press.
+  const css =
+    '@keyframes spin-in { from { transform: rotate(-30deg); opacity: 0; } } .a { animation: spin-in var(--ds-motion-slow) var(--ds-ease-out) both; }'
+  assert.deepEqual(scanMotionCss(css, { file }).violations, [])
+})
+
+test('the loop budget sees through the shorthand to the keyframes it runs', () => {
+  // The name may sit behind tokens in the shorthand; the guard still binds
+  // the block to its run.
+  const css =
+    '@keyframes drift { from { transform: rotate(1turn); } to { transform: rotate(0turn); } } .a { animation: drift var(--ds-motion-loop-slow) var(--ds-ease-out) infinite alternate; }'
+  const found = scanMotionCss(css, { file }).violations
+  assert.equal(found.length, 1)
+  assert.equal(found[0].property, '@keyframes drift')
+  assert.deepEqual(found[0].budget, ['a loop turns: rotate(1turn)'])
 })

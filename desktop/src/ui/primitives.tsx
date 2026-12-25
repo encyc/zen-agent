@@ -1,22 +1,33 @@
 /** Small shared primitives matching dsh's ui-primitives vocabulary. */
 
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
 import clsx from 'clsx'
 import css from './primitives.module.css'
 
+/** A status light: one source wherever it is on. `running` and `ongoing` are
+ * the one state that moves, and it moves as a breath: opacity only. It never
+ * turns — a mark that spins drags the eye across the row, and for some people
+ * the stomach with it. `data-live` is set on a light that is on, for the
+ * styles and the e2e assertions. A light beside text that already names it is
+ * hidden from assistive technology; one that carries a label is announced. */
 export function StateDot({
   state,
   size = 8,
+  ...rest
 }: {
   state: 'running' | 'ok' | 'error' | 'warning' | 'idle' | 'ongoing'
   size?: number
-}) {
+} & Omit<HTMLAttributes<HTMLSpanElement>, 'children'>) {
+  const live = state === 'running' || state === 'ongoing'
+  const labelled = rest['aria-label'] !== undefined
   return (
     <span
-      className={css.stateDot}
+      {...rest}
+      className={clsx(css.stateDot, rest.className)}
       data-state={state}
-      style={{ width: size, height: size }}
-      aria-hidden
+      data-live={live || undefined}
+      style={{ width: size, height: size, ...rest.style }}
+      aria-hidden={rest['aria-hidden'] ?? (labelled ? undefined : true)}
     />
   )
 }

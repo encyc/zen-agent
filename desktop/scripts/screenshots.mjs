@@ -9,21 +9,106 @@
  * (`src/dev/bridge.ts`), so each scene is a fixture, not a live runtime: the
  * same sessions, diffs and automations the e2e suite drives. Writes into
  * `assets/screenshots/` at 2× so the images stay sharp on a retina README.
+ *
+ * Design review, which leaves the README's files alone:
+ *
+ *   ZEN_SHOTS_OUT=/tmp/zen-shots ZEN_SHOTS_CSS=/tmp/try.css node scripts/screenshots.mjs --review
+ *
+ * `--review` adds a running-turn scene and 2× close-ups of the surfaces a
+ * restyle touches first (the composer, the session list, the process rows).
+ * `ZEN_SHOTS_CSS` is a stylesheet added after boot, so a candidate token set
+ * can be compared against the shipped one without editing the source.
  */
 
 import { mkdir } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
-const OUT = resolve(ROOT, 'assets', 'screenshots')
+const OUT = process.env.ZEN_SHOTS_OUT
+  ? resolve(process.env.ZEN_SHOTS_OUT)
+  : resolve(ROOT, 'assets', 'screenshots')
 
 const BASE = process.env.ZEN_SHOTS_BASE ?? 'http://127.0.0.1:5173'
-const only = process.argv.includes('--only')
+/** `--only dark` or `--only dark,chat`: the scenes to shoot, with or without
+ * the `desktop-` prefix. */
+const onlyArgs = process.argv.includes('--only')
   ? process.argv[process.argv.indexOf('--only') + 1]
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
   : null
+const wanted = (name) =>
+  onlyArgs === null || onlyArgs.includes(name) || onlyArgs.includes(name.replace(/^desktop-/, ''))
+const review = process.argv.includes('--review')
+const overrideCss = process.env.ZEN_SHOTS_CSS ?? null
+/** `en` is the README's language; `zh` shows the Latin face beside CJK. */
+const locale = process.env.ZEN_SHOTS_LOCALE ?? 'en'
+
+/** Close-ups for the review: where a restyle shows first. `climb` counts the
+ * ancestors between the selector's element and the surface to frame. */
+const DETAILS = [
+  { name: 'composer', selector: ['textarea'], climb: 3, pad: 16 },
+  { name: 'sidebar', selector: ['[data-shell-sidebar]'], climb: 0, pad: 0, maxHeight: 440 },
+  // The live process row when there is one; otherwise the turn's settled steps.
+  {
+    name: 'process',
+    selector: ['[data-turn-process][data-running]', '[data-turn-process]'],
+    climb: 0,
+    pad: 14,
+  },
+  // The conversation opener: the one place the app speaks, at its largest size.
+  {
+    name: 'hero',
+    selector: ['[data-home-hero]'],
+    climb: 0,
+    pad: 0,
+  },
+  // What floats: a menu, the command palette, the notifications popover. Each
+  // is only in a shot that opened it.
+  { name: 'menu', selector: ['[role="menu"]'], climb: 0, pad: 10 },
+  { name: 'palette', selector: ['[data-palette]'], climb: 0, pad: 14 },
+  { name: 'notify', selector: ['[data-notifications-popover]'], climb: 0, pad: 10 },
+]
+
+async function shootDetails(page, shotName) {
+  await mkdir(resolve(OUT, 'details'), { recursive: true })
+  for (const detail of DETAILS) {
+    const rect = await page.evaluate(
+      ({ selector, pick = 0, climb, pad, maxHeight, maxWidth }) => {
+        let element = null
+        for (const candidate of selector) {
+          element = document.querySelectorAll(candidate)[pick] ?? null
+          if (element !== null) break
+        }
+        for (let step = 0; element !== null && step < climb; step += 1) {
+          element = element.parentElement
+        }
+        if (element === null) return null
+        const box = element.getBoundingClientRect()
+        const height = maxHeight === undefined ? box.height : Math.min(box.height, maxHeight)
+        const width = maxWidth === undefined ? box.width : Math.min(box.width, maxWidth)
+        // A clip has to sit inside the viewport; the composer rests on its floor.
+        const top = Math.max(0, box.top - pad)
+        const left = Math.max(0, box.left - pad)
+        return {
+          x: left,
+          y: top,
+          width: Math.min(width + pad * 2, window.innerWidth - left),
+          height: Math.min(height + pad * 2, window.innerHeight - top),
+        }
+      },
+      detail,
+    )
+    if (rect === null) continue
+    await page.screenshot({
+      path: resolve(OUT, 'details', `${shotName}-${detail.name}.png`),
+      clip: rect,
+    })
+  }
+}
 
 const now = Math.floor(Date.now() / 1000)
 
@@ -44,7 +129,7 @@ const row = (path, title, project, messages, ageMinutes, current = false) => ({
   derived_from: '',
 })
 
-const sessions = [
+export const sessions = [
   row('/sessions/reconnect.jsonl', 'Fix the reconnect listener', 'zen-agent', 12, 27, true),
   row('/sessions/budget.jsonl', 'Token budget panel', 'zen-agent', 8, 120),
   row('/sessions/search.jsonl', 'Session search tools', 'zen-agent', 9, 1500),
@@ -54,7 +139,7 @@ const sessions = [
 ]
 
 const todo = (content, status) => ({ content, status })
-const todos = [
+export const todos = [
   {
     name: 'Tasks',
     tasks: [
@@ -65,7 +150,7 @@ const todos = [
   },
 ]
 
-const readReconnectTranscript = [
+export const readReconnectTranscript = [
   {
     kind: 'user',
     id: 'u1',
@@ -170,7 +255,7 @@ const readReconnectTranscript = [
   },
 ]
 
-const gitChanges = {
+export const gitChanges = {
   is_repo: true,
   branch: 'main',
   files: [
@@ -184,7 +269,7 @@ const gitChanges = {
   untracked_more: 0,
 }
 
-const gitDiff = {
+export const gitDiff = {
   text: [
     '@@ -112,10 +112,13 @@ export async function connect(cwd: string) {',
     '   if (active !== null) {',
@@ -203,7 +288,7 @@ const gitDiff = {
   missing: false,
 }
 
-const worktrees = {
+export const worktrees = {
   root: '/work/zen-agent',
   is_repo: true,
   is_worktree: false,
@@ -232,7 +317,7 @@ const worktrees = {
   status: { branch: 'main', staged: 2, dirty: 3, untracked: 1, clean: false },
 }
 
-const gitLog = [
+export const gitLog = [
   {
     hash: 'a81b2c3d4e5f6071',
     short: 'a81b2c3',
@@ -289,7 +374,7 @@ const gitLog = [
   },
 ]
 
-const fsEntries = {
+export const fsEntries = {
   '': [
     { name: 'desktop', path: 'desktop', kind: 'dir', size: 0, hidden: false },
     { name: 'docs', path: 'docs', kind: 'dir', size: 0, hidden: false },
@@ -310,7 +395,7 @@ const fsEntries = {
   ],
 }
 
-const fsFiles = {
+export const fsFiles = {
   'desktop/src/rpc/client.ts': {
     path: 'desktop/src/rpc/client.ts',
     kind: 'text',
@@ -366,7 +451,7 @@ const liveTask = (over) => ({
   ...over,
 })
 
-const automations = {
+export const automations = {
   tasks: [
     liveTask({
       id: 'a_1',
@@ -424,7 +509,7 @@ const automations = {
   schedulerActive: true,
 }
 
-const baseState = {
+export const baseState = {
   running: false,
   pending: [],
   calls: [],
@@ -516,48 +601,129 @@ const shots = [
   },
 ]
 
-const browser = await chromium.launch()
-try {
-  await mkdir(OUT, { recursive: true })
-  for (const shot of shots) {
-    if (only !== null && shot.name !== only && shot.name !== `desktop-${only}`) continue
-    const context = await browser.newContext({
-      viewport: shot.viewport,
-      deviceScaleFactor: 2,
-    })
-    const page = await context.newPage()
-    page.on('pageerror', (error) => {
-      console.error(`  page error in ${shot.name}: ${String((error && error.stack) || error).slice(0, 900)}`)
-    })
-    await page.addInitScript(
-      ({ state, theme, storage }) => {
-        window.__ZEN_E2E__ = state
-        for (const [key, value] of Object.entries(storage)) {
-          localStorage.setItem(key, JSON.stringify(value))
-        }
-        localStorage.setItem('zen.locale', JSON.stringify('en'))
-        localStorage.setItem('zen.theme', JSON.stringify(theme))
-        localStorage.setItem('zen.themeId', JSON.stringify('zen'))
-        // The panel keeps its default width: a session row is one line, so
-        // there is no second line to keep from truncating.
-      },
-      { state: shot.state, theme: shot.theme, storage: shot.storage ?? {} },
-    )
-    await page.goto(`${BASE}/`)
-    await page.waitForSelector('[data-topbar-title]')
-    // The scripted bridge reports its cwd as /Users/e2e, which the shell
-    // registers as a project on boot. No session lives there, so the rail would
-    // show an empty third group; drop it — the fixture's, not the app's.
-    await page.evaluate(() => {
-      document.querySelector('[data-sidebar-project-group="e2e"]')?.closest('[data-project-group]')?.remove()
-      document.querySelector('[data-project-group="e2e"]')?.remove()
-    })
-    await shot.run(page)
-    const path = resolve(OUT, `${shot.name}.png`)
-    await page.screenshot({ path })
-    console.log(`shot  ${shot.name}  ${shot.viewport.width}×${shot.viewport.height} @2x`)
-    await context.close()
+const reviewShots = ['dark', 'light'].flatMap((theme) => [
+  {
+    name: `review-running-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: { 'zen.overview.open': false },
+    state: { ...baseState, running: true },
+    async run(page) {
+      await page.waitForTimeout(900)
+    },
+  },
+  {
+    // A returning user with an empty session: the conversation opener.
+    name: `review-hero-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: { 'zen.last.cwd': '/work', 'zen.overview.open': false },
+    state: { ...baseState, title: 'zen-agent', transcript: [], running: false },
+    async run(page) {
+      await page.waitForSelector('[data-home-hero]')
+      await page.mouse.move(1200, 900)
+      await page.waitForTimeout(900)
+    },
+  },
+  {
+    // What floats over the opener: the model menu, the one menu every
+    // session opens, on the knob it opens from.
+    name: `review-float-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: { 'zen.last.cwd': '/work', 'zen.overview.open': false },
+    state: { ...baseState, title: 'zen-agent', transcript: [], running: false },
+    async run(page) {
+      await page.waitForSelector('[data-home-hero]')
+      await page.getByRole('button', { name: /deepseek-flash/ }).click()
+      await page.locator('[role="menu"]').first().waitFor({ state: 'visible' })
+      await page.waitForTimeout(700)
+    },
+  },
+  {
+    name: `review-palette-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: { 'zen.overview.open': false },
+    state: { ...baseState, title: 'zen-agent', transcript: [], running: false },
+    async run(page) {
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k')
+      await page.locator('[data-palette]').waitFor({ state: 'visible' })
+      await page.waitForTimeout(700)
+    },
+  },
+  {
+    // A waiting release, so the popover has a card to show.
+    name: `review-notify-${theme}`,
+    viewport: { width: 1440, height: 1140 },
+    theme,
+    storage: {
+      'zen.overview.open': false,
+      'zen.update.cache': { checkedAt: Date.now(), latest: '99.0.0', notified: null },
+    },
+    state: { ...baseState, title: 'zen-agent', transcript: [], running: false },
+    async run(page) {
+      await page.getByRole('button', { name: 'Notifications' }).click()
+      await page.locator('[data-notifications-popover]').waitFor({ state: 'visible' })
+      await page.waitForTimeout(700)
+    },
+  },
+])
+
+// Shooting is the script's own job; importing it for its fixtures must not
+// open a browser (a review probe imports it for the session state).
+const invokedDirectly =
+  process.argv[1] !== undefined &&
+  pathToFileURL(resolve(process.argv[1])).href === pathToFileURL(join(HERE, 'screenshots.mjs')).href
+
+async function shoot() {
+  const browser = await chromium.launch()
+  try {
+    await mkdir(OUT, { recursive: true })
+    for (const shot of review ? [...shots, ...reviewShots] : shots) {
+      if (!wanted(shot.name)) continue
+      const context = await browser.newContext({
+        viewport: shot.viewport,
+        deviceScaleFactor: 2,
+      })
+      const page = await context.newPage()
+      page.on('pageerror', (error) => {
+        console.error(`  page error in ${shot.name}: ${String((error && error.stack) || error).slice(0, 900)}`)
+      })
+      await page.addInitScript(
+        ({ state, theme, storage, locale }) => {
+          window.__ZEN_E2E__ = state
+          for (const [key, value] of Object.entries(storage)) {
+            localStorage.setItem(key, JSON.stringify(value))
+          }
+          localStorage.setItem('zen.locale', JSON.stringify(locale))
+          localStorage.setItem('zen.theme', JSON.stringify(theme))
+          localStorage.setItem('zen.themeId', JSON.stringify('zen'))
+          // The panel keeps its default width: a session row is one line, so
+          // there is no second line to keep from truncating.
+        },
+        { state: shot.state, theme: shot.theme, storage: shot.storage ?? {}, locale },
+      )
+      await page.goto(`${BASE}/`)
+      await page.waitForSelector('[data-topbar-title]')
+      // The scripted bridge reports its cwd as /Users/e2e, which the shell
+      // registers as a project on boot. No session lives there, so the rail would
+      // show an empty third group; drop it — the fixture's, not the app's.
+      await page.evaluate(() => {
+        document.querySelector('[data-sidebar-project-group="e2e"]')?.closest('[data-project-group]')?.remove()
+        document.querySelector('[data-project-group="e2e"]')?.remove()
+      })
+      if (overrideCss !== null) await page.addStyleTag({ path: overrideCss })
+      await shot.run(page)
+      const path = resolve(OUT, `${shot.name}.png`)
+      await page.screenshot({ path })
+      console.log(`shot  ${shot.name}  ${shot.viewport.width}×${shot.viewport.height} @2x`)
+      if (review) await shootDetails(page, shot.name)
+      await context.close()
+    }
+  } finally {
+    await browser.close()
   }
-} finally {
-  await browser.close()
 }
+
+if (invokedDirectly) void shoot()

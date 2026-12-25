@@ -45,7 +45,7 @@ import { NoticeRow, CommandCard, UsageRow } from './AuxRows'
 import { AskCard } from '../ask/AskCard'
 import { RetryRow, FailureRow } from './RetryRow'
 import { ArrowDownIcon } from '../icons'
-import { RunningMark } from '../RunningMark'
+import { StateDot } from '../primitives'
 import css from './ChatView.module.css'
 
 /** One window-growth step per gesture; see `growWindow`. */
@@ -607,7 +607,7 @@ function RunningRow() {
   const t = useT()
   return (
     <div className={css.runningRow}>
-      <RunningMark size={12} />
+      <StateDot state="running" size={7} />
       <span className={css.runningLabel}>{t('status.running')}</span>
     </div>
   )

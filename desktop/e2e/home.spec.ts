@@ -1,10 +1,13 @@
 /** First launch, branding and the update surface: the home hero, the
  * about page's wordmark and update button, sidebar notifications and
- * the running-app mark that rotates while a turn streams. */
+ * the live light that breathes while a turn streams. */
 
 import assert from 'node:assert/strict'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { boot, emitFrame, initialState, presetState } from './harness.ts'
+
+/** The keys a keyframe carries besides the properties it animates. */
+const KEYFRAME_META = new Set(['offset', 'computedOffset', 'easing', 'composite'])
 
 test('a returning user lands on the home hero and auto-connects', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('zen.last.cwd', '/work'))
@@ -148,7 +151,7 @@ test('a waiting release lives in the sidebar notifications, not above the chat',
   await expect(page.locator('[data-update-notice]')).toHaveCount(0)
   await expect(page.getByTestId('notification-dot')).toHaveCount(0)
 })
-test('a running turn rotates the app mark', async ({ page }) => {
+test('a running turn is a light that breathes and never turns', async ({ page }) => {
   await boot(
     page,
     initialState({
@@ -156,14 +159,22 @@ test('a running turn rotates the app mark', async ({ page }) => {
       transcript: [{ kind: 'user', id: 'u1', text: 'go', timestamp: 1 }],
     }),
   )
-  const mark = page.locator('[data-chat-flow] [data-running-logo]')
-  await expect(mark).toBeVisible()
-  const spin = await mark.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { name: style.animationName, iterations: style.animationIterationCount }
-  })
-  assert.notEqual(spin.name, 'none')
-  assert.equal(spin.iterations, 'infinite')
+  const light = page.locator('[data-chat-flow] [data-live]')
+  await expect(light).toBeVisible()
+  // The spinning app mark used to sit here. A mark that rotates drags the eye
+  // and turns the stomach; the light that replaced it breathes — and a breath
+  // is opacity and nothing else, so nothing on the row ever moves.
+  const animated = await light.evaluate((element) =>
+    element
+      .getAnimations()
+      .flatMap((animation) => animation.effect?.getKeyframes() ?? []),
+  )
+  const breathed = new Set(
+    animated.flatMap((frame) =>
+      Object.keys(frame).filter((key) => !KEYFRAME_META.has(key)),
+    ),
+  )
+  assert.deepEqual([...breathed], ['opacity'])
   // The sidebar marks the running session itself, not the project.
   await expect(
     page.locator('[data-session-path="/sessions/a.jsonl"] [data-session-running]'),
@@ -171,11 +182,11 @@ test('a running turn rotates the app mark', async ({ page }) => {
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   assert.equal(
-    await mark.evaluate((element) => getComputedStyle(element).animationName),
+    await light.evaluate((element) => getComputedStyle(element).animationName),
     'none',
   )
 })
-test('an idle session shows no running mark', async ({ page }) => {
+test('an idle session shows no live light', async ({ page }) => {
   await boot(
     page,
     initialState({
@@ -186,7 +197,7 @@ test('an idle session shows no running mark', async ({ page }) => {
       ],
     }),
   )
-  await expect(page.locator('[data-running-logo]')).toHaveCount(0)
+  await expect(page.locator('[data-chat-flow] [data-live]')).toHaveCount(0)
   await expect(page.locator('[data-session-running]')).toHaveCount(0)
 })
 test('a running session keeps an obvious dot, and the project header has none', async ({ page }) => {
@@ -203,6 +214,11 @@ test('a running session keeps an obvious dot, and the project header has none', 
     session: '/sessions/b.jsonl',
   })
   await expect(row.locator('[data-session-running]')).toBeVisible()
+  // It is the shared light, not a colour of the sidebar's own: the same
+  // source as the "Working" light in the flow, so "on" is one colour wherever
+  // it appears.
+  await expect(row.locator('[data-session-running]')).toHaveAttribute('data-state', 'running')
+  await expect(row.locator('[data-session-running]')).toHaveAttribute('data-live', 'true')
   // The old project-header dot (titled "当前项目") left with the per-session
   // indicator: an open project is not a running session.
   await expect(page.getByTitle('当前项目')).toHaveCount(0)
@@ -240,7 +256,7 @@ test('a finished run raises one system notification while the app is hidden', as
   assert.equal(note?.title, '运行结束')
   assert.match(note?.body ?? '', /另一个会话/)
 })
-test('a running tool turn rotates the mark in the process header', async ({ page }) => {
+test('a running tool turn lights the process header', async ({ page }) => {
   await boot(
     page,
     initialState({
@@ -260,9 +276,108 @@ test('a running tool turn rotates the mark in the process header', async ({ page
       ],
     }),
   )
-  const mark = page.locator('[data-turn-process] [data-running-logo]')
+  await expect(page.locator('[data-turn-process] [data-live]')).toBeVisible()
+  await expect(page.locator('[data-chat-flow] [data-live]')).toHaveCount(1)
+  // Every step is settled, so nothing is in flight: the turn is thinking.
+  await expect(page.locator('[data-turn-process]')).toHaveAttribute('data-phase', 'thinking')
+  await expect(page.locator('[data-turn-process] > button')).toContainText('思考中 · 1 个步骤')
+})
+/** A running turn with a single tool step: `tool` still in flight — or, with
+ * `null`, a settled read, so the turn is between tools. */
+async function bootRunningTool(page: Page, tool: string | null) {
+  const transcript: Record<string, unknown>[] = [{ kind: 'user', id: 'u1', text: 'go', timestamp: 1 }]
+  transcript.push({
+    id: 't1',
+    kind: 'tool',
+    call_id: 'c1',
+    name: tool ?? 'read_file',
+    args_preview: '{}',
+    status: tool === null ? 'ok' : 'running',
+    result_text: '',
+    duration_ms: tool === null ? 5 : null,
+  })
+  await boot(page, initialState({ running: true, transcript }))
+}
+test('the process row says what kind of thing is happening', async ({ context }) => {
+  // "Working" was true of all of these and told the person none of what they
+  // track while they wait: is it looking, is it changing something, is
+  // something executing. The phase is read from the tool that is active now.
+  const cases = [
+    ['read_file', 'gathering', '查阅中 · 1 个步骤'],
+    ['web_search', 'gathering', '查阅中 · 1 个步骤'],
+    ['edit_file', 'editing', '编辑中 · 1 个步骤'],
+    ['bash', 'executing', '执行中 · 1 个步骤'],
+    ['mcp__docs__lookup', 'executing', '执行中 · 1 个步骤'],
+    [null, 'thinking', '思考中 · 1 个步骤'],
+  ] as const
+  for (const [tool, phase, label] of cases) {
+    const page = await context.newPage()
+    await bootRunningTool(page, tool)
+    const row = page.locator('[data-turn-process]')
+    await expect(row).toHaveAttribute('data-phase', phase)
+    await expect(row.locator('> button')).toContainText(label)
+    await page.close()
+  }
+})
+test('the vitals mark is a still lattice the light travels through, and never turns', async ({
+  page,
+}) => {
+  await bootRunningTool(page, 'bash')
+  const mark = page.locator('[data-turn-process] [data-vitals]')
   await expect(mark).toBeVisible()
-  await expect(page.locator('[data-chat-flow] [data-running-logo]')).toHaveCount(1)
+  // Nothing in it rotates: the lattice holds still and the only thing that
+  // moves is the light inside it, and it moves by translation.
+  const frames = await mark.evaluate((element) =>
+    element
+      .getAnimations({ subtree: true })
+      .flatMap((animation) => animation.effect?.getKeyframes() ?? []),
+  )
+  const moving = new Set(
+    frames.flatMap((frame) => Object.keys(frame).filter((key) => !KEYFRAME_META.has(key))),
+  )
+  assert.deepEqual([...moving], ['transform'])
+  for (const frame of frames) {
+    const value = String(frame.transform ?? '')
+    assert.ok(!/rotate|matrix/.test(value), `a keyframe that turns: ${value}`)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // The light holds still at the centre: lit, no longer travelling.
+  assert.equal(
+    await mark.evaluate((element) => getComputedStyle(element, '::before').animationName),
+    'none',
+  )
+})
+test('the composer carries a running light along its rim, and nothing turns', async ({ page }) => {
+  await bootRunningTool(page, 'bash')
+  // A run is on, so the plate is marked and its edge light is on with it.
+  const plate = page.locator('[data-composer-plate]')
+  await expect(plate).toHaveAttribute('data-running', 'true')
+  const edge = plate.locator('[data-composer-edge]')
+  await expect(edge).toBeVisible()
+  // The glint slides; that is all it does.
+  const frames = await edge.evaluate((element) =>
+    element
+      .getAnimations({ subtree: true })
+      .flatMap((animation) => animation.effect?.getKeyframes() ?? []),
+  )
+  const moving = new Set(
+    frames.flatMap((frame) => Object.keys(frame).filter((key) => !KEYFRAME_META.has(key))),
+  )
+  assert.deepEqual([...moving], ['transform'])
+  for (const frame of frames) {
+    const value = String(frame.transform ?? '')
+    assert.ok(!/rotate|matrix/.test(value), `a keyframe that turns: ${value}`)
+  }
+  // And the glint rests mid-rim rather than snapping back to its start.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(
+    await edge.evaluate((element) => getComputedStyle(element, '::before').animationName),
+    'none',
+  )
+  assert.notEqual(
+    await edge.evaluate((element) => getComputedStyle(element, '::before').transform),
+    'none',
+  )
 })
 test('a first launch goes straight into the chat shell', async ({ page }) => {
   await presetState(page, initialState())

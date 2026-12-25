@@ -62,25 +62,11 @@
   color: var(--dsw-alias-state-business-primary);
 }
 
-/* The same success green as the sidebar row: one meaning ("this session is
-   running") across every surface that shows a session. */
+/* A live run, on its tab. The shared StateDot — the same light as the sidebar
+ * row and the "Working" header — so "this session is running" is one colour
+ * of light across every surface that shows a session. */
 .running {
-  width: 7px;
-  height: 7px;
   flex: none;
-  border-radius: var(--ds-radius-full);
-  background: var(--dsw-alias-state-success-primary);
-  animation: panePulse var(--ds-motion-loop) var(--ds-ease-out) infinite;
-}
-
-@keyframes panePulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
 }
 
 .staticBadge {

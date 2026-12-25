@@ -35,14 +35,15 @@
 }
 
 /* The bloom: light pooled in the room, not a decorative gradient. It follows
-   the mode (cool below the pane at night, warm above it by day) and sits
-   behind every child so the panes occlude it naturally. */
+ * the mode (cool below the pane at night, warm above it by day) and sits
+ * behind every child so the panes occlude it. The grain rides on it so the
+ * wash does not band across the wide dark track. */
 .frame::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: var(--ds-bloom);
+  background: var(--ds-bloom), var(--ds-grain);
   opacity: 0.7;
   pointer-events: none;
   transition: opacity var(--ds-motion-calm) var(--ds-ease-out);
@@ -88,7 +89,9 @@
  * first track and painted at width 0. `.rightbarCol`'s own rule carries it. */
 
 /* The conversation pane. It is the "knob" of the shell: a rounded solid that
-   floats over the track, lit along its top edge and glowing underneath. */
+ * floats over the track, lit along its top edge and glowing underneath. It
+ * carries its own light (--ds-bloom-pane): the frame's bloom is behind the
+ * panes and only ever lights the track. */
 .centerCol {
   grid-column: 2;
   position: relative;
@@ -100,7 +103,9 @@
   flex-direction: column;
   margin: var(--ds-space-8) var(--ds-space-8) var(--ds-space-8) var(--ds-space-2);
   border-radius: var(--ds-radius-panel);
-  background: var(--ds-surface-canvas);
+  background-color: var(--ds-surface-canvas);
+  background-image: var(--ds-pane-light);
+  background-repeat: var(--ds-pane-light-repeat);
   box-shadow: var(--ds-shadow-canvas);
   transition:
     background-color var(--ds-motion-calm) var(--ds-ease-out),
@@ -131,7 +136,10 @@
   grid-column: 3;
   margin: var(--ds-space-8) var(--ds-space-8) var(--ds-space-8) 0;
   border-radius: var(--ds-radius-panel);
-  background: var(--ds-surface-raised);
+  background-color: var(--ds-surface-raised);
+  /* A raised pane is lit along its top like any slab. */
+  background-image: var(--ds-sheen-top), var(--ds-grain);
+  background-repeat: no-repeat, repeat;
   box-shadow: var(--ds-shadow-canvas);
   transition: margin-left var(--ds-motion-glide) var(--ds-ease-spring-soft);
 }

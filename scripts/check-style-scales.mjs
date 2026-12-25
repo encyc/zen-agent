@@ -94,7 +94,7 @@ export const BASELINE = [
   },
   {
     file: 'desktop/src/ui/composer/ComposerPlate.module.css',
-    line: 37,
+    line: 39,
     concern: 'leading',
     value: 'calc(24px + var(--dsh-content-font-delta, 0px))',
     reason:

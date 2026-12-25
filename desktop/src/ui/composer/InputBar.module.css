@@ -18,7 +18,8 @@
   font-weight: 700;
 }
 
-/* The attach control is the second knob: a small lit disc beside the slab. */
+/* The attach control is the second knob: a small convex part beside the slab,
+ * with the same specular line and shade line as the send key. */
 .add {
   display: grid;
   place-items: center;
@@ -28,7 +29,7 @@
   border: none;
   border-radius: var(--ds-radius-control);
   background: var(--ds-surface-1);
-  box-shadow: var(--ds-rim);
+  box-shadow: var(--ds-rim-metal);
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   transition:

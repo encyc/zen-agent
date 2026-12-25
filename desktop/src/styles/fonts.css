@@ -1,0 +1,49 @@
+/* The Latin voice, shipped with the app.
+ *
+ * Onest — a geometric with round dots and an x-height that meets the CJK face
+ * mid-line, so the Latin word inside a Chinese sentence sits level with it.
+ * It is set under the SIL Open Font License 1.1; the licence travels with the
+ * bundle in public/licenses/Onest-OFL.txt.
+ *
+ * Four weights, because the shell sets four: 400 body, 500 and 600 chrome,
+ * 700 the few places that shout. Latin only — CJK is not shipped, the platform
+ * face (PingFang, YaHei, Noto) sits behind Onest in the stack as it always has.
+ *
+ * woff2 only. The webviews the shell runs in — WKWebView, WebView2 and
+ * WebKitGTK — have read it for years, and a woff copy of every face would be
+ * half again as much bundle for a browser that does not exist.
+ *
+ * Avenir Next used to carry the Latin voice, and it is a macOS font: Windows
+ * read the shell in Segoe UI and Linux in whatever the desktop had. */
+
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/onest-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/onest-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/onest-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Onest';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/onest-latin-700-normal.woff2') format('woff2');
+}

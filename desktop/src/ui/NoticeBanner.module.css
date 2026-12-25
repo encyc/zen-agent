@@ -11,10 +11,11 @@
   margin-inline: auto;
   padding: var(--ds-space-10) var(--ds-space-14);
   border-radius: var(--ds-radius-card);
-  background: var(--ds-glass-strong);
+  background-color: var(--ds-glass-strong);
+  background-image: var(--ds-sheen);
   -webkit-backdrop-filter: var(--ds-glass-blur);
   backdrop-filter: var(--ds-glass-blur);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ds-font-13);
   pointer-events: auto;

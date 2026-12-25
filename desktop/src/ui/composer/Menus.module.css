@@ -5,9 +5,10 @@
   flex-direction: column;
   width: min(320px, calc(100vw - 24px));
   border-radius: var(--ds-radius-card);
-  background: var(--ds-glass-strong);
+  background-color: var(--ds-glass-strong);
+  background-image: var(--ds-sheen);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
-  box-shadow: var(--ds-shadow-raised), var(--ds-rim);
+  box-shadow: var(--ds-shadow-raised);
   max-height: 360px;
   overflow: hidden;
   /* Opacity only: the plate's own shadow supplies the lift, and a transform
@@ -123,10 +124,18 @@
   flex-direction: column;
 }
 
+/* A segmented control is a track with a thumb in it. The track is a well —
+ * sunken into the glass, a shade along its top edge — and the chosen segment
+ * is the thumb: the one thing here that floats, a lit slab cast with the
+ * thumb's shadow and bevelled like a convex part. */
 .segments {
   display: flex;
   gap: var(--ds-space-3);
-  padding: var(--ds-space-2) var(--ds-space-6) var(--ds-space-2);
+  margin: 0 var(--ds-space-8);
+  padding: var(--ds-space-2);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-well);
+  box-shadow: inset 0 1px 0 var(--ds-well-shade);
 }
 
 .segment {
@@ -152,7 +161,8 @@
 }
 
 .segment[data-active] {
-  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 14%, transparent);
+  background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-thumb), var(--ds-rim-metal);
   color: var(--dsw-alias-state-business-primary);
   font-weight: 600;
 }

@@ -5,18 +5,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>ZenAgent</title>
+    <!-- The three weights the first frame is set in — 400 for prose, 500 and
+         600 for chrome — are fetched before the bundle, so the Latin voice is
+         Onest from the first paint and not a system face that swaps out. -->
+    <link
+      rel="preload"
+      href="/src/assets/fonts/onest-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/src/assets/fonts/onest-latin-500-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/src/assets/fonts/onest-latin-600-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <!-- Painted before the bundle loads: the window is shown only after this,
          and a white canvas under a dark theme reads as a flash. Mirrors the
          palette canvas (--dsw-alias-bg-base), which is the one colour a named
-         palette is defined by; the six values below are that table, not a
-         second opinion on it. -->
+         palette is defined by; the values below are that table, not a second
+         opinion on it. -->
     <style>
       html {
         background-color: #ffffff;
       }
       @media (prefers-color-scheme: dark) {
         html {
-          background-color: #10131b;
+          background-color: #121317;
         }
       }
     </style>
@@ -26,10 +50,11 @@
       // itself. Read the stored choice before the bundle can.
       ;(() => {
         const canvas = {
-          zen: ['#ffffff', '#10131b'],
+          zen: ['#ffffff', '#121317'],
           vscode: ['#ffffff', '#1f1f1f'],
           github: ['#ffffff', '#0d1117'],
           tokyonight: ['#e1e2e7', '#1a1b26'],
+          linear: ['#ffffff', '#0f1011'],
         }
         const read = (key) => {
           try {

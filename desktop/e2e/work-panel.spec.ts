@@ -548,8 +548,8 @@ test('the topbar terminal opens a shell in the work panel', async ({ page }) => 
   await expect.poll(legacyColor).toBe('rgb(255, 255, 255)')
   await page.getByRole('button', { name: '外观: 浅色' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
-  await expect.poll(viewportColor).toBe('rgb(16, 19, 27)')
-  await expect.poll(legacyColor).toBe('rgb(16, 19, 27)')
+  await expect.poll(viewportColor).toBe('rgb(18, 19, 23)')
+  await expect.poll(legacyColor).toBe('rgb(18, 19, 23)')
 
   await page.locator('[data-terminal-host]').click()
   await page.keyboard.type('ls')

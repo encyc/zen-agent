@@ -10,7 +10,7 @@ const VARS: Record<string, string> = {
   '--dsw-alias-border-l2': 'rgba(0,0,0,0.08)',
   '--dsw-alias-border-l3': 'rgba(0,0,0,0.14)',
   '--ds-surface-canvas': '#ffffff',
-  '--ds-font-family-sans': 'Avenir Next, sans-serif',
+  '--ds-font-family-sans': 'Onest, sans-serif',
   '--ds-accent': '#5a4633',
 }
 
@@ -21,7 +21,7 @@ test('resolveChartTheme reads CSS variables with safe fallbacks', () => {
   assert.equal(theme.gridLine, 'rgba(0,0,0,0.08)')
   assert.equal(theme.surface, '#ffffff')
   assert.equal(theme.border, 'rgba(0,0,0,0.14)')
-  assert.equal(theme.fontFamily, 'Avenir Next, sans-serif')
+  assert.equal(theme.fontFamily, 'Onest, sans-serif')
   assert.equal(theme.palette[0], '#5a4633')
   assert.ok(theme.palette.length >= 6)
 })
