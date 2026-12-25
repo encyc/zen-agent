@@ -20,7 +20,8 @@ export interface TurnProcessProps {
 }
 
 const PHASE_LABEL = {
-  thinking: 'turn.phase.thinking',
+  // The thinking phase speaks the shell's existing word for it.
+  thinking: 'status.thinking',
   gathering: 'turn.phase.gathering',
   editing: 'turn.phase.editing',
   executing: 'turn.phase.executing',
