@@ -29,6 +29,7 @@ __all__ = [
     "BLOCKED_SESSION_COMMANDS",
     "LOCAL_UI_COMMANDS",
     "SlashOutcome",
+    "UNSUPPORTED_ACP_COMMANDS",
     "available_commands",
     "handle_slash_prompt",
 ]
@@ -39,7 +40,12 @@ BLOCKED_SESSION_COMMANDS = frozenset({"new", "clear", "fork", "quit", "exit"})
 #: Commands that only open a local terminal UI screen with no headless text view.
 LOCAL_UI_COMMANDS = frozenset({"hotkeys", "theme", "desktop", "review"})
 
-_FILTERED_COMMANDS = BLOCKED_SESSION_COMMANDS | LOCAL_UI_COMMANDS
+#: Commands that require a local multi-pane/board view unavailable over ACP.
+UNSUPPORTED_ACP_COMMANDS = frozenset({"swarm"})
+
+_FILTERED_COMMANDS = (
+    BLOCKED_SESSION_COMMANDS | LOCAL_UI_COMMANDS | UNSUPPORTED_ACP_COMMANDS
+)
 
 
 @dataclass(frozen=True)
@@ -205,6 +211,14 @@ async def handle_slash_prompt(
         _emit_text(
             session,
             f"/{name} is only available in the interactive terminal UI.",
+        )
+        return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
+
+    if name in UNSUPPORTED_ACP_COMMANDS:
+        _emit_text(
+            session,
+            f"/{name} requires a local swarm board and is unavailable over ACP. "
+            "Use Desktop, TUI, or REPL instead.",
         )
         return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
 
