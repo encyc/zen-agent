@@ -3,6 +3,25 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.22.5 — 2026-12-25
+
+**桌面视觉语言升级（Lumen II）：光有了位置、温度与材质，Onest 字体随包；运行中的一切只以光表达——发光点、漂移的生命体征点阵、输入框边缘的滑行高光——且整个壳里不再有任何旋转的东西，由新的循环动效预算守卫。**
+
+### Added
+
+- **Lumen II token 层：光站有位置、烧有温度、材质是画出来的**（`desktop/src/styles/tokens.css`、`themes.css`、`base.css`、`desktop/src/ui/*.module.css`、`desktop/tests/lumen.test.ts`、`desktop/tests/tokens.test.ts`、`desktop/e2e/work-panel.spec.ts`）：新增光的位置 `--ds-light-x/y`（白天太阳在右上、夜里月亮低垂左下），壳里每个方向性渐变（bloom、sheen、cast shadow）都从那里出发；温度三件套 `--ds-light` / `--ds-light-core` / `--ds-light-tail` 全部由气候色派生，命名色板（VS Code、GitHub、Tokyo Night、Linear）带来自己的光即自动带来自己的温度；材质一律画出来、绝不模糊出来——受光面的光泽 `--ds-sheen/-top/-foot`、凸件的金属棱 `--ds-rim-metal`（上缘 specular 线、下缘 part-shade 线）、凹下去的地方 `--ds-surface-well` + `--ds-well-shade`；夜晚深色渐变叠加 `--ds-grain`（SVG feTurbulence 抖动，实测把最长的等色带从 ~213px 压到 ~6px）；五个浮动深度（soft/raised/canvas/knob，thumb 除外）的阴影都以受光边 `--ds-rim-lit` 收尾，日间 cast shadow 带负 x 偏移（光从右上来，影子往左下落）；窗格自带光 `--ds-pane-light`（昼 bloom、夜 sheen + bloom + grain）；「开着」是一种颜色的光 `--ds-emissive-core/-emissive/-halo`；抛光边缘的高光对 `--ds-glint` / `--ds-glint-glow`（白日纸面上是全强度的光、夜里是近白的月核）；boot 启动画布色表与各色板 `--dsw-alias-bg-base` 对齐（`desktop/index.html`）。`desktop/tests/lumen.test.ts` 新增 10 个单测守住：字体随包、色表一致、光的位置与温度、受光边、材质是画的、点阵抖动、英文文案空格、夜晚字体平滑。
+- **Onest 随包发布**（`desktop/src/styles/fonts.css`、`desktop/src/assets/fonts/onest-latin-{400,500,600,700}-normal.woff2`、`desktop/public/licenses/Onest-OFL.txt`、`desktop/index.html`、`desktop/src/main.tsx`）：拉丁字体从「借系统的」（macOS 上是 Avenir Next，各平台不一）改为四权重（400/500/600/700）Latin 子集 woff2 随包自带，`font-display: swap`，400/500/600 预载，SIL Open Font License 1.1 文本随 `dist/licenses/` 发布；字体栈 `'Onest', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', …`，CJK 仍走平台字体；夜晚给正文开 `-webkit-font-smoothing: auto`（subpixel——`antialiased` 的细笔画在墨色底上读起来轻一档）。
+- **运行中的表达：一个表面至多一个活物**（`desktop/src/ui/primitives.tsx`、`primitives.module.css`、`SidebarCoding.tsx`、`panes/PaneView.tsx`、`panes/panes.module.css`、`chat/RetryRow.tsx`、`chat/RetryRow.module.css`、`desktop/e2e/home.spec.ts`）：共享发光点 `StateDot` 支持 `data-live`——背景换成 emissive 光核渐变、外圈 `--ds-halo` 光晕、呼吸只动 opacity（`dot-pulse`）；侧栏会话行的绿珠、窗格页签的脉冲点、重试行里旋转的刷新图标全部退场，三处统一为一个呼吸的光点；旋转的 app 标记（`RunningMark`）删除，换成呼吸的光。
+- **生命体征点阵与阶段词汇**（`desktop/src/ui/VitalsMark.tsx`、`VitalsMark.module.css`、`agentPhase.ts`、`chat/TurnProcess.tsx`、`desktop/tests/agentPhase.test.ts`、`desktop/e2e/home.spec.ts`、`desktop/src/i18n/messages.ts`）：过程行头部新增 `VitalsMark`——静止的 3×3 点阵，emissive 光以慢速钟摆在其中漂移（单层 transform，合成器一位），`prefers-reduced-motion` 时光停在中心成为静亮的场；新模块 `agentPhase.ts` 从当前运行的工具名推导阶段（`write/edit` 族 → editing，`bash/shell/subagent` 族与 MCP 工具 → executing，`read/glob/grep/web_search/fetch` 族 → gathering，间隙 → thinking），过程行文案从一句「运行中」变为「查阅中 · 2 个步骤」这类真话（zh `'{phase}中 · {steps} {unit}'`，en `'{phase} · {steps} {unit}'`，阶段词 4 键）。
+- **Composer 边缘光**（`desktop/src/ui/composer/ComposerPlate.tsx`、`ComposerPlate.module.css`、`desktop/e2e/home.spec.ts`）：运行中（主键为停止或转向）输入框板块带 `data-running`，顶沿一道 glint 滑行——`--ds-glint` 白日是全强度的金光、夜里是近白的月核，辉光经 `--ds-glint-glow` 落在板面；两端用 mask 渐入渐出，不跳变；实现是单层 transform（`edgeLight`，合成器移动、无重绘），运行间隙停在原地淡出而非跳回；`prefers-reduced-motion` 时光停在缝中央、只以受光的缝表示运行中。Bot 面板复用同一板块组件自动继承。
+- **循环动效预算**（`scripts/check-style-motion.mjs`、`desktop/tests/styleMotion.test.ts`）：样式守卫新增第三预算——凡 `infinite` 循环的 keyframes 只许动 `opacity` / `transform` / `background-position`（微光是穿过文字的渐变），且其中的 transform 不许旋转（`rotate`/`skew`/`matrix` 报「a loop turns」）；一次性动画（入场、按压力环）不受限。守护「整个壳里没有旋转的东西」这条规则在回归之前被抓住。
+- **截图 review 工具**（`desktop/scripts/screenshots.mjs`）：`--review` 模式新增运行中、开场、悬浮层（模型菜单、命令面板、通知）四组场景与 2× 特写；`--only` 支持逗号分隔多场景，`ZEN_SHOTS_LOCALE` 选语言；fixture（会话状态、todos、git 数据）导出供探针脚本复用，且仅在直接调用时才开浏览器拍图（`invokedDirectly` 守卫），import 只取数据。
+
+### Changed
+
+- **README 设计语言章节重写并重拍全部截图**（`desktop/README.md`、`assets/screenshots/desktop-*.png`）：设计语言一节按落地的东西重写——光的位置与温度、画出来的材质、每个浮动深度的受光边、「一个表面一个活物」、以及循环预算保证它们永不旋转；四张 README 截图以新光照重拍。
+- **i18n 目录修剪回预算**（`desktop/src/i18n/messages.ts`）：阶段词复用已有的 `status.thinking`（「思考」/「Thinking」），并删除三个自分支之前就无引用的死键（`composer.continuingHint`、`topbar.inspector`、`status.idle`），目录回到 844 条的形状预算。
+
 ## v0.22.4 — 2026-12-24
 
 **MCP 按项目的开关与作用域移动、技能索引超预算时只列名字、思考回传对齐 pi-ai；项目记忆的后台整合、使用统计与重要性排序，并修掉测试写脏真实记忆库。**
