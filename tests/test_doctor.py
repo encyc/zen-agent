@@ -196,7 +196,6 @@ def test_doctor_pins_a_bare_default_model(tmp_path, monkeypatch):
     """The pinned form lives in doctor, not in nine startup lines."""
     from zenagent import settings
     from zenagent.cli import doctor
-
     from zenagent.config import load_user_config
 
     config = tmp_path / "config.toml"

@@ -128,6 +128,7 @@ def test_no_mandated_process_ritual_in_system_prompt() -> None:
 def _default_roster():
     """The tools a default session mounts (the same list test_tool_budgets_hold pins)."""
     from prompt_fixtures import golden_tools
+
     from zenagent.mcp.builtin import COMPUTE_USE_VERSION
     from zenagent.skills import build_skill_tool
     from zenagent.subagent.config import SubagentRuntimeConfig
