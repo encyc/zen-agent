@@ -20,6 +20,7 @@ from zenagent.extensions import load_extensions
 from zenagent.i18n import t
 from zenagent.llm_hints import hint_for
 from zenagent.mcp.builtin import BUILTIN_SERVERS
+from zenagent.prompts.lean import lean_tools
 from zenagent.skills import (
     build_skill_tool,
     default_skill_roots,
@@ -216,7 +217,7 @@ def recompose(runtime: Runtime) -> None:
     prompt's skill index and ``agent.tools`` from drifting apart.
     """
     if runtime._custom_tools is not None:
-        tools = [*runtime._custom_tools, *runtime._extension_tools]
+        tools = lean_tools([*runtime._custom_tools, *runtime._extension_tools])
         runtime._skill_entries = ""
         runtime._base_tools = tools
         runtime._base_prompt = runtime._build_prompt(tools)
@@ -317,7 +318,7 @@ def recompose(runtime: Runtime) -> None:
         # was cached, the next one gets the model's wording. Never awaited.
         cache.schedule(runtime, runtime.skills, hint_chars)
     runtime.tool_registry.reconcile(tools)
-    active = runtime.tool_registry.active()
+    active = lean_tools(list(runtime.tool_registry.active()))
     runtime._base_tools = list(active)
     runtime._base_prompt = runtime._build_prompt(active)
     if hasattr(runtime, "agent"):
