@@ -443,6 +443,9 @@ CATALOG: dict[str, str] = {
     "arg.mcp.trust": "trust a project-local server",
     "arg.mcp.retry": "reconnect failed servers",
     "arg.mcp.add": "add an MCP server",
+    "arg.ssh.list": "list configured SSH hosts",
+    "arg.ssh.show": "show SSH host details",
+    "arg.ssh.test": "test SSH host connectivity",
     "arg.images.clear": "forget attached images",
     # shared: mode summary
     "mode.describe": "modes: plan = read-only planning · ask = confirm writes/commands · auto = run everything without asking (credential reads still confirm; catastrophic commands still refuse)",
@@ -500,7 +503,9 @@ CATALOG: dict[str, str] = {
     "cmd.subagents.description": "list running subagents, steer or kill one (/subagents)",
     "cmd.swarm.description": "activate or control a Coding Swarm (/swarm <goal>|status|stop|close)",
 
-    "cmd.router.description": "show or toggle the Provider Router (/router [on|off])",    "cmd.copy.description": "copy text, the last answer, or link <n> of it to the clipboard",
+    "cmd.router.description": "show or toggle the Provider Router (/router [on|off])",
+    "cmd.ssh.description": "list, inspect, or test configured SSH hosts (/ssh [list|show|test])",
+    "cmd.copy.description": "copy text, the last answer, or link <n> of it to the clipboard",
     "cmd.urls.description": "list the links of the last answer",
     "cmd.open.description": "open link <n> of the last answer in the browser",
     "cmd.shake.description": "drop tool results/images/thinking without summarizing",

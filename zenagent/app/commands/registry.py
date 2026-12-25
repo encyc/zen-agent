@@ -18,6 +18,7 @@ from zenagent.app.commands.goal import run_goal_command
 from zenagent.app.commands.mcp import run_mcp_command
 from zenagent.app.commands.restore import run_restore_command
 from zenagent.app.commands.router import run_router_command
+from zenagent.app.commands.ssh import run_ssh_command
 from zenagent.app.commands.subagent import run_subagents_command
 from zenagent.app.commands.swarm import run_swarm_command
 from zenagent.app.commands.types import CommandResult
@@ -851,6 +852,12 @@ async def _router(services: AppServices, argument: str) -> CommandResult:
     return await run_router_command(services.runtime, argument)
 
 
+@_command("ssh")
+async def _ssh(services: AppServices, argument: str) -> CommandResult:
+    """List, inspect, or test configured SSH hosts (/ssh [list|show|test])."""
+    return await run_ssh_command(argument)
+
+
 @_command("copy")
 async def _copy(services: AppServices, argument: str) -> CommandResult:
     """Copy the argument (or the last answer, or link <n> of it) to the clipboard."""
@@ -1094,6 +1101,7 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _subagents,
         _swarm,
         _router,
+        _ssh,
         _copy,
         _urls,
         _open,

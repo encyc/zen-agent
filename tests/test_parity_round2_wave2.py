@@ -295,3 +295,61 @@ async def test_slash_usage_includes_ledger_summary(
     res = await reg.dispatch("usage", "7")
     assert res.screen == "usage-dashboard"
     assert "m_slash" in res.message or "50" in res.message
+
+
+async def test_slash_ssh_list_show_test_and_write_guidance(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from zenagent.app.commands.registry import build_default_commands
+    from zenagent.app.commands.ssh import run_ssh_command
+    from zenagent.ssh.runner import SshTestResult
+    from zenagent.ssh.store import SshHost, upsert_ssh_host
+
+    key_file = tmp_path / "id_ed25519"
+    key_file.write_text("SECRET-PRIVATE-KEY-CONTENT", encoding="utf-8")
+    upsert_ssh_host(
+        SshHost(
+            id="prod",
+            label="prod",
+            hostname="10.0.0.10",
+            user="deploy",
+            port=2222,
+            identity_file=str(key_file),
+            enabled=True,
+        )
+    )
+
+    # 1. /ssh and /ssh list show "prod" and never leak key file contents
+    res = await run_ssh_command("")
+    assert "prod" in res.message
+    assert "SECRET-PRIVATE-KEY-CONTENT" not in res.message
+
+    # 2. /ssh show prod displays host/port/user/identity_file path/enabled
+    res_show = await run_ssh_command("show prod")
+    assert "10.0.0.10" in res_show.message
+    assert "2222" in res_show.message
+    assert "deploy" in res_show.message
+    assert str(key_file) in res_show.message
+    assert "SECRET-PRIVATE-KEY-CONTENT" not in res_show.message
+
+    # 3. /ssh test prod calls test_ssh_host and prints status + latency
+    async def fake_test(host):
+        return SshTestResult(ok=True, latency_ms=42, message="connected", error_kind=None)
+
+    monkeypatch.setattr("zenagent.app.commands.ssh.test_ssh_host", fake_test)
+    res_test = await run_ssh_command("test prod")
+    assert "ok" in res_test.message.lower() or "connected" in res_test.message.lower()
+    assert "42" in res_test.message
+
+    # 4. /ssh add foo returns guidance pointing to `zen ssh` or Desktop
+    res_add = await run_ssh_command("add foo")
+    assert "zen ssh" in res_add.message.lower()
+
+    # 5. /ssh show missing returns unknown host message
+    res_missing = await run_ssh_command("show missing")
+    assert "unknown" in res_missing.message.lower()
+
+    # 6. Registered in default CommandRegistry
+    services, _ = _make_services(tmp_path)
+    reg = build_default_commands(services)
+    assert reg.get("ssh") is not None

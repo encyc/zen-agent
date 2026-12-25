@@ -96,6 +96,11 @@ ARG_VALUES: dict[str, list[tuple[str, str]]] = {
         ("md", "arg.export.md"),
         ("html", "arg.export.html"),
     ],
+    "/ssh": [
+        ("list", "arg.ssh.list"),
+        ("show", "arg.ssh.show"),
+        ("test", "arg.ssh.test"),
+    ],
     "/search": [
         ("status", "arg.search.status"),
         ("provider", "arg.search.provider"),

@@ -441,6 +441,9 @@ CATALOG: dict[str, str] = {
     "arg.mcp.trust": "信任项目级 server",
     "arg.mcp.retry": "重连失败的 server",
     "arg.mcp.add": "添加 MCP server",
+    "arg.ssh.list": "列出已配置的 SSH 主机",
+    "arg.ssh.show": "查看 SSH 主机详情",
+    "arg.ssh.test": "测试 SSH 主机连通性",
     "arg.images.clear": "清空已附加图片",
     # 共享：模式摘要
     "mode.describe": "模式：plan = 只读规划 · ask = 写操作/命令需确认 · auto = 全部放行（读凭据仍确认，灾难命令仍拒绝）",
@@ -498,7 +501,9 @@ CATALOG: dict[str, str] = {
     "cmd.subagents.description": "列出运行中的子代理，或发送指令/终止（/subagents）",
     "cmd.swarm.description": "激活或控制 Coding Swarm 协作编队（/swarm <目标>|status|stop|close）",
 
-    "cmd.router.description": "查看或开关 Provider Router 模型路由（/router [on|off]）",    "cmd.copy.description": "把文本、上一条回答、或其中第 <n> 条链接复制到剪贴板",
+    "cmd.router.description": "查看或开关 Provider Router 模型路由（/router [on|off]）",
+    "cmd.ssh.description": "查看、检查或测试已配置的 SSH 主机（/ssh [list|show|test]）",
+    "cmd.copy.description": "把文本、上一条回答、或其中第 <n> 条链接复制到剪贴板",
     "cmd.urls.description": "列上一条回答里的链接",
     "cmd.open.description": "在浏览器里打开上一条回答的第 <n> 条链接",
     "cmd.shake.description": "丢弃工具结果/图片/思考，不重新总结",
