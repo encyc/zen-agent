@@ -425,11 +425,6 @@ class SettingsPanel(ModalScreen[None]):
             return self._app.models.current_ref()
         if row_value == "router":
             return _router_state(self._app.runtime)
-        if row_value == "router":
-            return [
-                (t("tui.settings.router_on"), "", "on"),
-                (t("tui.settings.router_off"), "", "off"),
-            ]
         if row_value == "search-provider":
             return settings_module.get_pref("search_provider", None) or "auto"
         if row_value == "goal-pause":

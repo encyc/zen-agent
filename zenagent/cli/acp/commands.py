@@ -229,10 +229,10 @@ async def handle_slash_prompt(
             _emit_text(session, res.message)
         return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
     if res.kind == "extension":
-        _emit_text(
-            session,
-            res.message or f"/{res.command_name} completed.",
-        )
+        if res.is_error:
+            _emit_text(session, f"/{res.command_name}: {res.message or 'failed'}")
+        else:
+            _emit_text(session, res.message or f"/{res.command_name} completed.")
         return SlashOutcome(handled=True, response={"stopReason": "end_turn"})
 
     name = res.command_name

@@ -279,6 +279,89 @@ async def test_repl_local_slash_commands_not_bypassed(tmp_path) -> None:
         await prepared.runtime.close()
 
 
+async def test_extension_error_prefix_and_tui_leading_space_slash(tmp_path) -> None:
+    from conftest import text_stream
+
+    from zenagent.app.runtime.bootstrap import prepare
+    from zenagent.app.runtime.core import RuntimeOptions
+    from zenagent.cli.acp.commands import handle_slash_prompt
+    from zenagent.cli.acp.session import AcpSession
+    from zenagent.cli.interaction import split_input
+    from zenagent.cli.repl import _resolve_repl_turn
+    from zenagent.cli.tui.app_parts.drafts import _submit_tui_input
+    from zenagent.extensions import ExtensionCommand
+
+    def boom(_agent, _arg):
+        raise RuntimeError("boom!")
+
+    prepared = await prepare(
+        RuntimeOptions(root=str(tmp_path), mcp_servers=False, api_key="test-key"),
+        stream_fn=text_stream("ok"),
+        assume_yes=True,
+        background_wakeup=False,
+    )
+    try:
+        prepared.runtime.extension_commands["fail-ext"] = ExtensionCommand(
+            name="fail-ext", description="fail", handler=boom
+        )
+
+        # 1. REPL prefixes failing extension command with /fail-ext:
+        printed: list[str] = []
+        cmd, arg = split_input("/fail-ext")
+        await _resolve_repl_turn(
+            "/fail-ext",
+            cmd,
+            arg,
+            runtime=prepared.runtime,
+            commands=prepared.commands,
+            services=prepared.services,
+            chat=prepared.chat,
+            dispatch_slash=lambda *a: None,
+            print_fn=printed.append,
+            print_help=lambda: None,
+            active_keybindings={},
+            set_theme=lambda _: None,
+            set_language=lambda _: None,
+            printer=MagicMock(),
+            refresh_lists=lambda: None,
+        )
+        assert any(p.startswith("/fail-ext:") for p in printed)
+
+        # 2. ACP prefixes failing extension command with /fail-ext:
+        class _Conn:
+            def __init__(self) -> None:
+                self.frames: list[dict] = []
+
+            def notify(self, method: str, params: dict) -> None:
+                self.frames.append({"method": method, "params": params})
+
+        conn = _Conn()
+        session = AcpSession("s-err", str(tmp_path), prepared, conn)
+        await handle_slash_prompt(session, "/fail-ext")
+        acp_text = "".join(
+            f["params"]["update"]["content"]["text"]
+            for f in conn.frames
+            if f.get("method") == "session/update"
+            and f["params"]["update"].get("sessionUpdate") == "agent_message_chunk"
+        )
+        assert acp_text.startswith("/fail-ext:")
+
+        # 3. TUI leading-whitespace unknown slash " /unknown" shows notice, does not submit
+        notices: list[str] = []
+        fake_log = MagicMock()
+        fake_log.append_notice.side_effect = notices.append
+        fake_app = MagicMock()
+        fake_app.runtime = prepared.runtime
+        fake_app.commands = prepared.commands
+        fake_app.query.return_value = [fake_log]
+        fake_app.chat.submit = AsyncMock()
+        await _submit_tui_input(fake_app, " /unknown")
+        fake_app.chat.submit.assert_not_awaited()
+        assert len(notices) == 1
+    finally:
+        await prepared.runtime.close()
+
+
 async def test_acp_unified_dispatch_supports_templates_extensions_and_mid_sentence_skill(
     tmp_path,
 ) -> None:

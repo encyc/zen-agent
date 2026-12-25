@@ -47,8 +47,8 @@ async def _submit_tui_input(app, text: str) -> None:
             for log in app.query(TranscriptView):
                 log.append_notice(res.message)
         return
-    if text.startswith("/"):
-        name = res.command_name or text[1:].partition(" ")[0]
+    if text.lstrip().startswith("/"):
+        name = res.command_name or text.lstrip()[1:].partition(" ")[0]
         for log in app.query(TranscriptView):
             log.append_notice(t("tui.app.unknown_command", name=name))
         return

@@ -344,9 +344,11 @@ class JsonlUsageLedger:
         self, *, days: int | None = None, since_ms: int | None = None
     ) -> dict:
         """Aggregate ledger records within ``days`` or since ``since_ms``, including cost."""
+        if days is not None and days <= 0:
+            raise ValueError("days must be a positive integer")
         self.backfill_if_needed()
         cutoff_ms: int | None = since_ms
-        if days is not None and days > 0:
+        if days is not None:
             days_cutoff = now_ms() - days * 86_400_000
             cutoff_ms = (
                 max(cutoff_ms, days_cutoff) if cutoff_ms is not None else days_cutoff

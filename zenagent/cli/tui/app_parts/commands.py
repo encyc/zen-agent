@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 from typing import ClassVar
 
 from zenagent.app.commands.registry import AppServices, build_default_commands
@@ -140,22 +139,6 @@ class CommandsMixin:
         # `/mode` and friends change state the band renders; refresh after every
         # dispatch so the change is visible without waiting for the next event.
         self._refresh_status()
-
-    async def _run_extension_command(self, command, argument: str) -> None:
-        """Run an extension's slash command; its return value becomes a notice."""
-        try:
-            result = command.handler(self.runtime.agent, argument)
-            if inspect.isawaitable(result):
-                result = await result
-        except Exception as exc:  # noqa: BLE001 - an extension must not kill the app
-            for log in self.query(TranscriptView):
-                log.append_notice(
-                    t("tui.app.command_failed", name=command.name, error=exc)
-                )
-            return
-        if result:
-            for log in self.query(TranscriptView):
-                log.append_notice(str(result))
 
     def _rebuild_commands(self) -> None:
         """Describe commands in the active language (registry text is resolved)."""

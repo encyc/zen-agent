@@ -3,20 +3,30 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from zenagent.usage import render_ledger_summary, session_paths
 from zenagent.usage_ledger import JsonlUsageLedger
 
 __all__ = ["run_usage"]
 
+_REL_DAYS_RE = re.compile(r"^(\d+)d$", re.IGNORECASE)
 
-def _parse_since_ms(since: str | None) -> int | None:
+
+def _normalize_since(since: str | None) -> tuple[str | None, int | None]:
     if not since:
-        return None
+        return None, None
+    match = _REL_DAYS_RE.match(since.strip())
+    if match:
+        n = int(match.group(1))
+        if n <= 0:
+            raise ValueError(f"since days must be positive (got {since!r})")
+        dt = datetime.now() - timedelta(days=n)
+        return dt.strftime("%Y-%m-%d"), int(dt.timestamp() * 1000)
     dt = datetime.strptime(since, "%Y-%m-%d")
-    return int(dt.timestamp() * 1000)
+    return since, int(dt.timestamp() * 1000)
 
 
 def run_usage(
@@ -27,8 +37,8 @@ def run_usage(
     days: int | None = None,
 ) -> int:
     try:
-        paths = session_paths(since)
-        since_ms = _parse_since_ms(since)
+        since_date, since_ms = _normalize_since(since)
+        paths = session_paths(since_date)
     except ValueError as exc:
         print(f"zenagent: bad --since value: {exc}", file=sys.stderr)
         return 1

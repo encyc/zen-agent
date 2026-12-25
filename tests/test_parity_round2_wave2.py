@@ -429,3 +429,41 @@ def test_tui_open_usage_dashboard_uses_ledger(tmp_path: Path, monkeypatch) -> No
     assert len(opened) == 1
     text = "\n".join(opened[0].lines)
     assert "m_tui_ledger" in text
+
+
+async def test_slash_mcp_lists_builtin_when_mcp_none_and_no_servers(tmp_path: Path) -> None:
+    services, runtime = _make_services(tmp_path)
+    runtime.mcp = None
+    res_bare = await run_mcp_command(services, "")
+    assert "no MCP servers configured" in res_bare.message
+    res_list = await run_mcp_command(services, "list")
+    assert "compute-use" in res_list.message
+
+
+def test_usage_since_nd_and_invalid_days(tmp_path: Path, monkeypatch, capsys) -> None:
+    import time
+
+    import pytest
+
+    from zenagent.cli.main import main as cli_main
+    from zenagent.usage_ledger import JsonlUsageLedger
+
+    usage_dir = tmp_path / "usage_nd"
+    monkeypatch.setenv("ZENAGENT_USAGE_DIR", str(usage_dir))
+    ledger = JsonlUsageLedger(usage_dir)
+    ledger.record(
+        _rec(
+            timestamp_ms=int(time.time() * 1000) - 2 * 86400 * 1000,
+            provider="p",
+            model="m_7d",
+            input=10,
+            output=5,
+            cost_total=0.01,
+        )
+    )
+    assert cli_main(["usage", "--since", "7d", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert "m_7d" in payload["models"]
+
+    with pytest.raises(ValueError):
+        ledger.summarize_window(days=0)

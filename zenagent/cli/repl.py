@@ -347,7 +347,9 @@ async def _resolve_repl_turn(
                 return "exit", None
         return "continue", None
     if res.kind == "extension":
-        if res.message:
+        if res.is_error:
+            print_fn(f"/{res.command_name}: {res.message or 'failed'}")
+        elif res.message:
             print_fn(res.message)
         return "continue", None
     if res.kind == "none" and command:

@@ -85,12 +85,11 @@ def _format_status(services: Any, cwd: Path, *, refreshed: bool) -> str:
         lines.append(builtin_line)
 
     global_map, project_map = load_mcp_layers(cwd=cwd)
-    if not global_map and not project_map and builtin_line is None:
-        if manager is not None:
-            status_fn = getattr(manager, "status", None)
-            for st in status_fn() if callable(status_fn) else ():
-                for warn in getattr(st, "warnings", ()):
-                    lines.append(f"  ! {st.name}: {warn}")
+    if not global_map and not project_map and builtin_line is None and manager is not None:
+        status_fn = getattr(manager, "status", None)
+        for st in status_fn() if callable(status_fn) else ():
+            for warn in getattr(st, "warnings", ()):
+                lines.append(f"  ! {st.name}: {warn}")
         return "\n".join(lines)
     disabled = load_project_disabled(cwd=cwd)
     untrusted = set(untrusted_project_servers(cwd=cwd))
@@ -222,9 +221,17 @@ async def run_mcp_command(services: Any, argument: str) -> CommandResult:
             )
         )
 
-    if action == "retry" or not raw:
-        if services.runtime.mcp is None and not _known_configured_names(cwd):
+    if action in ("retry", "list") or not raw:
+        if (
+            action != "list"
+            and services.runtime.mcp is None
+            and not _known_configured_names(cwd)
+        ):
             return CommandResult(message=t("cmdmsg.no_mcp"))
+        if action == "list":
+            return CommandResult(
+                message=_format_status(services, cwd, refreshed=True)
+            )
         refreshed, err = await _maybe_refresh(services, force=(action == "retry"))
         if err is not None:
             return CommandResult(message=err)
