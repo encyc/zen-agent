@@ -23,6 +23,49 @@ from zenagent.i18n import t
 __all__ = ["HotkeysSheet", "SettingsPanel"]
 
 
+def _router_config(runtime):
+    from zenagent.providers.router import RouterConfig
+
+    return getattr(getattr(runtime, "user_config", None), "router", None) or RouterConfig()
+
+
+def _router_state(runtime) -> str:
+    return "on" if _router_config(runtime).enabled else "off"
+
+
+def _router_note(runtime) -> str:
+    cfg = _router_config(runtime)
+    state = t("tui.settings.router_on" if cfg.enabled else "tui.settings.router_off")
+    configured = [tier for tier in ("fast", "balanced", "strong") if cfg.target_for(tier).strip()]
+    if not configured:
+        return f"{state} (no tiers)"
+    return f"{state} ({'/'.join(configured)})"
+
+
+def _apply_router_choice(app, on: bool) -> None:
+    from pathlib import Path
+
+    from zenagent import config as config_mod
+    from zenagent.app.runtime.provider_reload import reload_providers
+    from zenagent.providers.config_store import upsert_router_config
+    from zenagent.providers.router import RouterConfig
+
+    cfg = _router_config(app.runtime)
+    if on and not any(cfg.target_for(tier).strip() for tier in ("fast", "balanced", "strong")):
+        app.notify(t("tui.settings.router_no_tiers"), timeout=4)
+        return
+    new_cfg = RouterConfig(
+        enabled=on,
+        fast=cfg.fast,
+        balanced=cfg.balanced,
+        strong=cfg.strong,
+    )
+    upsert_router_config(Path(config_mod.config_path()), new_cfg)
+    reload_providers(app.runtime)
+    state = t("tui.settings.router_on" if on else "tui.settings.router_off")
+    app.notify(t("tui.settings.router_set", state=state), timeout=3)
+
+
 class SettingsPanel(ModalScreen[None]):
     """The settings dialog: a section rail on the left, the knobs on the right.
 
@@ -127,6 +170,7 @@ class SettingsPanel(ModalScreen[None]):
                 ("model", "tui.settings.switch_model"),
                 ("thinking", "tui.settings.thinking"),
                 ("model-keys", "tui.settings.model_keys"),
+                ("router", "tui.settings.router"),
             ),
         ),
         (
@@ -210,6 +254,8 @@ class SettingsPanel(ModalScreen[None]):
             return t("tui.settings.default_engine")
         if value == "search-keys":
             return t("tui.settings.search_keys_note")
+        if value == "router":
+            return _router_note(self._app.runtime)
         if value == "model-keys":
             return t("tui.settings.paste_key")
         return ""
@@ -349,6 +395,7 @@ class SettingsPanel(ModalScreen[None]):
             "language",
             "thinking",
             "model",
+            "router",
             "search-provider",
             "goal-pause",
             "memory",
@@ -376,6 +423,13 @@ class SettingsPanel(ModalScreen[None]):
             )
         if row_value == "model":
             return self._app.models.current_ref()
+        if row_value == "router":
+            return _router_state(self._app.runtime)
+        if row_value == "router":
+            return [
+                (t("tui.settings.router_on"), "", "on"),
+                (t("tui.settings.router_off"), "", "off"),
+            ]
         if row_value == "search-provider":
             return settings_module.get_pref("search_provider", None) or "auto"
         if row_value == "goal-pause":
@@ -413,6 +467,11 @@ class SettingsPanel(ModalScreen[None]):
                 )
                 for entry in self._app.models.entries()
                 if entry.available
+            ]
+        if row_value == "router":
+            return [
+                (t("tui.settings.router_on"), "", "on"),
+                (t("tui.settings.router_off"), "", "off"),
             ]
         if row_value == "search-provider":
             availability = {name: (ok, reason) for name, ok, reason in available_providers()}
@@ -458,6 +517,8 @@ class SettingsPanel(ModalScreen[None]):
             app.notify(t("cmdmsg.thinking_set", level=str(token)), timeout=3)
         elif row_value == "model":
             app._apply_model(str(token))
+        elif row_value == "router":
+            _apply_router_choice(app, token == "on")
         elif row_value == "search-provider":
             settings_module.set_pref(
                 "search_provider", None if token == "auto" else str(token)
