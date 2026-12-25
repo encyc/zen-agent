@@ -222,6 +222,7 @@ export function ComposerPlate({
   return (
     <div
       className={css.card}
+      data-running={primary.kind !== 'send' || undefined}
       {...(plateData as unknown as React.HTMLAttributes<HTMLDivElement>)}
     >
       <div
@@ -308,6 +309,7 @@ export function ComposerPlate({
           </Tooltip>
         </div>
       </div>
+      <span className={css.edge} data-composer-edge aria-hidden />
     </div>
   )
 }

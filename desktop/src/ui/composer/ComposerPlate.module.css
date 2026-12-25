@@ -65,6 +65,77 @@
   opacity: 1;
 }
 
+/* While a run is on the knob stays connected to it. The seam holds the colour
+ * it takes on focus, and a light travels along the top rim — a glint gliding
+ * along a polished edge, the way the light drifts through the vitals lattice.
+ * Nothing turns: the glint is a layer that slides, seen through a slot clipped
+ * to the rim, so each frame is the compositor's to move and nothing is
+ * repainted. Between runs the light holds wherever it got to, which lets it
+ * fade out in place instead of jumping. */
+.card[data-running] {
+  border-color: color-mix(in oklab, var(--ds-light) 46%, transparent);
+}
+
+.edge {
+  position: absolute;
+  inset: -1px 0 auto 0;
+  z-index: var(--ds-z-float);
+  height: 12px;
+  overflow: hidden;
+  border-radius: var(--ds-radius-surface) var(--ds-radius-surface) 0 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ds-motion-slow) var(--ds-ease-out);
+}
+
+.card[data-running] .edge {
+  opacity: 1;
+}
+
+/* The glint: a line on the rim itself, with its glow thinning out beneath.
+ * The mask is what fades it out at both ends, so the streak arrives and
+ * leaves rather than snapping on. */
+.edge::before {
+  content: '';
+  display: block;
+  width: 25%;
+  height: 100%;
+  background: linear-gradient(
+    180deg,
+    var(--ds-glint) 0,
+    var(--ds-glint) 2px,
+    var(--ds-glint-glow) 2px,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  animation: edgeLight var(--ds-motion-loop-slow) linear infinite;
+  animation-play-state: paused;
+}
+
+.card[data-running] .edge::before {
+  animation-play-state: running;
+}
+
+@keyframes edgeLight {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    /* Off the far end: the slot is four streaks wide. */
+    transform: translateX(500%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No travelling light: the glint rests at the centre of the rim, and the lit
+   * seam alone says a run is on. */
+  .edge::before {
+    transform: translateX(150%);
+    animation: none;
+  }
+}
+
 /* The plate's top edge doubles as a drag grip: pulling up grows the draft
  * surface, pulling down shrinks it to two lines. */
 .resizeHandle {

@@ -347,6 +347,38 @@ test('the vitals mark is a still lattice the light travels through, and never tu
     'none',
   )
 })
+test('the composer carries a running light along its rim, and nothing turns', async ({ page }) => {
+  await bootRunningTool(page, 'bash')
+  // A run is on, so the plate is marked and its edge light is on with it.
+  const plate = page.locator('[data-composer-plate]')
+  await expect(plate).toHaveAttribute('data-running', 'true')
+  const edge = plate.locator('[data-composer-edge]')
+  await expect(edge).toBeVisible()
+  // The glint slides; that is all it does.
+  const frames = await edge.evaluate((element) =>
+    element
+      .getAnimations({ subtree: true })
+      .flatMap((animation) => animation.effect?.getKeyframes() ?? []),
+  )
+  const moving = new Set(
+    frames.flatMap((frame) => Object.keys(frame).filter((key) => !KEYFRAME_META.has(key))),
+  )
+  assert.deepEqual([...moving], ['transform'])
+  for (const frame of frames) {
+    const value = String(frame.transform ?? '')
+    assert.ok(!/rotate|matrix/.test(value), `a keyframe that turns: ${value}`)
+  }
+  // And the glint rests mid-rim rather than snapping back to its start.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(
+    await edge.evaluate((element) => getComputedStyle(element, '::before').animationName),
+    'none',
+  )
+  assert.notEqual(
+    await edge.evaluate((element) => getComputedStyle(element, '::before').transform),
+    'none',
+  )
+})
 test('a first launch goes straight into the chat shell', async ({ page }) => {
   await presetState(page, initialState())
   await page.goto('/')

@@ -102,6 +102,17 @@ test('the light stands somewhere and burns from a core, in both climates', () =>
   }
 })
 
+test('a glint is the light at its brightest, in both climates', () => {
+  // Day: the sheet is already white, so the brightest a light can be on it is
+  // the light itself. Night: the surface is dark, so the glint is the light's
+  // near-white core. Both glow from the same family, never a foreign colour.
+  assert.match(tokens, /--ds-glint:\s*var\(--ds-light\);/)
+  assert.match(tokens, /--ds-glint-glow:\s*color-mix\(in oklab, var\(--ds-light\) [\d.]+%, transparent\);/)
+  const dark = tokens.slice(tokens.indexOf('body[data-ds-dark-theme]'))
+  assert.match(dark, /--ds-glint:\s*var\(--ds-light-core\);/)
+  assert.match(dark, /--ds-glint-glow:\s*color-mix\(in oklab, var\(--ds-light-core\) [\d.]+%, transparent\);/)
+})
+
 test('every depth but the thumb carries its lit rim', () => {
   for (const role of ['soft', 'raised', 'canvas', 'knob']) {
     const values = declared(tokens, `--ds-shadow-${role}`)

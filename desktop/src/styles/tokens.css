@@ -612,6 +612,15 @@ body {
   --ds-emissive: var(--ds-light);
   --ds-emissive-halo: color-mix(in oklab, var(--ds-light) 34%, transparent);
 
+  /* A glint is the brightest a light can be on a surface: the streak a
+   * polished rim catches as a light passes. By day the sheet is already
+   * white and nothing on it is brighter, so a glint is the light at full
+   * strength — gold on white; at night the surface is dark and the glint is
+   * the light's core, near white. The glow is what the glint spills onto the
+   * surface just beneath it. */
+  --ds-glint: var(--ds-light);
+  --ds-glint-glow: color-mix(in oklab, var(--ds-light) 52%, transparent);
+
   /* ---- elevation ------------------------------------------------------- */
   --dsw-menu-backdrop-filter: blur(32px) saturate(160%);
   --dsw-linear-gradient-think: linear-gradient(
@@ -630,6 +639,8 @@ body[data-ds-dark-theme] {
   --ds-shadow-ink: rgb(0 0 0);
   --ds-mark-ink: var(--dsw-alias-label-primary);
   --ds-mark-halo: color-mix(in oklab, var(--ds-light) 24%, transparent);
+  --ds-glint: var(--ds-light-core);
+  --ds-glint-glow: color-mix(in oklab, var(--ds-light-core) 46%, transparent);
 
   --dsw-linear-gradient-think: linear-gradient(
     180deg,
