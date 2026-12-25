@@ -248,3 +248,17 @@ def test_many_diverged_duplicates_collapse_to_one_warning(tmp_path):
     dupes = [w for w in warnings if "duplicate" in w]
     assert len(dupes) == 1
     assert "3" in dupes[0]
+
+
+def test_duplicate_skill_details_name_both_paths(tmp_path):
+    """The one-line startup warning sends users to doctor; the detail lives here."""
+    from zenagent.skills import duplicate_skill_details
+
+    project, shared = tmp_path / "project", tmp_path / "user"
+    make_skill(project, "dup", "---\ndescription: Same\n---\nStep.\n")
+    make_skill(shared, "dup", "---\ndescription: Fork\n---\nStep.\n")
+
+    details = duplicate_skill_details([project, shared])
+
+    assert len(details) == 1
+    assert "dup/SKILL.md" in details[0] and "user/dup" in details[0]

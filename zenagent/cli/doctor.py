@@ -125,6 +125,27 @@ def _check_sessions_writable() -> Check:
     return Check("sessions", True, detail)
 
 
+def _check_skills() -> Check | None:
+    """List diverged duplicate skills — what the startup warning only counts.
+
+    Returns ``None`` when nothing is shadowed by a different copy, so a clean
+    library adds no row.
+    """
+    from zenagent.skills import duplicate_skill_details
+
+    details = duplicate_skill_details()
+    if not details:
+        return None
+    shown = "; ".join(details[:5])
+    more = f"; +{len(details) - 5} more" if len(details) > 5 else ""
+    return Check(
+        "skills",
+        True,
+        f"{len(details)} duplicate skills differ (earlier root wins): {shown}{more}",
+        advisory=True,
+    )
+
+
 def _note_pinned_default_model(
     checks: list[Check], user_config: UserConfig, catalog: dict
 ) -> None:
@@ -183,6 +204,9 @@ def collect_checks(env: Mapping[str, str] | None = None) -> list[Check]:
 
     checks.append(_check_secrets())
     checks.append(_check_sessions_writable())
+    skill_row = _check_skills()
+    if skill_row is not None:
+        checks.append(skill_row)
     checks.append(_check_sandbox())
     checks.append(_check_policy(user_config))
 

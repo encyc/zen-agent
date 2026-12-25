@@ -19,7 +19,9 @@ P0 extracted the v0.4.1 text verbatim — no behavior change.
   a 3+ step task" is no longer imposed.
 - New `zenagent/prompts/lean.py`: one-line `SNIPPETS` per builtin tool (<=140
   chars, operative clause kept), applied in `skills_recompose.recompose`;
-  `ZENAGENT_TOOL_DOCS=full` restores the `blocks/tools/*.md` text.
+  `ZENAGENT_TOOL_DOCS=full` restores the `blocks/tools/*.md` text (and
+  `zenagent/mcp/slim.py::docs_full` makes the same knob restore MCP
+  descriptions/schemas verbatim).
 - Budgets: new `HARNESS_PROMPT_TOKEN_BUDGET = 900` (measured 830),
   `TOOL_SCHEMA_TOKEN_BUDGET = 3000` (measured 2,868) — ratchet only.
 - All goldens regenerated.

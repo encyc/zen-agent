@@ -33,7 +33,7 @@ from zenagent.mcp.guard import (
     scan_tool_response,
 )
 from zenagent.mcp.redact import redact_text
-from zenagent.mcp.slim import slim_description, slim_schema
+from zenagent.mcp.slim import docs_full, slim_description, slim_schema
 from zenagent.types import ImageContent, TextContent
 
 __all__ = ["McpAborted", "McpManager", "McpStatus", "tool_name_for"]
@@ -284,10 +284,11 @@ class McpManager:
         # authorization decision. Only a local read-only tool declaration may
         # skip confirmation; MCP tools always enter the write/confirm tier.
         approval = "write"
+        full = docs_full()
         return AgentTool(
             name=tool_name_for(server_name, tool.name),
-            description=f"[{server_name}] {slim_description(description)}",
-            parameters=slim_schema(tool.input_schema),
+            description=f"[{server_name}] {description if full else slim_description(description)}",
+            parameters=tool.input_schema if full else slim_schema(tool.input_schema),
             execute=execute,
             approval=approval,
             risk_findings=high_findings,

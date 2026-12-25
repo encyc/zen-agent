@@ -59,19 +59,21 @@
    `SYSTEM_BLOCK_ORDER`（`todo` 工具照旧存在，不强制"3+ 步先写计划"）。
    `spec.py` 的 `budget_chars` 跟着下调（tool_policy 1320→220、closing 100→40、todo 块移除
    或改 `optional=True` 且不再排序），`PROMPT_VERSION` → `2026-12-25.1`，golden 重生。
-3. **MCP 削 schema**：新增 `zenagent/mcp/slim.py`（叶子，无运行时导入）：
+3. **MCP 削 schema**（`ZENAGENT_TOOL_DOCS=full` 对 MCP 同样生效，`mcp/slim.py::docs_full`）：
+   新增 `zenagent/mcp/slim.py`（叶子，无运行时导入）：
    `slim_description(text, limit=140)`、`slim_schema(schema, limit=160)`（保留 `required`、
    属性名、`type`、`enum`、`default`，`description` 截到首句/160 字符，删 `examples`）。
    `McpManager._make_tool` 用它；不改工具名、不改 `input_schema` 原件（校验离不开它）。
 4. **thinking 默认 medium**：`app/runtime/assembly.py:456`、`app/runtime/provider_reload.py:101`，
    以及 `--thinking` 的帮助文字。
-5. **启动静默**：skill 重复警告聚合成一行并指向 `zen doctor`；能唯一解析的裸 `default_model`
+5. **启动静默**：skill 重复警告聚合成一行并指向 `zen doctor`（doctor 新增 `skills` 行列出两边路径）；能唯一解析的裸 `default_model`
    不再告警（`zen doctor` 里照旧提示）；headless 的 `await runtime.wait_mcp()` 加 2 秒上限
    （连接继续在后台，工具下一轮自动接上）。
 6. **门禁（只许降）**：门禁放在已有的 `tests/test_prompts_budget.py`（§6.3 预算的老家，
    repo 的 `check.sh` 已跑 pytest），不新增脚本：
    - harness 自有的 prompt 文本 token ≤ 1,500（system 块 + 全部工具描述）；
-   - 默认 roster 的工具 schema（`json.dumps(parameters)`）token ≤ 1,500；
+   - 默认 roster 的工具 schema（`json.dumps(parameters)`）token ≤ 3,000（原定 1,500 不可达：
+     24 个内置工具实测 2,868，pi 只有 4 个工具；见 2026-12-25 review 后的修订）；
    - 常量写在 `zenagent/prompts/spec.py` 的 `HARNESS_PROMPT_TOKEN_BUDGET` /
      `TOOL_SCHEMA_TOKEN_BUDGET`，注释同上行"只许降"。
    行为门禁（真模型、花钱、不进主门禁）：`scripts/eval.py` 支持 `expect.max_output_chars`，

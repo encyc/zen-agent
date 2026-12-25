@@ -211,3 +211,28 @@ def test_doctor_pins_a_bare_default_model(tmp_path, monkeypatch):
     checks = doctor.collect_checks(env={})
     row = next(check for check in checks if check.name == "config")
     assert "deepseek/deepseek-flash" in row.detail
+
+
+def test_doctor_lists_diverged_duplicate_skills(tmp_path, monkeypatch):
+    """The startup warning points at doctor, so doctor must answer."""
+    from zenagent.cli import doctor
+
+    project, shared = tmp_path / "project", tmp_path / "user"
+    for root, description in ((project, "Same"), (shared, "Fork")):
+        path = root / "dup" / "SKILL.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            f"---\nname: dup\ndescription: {description}\n---\nbody\n",
+            encoding="utf-8",
+        )
+    monkeypatch.setattr(
+        "zenagent.skills.default_skill_roots", lambda *a, **k: [project, shared]
+    )
+
+    checks = doctor.collect_checks(env={})
+    row = next(check for check in checks if check.name == "skills")
+
+    assert row.ok is True
+    assert "1" in row.detail
+    assert "dup/SKILL.md" in row.detail
+    assert "user/dup" in row.detail

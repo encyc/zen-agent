@@ -13,9 +13,16 @@ its input: the live ``input_schema`` is what argument validation reads.
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
-__all__ = ["DESCRIPTION_LIMIT", "SCHEMA_DESCRIPTION_LIMIT", "slim_description", "slim_schema"]
+__all__ = [
+    "DESCRIPTION_LIMIT",
+    "SCHEMA_DESCRIPTION_LIMIT",
+    "docs_full",
+    "slim_description",
+    "slim_schema",
+]
 
 #: First line of a tool's own description (``[server] ...`` stays outside).
 DESCRIPTION_LIMIT = 140
@@ -41,6 +48,16 @@ def _first_sentence(text: str, limit: int) -> str:
             end = found + len(mark)
     head = flat if end == -1 else flat[:end].strip()
     return head[:limit].strip()
+
+
+def docs_full() -> bool:
+    """``ZENAGENT_TOOL_DOCS=full``: hand the model the server's prose verbatim.
+
+    Same knob as ``zenagent.prompts.lean``; read here too so the escape hatch
+    covers MCP tools (this package may not import ``zenagent.prompts``).
+    """
+    raw = os.environ.get("ZENAGENT_TOOL_DOCS", "lean").strip().lower()
+    return raw == "full"
 
 
 def slim_description(text: str, limit: int = DESCRIPTION_LIMIT) -> str:

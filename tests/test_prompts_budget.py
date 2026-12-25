@@ -152,7 +152,7 @@ def _default_roster():
 def test_harness_prompt_tokens_stay_within_budget() -> None:
     """The prompt the harness owns — text and tool schemas — only ratchets down.
 
-    Measured 2026-12-25 after the lean default: text 830, schemas 2,676. Before
+    Measured 2026-12-25 after the lean default: text 830, schemas 2,868. Before
     it: text ~4,700, schemas ~3,000, plus 25k of MCP prose.
     """
     import json
