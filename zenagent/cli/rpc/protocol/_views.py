@@ -38,7 +38,8 @@ SHAPES: dict[str, dict] = dict(
             "name": Field(STRING),
             "description": Field(STRING),
             "args": Field(list_of(STRING), optional=True),
-        }, ts="CommandEntry", doc="One built-in slash command."),
+            "source": Field(one_of("builtin", "template", "extension"), optional=True),
+        }, ts="CommandEntry", doc="One slash command, template, or extension command."),
         shape("FsEntry", {
             "name": Field(STRING),
             "path": Field(STRING),

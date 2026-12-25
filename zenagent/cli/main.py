@@ -414,13 +414,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "mcp_server",
         nargs="?",
-        help="server name for: mcp trust <name> | mcp enable|disable <builtin>",
+        help="server name for: mcp trust|enable|disable|scope <name>",
+    )
+    parser.add_argument(
+        "mcp_extra",
+        nargs="?",
+        help="target layer (global|project) for: mcp scope <name> <layer>",
     )
     parser.add_argument(
         "--format", choices=("md", "html"), default="md", help="export format (default md)"
     )
     parser.add_argument(
         "--since", metavar="YYYY-MM-DD", help="usage: only newer sessions"
+    )
+    parser.add_argument(
+        "--days", type=int, metavar="N", help="usage: aggregate last N days from ledger"
     )
     parser.add_argument(
         "-o", "--output", type=Path, help="export output path (default: next to the session)"
@@ -707,6 +715,12 @@ def _safe_install_crash_hook() -> None:
         pass
 
 
+def _dispatch_mcp_cli(args: argparse.Namespace) -> int:
+    if args.mcp_extra is not None:
+        return run_mcp_command(args.session, args.mcp_server, args.mcp_extra)
+    return run_mcp_command(args.session, args.mcp_server)
+
+
 def main(argv: list[str] | None = None, *, app=None) -> int:
     _safe_install_crash_hook()
     early = _dispatch_early_subcommand(sys.argv[1:] if argv is None else list(argv), app=app)
@@ -728,11 +742,11 @@ def main(argv: list[str] | None = None, *, app=None) -> int:
             )
         os.chdir(target.resolve())
     if args.command == "usage":
-        return run_usage(args.since, args.json)
+        return run_usage(args.since, args.json, days=args.days)
     if args.command == "export":
         return run_export(args.session, args.format, args.output)
     if args.command == "mcp":
-        return run_mcp_command(args.session, args.mcp_server)
+        return _dispatch_mcp_cli(args)
     if args.command == "doctor":
         if args.report:
             from zenagent.cli.doctor import collect_report

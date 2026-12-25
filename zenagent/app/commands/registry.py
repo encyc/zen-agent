@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -12,10 +13,12 @@ from zenagent.app import clipboard
 from zenagent.app.appearance import THEME_CHOICES
 from zenagent.app.chat import ChatController
 from zenagent.app.commands.background import run_jobs_command
-from zenagent.app.commands.desktop import desktop_command, desktop_mcp_line
+from zenagent.app.commands.desktop import desktop_command
 from zenagent.app.commands.goal import run_goal_command
+from zenagent.app.commands.mcp import run_mcp_command
 from zenagent.app.commands.restore import run_restore_command
 from zenagent.app.commands.router import run_router_command
+from zenagent.app.commands.ssh import run_ssh_command
 from zenagent.app.commands.subagent import run_subagents_command
 from zenagent.app.commands.swarm import run_swarm_command
 from zenagent.app.commands.types import CommandResult
@@ -340,26 +343,7 @@ async def _mcp(services: AppServices, argument: str) -> CommandResult:
         return CommandResult(
             message=t("cmdmsg.mcp_add_hint"), screen="mcp-add"
         )
-    manager = services.runtime.mcp
-    if manager is None:
-        return CommandResult(message=t("cmdmsg.no_mcp"))
-    streaming = services.runtime.agent.is_streaming
-    if not streaming:
-        try:
-            await services.runtime.refresh_mcp()
-        except RuntimeError as exc:  # a run started while we waited
-            return CommandResult(message=str(exc))
-    connected = ", ".join(manager.connected_names) or "(none)"
-    suffix = " · tools not refreshed while the agent is working" if streaming else ""
-    lines = [t("cmdmsg.mcp_connected", connected=connected, suffix=suffix)]
-    builtin_line = desktop_mcp_line(services.runtime)
-    if builtin_line is not None:
-        lines.append(builtin_line)
-    status_fn = getattr(manager, "status", None)
-    for st in (status_fn() if callable(status_fn) else ()):
-        for warn in getattr(st, "warnings", ()):
-            lines.append(f"  ! {st.name}: {warn}")
-    return CommandResult(message="\n".join(lines))
+    return await run_mcp_command(services, argument)
 
 
 def _desktop(services: AppServices):
@@ -483,17 +467,36 @@ async def _session(services: AppServices, argument: str) -> CommandResult:
 
 @_command("usage")
 async def _usage(services: AppServices, argument: str) -> CommandResult:
+    from zenagent.usage import render_ledger_summary
+    from zenagent.usage_ledger import JsonlUsageLedger
+
+    raw = argument.strip()
+    days = 30
+    if raw:
+        try:
+            parsed = int(raw)
+        except ValueError:
+            return CommandResult(message="Usage: /usage [days]", screen="usage-dashboard")
+        if parsed <= 0:
+            return CommandResult(message="Usage: /usage [days]", screen="usage-dashboard")
+        days = parsed
+
     status = services.chat.status
+    session_line = t(
+        "cmdmsg.usage_info",
+        input=status.input_tokens,
+        output=status.output_tokens,
+        cache=status.cache_read,
+        cost=f"{status.cost:.4f}",
+    )
+
+    def _query() -> dict:
+        return JsonlUsageLedger().summarize_window(days=days)
+
+    stats = await asyncio.to_thread(_query)
+    ledger_text = render_ledger_summary(stats, days=days)
     return CommandResult(
-        message=(
-            t(
-                "cmdmsg.usage_info",
-                input=status.input_tokens,
-                output=status.output_tokens,
-                cache=status.cache_read,
-                cost=f"{status.cost:.4f}",
-            )
-        ),
+        message=f"{session_line}\n\n{ledger_text}",
         screen="usage-dashboard",
     )
 
@@ -853,6 +856,12 @@ async def _router(services: AppServices, argument: str) -> CommandResult:
     return await run_router_command(services.runtime, argument)
 
 
+@_command("ssh")
+async def _ssh(services: AppServices, argument: str) -> CommandResult:
+    """List, inspect, or test configured SSH hosts (/ssh [list|show|test])."""
+    return await run_ssh_command(argument)
+
+
 @_command("copy")
 async def _copy(services: AppServices, argument: str) -> CommandResult:
     """Copy the argument (or the last answer, or link <n> of it) to the clipboard."""
@@ -1096,6 +1105,7 @@ def build_default_commands(services: AppServices) -> CommandRegistry:
         _subagents,
         _swarm,
         _router,
+        _ssh,
         _copy,
         _urls,
         _open,

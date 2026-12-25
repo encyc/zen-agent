@@ -340,6 +340,71 @@ class JsonlUsageLedger:
             "models": models,
         }
 
+    def summarize_window(
+        self, *, days: int | None = None, since_ms: int | None = None
+    ) -> dict:
+        """Aggregate ledger records within ``days`` or since ``since_ms``, including cost."""
+        if days is not None and days <= 0:
+            raise ValueError("days must be a positive integer")
+        self.backfill_if_needed()
+        cutoff_ms: int | None = since_ms
+        if days is not None:
+            days_cutoff = now_ms() - days * 86_400_000
+            cutoff_ms = (
+                max(cutoff_ms, days_cutoff) if cutoff_ms is not None else days_cutoff
+            )
+
+        records = self._read_records()
+        calls = 0
+        inp = 0
+        out = 0
+        cache_r = 0
+        cache_w = 0
+        total_tokens = 0
+        total_cost = 0.0
+        models: dict[str, dict] = {}
+        for r in records:
+            if cutoff_ms is not None and r.timestamp_ms < cutoff_ms:
+                continue
+            calls += 1
+            inp += r.input
+            out += r.output
+            cache_r += r.cache_read
+            cache_w += r.cache_write
+            total_tokens += r.total_tokens
+            total_cost += r.cost_total
+            model = r.model or "unknown"
+            entry = models.setdefault(
+                model,
+                {
+                    "provider": r.provider,
+                    "calls": 0,
+                    "input": 0,
+                    "output": 0,
+                    "cache_read": 0,
+                    "cache_write": 0,
+                    "cost": 0.0,
+                },
+            )
+            entry["calls"] += 1
+            entry["input"] += r.input
+            entry["output"] += r.output
+            entry["cache_read"] += r.cache_read
+            entry["cache_write"] += r.cache_write
+            entry["cost"] += r.cost_total
+
+        return {
+            "days": days,
+            "calls": calls,
+            "input": inp,
+            "output": out,
+            "cache_read": cache_r,
+            "cache_write": cache_w,
+            "total_tokens": total_tokens,
+            "total_cost": total_cost,
+            "models": models,
+        }
+
 
 _default_ledger: JsonlUsageLedger | None = None
 _default_lock = threading.Lock()

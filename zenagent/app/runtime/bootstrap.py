@@ -65,6 +65,7 @@ def adopt_frontend_stack(
     chat: ChatController | None = None,
     services: AppServices | None = None,
     commands: CommandRegistry | None = None,
+    background_wakeup: bool = True,
 ) -> tuple[ChatController, AppServices, CommandRegistry]:
     """The chat/service stack a frontend drives, built only where it is missing.
 
@@ -73,7 +74,12 @@ def adopt_frontend_stack(
     for others. The TUI used to rebuild the whole stack for exactly that
     reason, so the pieces it was handed win.
     """
-    chat = chat or ChatController(runtime)
+    if chat is None:
+        chat = (
+            ChatController(runtime)
+            if background_wakeup
+            else ChatController(runtime, background_wakeup=False)
+        )
     if services is None:
         services = AppServices(
             runtime=runtime,
@@ -93,6 +99,7 @@ async def prepare(
     assume_yes: bool = False,
     allow_missing_key: bool = False,
     views: bool = True,
+    background_wakeup: bool = True,
     provider_overrides: dict[str, ProviderConfig] | None = None,
 ) -> PreparedFrontend:
     """Broker + bootstrap + (optional) view stack, in one documented order.
@@ -132,7 +139,9 @@ async def prepare(
     if not views:
         return PreparedFrontend(runtime=runtime, broker=broker)
 
-    chat, services, commands = adopt_frontend_stack(runtime)
+    chat, services, commands = adopt_frontend_stack(
+        runtime, background_wakeup=background_wakeup
+    )
     return PreparedFrontend(
         runtime=runtime, broker=broker, chat=chat, services=services, commands=commands
     )

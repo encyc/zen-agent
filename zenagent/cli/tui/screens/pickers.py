@@ -60,11 +60,12 @@ def open_usage_dashboard(app: App) -> None:
             f"{status.subagent_tokens} tokens"
         )
     try:
-        from zenagent.usage import collect_usage, render_report, session_paths
+        from zenagent.usage import render_ledger_summary
+        from zenagent.usage_ledger import JsonlUsageLedger
 
-        report = collect_usage(session_paths()[-50:])
+        stats = JsonlUsageLedger().summarize_window(days=30)
         lines.append("")
-        lines.extend(render_report(report).splitlines())
+        lines.extend(render_ledger_summary(stats, days=30).splitlines())
     except Exception:  # noqa: BLE001 - the dashboard must never crash the app
         lines.append(t("tui.usage.unavailable"))
     app.open_menu("usage", lambda: UsageDashboard(lines), lambda _result: None)

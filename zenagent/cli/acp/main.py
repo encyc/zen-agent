@@ -60,6 +60,7 @@ async def _run(args: argparse.Namespace, protocol_out) -> int:
             replace(base, root=cwd, resume=resume),
             assume_yes=args.yes,
             allow_missing_key=True,
+            background_wakeup=False,
         )
         for warning in prepared.runtime.warnings:
             print(f"zenagent: {warning}", file=sys.stderr)

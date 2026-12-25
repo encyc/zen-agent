@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 
-from zenagent.app.commands.skill import SKILL_COMMAND_PREFIX, build_skill_submission
+from zenagent.app.commands.skill import SKILL_COMMAND_PREFIX
 from zenagent.app.support import model_id_of, model_ref_of
 from zenagent.cli.rpc import protocol
 from zenagent.cli.rpc.errors import Refusal, error_frame, failure_frame
@@ -116,6 +116,164 @@ def _switch_model(models, runtime, chat, model_id: str):
     return result
 
 
+def _build_commands_catalog(commands, runtime) -> list[dict]:
+    from zenagent.app.commands.slash_args import argument_values
+
+    catalog = []
+    seen: set[str] = set()
+    if commands is not None:
+        for command in commands.names():
+            seen.add(command.name)
+            entry: dict = {
+                "name": command.name,
+                "description": command.description,
+                "source": "builtin",
+            }
+            vals = [value for value, _ in argument_values(command.name)]
+            if vals:
+                entry["args"] = vals
+            catalog.append(entry)
+    if runtime is not None:
+        for tpl in getattr(runtime, "templates", None) or ():
+            if tpl.name in seen:
+                continue
+            seen.add(tpl.name)
+            catalog.append(
+                {
+                    "name": tpl.name,
+                    "description": tpl.description or "Prompt template",
+                    "source": "template",
+                }
+            )
+        for ext in (getattr(runtime, "extension_commands", None) or {}).values():
+            if ext.name in seen:
+                continue
+            seen.add(ext.name)
+            catalog.append(
+                {
+                    "name": ext.name,
+                    "description": ext.description or "Extension command",
+                    "source": "extension",
+                }
+            )
+    return catalog
+
+
+async def _dispatch_rpc_command(server, request: dict, request_id) -> bool:
+    from zenagent.app.commands.dispatch import resolve_slash_input
+
+    name = request.get("name")
+    if not isinstance(name, str) or not name.strip():
+        server._send(error_frame(request_id, "command needs name", "command_failed"))
+        return True
+    name = name.strip()
+    argument = str(request.get("argument") or "")
+    if name.startswith(SKILL_COMMAND_PREFIX):
+        await server._skill_command(name, argument, request_id)
+        return True
+    if server.commands is None or server.runtime is None:
+        server._send(error_frame(request_id, "commands need a runtime", "command_failed"))
+        return True
+
+    res = await resolve_slash_input(
+        f"/{name} {argument}".strip(),
+        runtime=server.runtime,
+        commands=server.commands,
+    )
+    resolution_type = res.kind
+    if resolution_type == "none":
+        server._send(error_frame(request_id, f"unknown command: {name}", "command_failed"))
+        return True
+    if resolution_type == "prompt":
+        if server.chat is None:
+            server._send(error_frame(request_id, "templates need a runtime", "command_failed"))
+            return True
+        if not res.prompt_text.strip():
+            server._send(
+                error_frame(
+                    request_id, "template expanded to empty prompt", "command_failed"
+                )
+            )
+            return True
+        await server.chat.submit(res.prompt_text)
+        server._send(
+            {
+                "type": "result",
+                "id": request_id,
+                "ok": True,
+                "command": name,
+                "submitted": True,
+            }
+        )
+        return True
+    if resolution_type == "extension":
+        if res.is_error:
+            server._send(
+                error_frame(
+                    request_id, res.message or "command failed", "command_failed"
+                )
+            )
+            return True
+        server._send(
+            {
+                "type": "result",
+                "id": request_id,
+                "ok": True,
+                "command": name,
+                "message": res.message,
+            }
+        )
+        return True
+    if res.is_error or res.command_result is None:
+        server._send(
+            failure_frame(
+                request_id,
+                code="command_failed",
+                message="command failed",
+                exc=RuntimeError(res.message or "command failed"),
+                op="command",
+            )
+        )
+        return True
+    result = res.command_result
+    applied_model = None
+    applied_model_ref = None
+    switch_error = None
+    if result.model and server.models is not None:
+        switch = _switch_model(server.models, server.runtime, server.chat, result.model)
+        if switch.ok:
+            applied_model = server.agent.model.id
+            applied_model_ref = model_ref(server.agent.model)
+        else:
+            switch_error = switch.reason
+    if result.language:
+        from zenagent.i18n import set_locale
+
+        set_locale(result.language)
+    server._send(
+        {
+            "type": "result",
+            "id": request_id,
+            "ok": True,
+            "command": name,
+            "message": switch_error or result.message,
+            "screen": result.screen,
+            "target": result.target,
+            "show_help": result.show_help,
+            "reset_transcript": result.reset_transcript,
+            "quit": result.quit,
+            "appearance": result.appearance,
+            "language": result.language,
+            "model": applied_model,
+            "model_ref": applied_model_ref,
+        }
+    )
+    if result.quit:
+        server._closed = True
+        return False
+    return True
+
+
 class ConfigOps:
     """Mixin: see server.py for the composed RpcServer."""
 
@@ -129,21 +287,13 @@ class ConfigOps:
         return {"type": "result", "id": request_id, "ok": True, "models": entries}
 
     def _commands_result(self, request_id) -> dict:
-        """The built-in slash-command catalog (name + description + arg hints)."""
-        from zenagent.app.commands.slash_args import argument_values
-
-        catalog = []
-        if self.commands is not None:
-            for command in self.commands.names():
-                entry: dict = {
-                    "name": command.name,
-                    "description": command.description,
-                }
-                vals = [value for value, _ in argument_values(command.name)]
-                if vals:
-                    entry["args"] = vals
-                catalog.append(entry)
-        return {"type": "result", "id": request_id, "ok": True, "commands": catalog}
+        """The built-in slash-command, template, and extension catalog."""
+        return {
+            "type": "result",
+            "id": request_id,
+            "ok": True,
+            "commands": _build_commands_catalog(self.commands, self.runtime),
+        }
 
     def _model(self, request: dict, request_id) -> bool:
         try:
@@ -282,135 +432,44 @@ class ConfigOps:
 
     async def _command(self, request: dict, request_id) -> bool:
         """Dispatch one slash command; False means ``quit`` asked to shut down."""
-        name = request.get("name")
-        if not isinstance(name, str) or not name.strip():
-            self._send(
-                {"type": "error", "id": request_id, "message": "command needs name"}
-            )
-            return True
-        if name.startswith(SKILL_COMMAND_PREFIX):
-            await self._skill_command(
-                name, str(request.get("argument") or ""), request_id
-            )
-            return True
-        if self.commands is None:
-            self._send(
-                {
-                    "type": "error",
-                    "id": request_id,
-                    "message": "commands need a runtime",
-                }
-            )
-            return True
-        if self.commands.get(name) is None:
-            self._send(
-                {
-                    "type": "error",
-                    "id": request_id,
-                    "message": f"unknown command: {name}",
-                }
-            )
-            return True
-        try:
-            result = await self.commands.dispatch(
-                name, str(request.get("argument") or "")
-            )
-        except Exception as exc:  # noqa: BLE001 - a command must not kill the server
-            self._send(
-                failure_frame(
-                    request_id,
-                    code="command_failed",
-                    message="command failed",
-                    exc=exc,
-                    op="command",
-                )
-            )
-            return True
-        applied_model = None
-        applied_model_ref = None
-        switch_error = None
-        if result.model and self.models is not None:
-            switch = _switch_model(self.models, self.runtime, self.chat, result.model)
-            if switch.ok:
-                applied_model = self.agent.model.id
-                applied_model_ref = model_ref(self.agent.model)
-            else:
-                # `/model <id>`: the refusal (ambiguous id, missing key) is the
-                # only feedback this frame can carry — never drop it silently.
-                switch_error = switch.reason
-        if result.language:
-            # Mirror TUI/REPL: the server's own subsequent messages (command
-            # results, approval reasons, notices) follow the requested locale.
-            from zenagent.i18n import set_locale
-
-            set_locale(result.language)
-        self._send(
-            {
-                "type": "result",
-                "id": request_id,
-                "ok": True,
-                "command": name,
-                "message": switch_error or result.message,
-                "screen": result.screen,
-                "target": result.target,
-                "show_help": result.show_help,
-                "reset_transcript": result.reset_transcript,
-                "quit": result.quit,
-                "appearance": result.appearance,
-                "language": result.language,
-                "model": applied_model,
-                "model_ref": applied_model_ref,
-            }
-        )
-        if result.quit:
-            self._closed = True
-            return False
-        return True
+        return await _dispatch_rpc_command(self, request, request_id)
 
     async def _skill_command(self, name: str, argument: str, request_id) -> None:
-        """Inject ``/skill:<name>`` as the next user turn, like the TUI does."""
+        """Inject ``/skill:<name>`` as the next user turn, via unified dispatch."""
         if self.runtime is None or self.chat is None:
             self._send(
-                {"type": "error", "id": request_id, "message": "skills need a runtime"}
+                error_frame(request_id, "skills need a runtime", "command_failed")
             )
             return
-        templates = {template.name for template in (self.runtime.templates or [])}
-        extensions = set(self.runtime.extension_commands or {})
-        resolution = build_skill_submission(
+        from zenagent.app.commands.dispatch import resolve_slash_input
+
+        res = await resolve_slash_input(
             f"/{name} {argument}".strip(),
-            list(self.runtime.skills or []),
-            reserved_names={*templates, *extensions},
-            max_body_bytes=self.runtime.limits.max_body_bytes,
+            runtime=self.runtime,
+            commands=self.commands,
+            prompt_only=True,
         )
-        if resolution is None:
+        resolution_type = res.kind
+        if resolution_type == "blocked":
             self._send(
-                {
-                    "type": "error",
-                    "id": request_id,
-                    "message": f"unknown command: {name}",
-                }
+                error_frame(
+                    request_id, res.message or f"unknown command: {name}", "command_failed"
+                )
             )
             return
-        if resolution.error is not None:
-            self._send({"type": "error", "id": request_id, "message": resolution.error})
-            return
-        submission = resolution.submission
-        if submission is None:
+        if resolution_type != "prompt" or not res.prompt_text.strip():
             self._send(
-                {
-                    "type": "error",
-                    "id": request_id,
-                    "message": f"unknown command: {name}",
-                }
+                error_frame(request_id, f"unknown command: {name}", "command_failed")
             )
             return
-        await self.chat.submit(submission.prompt)
+        await self.chat.submit(res.prompt_text)
         self._send(
             {
                 "type": "result",
                 "id": request_id,
                 "ok": True,
                 "command": name,
+                "submitted": True,
                 "message": None,
             }
         )

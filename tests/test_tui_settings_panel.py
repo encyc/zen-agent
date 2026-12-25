@@ -291,3 +291,50 @@ async def test_memory_row_opens_dropdown_via_activate_and_toggles(
         assert fake_runtime.memory_enabled is True
         assert panel._current_value("memory") == "on"
 
+
+async def test_settings_panel_router_toggle_persists_and_reloads(
+    fake_runtime, tmp_path, monkeypatch
+):
+    from textual.widgets import OptionList
+
+    from zenagent import config as config_mod
+    from zenagent.providers.router import RouterConfig
+
+    cfg_path = tmp_path / "config.toml"
+    monkeypatch.setattr(config_mod, "config_path", lambda: cfg_path)
+    fake_runtime.user_config.router = RouterConfig(
+        enabled=False, fast="p/m-fast", balanced="", strong=""
+    )
+    reloaded: list[object] = []
+    monkeypatch.setattr(
+        "zenagent.app.runtime.provider_reload.reload_providers",
+        lambda rt: reloaded.append(rt),
+    )
+
+    app = ZenAgentApp(fake_runtime)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app._dispatch_command("settings", "")
+        await pilot.pause()
+        panel = app.screen
+        assert isinstance(panel, SettingsPanel)
+        panel._show_section(1)  # model section
+        await pilot.pause()
+
+        assert panel._current_value("router") == "off"
+        await panel._activate("router")
+        await pilot.pause()
+        assert panel._dropdown_row == "router"
+
+        dropdown_list = panel.query_one("#settings-dropdown-list", OptionList)
+        dropdown_list.highlighted = 0  # select "on"
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert "enabled = true" in cfg_path.read_text(encoding="utf-8").lower()
+        assert reloaded == [fake_runtime]
+
+        # Enabling when no tiers are configured should not enable
+        fake_runtime.user_config.router = RouterConfig(enabled=False)
+        await panel._apply_choice("router", "on")
+        assert fake_runtime.user_config.router.enabled is False
+

@@ -24,11 +24,12 @@ export interface ToolRow {
   approval: string
 }
 
-/** One built-in slash command. */
+/** One slash command, template, or extension command. */
 export interface CommandEntry {
   name: string
   description: string
   args?: Array<string>
+  source?: 'builtin' | 'template' | 'extension'
 }
 
 /** One row of a directory listing (folders first, sorted). */

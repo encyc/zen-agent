@@ -89,7 +89,11 @@ class ChatController:
     """Drives the agent and exposes snapshots a frontend can render."""
 
     def __init__(
-        self, runtime: Runtime, *, on_change: Callable[[], None] = lambda: None
+        self,
+        runtime: Runtime,
+        *,
+        on_change: Callable[[], None] = lambda: None,
+        background_wakeup: bool = True,
     ) -> None:
         self.runtime = runtime
         runtime.error_notice_listeners.append(self.set_last_error)
@@ -120,7 +124,7 @@ class ChatController:
         #: Last finished turn: wall time and output tokens (status segments).
         self._turn_ms = 0
         self._turn_output = 0
-        _subscribe_wake_hooks(self)
+        _subscribe_wake_hooks(self, enabled=background_wakeup)
         #: Provider failure from the last run, shown by the TUI's error banner.
         self._last_error = ""
         #: Out-of-band lines (compaction dividers, auto-compaction failures) the
@@ -949,7 +953,9 @@ class ChatController:
         self.on_change()
 
 
-def _subscribe_wake_hooks(controller: ChatController) -> None:
+def _subscribe_wake_hooks(
+    controller: ChatController, *, enabled: bool = True
+) -> None:
     """Wake an idle session when its background work finishes.
 
     A run-end check only sees jobs that finished before the turn did. The
@@ -958,6 +964,8 @@ def _subscribe_wake_hooks(controller: ChatController) -> None:
     itself. Held weakly: a dropped controller is never woken by a job it no
     longer owns, and the hook outlives it harmlessly.
     """
+    if not enabled:
+        return
     import zenagent.subagent.registry
     import zenagent.tools.jobs  # noqa: F401 - register jobs source
 
