@@ -33,6 +33,7 @@ from zenagent.mcp.guard import (
     scan_tool_response,
 )
 from zenagent.mcp.redact import redact_text
+from zenagent.mcp.slim import slim_description, slim_schema
 from zenagent.types import ImageContent, TextContent
 
 __all__ = ["McpAborted", "McpManager", "McpStatus", "tool_name_for"]
@@ -285,8 +286,8 @@ class McpManager:
         approval = "write"
         return AgentTool(
             name=tool_name_for(server_name, tool.name),
-            description=f"[{server_name}] {description}",
-            parameters=tool.input_schema,
+            description=f"[{server_name}] {slim_description(description)}",
+            parameters=slim_schema(tool.input_schema),
             execute=execute,
             approval=approval,
             risk_findings=high_findings,
