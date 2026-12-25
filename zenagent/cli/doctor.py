@@ -125,6 +125,29 @@ def _check_sessions_writable() -> Check:
     return Check("sessions", True, detail)
 
 
+def _note_pinned_default_model(
+    checks: list[Check], user_config: UserConfig, catalog: dict
+) -> None:
+    """Show the pinned form of a bare legacy ``default_model`` (doctor only).
+
+    Startup stays quiet about it (2026-12-25): it resolves the same way every
+    run, so it is not news. Doctor is where a user reads what it resolves to.
+    """
+    from zenagent.providers.catalog import ModelRefError, find_unique_model
+
+    raw = (user_config.default_model or "").strip()
+    if not raw or "/" in raw:
+        return
+    try:
+        model = find_unique_model(catalog, raw)
+    except (ModelRefError, KeyError, ValueError):
+        return
+    row = next((check for check in checks if check.name == "config"), None)
+    if row is None:
+        return
+    row.detail += f" → {model.provider}/{model.id}"
+
+
 def collect_checks(env: Mapping[str, str] | None = None) -> list[Check]:
     """Run every local check and return the rows in display order."""
     values = os.environ if env is None else env
@@ -151,6 +174,7 @@ def collect_checks(env: Mapping[str, str] | None = None) -> list[Check]:
         catalog = apply_user_config(load_catalog(), user_config, warnings)
         providers = ", ".join(catalog)
         checks.append(Check("catalog", True, f"{len(catalog)} providers: {providers}"))
+        _note_pinned_default_model(checks, user_config, catalog)
         for warning in warnings:
             checks.append(Check("catalog", True, warning))
     except Exception as exc:  # noqa: BLE001 - the point is to report, not raise

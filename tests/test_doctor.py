@@ -190,3 +190,24 @@ def test_doctor_reports_sandbox_status(tmp_path, monkeypatch):
     assert "sandbox" in checks
     assert checks["sandbox"].detail
 
+
+
+def test_doctor_pins_a_bare_default_model(tmp_path, monkeypatch):
+    """The pinned form lives in doctor, not in nine startup lines."""
+    from zenagent import settings
+    from zenagent.cli import doctor
+
+    from zenagent.config import load_user_config
+
+    config = tmp_path / "config.toml"
+    config.write_text('default_model = "deepseek-flash"\n')
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    monkeypatch.setattr(doctor, "config_path", lambda: config)
+    monkeypatch.setattr(
+        doctor, "load_user_config", lambda *a, **k: load_user_config(config)
+    )
+    settings.clear_cache()
+
+    checks = doctor.collect_checks(env={})
+    row = next(check for check in checks if check.name == "config")
+    assert "deepseek/deepseek-flash" in row.detail

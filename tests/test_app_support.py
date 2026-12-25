@@ -88,15 +88,19 @@ def test_bare_duplicate_errors_listing_qualified_forms(monkeypatch):
     assert "zai/glm-5.3" in message and "deepseek/glm-5.3" in message
 
 
-def test_configured_model_migrates_a_unique_legacy_id(monkeypatch):
+def test_configured_model_migrates_a_unique_legacy_id_silently(monkeypatch):
+    """Resolvable once, so it resolves once — no per-run nag (2026-12-25).
+
+    The bare id is still never written back (an older binary on the machine
+    reads the same file); `zen doctor` is where the pinned form is reported.
+    """
     monkeypatch.setenv("ZAI_API_KEY", "k")
     warnings: list[str] = []
 
     model = resolve_configured_model(_catalog(), "glm-5.3-flash", warnings)
 
     assert model.provider == "zai"
-    assert warnings and "default_model" in warnings[0]
-    assert "zai/glm-5.3-flash" in warnings[0]
+    assert warnings == []
 
 
 def test_configured_model_keeps_a_qualified_ref_verbatim():

@@ -182,6 +182,9 @@ def discover_skills(roots: list[Path]) -> tuple[list[Skill], list[str]]:
     """
     skills: dict[str, Skill] = {}
     warnings: list[str] = []
+    # Diverged duplicates are one fact about the library, not one line per
+    # skill: 9 forks across two roots printed 9 startup lines (2026-12-25).
+    duplicated: list[str] = []
     for root in roots:
         directory_root = Path(root).expanduser()
         if not directory_root.is_dir():
@@ -208,14 +211,18 @@ def discover_skills(roots: list[Path]) -> tuple[list[Skill], list[str]]:
             kept = skills.get(name)
             if kept is not None:
                 if kept.description != description or kept.body != body:
-                    warnings.append(
-                        f"{path}: duplicate skill {name!r} differs from "
-                        f"{kept.path} (keeping the earlier root's copy)"
-                    )
+                    duplicated.append(f"{path} ({kept.path})")
                 continue
             skills[name] = Skill(
                 name=name, description=description, path=path, body=body
             )
+    if duplicated:
+        count = len(duplicated)
+        noun = "skill differs" if count == 1 else "skills differ"
+        warnings.append(
+            f"{count} duplicate {noun} between skill roots; "
+            "run `zen doctor` to list them (keeping the earlier root's copy)"
+        )
     return list(skills.values()), warnings
 
 

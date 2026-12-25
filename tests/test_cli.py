@@ -1132,3 +1132,22 @@ async def test_non_interactive_broker_preserves_cli_flag_hints(tmp_path):
     )
     assert not allowed_out
     assert "--allow-outside" in reason_out
+
+
+def test_headless_mcp_wait_is_bounded(monkeypatch):
+    """A slow MCP server must not hold a one-shot run (was: unbounded await)."""
+    monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
+    seen: dict = {}
+
+    def _on_built(runtime):
+        async def fake_wait(*args, **kwargs):
+            seen.update(kwargs)
+            return False
+
+        runtime.wait_mcp = fake_wait  # type: ignore[method-assign]
+
+    _patch_bootstrap(monkeypatch, fake_stream("ok"), {}, on_built=_on_built)
+
+    assert cli_main.main(["-p", "hi"]) == 0
+    assert seen.get("timeout") is not None, "wait_mcp must be called with a timeout"
+    assert 0 < float(seen["timeout"]) <= 5
