@@ -266,6 +266,17 @@ keep_runs = 50                              # 每个项目保留最近 50 次 ru
 
 只暴露安全可覆盖的三个动作；文件坏了回退默认值并 warning。
 
+## 环境变量
+
+| 变量 | 作用 |
+| --- | --- |
+| `ZENAGENT_TOOL_DOCS` | 工具描述的形态。默认（`lean`）：每个内置工具一句话（≤140 字符，`zenagent/prompts/lean.py`），MCP 工具取描述首句；设为 `full` 还原 `zenagent/prompts/blocks/tools/*.md` 的完整文本（首次接触某工具、或需要长说明的 MCP server 时用）。 |
+| `ZENAGENT_SANDBOX` | 进程级 OS 沙箱模式（`auto`/`workspace-write`/`read-only`/`off`），被 `--sandbox` 覆盖。 |
+
+同一台机器、同一模型（`zai-coding-cn/glm-5.3-flash`）、空目录实测的 prompt 体积：
+用户开口前 `lean` 21,370 tokens（其中 MCP 16,077），追加上关掉 MCP 后 4,129；
+`--no-mcp --no-skills` 下 `lean` 4,129、`full` 5,764（29 个工具块全文多 1,635）。
+
 ## 优先级与加载顺序
 
 1. 内置 catalog（`zenagent/catalog.yaml`）——17 个 provider，完整清单见
