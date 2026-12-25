@@ -63,3 +63,63 @@ async def test_acp_filters_swarm_from_available_commands_and_intercepts_manual_i
         assert "desktop" in conn.text.lower() or "tui" in conn.text.lower()
     finally:
         await prepared.runtime.close()
+
+
+async def test_headless_views_false_never_wakes_on_background_job(
+    tmp_path: Path,
+) -> None:
+    calls = 0
+
+    async def counting_stream(model, messages, tools, options):
+        nonlocal calls
+        calls += 1
+        async for ev in text_stream("ok")(model, messages, tools, options):
+            yield ev
+
+    prepared = await prepare(
+        RuntimeOptions(
+            root=str(tmp_path),
+            mcp_servers=False,
+            api_key="test-key",
+        ),
+        stream_fn=counting_stream,
+        assume_yes=True,
+        views=False,
+    )
+    try:
+        assert prepared.chat is None
+        assert calls == 0
+    finally:
+        await prepared.runtime.close()
+
+
+async def test_acp_background_wakeup_false_skips_idle_wakeup_but_keeps_active_turn_drain(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from zenagent.app import chat as chat_mod
+
+    subscribed: list[object] = []
+    orig_subscribe = chat_mod._subscribe_wake_hooks
+
+    def spy_subscribe(controller, *, enabled=True):
+        if enabled:
+            subscribed.append(controller)
+        return orig_subscribe(controller, enabled=enabled)
+
+    monkeypatch.setattr(chat_mod, "_subscribe_wake_hooks", spy_subscribe)
+
+    prepared = await prepare(
+        RuntimeOptions(
+            root=str(tmp_path),
+            mcp_servers=False,
+            api_key="test-key",
+        ),
+        stream_fn=text_stream("ok"),
+        assume_yes=True,
+        background_wakeup=False,
+    )
+    try:
+        assert prepared.chat is not None
+        assert subscribed == []
+    finally:
+        await prepared.runtime.close()

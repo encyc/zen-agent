@@ -28,8 +28,8 @@ from zenagent.cli.acp.mapper import stop_reason
 __all__ = [
     "BLOCKED_SESSION_COMMANDS",
     "LOCAL_UI_COMMANDS",
-    "SlashOutcome",
     "UNSUPPORTED_ACP_COMMANDS",
+    "SlashOutcome",
     "available_commands",
     "handle_slash_prompt",
 ]
