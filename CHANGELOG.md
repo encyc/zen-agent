@@ -3,6 +3,27 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.22.6 — 2026-12-25
+
+**五面能力对齐 Round 2（Wave 1–3）：补齐 MCP 项目级开关、跨会话 Usage Ledger、`zen` 会话内 `/ssh`、TUI `/settings` Router 开关，并将 `/skill:<name>`、共享命令、`templates` 与 `extension_commands` 收口到单一解析入口。**
+
+### Added
+
+- **MCP 项目级开关与作用域对齐**（`zenagent/app/commands/mcp.py`、`zenagent/cli/mcpcmd.py`、`zenagent/app/commands/registry.py`、`zenagent/app/commands/slash_args.py`）：共享 `/mcp` 与 CLI `zen mcp` 对齐 `list` / `enable` / `disable` / `scope <name> global|project` / `trust <name>` / `retry`；修改配置后调用 `reconfigure_plugins()` 重载运行中 MCP，启用未信任项目 server 时明确提示仍需 `trust`，`zen mcp trust` 校验项目层存在性。
+- **会话内 `/ssh` 只读与连通性测试命令**（`zenagent/app/commands/ssh.py`、`zenagent/app/commands/registry.py`、`zenagent/app/commands/slash_args.py`）：新增共享 `/ssh [list | show <alias> | test <alias>]`（共享命令增至 63 条），支持 `ssh_config` 别名与 `port=None` 安全展示，严禁回显私钥内容。
+- **TUI `/settings` 补齐 Provider Router 开关**（`zenagent/cli/tui/screens/editors.py`、`zenagent/i18n/{en,zh}.py`）：模型页新增 `router` 开关行并实时持久化重载。
+- **统一斜杠/技能/模板/扩展命令解析入口**（`zenagent/app/commands/dispatch.py`、`zenagent/cli/tui/app_parts/drafts.py`、`zenagent/cli/repl.py`、`zenagent/cli/rpc/ops_config.py`、`zenagent/cli/rpc/server.py`、`zenagent/cli/rpc/protocol/_views.py`、`zenagent/cli/acp/commands.py`）：抽取 `resolve_slash_input()` 统一句中与行首 `/skill:<name>`、共享命令、`templates` 与 `extension_commands`，接入 TUI、REPL（保留 `handle_repl_local_slash` 对 `/followup`/`/queue` 等本地命令支持）、RPC（`commands[].source`、`command` 支持模板提交与扩展命令、`prompt` 展开 skill/template）与 ACP。
+
+### Changed
+
+- **Usage 统计统一到 `JsonlUsageLedger.summarize_window`**（`zenagent/usage_ledger.py`、`zenagent/usage.py`、`zenagent/cli/usagecmd.py`、`zenagent/cli/tui/screens/pickers.py`、`zenagent/app/commands/registry.py`）：新增带窗口过滤与费用统计的 `summarize_window(days=..., since_ms=...)`（保持 Desktop `summarize()` 契约不变），统一驱动 `zen usage`（支持 `--days N` 与 `--since Nd`）、共享 `/usage [days]` 与 TUI `open_usage_dashboard`。
+- **文档基线同步**（`docs/frontend-matrix.md`、`README.md`、`README.zh-CN.md`、`docs/guide/commands.md`、`docs/guide/rpc-sdk.md`、`docs/reference/file-map.md`）：刷新五端能力矩阵至 `v0.22.6` 真实状态并明确四项刻意保留的跨面边界。
+
+### Fixed
+
+- **ACP `/swarm` 与 Headless/ACP 非空闲唤醒边界**（`zenagent/cli/acp/commands.py`、`zenagent/app/chat.py`、`zenagent/app/runtime/bootstrap.py`、`zenagent/cli/acp/main.py`）：ACP 显式过滤 `/swarm` 并通过 `background_wakeup=False` 跳过空闲态无主唤醒订阅，保留活跃回合尾部结果消化。
+- **TUI 前导空白斜杠指令与扩展命令错误前缀**（`zenagent/cli/tui/app_parts/drafts.py`、`zenagent/cli/acp/commands.py`、`zenagent/cli/repl.py`）：修复 `" /unknown"` 绕过未知命令提示及扩展命令报错缺少 `/{name}:` 前缀的问题。
+
 ## v0.22.5 — 2026-12-25
 
 **桌面视觉语言升级（Lumen II）：光有了位置、温度与材质，Onest 字体随包；运行中的一切只以光表达——发光点、漂移的生命体征点阵、输入框边缘的滑行高光——且整个壳里不再有任何旋转的东西，由新的循环动效预算守卫。**

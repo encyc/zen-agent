@@ -1836,7 +1836,7 @@ wheels = [
 
 [[package]]
 name = "zenagent-py"
-version = "0.22.5"
+version = "0.22.6"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
