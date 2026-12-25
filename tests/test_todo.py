@@ -605,22 +605,25 @@ async def test_system_prompt_has_the_tool_policy_sections():
 
     assert "You are zenagent" in prompt
     assert "Available tools:" in prompt
-    for section in ("Tool policy", "Specialized", "General", "Exploration", "Parallel"):
+    for section in ("Tool policy", "Specialized", "General", "Parallel"):
         assert section in prompt
     assert "bash only when no specialized tool fits" in prompt
-    assert "3+" in prompt and "todo" in prompt
-    assert "exact content" in prompt.lower()
+    # 2026-12-25: the mandatory process rules left the base prompt.
+    for gone in ("Exploration:", "Decide:", "Todo:", "3+"):
+        assert gone not in prompt, gone
 
 
-async def test_system_prompt_mentions_todo_only_when_it_is_registered():
+async def test_system_prompt_never_mandates_todo():
     from zenagent.app.support import system_prompt
 
     with_todo = system_prompt(["read_file", "bash", "todo"])
     without_todo = system_prompt(["read_file", "bash"])
 
-    assert "Todo:" in with_todo
+    # The tool roster names it; the policy prose never tells the model to use it.
+    assert "todo" in with_todo
+    assert "Todo:" not in with_todo
+    assert "3+" not in with_todo
     assert "Todo:" not in without_todo
-    assert "3+" not in without_todo
 
 
 async def test_system_prompt_stays_compact():
@@ -630,12 +633,9 @@ async def test_system_prompt_stays_compact():
         ["read_file", "write_file", "edit_file", "list_dir", "bash", "glob", "grep", "todo"]
     )
 
-    # 220 -> 224: the specialized list names one more tool (read_image,
-    # 2026-11-28.2). 224 -> 320: the Act / Decide / Ask rules (2026-12-24.1)
-    # answer a session where the model re-decided from scratch every turn.
-    # The wall is the policy section's word count; the honest response to
-    # the next rule is the same trade.
-    assert len(prompt.split()) < 320, "the tool policy section must stay short"
+    # 320 -> 100 (2026-12-25): dropping the six mandatory rules and the todo
+    # ritual leaves two lines of tool policy; the wall only moves down.
+    assert len(prompt.split()) < 100, "the tool policy section must stay short"
 
 
 async def test_todo_runs_through_the_agent_loop(runtime_factory):

@@ -99,3 +99,27 @@ def test_memory_index_block_stays_within_its_spec_budget(tmp_path) -> None:
 def test_prompt_version_is_current() -> None:
     assert PROMPT_VERSION
     assert all(spec.version == PROMPT_VERSION for spec in BLOCKS.values())
+
+
+def test_no_mandated_process_ritual_in_system_prompt() -> None:
+    """The base prompt states facts and one closing line, not a procedure.
+
+    2026-12-25: the six mandatory rules (Exploration/Act/Decide/Ask/History/
+    Delegation) and the "3+ steps → call todo first" line made every session
+    read like a status report; Pi's whole rule list is one sentence.
+    """
+    cfg = CONFIGS["default-11"]
+    text = compose_system(
+        PromptContext(cwd=CWD, tool_names=cfg.tool_names, mode=cfg.mode)
+    ).text
+    for banned in (
+        "Decide:",
+        "Ask:",
+        "Delegation:",
+        "Exploration:",
+        "Act:",
+        "History:",
+        "call todo with the plan",
+    ):
+        assert banned not in text, banned
+    assert "Be concise in your responses." in text

@@ -24,7 +24,7 @@ __all__ = [
 
 #: Bumped whenever block content changes; recorded in eval reports and the
 #: prompt CHANGELOG.
-PROMPT_VERSION = "2026-12-24.2"
+PROMPT_VERSION = "2026-12-25.1"
 
 CacheClass = Literal["stable", "session", "volatile"]
 
@@ -65,21 +65,11 @@ BLOCKS: dict[str, BlockSpec] = {
         path="system/tool_policy.md",
         version=PROMPT_VERSION,
         cache_class="stable",
-        # 860 -> 1320 (2026-12-24.1): Act / Decide / Ask rules answer the
-        # 2026-12-24 session review (re-deciding from scratch every turn; a
-        # 34-turn read-only loop with zero edits). The word ceiling in
-        # tests/test_todo.py rose with it.
-        budget_chars=1320,
-        optional=True,
-    ),
-    "system.tool_policy_todo": BlockSpec(
-        id="system.tool_policy_todo",
-        path="system/tool_policy_todo.md",
-        version=PROMPT_VERSION,
-        cache_class="session",
-        # 220 -> 260 (2026-12-24.1): the todo line now also records decisions
-        # (what was chosen/rejected and why) so the record lives in visible state.
-        budget_chars=260,
+        # 1320 -> 190 (2026-12-25.1): the six mandatory process rules
+        # (Exploration/Act/Decide/Ask/History/Delegation) left the base prompt;
+        # what remains is the two-line tool choice rule, like Pi's rule list.
+        # The word ceiling in tests/test_todo.py dropped 320 -> 100 with it.
+        budget_chars=190,
         optional=True,
     ),
     "system.tool_policy_parallel": BlockSpec(
@@ -95,7 +85,10 @@ BLOCKS: dict[str, BlockSpec] = {
         path="system/closing.md",
         version=PROMPT_VERSION,
         cache_class="stable",
-        budget_chars=100,
+        # 100 -> 40 (2026-12-25.1): the old closing asked the model to explain
+        # what it did when finished, which made every turn end in a report;
+        # Pi's rule is one sentence and so is this.
+        budget_chars=40,
         optional=True,
     ),
     "system.subagent_router": BlockSpec(
@@ -283,7 +276,6 @@ SYSTEM_BLOCK_ORDER: tuple[str, ...] = (
     "system.identity",
     "system.environment",
     "system.tool_policy",
-    "system.tool_policy_todo",
     "system.tool_policy_parallel",
     "system.subagent_router",
     "system.closing",

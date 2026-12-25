@@ -112,8 +112,6 @@ def _render_system(ctx: PromptContext) -> tuple[str, list[RenderedBlock]]:
     blocks: list[RenderedBlock] = []
     tool_list = _tool_list(ctx.tool_names)
     for block_id in SYSTEM_BLOCK_ORDER:
-        if block_id == "system.tool_policy_todo" and "todo" not in ctx.tool_names:
-            continue
         if block_id == "system.subagent_router" and (
             not ctx.router_enabled
             or not any(name in ctx.tool_names for name in ("subagent", "swarm"))
