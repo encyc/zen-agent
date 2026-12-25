@@ -23,8 +23,8 @@ from typing import Any
 from rich.console import Console
 
 from zenagent.app.appearance import THEME_CHOICES
+from zenagent.app.commands.dispatch import resolve_slash_input
 from zenagent.app.commands.policy import DEFERRED_COMMANDS
-from zenagent.app.commands.skill import build_skill_submission
 from zenagent.app.permissions import (
     render_approval_prompt,
 )
@@ -63,7 +63,6 @@ from zenagent.cli.theme import (
 from zenagent.events import AgentEvent
 from zenagent.i18n import LANGUAGE_CHOICES, resolve_language, set_locale, t
 from zenagent.providers.registry import StreamFn
-from zenagent.templates import expand
 from zenagent.types import ImageContent
 
 __all__ = [
@@ -281,6 +280,76 @@ def _build_repl_options(**kw: Any) -> RuntimeOptions:
         mcp_retry_interval_s=kw["mcp_retry_interval_s"],
         memory=kw["memory"],
     )
+
+
+async def _resolve_repl_turn(
+    line: str,
+    command: str,
+    argument: str,
+    *,
+    runtime,
+    commands,
+    services,
+    chat,
+    dispatch_slash,
+    print_fn,
+    print_help,
+    active_keybindings,
+    set_theme,
+    set_language,
+    printer,
+    refresh_lists,
+) -> tuple[str, str | None]:
+    """Return ``(action, prompt_text)`` where action is ``continue`` | ``exit`` | ``submit``."""
+    if command:
+        if chat.busy and command in DEFERRED_COMMANDS:
+            await chat.wait_for_idle()
+        if (
+            command == "theme"
+            or (command == "mcp" and argument.strip().lower().startswith("retry"))
+        ):
+            if await dispatch_slash(command, argument) == "exit":
+                return "exit", None
+            return "continue", None
+
+    res = await resolve_slash_input(line, runtime=runtime, commands=commands)
+    if res.kind == "blocked":
+        print_fn(res.message)
+        return "continue", None
+    if res.kind == "command":
+        if res.is_error:
+            print_fn(f"/{res.command_name}: {res.message}")
+            return "continue", None
+        result = res.command_result
+        if result is not None:
+            if result.show_help:
+                print_help()
+                return "continue", None
+            outcome = render_command_result(
+                result,
+                name=res.command_name,
+                services=services,
+                print_fn=print_fn,
+                keybindings=active_keybindings,
+                set_theme=set_theme,
+                set_language=set_language,
+                on_display_reset=printer.reset,
+            )
+            if res.command_name == "reload":
+                refresh_lists()
+            if outcome == "exit":
+                return "exit", None
+        return "continue", None
+    if res.kind == "extension":
+        if res.message:
+            print_fn(res.message)
+        return "continue", None
+    if res.kind == "none" and command:
+        print_fn(t("repl.unknown_command", command=command))
+        return "continue", None
+
+    prompt_text = res.prompt_text if res.kind == "prompt" else line.strip()
+    return "submit", prompt_text
 
 
 async def repl(
@@ -805,39 +874,33 @@ async def repl(
                 continue
 
             command, argument = split_input(line)
-            prompt_text = line.strip()
-            skill_prompt: str | None = None
-            if command and command in template_by_name:
-                prompt_text = expand(template_by_name[command].body, argument)
-                command = ""
-            resolution = build_skill_submission(
+            action, prompt_text = await _resolve_repl_turn(
                 line,
-                skill_list,
-                reserved_names={*template_by_name, *extension_commands},
-                max_body_bytes=runtime.limits.max_body_bytes,
+                command,
+                argument,
+                runtime=runtime,
+                commands=commands,
+                services=services,
+                chat=chat,
+                dispatch_slash=dispatch_slash,
+                print_fn=print_fn,
+                print_help=print_help,
+                active_keybindings=active_keybindings,
+                set_theme=set_theme,
+                set_language=set_language,
+                printer=printer,
+                refresh_lists=_refresh_lists,
             )
-            if resolution is not None:
-                if resolution.error is not None:
-                    print_fn(resolution.error)
-                    continue
-                if resolution.submission is not None:
-                    skill_prompt = resolution.submission.prompt
-                    prompt_text = skill_prompt
-                    command = ""
-            if command:
-                if chat.busy and command in DEFERRED_COMMANDS:
-                    # Typed while the model was streaming: run it against the
-                    # finished turn instead of refusing mid-run and losing it.
-                    await chat.wait_for_idle()
-                if await dispatch_slash(command, argument) == "exit":
-                    chat.abort()
-                    await chat.wait_for_idle()
-                    return 0
+            if action == "exit":
+                chat.abort()
+                await chat.wait_for_idle()
+                return 0
+            if action == "continue" or prompt_text is None:
                 continue
 
             if chat.busy:
                 # A run is still going: this line steers it instead of stacking.
-                chat.steer(skill_prompt if skill_prompt is not None else line.strip())
+                chat.steer(prompt_text)
                 continue
 
             try:

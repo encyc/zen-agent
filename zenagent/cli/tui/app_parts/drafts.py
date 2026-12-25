@@ -8,11 +8,52 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from zenagent.app.commands.skill import build_skill_submission
+from zenagent.app.commands.dispatch import resolve_slash_input
 from zenagent.cli.tui.widgets.prompt_input import PromptInput
 from zenagent.cli.tui.widgets.transcript import TranscriptView
 from zenagent.i18n import t
-from zenagent.templates import expand
+
+
+async def _submit_tui_input(app, text: str) -> None:
+    res = await resolve_slash_input(
+        text, runtime=app.runtime, commands=app.commands
+    )
+    if res.kind == "blocked":
+        for log in app.query(TranscriptView):
+            log.append_notice(res.message)
+        return
+    if res.kind == "prompt":
+        app.history.add(text)
+        await app.chat.submit(res.prompt_text)
+        return
+    if res.kind == "command":
+        if res.is_error:
+            for log in app.query(TranscriptView):
+                log.append_notice(
+                    t("tui.app.command_failed", name=res.command_name, error=res.message)
+                )
+            return
+        if res.command_result is not None:
+            app._handle_command_result(res.command_name, res.command_result)
+        return
+    if res.kind == "extension":
+        app.history.add(text)
+        if res.is_error:
+            for log in app.query(TranscriptView):
+                log.append_notice(
+                    t("tui.app.command_failed", name=res.command_name, error=res.message)
+                )
+        elif res.message:
+            for log in app.query(TranscriptView):
+                log.append_notice(res.message)
+        return
+    if text.startswith("/"):
+        name = res.command_name or text[1:].partition(" ")[0]
+        for log in app.query(TranscriptView):
+            log.append_notice(t("tui.app.unknown_command", name=name))
+        return
+    app.history.add(text)
+    await app.chat.submit(text)
 
 
 class DraftsMixin:
@@ -24,54 +65,7 @@ class DraftsMixin:
         self._refresh_status()
 
     async def on_prompt_input_submitted(self, message: PromptInput.Submitted) -> None:
-        text = message.text
-        templates = {
-            template.name: template for template in (self.runtime.templates or [])
-        }
-        extension_commands = self.runtime.extension_commands or {}
-        # A /skill: token can appear at line start or inside a sentence; the
-        # parser rejects drafts owned by another slash command.
-        if "/skill:" in text:
-            resolution = build_skill_submission(
-                text,
-                list(self.runtime.skills or []),
-                reserved_names={*templates, *extension_commands},
-                max_body_bytes=self.runtime.limits.max_body_bytes,
-            )
-            if resolution is not None:
-                if resolution.error is not None:
-                    for log in self.query(TranscriptView):
-                        log.append_notice(resolution.error)
-                    return
-                submission = resolution.submission
-                if submission is not None:
-                    # Keep the user's own `/skill:...` line in history; the
-                    # injected body goes to the model, the chip to the transcript.
-                    self.history.add(text)
-                    await self.chat.submit(submission.prompt)
-                    return
-        if text.startswith("/"):
-            name, _, argument = text[1:].partition(" ")
-            if self.commands.get(name) is not None:
-                await self._dispatch_command(name, argument)
-                return
-            template = templates.get(name)
-            if template is not None:
-                # Prompt templates are the REPL's `/name args` feature; the TUI
-                # shares the same expansion so a saved command works in both.
-                self.history.add(text)
-                await self.chat.submit(expand(template.body, argument))
-                return
-            extension = extension_commands.get(name)
-            if extension is not None:
-                self.history.add(text)
-                await self._run_extension_command(extension, argument)
-                return
-            for log in self.query(TranscriptView):
-                log.append_notice(t("tui.app.unknown_command", name=name))
-            return
-        self.history.add(text)
-        await self.chat.submit(text)
+        await _submit_tui_input(self, message.text)
 
     def action_clear_draft(self) -> None:
         """ctrl+c clears the draft (omp keeps a draft through Esc)."""

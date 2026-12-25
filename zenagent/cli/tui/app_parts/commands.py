@@ -98,6 +98,9 @@ class CommandsMixin:
                     t("tui.app.command_failed", name=name, error=exc)
                 )
             return
+        self._handle_command_result(name, result)
+
+    def _handle_command_result(self, name: str, result) -> None:
         if result.model:
             # `/model <id>` (or Enter on a value hint) switches directly; only a
             # bare `/model` reaches the picker branch below.

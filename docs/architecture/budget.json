@@ -18,12 +18,12 @@
     "zenagent.cli.rpc.server.RpcServer": {
       "public": 10,
       "attrs": 22,
-      "wmc": 529
+      "wmc": 525
     },
     "zenagent.cli.tui.app.ZenAgentApp": {
       "public": 80,
       "attrs": 30,
-      "wmc": 248
+      "wmc": 234
     }
   },
   "functions": {
@@ -44,7 +44,7 @@
       "lines": 79
     },
     "zenagent/agent/loop.py::agent_loop": {
-      "cx": 43,
+      "cx": 42,
       "lines": 272
     },
     "zenagent/agent/tool_exec.py::execute_tool": {
@@ -56,8 +56,8 @@
       "lines": 82
     },
     "zenagent/app/permissions.py::PermissionGate.assess": {
-      "cx": 41,
-      "lines": 135
+      "cx": 40,
+      "lines": 132
     },
     "zenagent/app/shell_parse.py::_scan_tokens": {
       "cx": 59,
@@ -76,8 +76,8 @@
       "lines": 41
     },
     "zenagent/cli/repl.py::repl": {
-      "cx": 126,
-      "lines": 571
+      "cx": 119,
+      "lines": 565
     },
     "zenagent/cli/rpc/host.py::RpcHost._handle_line": {
       "cx": 34,
@@ -148,7 +148,7 @@
   },
   "cycles": [],
   "catalogs": {
-    "desktop/src/i18n/messages.ts": 844
+    "desktop/src/i18n/messages.ts": 840
   },
   "_notes": {
     "_readme": "架构结构预算基线（2026-12-05 换尺时登记，取代 allowlist.json 的行数口径）。只许降：任一登记值被实测超过即红；登记值与实测差 >10 是过期余量，--update 重记并打印 diff；对象消失或跌破阈值即删条目。--update 永不新增、永不放宽；新增超阈对象必须手工加条目并在这里写原因。条目 28 > 设计预期的 25：app 巨环涨到 30 模块、RpcServer 冒头、Runtime 经修正的 attrs 口径回表，均为真实债务增长，非口径误报。 2026-12-05 裁定：条目数 28>25 如实保留（逐条核实为真实债务，非口径误报，砍列表凑数即「便宜合规」）；ZenAgentApp 以棘轮登记、不强制红（80 公开方法被钉死不得再涨，实际拆分与 app 巨环同为独立后续工程）。",
