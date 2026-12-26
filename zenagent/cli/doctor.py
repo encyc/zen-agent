@@ -125,6 +125,49 @@ def _check_sessions_writable() -> Check:
     return Check("sessions", True, detail)
 
 
+def _check_skills() -> Check | None:
+    """List diverged duplicate skills — what the startup warning only counts.
+
+    Returns ``None`` when nothing is shadowed by a different copy, so a clean
+    library adds no row.
+    """
+    from zenagent.skills import duplicate_skill_details
+
+    details = duplicate_skill_details()
+    if not details:
+        return None
+    shown = "; ".join(details)
+    return Check(
+        "skills",
+        True,
+        f"{len(details)} duplicate skills differ (earlier root wins): {shown}",
+        advisory=True,
+    )
+
+
+def _note_pinned_default_model(
+    checks: list[Check], user_config: UserConfig, catalog: dict
+) -> None:
+    """Show the pinned form of a bare legacy ``default_model`` (doctor only).
+
+    Startup stays quiet about it (2026-12-25): it resolves the same way every
+    run, so it is not news. Doctor is where a user reads what it resolves to.
+    """
+    from zenagent.providers.catalog import ModelRefError, find_unique_model
+
+    raw = (user_config.default_model or "").strip()
+    if not raw or "/" in raw:
+        return
+    try:
+        model = find_unique_model(catalog, raw)
+    except (ModelRefError, KeyError, ValueError):
+        return
+    row = next((check for check in checks if check.name == "config"), None)
+    if row is None:
+        return
+    row.detail += f" → {model.provider}/{model.id}"
+
+
 def collect_checks(env: Mapping[str, str] | None = None) -> list[Check]:
     """Run every local check and return the rows in display order."""
     values = os.environ if env is None else env
@@ -151,6 +194,7 @@ def collect_checks(env: Mapping[str, str] | None = None) -> list[Check]:
         catalog = apply_user_config(load_catalog(), user_config, warnings)
         providers = ", ".join(catalog)
         checks.append(Check("catalog", True, f"{len(catalog)} providers: {providers}"))
+        _note_pinned_default_model(checks, user_config, catalog)
         for warning in warnings:
             checks.append(Check("catalog", True, warning))
     except Exception as exc:  # noqa: BLE001 - the point is to report, not raise
@@ -159,6 +203,9 @@ def collect_checks(env: Mapping[str, str] | None = None) -> list[Check]:
 
     checks.append(_check_secrets())
     checks.append(_check_sessions_writable())
+    skill_row = _check_skills()
+    if skill_row is not None:
+        checks.append(skill_row)
     checks.append(_check_sandbox())
     checks.append(_check_policy(user_config))
 

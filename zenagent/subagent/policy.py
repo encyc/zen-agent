@@ -137,7 +137,7 @@ def _resolve_model_settings(
             if resolve_model is None:
                 raise ValueError("the model parameter is not available in this build")
             live_model, live_key = resolve_model(effective_ref)
-            live_thinking = "high" if live_model.reasoning else "off"
+            live_thinking = "medium" if live_model.reasoning else "off"
         if (
             sub_profile is not None
             and sub_profile.thinking_override is not None
@@ -156,7 +156,7 @@ def _resolve_model_settings(
         if sub_profile is not None and sub_profile.thinking_override is not None:
             fallback_thinking = sub_profile.thinking_override
         else:
-            fallback_thinking = "high" if fallback_model.reasoning else "off"
+            fallback_thinking = "medium" if fallback_model.reasoning else "off"
     decision = route_model(
         explicit_model=model_override,
         tier=tier,
@@ -165,7 +165,7 @@ def _resolve_model_settings(
     )
     live_model, live_key = decision.model, decision.api_key
     if decision.source in ("explicit", "tier"):
-        live_thinking = "high" if decision.model.reasoning else "off"
+        live_thinking = "medium" if decision.model.reasoning else "off"
     else:
         live_thinking = fallback_thinking
     return (

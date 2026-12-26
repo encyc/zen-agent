@@ -283,10 +283,13 @@ async def test_bare_thinking_command_opens_the_selector(fake_runtime):
         await app._dispatch_command("thinking", "")
         await pilot.pause()
         assert isinstance(app.screen, ChoicePicker)
+        levels = ["off", "low", "medium", "high", "max"]
+        before = app.runtime.agent.thinking
         await pilot.press("down", "enter")
         await pilot.pause()
         await pilot.pause()
-        assert app.runtime.agent.thinking == "max"
+        # One press down moves one rung from wherever the default left it.
+        assert app.runtime.agent.thinking == levels[levels.index(before) + 1]
 
 
 async def test_enter_on_a_value_hint_accepts_and_submits(fake_runtime):

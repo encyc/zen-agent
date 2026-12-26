@@ -7,11 +7,11 @@ from prompt_fixtures import CWD
 from zenagent.prompts import PromptContext, compose_system
 
 
-def test_todo_line_only_with_todo_tool() -> None:
-    with_todo = compose_system(PromptContext(cwd=CWD, tool_names=("todo",))).text
-    without_todo = compose_system(PromptContext(cwd=CWD, tool_names=())).text
-    assert "- Todo:" in with_todo
-    assert "- Todo:" not in without_todo
+def test_no_todo_ritual_block_with_or_without_the_tool() -> None:
+    """2026-12-25: the todo ritual line left the base prompt (block removed)."""
+    with_todo = compose_system(PromptContext(cwd=CWD, tool_names=("todo",)))
+    assert "- Todo:" not in with_todo.text
+    assert all(block.id != "system.tool_policy_todo" for block in with_todo.blocks)
 
 
 def test_system_override_wins() -> None:

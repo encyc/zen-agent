@@ -4,6 +4,31 @@ Every content change bumps `PROMPT_VERSION` (`zenagent/prompts/spec.py`) and get
 one entry here: what changed, why, and the experiment/report that justified it.
 P0 extracted the v0.4.1 text verbatim — no behavior change.
 
+## 2026-12-25.1 — lean default (Pi parity)
+
+- `system.closing`: "Answer concisely. Explain what you did when you finish."
+  -> "Be concise in your responses." (Pi's only style rule; the old line made
+  every turn end in a report — local session median final answer 524 chars vs
+  Pi's 194).
+- `system.tool_policy`: the six mandatory process rules (Exploration, Act,
+  Decide, Ask, History, Delegation) are gone; two lines remain (Specialized
+  keeps `must use` / General). Budget 1320 -> 190 chars, word ceiling in
+  `tests/test_todo.py` 320 -> 100.
+- `system.tool_policy_todo`: removed (block deleted from `spec.py`, order and
+  `_render_system`). `todo` the tool stays; "call todo before the first call of
+  a 3+ step task" is no longer imposed.
+- New `zenagent/prompts/lean.py`: one-line `SNIPPETS` (35 builtin tools: all
+  29 `TOOL_BLOCK_NAMES` plus `checkpoint`, `rewind`, `github`, `lsp`, `memory`,
+  `memory_write`; <=140 chars, operative clause kept), applied in
+  `skills_recompose.recompose` (`_custom_tools` stay verbatim);
+  `ZENAGENT_TOOL_DOCS=full` restores the `blocks/tools/*.md` text (and
+  `zenagent/mcp/slim.py::docs_full` makes the same knob restore MCP
+  descriptions/schemas verbatim).
+- Budgets: new `HARNESS_PROMPT_TOKEN_BUDGET = 900` (measured 886 on the real
+  25-tool default roster), `TOOL_SCHEMA_TOKEN_BUDGET = 2850` (measured 2,695) —
+  ratchet only.
+- All goldens regenerated.
+
 ## 2026-12-24.2 — skills index names-only fallback
 
 - `tool.read_skill`: the description no longer promises a hint per skill; it

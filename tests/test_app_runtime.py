@@ -484,7 +484,12 @@ async def test_bootstrap_wires_the_task_budget_from_config(
 async def test_legacy_default_model_boots_with_a_warning(
     runtime_factory, app_env, monkeypatch
 ):
-    """A 0.15.2 config keeps booting: the bare default is migrated once."""
+    """A 0.15.2 config keeps booting; resolving the bare default is silent.
+
+    2026-12-25: the warning left the startup path (it fired on every run for
+    a config that resolves identically every time); `zen doctor` shows the
+    pinned form instead.
+    """
     from zenagent.config import UserConfig
 
     monkeypatch.setattr(
@@ -496,7 +501,7 @@ async def test_legacy_default_model_boots_with_a_warning(
 
     assert runtime.agent.model.provider == "deepseek"
     assert runtime.agent.model.id == "deepseek-flash"
-    assert any("default_model" in warning for warning in runtime.warnings)
+    assert not any("default_model" in warning for warning in runtime.warnings)
 
 
 async def test_subagent_follows_the_switched_provider(runtime_factory, monkeypatch):

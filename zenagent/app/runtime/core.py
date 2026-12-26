@@ -130,9 +130,10 @@ class Runtime:
         #: that spawns ``npx`` or answers over the network can take seconds,
         #: and the window waits on ``hello``, not on a dead endpoint.
         self._mcp_task: asyncio.Task | None = None
-        #: False while connected tools still have to be composed into the
-        #: agent (the swap happens at the next idle point).
-        self._mcp_applied = True
+        #: Server names reflected in the last composed tool list; ``None``
+        #: forces a rebuild on the next idle ``apply_mcp_tools`` (for instance
+        #: after ``manager.start()`` completes with warnings or tool updates).
+        self._mcp_applied: frozenset[str] | None = frozenset()
         self.warnings: list[str] = []
         self.skills: list = []
         self.templates: list[PromptTemplate] = []
@@ -677,7 +678,7 @@ class Runtime:
             self._note(f"mcp {warning}")
         # A server that connected successfully can still have been the only
         # one; either way the composed tool list is now stale.
-        self._mcp_applied = False
+        self._mcp_applied = None
         self.apply_mcp_tools()
 
     def apply_mcp_tools(self) -> bool:
@@ -685,16 +686,17 @@ class Runtime:
 
         Deferred, never forced: a run that is already streaming keeps the tool
         list it was told about (the same invariant ``refresh_mcp`` enforces),
-        and the swap happens at the next prompt instead.
+        and the swap happens at the next prompt instead. Tracks
+        ``connected_names`` so a fast server mounts even when a slow sibling
+        is still inside ``manager.start()``.
         """
-        if self._mcp_applied or self.mcp is None:
-            return False
         agent = getattr(self, "agent", None)
-        if agent is None:
+        if self.mcp is None or agent is None or agent.is_streaming:
             return False
-        if agent.is_streaming:
+        connected = frozenset(getattr(self.mcp, "connected_names", ()))
+        if self._mcp_applied == connected:
             return False
-        self._mcp_applied = True
+        self._mcp_applied = connected
         self._recompose()
         return True
 
@@ -716,6 +718,7 @@ class Runtime:
         notes = await self.mcp.retry_failed(force=force)
         for warning in notes:
             self._note(warning)
+        self._mcp_applied = frozenset(getattr(self.mcp, "connected_names", ()))
         self._recompose()
         return notes
 

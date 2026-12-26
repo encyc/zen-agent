@@ -95,7 +95,7 @@ async def test_picking_a_model_from_no_model_heals_everything(
     model = runtime.agent.model
     assert model is not None and model.provider == "deepseek"
     assert runtime.agent.api_key == "test-key"
-    assert runtime.agent.thinking in ("high", "off")
+    assert runtime.agent.thinking in ("medium", "off")
     # The guard adopts the chosen model's window, so compaction sizing works.
     assert runtime.guard.context_window == model.context_window
     assert runtime.model is model

@@ -99,3 +99,82 @@ def test_memory_index_block_stays_within_its_spec_budget(tmp_path) -> None:
 def test_prompt_version_is_current() -> None:
     assert PROMPT_VERSION
     assert all(spec.version == PROMPT_VERSION for spec in BLOCKS.values())
+
+
+def test_no_mandated_process_ritual_in_system_prompt() -> None:
+    """The base prompt states facts and one closing line, not a procedure.
+
+    2026-12-25: the six mandatory rules (Exploration/Act/Decide/Ask/History/
+    Delegation) and the "3+ steps → call todo first" line made every session
+    read like a status report; Pi's whole rule list is one sentence.
+    """
+    cfg = CONFIGS["default-11"]
+    text = compose_system(
+        PromptContext(cwd=CWD, tool_names=cfg.tool_names, mode=cfg.mode)
+    ).text
+    for banned in (
+        "Decide:",
+        "Ask:",
+        "Delegation:",
+        "Exploration:",
+        "Act:",
+        "History:",
+        "call todo with the plan",
+    ):
+        assert banned not in text, banned
+    assert "Be concise in your responses." in text
+
+
+def _default_roster():
+    """The 25 tools a default session mounts in ``skills_recompose.recompose``.
+
+    Excludes opt-in tools (``swarm``, ``desktop``, ``memory``, ``ssh``, MCP)
+    and always includes ``GITHUB`` directly so the test does not depend on
+    whether ``gh`` is installed on the runner.
+    """
+    from zenagent.app.commands.rewind import RewindState, build_checkpoint_tools
+    from zenagent.skills import build_skill_tool
+    from zenagent.subagent.config import SubagentRuntimeConfig
+    from zenagent.subagent.tools import build_subagent_tools
+    from zenagent.tools import base_tools
+    from zenagent.tools.ask import build_ask_tool
+    from zenagent.tools.github import GITHUB
+    from zenagent.tools.lsp import build_lsp_tool
+
+    tools = base_tools(build_ask_tool(lambda: None), session_root=Path("/repo"))
+    tools.extend(build_checkpoint_tools(lambda: None, RewindState()))
+    tools.append(GITHUB)
+    tools.append(build_lsp_tool())
+    tools.append(build_todo_tool(None))
+    sub = build_subagent_tools(
+        model=None, base_tools=[], get_config=lambda: SubagentRuntimeConfig()
+    )
+    tools.extend([sub.subagent, sub.control])
+    tools.append(build_skill_tool([]))
+    return tools
+
+
+def test_harness_prompt_tokens_stay_within_budget() -> None:
+    """The prompt the harness owns — text and tool schemas — only ratchets down.
+
+    Measured 2026-12-25 for the real 25-tool default roster: text 886,
+    schemas 2,695. Before the lean default: text ~4,700, schemas ~3,000,
+    plus 25k of MCP prose.
+    """
+    import json
+
+    from zenagent.prompts.lean import lean_tools
+    from zenagent.prompts.registry import read_block
+    from zenagent.prompts.spec import (
+        HARNESS_PROMPT_TOKEN_BUDGET,
+        SYSTEM_BLOCK_ORDER,
+        TOOL_SCHEMA_TOKEN_BUDGET,
+    )
+    from zenagent.providers.limits import estimate_text_tokens
+
+    tools = lean_tools(_default_roster())
+    text_tokens = sum(estimate_text_tokens(read_block(b)) for b in SYSTEM_BLOCK_ORDER)
+    text_tokens += sum(estimate_text_tokens(t.description) for t in tools)
+    schema_tokens = sum(estimate_text_tokens(json.dumps(t.parameters)) for t in tools)
+    assert text_tokens <= HARNESS_PROMPT_TOKEN_BUDGET, text_tokens
+    assert schema_tokens <= TOOL_SCHEMA_TOKEN_BUDGET, schema_tokens

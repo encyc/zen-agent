@@ -27,7 +27,7 @@ const handleStatus: BridgeHandler = (ctx, payload) => {
     last_error: state.lastError ?? '',
     mode: ctx.currentMode,
     session: state.statusSession,
-    thinking: state.thinking ?? 'high',
+    thinking: state.thinking ?? 'medium',
     pending: state.pending,
     continuing: state.continuing ?? 0,
     subagents: state.subagents ?? [],

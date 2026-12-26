@@ -270,7 +270,7 @@ async def test_subagent_profile_precedence_and_thinking_override(tmp_path):
         cwd=tmp_path,
     )
     assert spec2.model.id == "claude-sonnet-4-5"
-    assert spec2.thinking == "high"  # derived from reasoning=True, not profile low
+    assert spec2.thinking == "medium"  # derived from reasoning=True, not profile low
     assert spec2.requested_tier == "strong"
 
     # 3) Explicit model arg beats tier and profile model_override.

@@ -111,6 +111,9 @@ class _PlainOutput:
         return "".join(self.collected).strip()
 
 
+#: Seconds a one-shot run waits for MCP tools before starting anyway.
+BOOT_MCP_WAIT_S = 2.0
+
 def _usage_and_counts(messages: list[Message]) -> tuple[dict, int]:
     total = usage_total(messages)
     usage = {
@@ -292,11 +295,9 @@ async def run_headless(
     except (RuntimeError, LookupError, ValueError) as exc:
         return _emit_headless_error(str(exc), json_output=json_output)
     runtime = prepared.runtime
-    # A one-shot run has no later chance to compose tools: MCP connects behind
-    # the boot for every interactive frontend, so this one waits it out before
-    # printing warnings and prompting. A dead server costs its own timeout, as
-    # it always did here.
-    await runtime.wait_mcp()
+    # Wait briefly for MCP boot: servers connected within BOOT_MCP_WAIT_S mount
+    # now; any server still wedged is skipped for this run and closed on exit.
+    await runtime.wait_mcp(timeout=BOOT_MCP_WAIT_S)
     for warning in runtime.warnings:
         print(f"zenagent: {warning}", file=sys.stderr)
 

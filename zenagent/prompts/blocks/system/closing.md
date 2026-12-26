@@ -1,1 +1,1 @@
-Answer concisely. Explain what you did when you finish.
+Be concise in your responses.

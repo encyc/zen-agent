@@ -234,3 +234,31 @@ def test_index_drops_hints_before_dropping_names():
     assert len(lines) == 200
     assert lines[0] == "- skill-000"
     assert ":" not in entries
+
+
+def test_many_diverged_duplicates_collapse_to_one_warning(tmp_path):
+    """Nine forks in two roots are one fact, not nine startup lines."""
+    project, shared = tmp_path / "project", tmp_path / "user"
+    for i in range(3):
+        make_skill(project, f"dup{i}", f"---\ndescription: Same {i}\n---\nStep.\n")
+        make_skill(shared, f"dup{i}", f"---\ndescription: Fork {i}\n---\nStep.\n")
+
+    warnings = discover_skills([project, shared])[1]
+
+    dupes = [w for w in warnings if "duplicate" in w]
+    assert len(dupes) == 1
+    assert "3" in dupes[0]
+
+
+def test_duplicate_skill_details_name_both_paths(tmp_path):
+    """The one-line startup warning sends users to doctor; the detail lives here."""
+    from zenagent.skills import duplicate_skill_details
+
+    project, shared = tmp_path / "project", tmp_path / "user"
+    make_skill(project, "dup", "---\ndescription: Same\n---\nStep.\n")
+    make_skill(shared, "dup", "---\ndescription: Fork\n---\nStep.\n")
+
+    details = duplicate_skill_details([project, shared])
+
+    assert len(details) == 1
+    assert "dup/SKILL.md" in details[0] and "user/dup" in details[0]

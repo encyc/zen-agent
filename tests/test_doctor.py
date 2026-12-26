@@ -190,3 +190,76 @@ def test_doctor_reports_sandbox_status(tmp_path, monkeypatch):
     assert "sandbox" in checks
     assert checks["sandbox"].detail
 
+
+
+def test_doctor_pins_a_bare_default_model(tmp_path, monkeypatch):
+    """The pinned form lives in doctor, not in nine startup lines."""
+    from zenagent import settings
+    from zenagent.cli import doctor
+    from zenagent.config import load_user_config
+
+    config = tmp_path / "config.toml"
+    config.write_text('default_model = "deepseek-flash"\n')
+    monkeypatch.setenv("ZENAGENT_SETTINGS_PATH", str(tmp_path / "settings.json"))
+    monkeypatch.setattr(doctor, "config_path", lambda: config)
+    monkeypatch.setattr(
+        doctor, "load_user_config", lambda *a, **k: load_user_config(config)
+    )
+    settings.clear_cache()
+
+    checks = doctor.collect_checks(env={})
+    row = next(check for check in checks if check.name == "config")
+    assert "deepseek/deepseek-flash" in row.detail
+
+
+def test_doctor_lists_diverged_duplicate_skills(tmp_path, monkeypatch):
+    """The startup warning points at doctor, so doctor must answer."""
+    from zenagent.cli import doctor
+
+    project, shared = tmp_path / "project", tmp_path / "user"
+    for root, description in ((project, "Same"), (shared, "Fork")):
+        path = root / "dup" / "SKILL.md"
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            f"---\nname: dup\ndescription: {description}\n---\nbody\n",
+            encoding="utf-8",
+        )
+    monkeypatch.setattr(
+        "zenagent.skills.default_skill_roots", lambda *a, **k: [project, shared]
+    )
+
+    checks = doctor.collect_checks(env={})
+    row = next(check for check in checks if check.name == "skills")
+
+    assert row.ok is True
+    assert "1" in row.detail
+    assert "dup/SKILL.md" in row.detail
+    assert "user/dup" in row.detail
+
+
+def test_doctor_lists_all_diverged_duplicate_skills_without_truncating(
+    tmp_path, monkeypatch
+):
+    """Startup says 'run zen doctor to list them', so doctor prints every pair."""
+    from zenagent.cli import doctor
+
+    project, shared = tmp_path / "project", tmp_path / "user"
+    for i in range(7):
+        for root, description in ((project, f"Same {i}"), (shared, f"Fork {i}")):
+            path = root / f"dup{i}" / "SKILL.md"
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                f"---\nname: dup{i}\ndescription: {description}\n---\nbody\n",
+                encoding="utf-8",
+            )
+    monkeypatch.setattr(
+        "zenagent.skills.default_skill_roots", lambda *a, **k: [project, shared]
+    )
+
+    checks = doctor.collect_checks(env={})
+    row = next(check for check in checks if check.name == "skills")
+
+    assert row.ok is True
+    assert "more" not in row.detail
+    for i in range(7):
+        assert f"dup{i}/SKILL.md" in row.detail

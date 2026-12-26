@@ -119,7 +119,7 @@ def apply_model_switch(
     agent.model = model
     agent.api_key = api_key
     agent.thinking = (
-        "off" if not model.reasoning else (agent.thinking or "high")
+        "off" if not model.reasoning else (agent.thinking or "medium")
     )
     agent.session_id = session_id_for(model)
     if guard is not None:

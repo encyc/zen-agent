@@ -28,7 +28,7 @@ check, both in :func:`routing_hint`:
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,6 +48,7 @@ __all__ = [
     "build_skill_tool",
     "default_skill_roots",
     "discover_skills",
+    "duplicate_skill_details",
     "format_skill_entries",
     "routing_hint",
     "skills_prompt_index",
@@ -168,20 +169,15 @@ def routing_hint(description: str, limit: int = DEFAULT_DESCRIPTION_CHARS) -> st
     return f"{head} {_cut(trigger, max(24, limit - len(head) - 1))}".strip()
 
 
-def discover_skills(roots: list[Path]) -> tuple[list[Skill], list[str]]:
-    """Find ``<root>/<dir>/SKILL.md`` skills; returns ``(skills, warnings)``.
+def _scan_skills(roots: Sequence[str | Path]) -> tuple[list[Skill], list[str], list[str]]:
+    """One pass over the roots: ``(skills, warnings, diverged_duplicates)``.
 
-    Roots are searched in order and the first definition of a name wins, so put
-    the project root before the user root to let a project override a global
-    skill.
-
-    Duplicates are quiet when the two files are the same skill (a ``.agents``
-    library symlinked or copied into ``.zenagent`` is the normal case, not a
-    mistake) and a warning only when the shadowed copy differs — that is the one
-    a user wants to know about.
+    ``diverged_duplicates`` names both files ("kept (shadowed)") so `zen
+    doctor` can list what the one-line startup warning only counts.
     """
     skills: dict[str, Skill] = {}
     warnings: list[str] = []
+    duplicated: list[str] = []
     for root in roots:
         directory_root = Path(root).expanduser()
         if not directory_root.is_dir():
@@ -208,15 +204,49 @@ def discover_skills(roots: list[Path]) -> tuple[list[Skill], list[str]]:
             kept = skills.get(name)
             if kept is not None:
                 if kept.description != description or kept.body != body:
-                    warnings.append(
-                        f"{path}: duplicate skill {name!r} differs from "
-                        f"{kept.path} (keeping the earlier root's copy)"
-                    )
+                    duplicated.append(f"{path} ({kept.path})")
                 continue
             skills[name] = Skill(
                 name=name, description=description, path=path, body=body
             )
-    return list(skills.values()), warnings
+    return list(skills.values()), warnings, duplicated
+
+
+def discover_skills(roots: list[Path]) -> tuple[list[Skill], list[str]]:
+    """Find ``<root>/<dir>/SKILL.md`` skills; returns ``(skills, warnings)``.
+
+    Roots are searched in order and the first definition of a name wins, so put
+    the project root before the user root to let a project override a global
+    skill.
+
+    Duplicates are quiet when the two files are the same skill (a ``.agents``
+    library symlinked or copied into ``.zenagent`` is the normal case, not a
+    mistake) and a warning only when the shadowed copy differs — that is the one
+    a user wants to know about. Diverged duplicates are one fact about the
+    library, not one line per skill (9 forks printed 9 startup lines,
+    2026-12-25): one warning counts them and points at `zen doctor`, which
+    lists both paths (``duplicate_skill_details``).
+    """
+    skills, warnings, duplicated = _scan_skills(roots)
+    if duplicated:
+        count = len(duplicated)
+        noun = "skill differs" if count == 1 else "skills differ"
+        warnings.append(
+            f"{count} duplicate {noun} between skill roots; "
+            "run `zen doctor` to list them (keeping the earlier root's copy)"
+        )
+    return skills, warnings
+
+
+def duplicate_skill_details(roots: Sequence[str | Path] | None = None) -> list[str]:
+    """``"<shadowed path> (<kept path>)"`` for every diverged duplicate skill.
+
+    Defaults to the default skill roots; `zen doctor` prints these.
+    """
+    if roots is None:
+        roots = default_skill_roots(Path.cwd())
+    _skills, _warnings, duplicated = _scan_skills(roots)
+    return duplicated
 
 
 def build_skill_tool(

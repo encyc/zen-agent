@@ -82,3 +82,96 @@ def test_eval_runner_imports_the_canonical_attachment_helper():
     spec.loader.exec_module(module)
 
     assert module.read_image_argument.__module__ == "zenagent.attachments"
+
+
+def test_check_result_enforces_max_output_chars():
+    """A crispness budget for real models: the final text, not just the tools."""
+    import importlib.util
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "eval.py"
+    spec = importlib.util.spec_from_file_location("zenagent_eval_script_budget", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    case = module.Case(id="c", prompt="p", expect={"max_output_chars": 10})
+    result = module.RunResult(
+        output="x" * 11,
+        tools=[],
+        calls=[],
+        tool_results=[],
+        tool_errors=[],
+        termination="stop",
+        error_message=None,
+        cost=0.0,
+        tokens_in=0,
+        tokens_out=0,
+        turns=1,
+        duration_ms=1,
+    )
+    problems = module.check_result(case, result, Path("/tmp"))
+    assert any("max_output_chars" in p for p in problems), problems
+
+
+async def test_eval_run_case_uses_lean_prompt_and_enforces_max_turns(monkeypatch):
+    """eval.py must run the real composed system prompt, lean tools, and max_turns."""
+    import importlib.util
+    from pathlib import Path
+
+    from zenagent.agent import Agent as RealAgent
+    from zenagent.events import AssistantEvent
+    from zenagent.providers.catalog import CompatFlags, Cost, Model
+    from zenagent.types import AssistantMessage, ToolCall, Usage
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "eval.py"
+    spec = importlib.util.spec_from_file_location("zenagent_eval_script_run", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    captured: dict = {}
+
+    async def looping_stream(model, messages, tools, options):
+        msg = AssistantMessage(
+            content=[ToolCall(id="c1", name="bash", arguments={"command": "echo hi"})],
+            provider=model.provider,
+            model=model.id,
+            usage=Usage(),
+            stop_reason="tool_use",
+            timestamp=1,
+        )
+        yield AssistantEvent(type="done", partial=msg, reason="tool_use")
+
+    def fake_agent(*args, **kwargs):
+        captured["system_prompt"] = kwargs.get("system_prompt", "")
+        captured["tools"] = kwargs.get("tools", [])
+        kwargs["stream_fn"] = looping_stream
+        return RealAgent(*args, **kwargs)
+
+    monkeypatch.setattr(module, "Agent", fake_agent)
+
+    model = Model(
+        id="fake",
+        provider="fake",
+        api="openai-completions",
+        base_url="http://localhost",
+        context_window=128000,
+        max_tokens=4096,
+        reasoning=False,
+        cost=Cost(),
+        compat=CompatFlags(),
+    )
+    case = module.Case(
+        id="loop_test",
+        prompt="keep looping",
+        options={"max_turns": 2, "thinking": "medium"},
+        expect={"termination": "max_turns"},
+    )
+    results = await module.run_case(case, model, "k", repeats=1)
+    result, problems = results[0]
+
+    assert "Tool policy:" in captured["system_prompt"]
+    assert "Be concise in your responses." in captured["system_prompt"]
+    assert captured["tools"]
+    assert all(len(t.description) <= 140 for t in captured["tools"])
+    assert result.termination == "max_turns"
+    assert problems == []

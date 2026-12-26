@@ -130,8 +130,8 @@ def test_main_headless_streams_text_and_returns_zero(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Hello from fake" in out
     assert captured["model"].id == "glm-5.3"
-    # a reasoning model defaults to thinking=high
-    assert captured["thinking"] == "high"
+    # a reasoning model defaults to thinking=medium (2026-12-25, Pi parity)
+    assert captured["thinking"] == "medium"
 
 
 def test_thinking_flag_is_forwarded(monkeypatch):
@@ -1132,3 +1132,85 @@ async def test_non_interactive_broker_preserves_cli_flag_hints(tmp_path):
     )
     assert not allowed_out
     assert "--allow-outside" in reason_out
+
+
+def test_headless_mcp_wait_is_bounded(monkeypatch):
+    """A slow MCP server must not hold a one-shot run (was: unbounded await)."""
+    monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
+    seen: dict = {}
+
+    def _on_built(runtime):
+        async def fake_wait(*args, **kwargs):
+            seen.update(kwargs)
+            return False
+
+        runtime.wait_mcp = fake_wait  # type: ignore[method-assign]
+
+    _patch_bootstrap(monkeypatch, fake_stream("ok"), {}, on_built=_on_built)
+
+    assert cli_main.main(["-p", "hi"]) == 0
+    assert seen.get("timeout") is not None, "wait_mcp must be called with a timeout"
+    assert 0 < float(seen["timeout"]) <= 5
+
+
+def test_headless_clean_run_prints_no_warnings(monkeypatch, capsys):
+    import json
+
+    monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
+    monkeypatch.setattr(
+        "zenagent.app.runtime.assembly.discover_skills",
+        lambda *a, **k: ([], []),
+    )
+    _patch_bootstrap(monkeypatch, fake_stream("ok"), {})
+
+    assert cli_main.main(["-p", "hi", "--yes", "--json"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert json.loads(captured.out)["ok"] is True
+
+
+def test_headless_does_not_block_on_a_slow_mcp(monkeypatch, capsys):
+    import asyncio
+    import json
+    import time
+
+    monkeypatch.setenv("ZAI_CODING_CN_API_KEY", "test-key")
+    monkeypatch.setattr(cli_main, "BOOT_MCP_WAIT_S", 0.05)
+    monkeypatch.setattr(
+        "zenagent.app.runtime.assembly.discover_skills",
+        lambda *a, **k: ([], []),
+    )
+
+    class HangingMcp:
+        def __init__(self) -> None:
+            self.closed = False
+
+        @property
+        def connected_names(self) -> list[str]:
+            return []
+
+        def tool_defs(self) -> list:
+            return []
+
+        async def start(self) -> list[str]:
+            await asyncio.sleep(5.0)
+            return ["slow: timed out"]
+
+        async def close(self) -> None:
+            self.closed = True
+
+    def _on_built(runtime):
+        manager = HangingMcp()
+        runtime.mcp = manager
+        runtime.begin_mcp_start(manager)
+
+    _patch_bootstrap(monkeypatch, fake_stream("ok"), {}, on_built=_on_built)
+
+    started = time.monotonic()
+    rc = cli_main.main(["-p", "hi", "--yes", "--json"])
+    elapsed = time.monotonic() - started
+
+    assert rc == 0
+    assert elapsed < 3.0, elapsed
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True

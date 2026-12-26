@@ -156,12 +156,9 @@ def resolve_configured_model(
     raw = raw.strip()
     if "/" in raw:
         return resolve_model_ref(catalog, raw)
-    model = find_unique_model(catalog, raw)
-    warnings.append(
-        f"default_model {raw!r} has no provider; using {model_ref(model)} "
-        "(write provider/model-id in the config to pin it)"
-    )
-    return model
+    # Unique match: resolves the same way every run, so it is not news. The
+    # pinned form is reported by `zen doctor`, not on every startup (2026-12-25).
+    return find_unique_model(catalog, raw)
 
 
 def resolve_task_model(
