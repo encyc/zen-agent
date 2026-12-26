@@ -3,7 +3,7 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
-## Unreleased
+## v0.22.7 — 2026-12-26
 
 **默认瘦身（lean by default）：同一模型同一目录实测——用户开口前的 prompt 32,205 → 21,370 tokens（关掉 MCP 后 6,068 → 4,129），启动 stderr 12 行 → 2 行，headless 冷启动 ~30s → 4s，推理模型默认 thinking high → medium。不是删功能：subagent / swarm / memory / MCP / 桌面 / bot 全部保留，全部工具文档仍可用 `ZENAGENT_TOOL_DOCS=full` 打开。**
 
