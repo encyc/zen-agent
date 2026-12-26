@@ -70,29 +70,43 @@ def test_cli_evals_list_delegates(capsys):
     assert "skill_use" in out and "mcp_tool" in out
 
 
-def test_eval_runner_imports_the_canonical_attachment_helper():
-    """`zen evals` imports read_image_argument inside run_case; the module move
-    must be reflected there or every case crashes before running."""
+def _load_eval_module(name: str = "zenagent_eval_script"):
+    """Load scripts/eval.py with sys.modules populated before exec_module.
+
+    Python 3.11-3.14 requires the module to exist in sys.modules while
+    @dataclass processes string annotations from `from __future__ import
+    annotations`.
+    """
     import importlib.util
+    import sys
     from pathlib import Path
 
     script = Path(__file__).resolve().parents[1] / "scripts" / "eval.py"
-    spec = importlib.util.spec_from_file_location("zenagent_eval_script", script)
+    spec = importlib.util.spec_from_file_location(name, script)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(name, None)
+        raise
+    return module
+
+
+def test_eval_runner_imports_the_canonical_attachment_helper():
+    """`zen evals` imports read_image_argument inside run_case; the module move
+    must be reflected there or every case crashes before running."""
+    module = _load_eval_module("zenagent_eval_script")
 
     assert module.read_image_argument.__module__ == "zenagent.attachments"
 
 
 def test_check_result_enforces_max_output_chars():
     """A crispness budget for real models: the final text, not just the tools."""
-    import importlib.util
     from pathlib import Path
 
-    script = Path(__file__).resolve().parents[1] / "scripts" / "eval.py"
-    spec = importlib.util.spec_from_file_location("zenagent_eval_script_budget", script)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = _load_eval_module("zenagent_eval_script_budget")
 
     case = module.Case(id="c", prompt="p", expect={"max_output_chars": 10})
     result = module.RunResult(
@@ -115,18 +129,12 @@ def test_check_result_enforces_max_output_chars():
 
 async def test_eval_run_case_uses_lean_prompt_and_enforces_max_turns(monkeypatch):
     """eval.py must run the real composed system prompt, lean tools, and max_turns."""
-    import importlib.util
-    from pathlib import Path
-
     from zenagent.agent import Agent as RealAgent
     from zenagent.events import AssistantEvent
     from zenagent.providers.catalog import CompatFlags, Cost, Model
     from zenagent.types import AssistantMessage, ToolCall, Usage
 
-    script = Path(__file__).resolve().parents[1] / "scripts" / "eval.py"
-    spec = importlib.util.spec_from_file_location("zenagent_eval_script_run", script)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = _load_eval_module("zenagent_eval_script_run")
 
     captured: dict = {}
 
