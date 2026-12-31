@@ -3,6 +3,19 @@
 All notable changes to ZenAgent (`zenagent-py`). The version in this file
 matches the release tag; older history is in the repository tags and commits.
 
+## v0.22.8 — 2026-12-31
+
+**上下文管理收口：将分散在 `config.py` 与多处运行时代码中的预算状态、溢出裁剪与请求前投影统一收拢到薄管道模块 `zenagent/context_pipeline.py`（`ContextPipeline`），统一 CJK 感知 token 估算口径，并修复缩容阶段被陈旧 `last_usage` 误裁剪的边界问题。**
+
+### Changed
+
+- **新增薄上下文管道 `ContextPipeline`**（`zenagent/context_pipeline.py`、`zenagent/config.py`、`tests/test_context_pipeline.py`）：迁出 `PRUNE_TRIGGER` / `PRUNE_TARGET` / `token_estimate` / `naive_overflow_prune` / `ContextGuard`（作为 `ContextPipeline` 兼容别名，`zenagent/config.py` 保留同一对象 re-export）；统一预算状态 API（`on_event`、`set_model`、`reset_usage`、`sync_transcript`、`effective_usage_api`、`occupancy`）与有序同步/异步预裁剪 `stages`；`token_estimate` 与 `naive_overflow_prune` 统一切换到 `estimate_prompt_tokens`（含 CJK 宽字符修正）。
+- **主运行时与 Subagent 统一接入 `ContextPipeline`**（`zenagent/app/runtime/{assembly,core,types,provider_reload}.py`、`zenagent/app/{compaction_chat,models,support}.py`、`zenagent/subagent/runtime.py`、`docs/reference/file-map.md`、`tests/test_app_runtime.py`）：在 `assembly.py` 提供 `make_rewind_stage` 挂载到主 `Runtime.guard`，`Runtime._transform_context` 精简为委托调用，消除 4 处散落的 `last_usage` 手动同步并保持模块图 0 循环依赖；Subagent 复用同一 `ContextPipeline`。
+
+### Fixed
+
+- **缩容型 stage 后重估上下文占用**（`zenagent/context_pipeline.py`、`tests/test_context_pipeline.py`）：当预裁剪 stage 减少消息数或缩小估算 token 时，本次 `naive_overflow_prune` 忽略陈旧 `last_usage` 并按当前缩容结果重算，避免误删轮次；`sync_transcript` 在切换至空会话或无 assistant 消息时同步清空 `last_usage` 与 `last_usage_api`。
+
 ## v0.22.7 — 2026-12-26
 
 **默认瘦身（lean by default）：同一模型同一目录实测——用户开口前的 prompt 32,205 → 21,370 tokens（关掉 MCP 后 6,068 → 4,129），启动 stderr 12 行 → 2 行，headless 冷启动 ~30s → 4s，推理模型默认 thinking high → medium。不是删功能：subagent / swarm / memory / MCP / 桌面 / bot 全部保留，全部工具文档仍可用 `ZENAGENT_TOOL_DOCS=full` 打开。**
