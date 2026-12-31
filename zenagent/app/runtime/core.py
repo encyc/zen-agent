@@ -55,13 +55,12 @@ from zenagent.app.sessions.title import AutoTitler
 from zenagent.app.sessions.transcript_tail import TranscriptTail
 from zenagent.app.support import (
     api_key_for,
-    last_usage_api_for,
+    usage_api_for_message,
 )
-from zenagent.app.views import last_request_usage
 from zenagent.config import (
-    ContextGuard,
     UserConfig,
 )
+from zenagent.context_pipeline import ContextPipeline
 from zenagent.i18n import t
 
 _log = logging.getLogger(__name__)
@@ -88,23 +87,10 @@ from zenagent.tools.todo import (
     save_todo_phases,
 )
 from zenagent.trace import TraceRecorder
-from zenagent.types import SystemMessage
 
 __all__ = ["Runtime", "RuntimeOptions"]
 
 SwitchHook = Callable[[Path | None], Awaitable[bool]]
-
-
-def _split_system(messages: list) -> tuple[SystemMessage | None, list]:
-    """Split the loop's request into its system prefix and the transcript.
-
-    ``transform_context`` receives ``[system, *state.messages]``; rewind
-    positions are recorded against ``state.messages``, so the projection must
-    run on the transcript half or every index drifts by one.
-    """
-    if messages and isinstance(messages[0], SystemMessage):
-        return messages[0], list(messages[1:])
-    return None, list(messages)
 
 
 class Runtime:
@@ -124,7 +110,7 @@ class Runtime:
         self.missing_api_key: str | None = None
         self.catalog: dict[str, ProviderConfig] = {}
         self.user_config = UserConfig()
-        self.guard: ContextGuard
+        self.guard: ContextPipeline
         self.mcp: McpManager | None = None
         #: In-flight MCP connections. The boot never waits for them: a server
         #: that spawns ``npx`` or answers over the network can take seconds,
@@ -405,22 +391,8 @@ class Runtime:
         return rendered.text
 
     async def _transform_context(self, messages: list) -> list:
-        """Per-request context projection: an armed rewind, then overflow pruning.
-
-        The loop hands the request with the system prompt first; rewind
-        positions are transcript positions, so the projection is computed
-        without that prefix and the prefix is restored afterwards.
-        """
-        system, transcript = _split_system(messages)
-        report = (
-            self.rewind.report_message()
-            if self.rewind.armed and not self.rewind.recorded
-            else None
-        )
-        projected = self.rewind.transform(transcript, report=report)
-        await self._persist_rewind_branch(report)
-        rebuilt = [system, *projected] if system is not None else list(projected)
-        return await self.guard.transform(rebuilt)
+        """Per-request context projection via the mounted ``ContextPipeline``."""
+        return await self.guard.transform(messages)
 
     async def _persist_rewind_branch(self, report) -> None:
         """Persist an armed rewind once, so resume replays the rewound view.
@@ -778,9 +750,11 @@ class Runtime:
             self.todo_tool.bind_session(session.path)
         # Reseed from the loaded transcript: the last assistant turn is the
         # request that sized the context, and compaction/pruning read it.
-        self.guard.last_usage = last_request_usage(messages)
-        self.guard.last_usage_api = last_usage_api_for(
-            messages, self.catalog, self.guard.api
+        self.guard.sync_transcript(
+            messages,
+            resolve_api=lambda msg: usage_api_for_message(
+                msg, self.catalog, self.guard.api
+            ),
         )
         # A switch rebinds the loaded transcript and the per-session sidecars,
         # so rebuild rather than patch the previous binding.

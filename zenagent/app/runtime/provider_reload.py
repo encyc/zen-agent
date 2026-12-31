@@ -84,8 +84,13 @@ def _reconcile_model_after_reload(runtime: Any) -> None:
         )
 
     if hasattr(runtime, "guard"):
-        runtime.guard.context_window = model_window_of(runtime.model)
-        runtime.guard.api = model_api_of(runtime.model)
+        window = model_window_of(runtime.model)
+        api = model_api_of(runtime.model)
+        if hasattr(runtime.guard, "set_model"):
+            runtime.guard.set_model(window, api)
+        else:
+            runtime.guard.context_window = window
+            runtime.guard.api = api
     if not hasattr(runtime, "agent"):
         return
 

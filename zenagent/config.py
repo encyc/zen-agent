@@ -25,7 +25,6 @@ transcript never has a dangling ``tool_call``.
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import tomllib
@@ -41,7 +40,14 @@ from zenagent.config_fields import (
 from zenagent.config_fields import (
     unknown_section_keys as _unknown_section_keys,
 )
-from zenagent.context_budget import projected_occupancy
+from zenagent.context_pipeline import (
+    PRUNE_TARGET,
+    PRUNE_TRIGGER,
+    ContextGuard,
+    ContextPipeline,
+    naive_overflow_prune,
+    token_estimate,
+)
 from zenagent.limits import (
     KNOB_BY_KEY,
     SUBAGENT_KNOBS,
@@ -51,7 +57,6 @@ from zenagent.limits import (
 )
 from zenagent.providers.catalog import Model, ProviderConfig, model_from_mapping
 from zenagent.providers.router import RouterConfig
-from zenagent.types import AssistantMessage, Message, Usage
 
 __all__ = [
     "DEFAULT_SUBAGENT_IDLE_TIMEOUT_S",
@@ -61,7 +66,10 @@ __all__ = [
     "DEFAULT_SUBAGENT_RETRIES",
     "DEFAULT_SUBAGENT_TIMEOUT_S",
     "DEFAULT_SUBAGENT_WIND_DOWN_GRACE_S",
+    "PRUNE_TARGET",
+    "PRUNE_TRIGGER",
     "ContextGuard",
+    "ContextPipeline",
     "UserConfig",
     "apply_user_config",
     "config_path",
@@ -69,11 +77,6 @@ __all__ = [
     "naive_overflow_prune",
     "token_estimate",
 ]
-
-#: Fraction of the context window that triggers pruning.
-PRUNE_TRIGGER = 0.85
-#: Fraction the pruned transcript is brought back down to.
-PRUNE_TARGET = 0.70
 
 
 def config_path() -> Path:
@@ -869,150 +872,3 @@ def apply_user_config(
             warnings.append(f"config overrides packaged provider {provider_id!r}")
         catalog[provider_id] = provider
     return catalog
-
-
-# ---------------------------------------------------------------------------
-# Context-window prudence
-# ---------------------------------------------------------------------------
-
-
-def _estimate_chars(messages: list[Message]) -> int:
-    """Rough token estimate from serialized size (4 characters ≈ 1 token)."""
-    size = 0
-    for message in messages:
-        size += len(json.dumps(message.to_json(), ensure_ascii=False))
-    return size // 4
-
-
-def token_estimate(
-    messages: list[Message], last_usage: Usage | None = None, *, api: str = ""
-) -> int:
-    """Best available estimate of how full the context is.
-
-    A real ``usage`` from the provider beats any estimate, so prefer it when the
-    caller has one; otherwise fall back to the char/4 heuristic.
-    """
-    if last_usage is not None:
-        return projected_occupancy(messages, last_usage, api)
-    return _estimate_chars(messages)
-
-
-def _split_turns(messages: list[Message]) -> tuple[list[Message], list[list[Message]]]:
-    """Split into a leading system block and whole user-initiated turns."""
-    leading: list[Message] = []
-    index = 0
-    while index < len(messages) and type(messages[index]).__name__ == "SystemMessage":
-        leading.append(messages[index])
-        index += 1
-    turns: list[list[Message]] = []
-    for message in messages[index:]:
-        from_user = type(message).__name__ == "UserMessage"
-        if from_user or not turns:
-            turns.append([message])
-        else:
-            turns[-1].append(message)
-    return leading, turns
-
-
-def _split_turn_steps(
-    turn: list[Message],
-) -> tuple[Message | None, list[list[Message]]]:
-    """Separate an optional leading UserMessage anchor from atomic steps.
-
-    Each AssistantMessage is grouped with all contiguous following
-    ToolResultMessages so tool calls and their results are never split. Any
-    other message forms a 1-item step.
-    """
-    if turn and type(turn[0]).__name__ == "UserMessage":
-        anchor: Message | None = turn[0]
-        rest = turn[1:]
-    else:
-        anchor = None
-        rest = turn
-
-    steps: list[list[Message]] = []
-    for message in rest:
-        name = type(message).__name__
-        if name == "AssistantMessage":
-            steps.append([message])
-        elif (
-            name == "ToolResultMessage"
-            and steps
-            and type(steps[-1][0]).__name__ == "AssistantMessage"
-        ):
-            steps[-1].append(message)
-        else:
-            steps.append([message])
-    return anchor, steps
-
-
-async def naive_overflow_prune(
-    messages: list[Message],
-    context_window: int,
-    last_usage: Usage | None = None,
-    *,
-    api: str = "",
-) -> list[Message]:
-    """Drop the oldest whole turns when the request would overflow the window.
-
-    Never drops the leading system message or the newest turn; a turn that
-    requested tools is dropped together with its tool results, so no
-    ``tool_call`` is left without a result. When only a single turn remains and
-    it still overflows, drop the oldest atomic steps inside that turn while
-    preserving its anchor ``UserMessage`` and newest step.
-    """
-    if context_window <= 0 or not messages:
-        return messages
-
-    used = token_estimate(messages, last_usage, api=api)
-    if used <= context_window * PRUNE_TRIGGER:
-        return messages
-
-    target = context_window * PRUNE_TARGET
-    leading, turns = _split_turns(messages)
-    remaining = used
-    while len(turns) > 1 and remaining > target:
-        dropped = turns.pop(0)
-        remaining -= _estimate_chars(dropped)
-
-    if len(turns) == 1 and remaining > target:
-        anchor, steps = _split_turn_steps(turns[0])
-        while len(steps) > 1 and remaining > target:
-            dropped = steps.pop(0)
-            remaining -= _estimate_chars(dropped)
-        rebuilt: list[Message] = []
-        if anchor is not None:
-            rebuilt.append(anchor)
-        for step in steps:
-            rebuilt.extend(step)
-        turns = [rebuilt]
-
-    pruned = [*leading, *(message for turn in turns for message in turn)]
-    return pruned if len(pruned) < len(messages) else messages
-
-
-@dataclass
-class ContextGuard:
-    """``transform_context`` hook plus the usage tracker that feeds it."""
-
-    context_window: int
-    last_usage: Usage | None = None
-    api: str = ""
-    last_usage_api: str = ""
-
-    def on_event(self, event) -> None:
-        """Remember the last real usage (subscribe this to Agent events)."""
-        if event.type == "message_end" and isinstance(event.message, AssistantMessage):
-            self.last_usage = event.message.usage
-            self.last_usage_api = self.api
-        elif event.type == "context_compacted":
-            self.last_usage = None
-            self.last_usage_api = ""
-
-    async def transform(self, messages: list[Message]) -> list[Message]:
-        return await naive_overflow_prune(
-            messages,
-            self.context_window,
-            self.last_usage,
-            api=self.last_usage_api or self.api,
-        )

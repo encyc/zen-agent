@@ -126,7 +126,11 @@ def last_usage_api_for(
 
 def guard_usage_api(guard: object, model: Model | None) -> str:
     """The dialect for the guard's last usage, falling back to the live model."""
-    return getattr(guard, "last_usage_api", "") or model_api_of(model)
+    fallback = model_api_of(model)
+    effective = getattr(guard, "effective_usage_api", None)
+    if callable(effective):
+        return str(effective(fallback))
+    return getattr(guard, "last_usage_api", "") or fallback
 
 
 def model_window_of(model: Model | None) -> int:

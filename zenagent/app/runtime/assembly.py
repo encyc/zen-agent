@@ -48,20 +48,19 @@ from zenagent.app.sessions.metrics import MetricsSession
 from zenagent.app.sessions.title import AutoTitler
 from zenagent.app.support import (
     api_key_for,
-    last_usage_api_for,
     model_api_of,
     model_window_of,
     resolve_configured_model,
     resolve_model,
     resolve_task_model,
     session_id_for,
+    usage_api_for_message,
 )
-from zenagent.app.views import last_request_usage
 from zenagent.config import (
-    ContextGuard,
     apply_user_config,
     load_user_config,
 )
+from zenagent.context_pipeline import ContextPipeline, ContextStage
 from zenagent.extensions import load_extensions
 from zenagent.i18n import t
 from zenagent.llm_hints import HintCache
@@ -74,11 +73,41 @@ from zenagent.templates import default_template_roots, discover_templates
 from zenagent.tools import base_tools
 from zenagent.tools.todo import build_todo_tool
 from zenagent.trace import TraceRecorder
+from zenagent.types import SystemMessage
 
 if TYPE_CHECKING:
     from zenagent.providers.registry import StreamFn
 
-__all__ = ["apply_app_providers", "assemble", "attach_mid_run_compactor"]
+__all__ = ["apply_app_providers", "assemble", "attach_mid_run_compactor", "make_rewind_stage"]
+
+
+def _split_system(messages: list) -> tuple[SystemMessage | None, list]:
+    """Split the loop's request into its system prefix and the transcript.
+
+    ``transform_context`` receives ``[system, *state.messages]``; rewind
+    positions are recorded against ``state.messages``, so the projection must
+    run on the transcript half or every index drifts by one.
+    """
+    if messages and isinstance(messages[0], SystemMessage):
+        return messages[0], list(messages[1:])
+    return None, list(messages)
+
+
+def make_rewind_stage(runtime: RuntimeLike) -> ContextStage:
+    """Build the pre-prune context stage that applies and persists rewind."""
+
+    async def _rewind_stage(messages: list) -> list:
+        system, transcript = _split_system(messages)
+        report = (
+            runtime.rewind.report_message()
+            if runtime.rewind.armed and not runtime.rewind.recorded
+            else None
+        )
+        projected = runtime.rewind.transform(transcript, report=report)
+        await runtime._persist_rewind_branch(report)
+        return [system, *projected] if system is not None else list(projected)
+
+    return _rewind_stage
 
 
 def apply_app_providers(
@@ -122,8 +151,7 @@ def attach_mid_run_compactor(runtime: RuntimeLike, agent: Agent) -> None:
             abort=abort,
         )
         if compacted is not None:
-            runtime.guard.last_usage = None
-            runtime.guard.last_usage_api = ""
+            runtime.guard.reset_usage()
             runtime.rewind.clear()
         return compacted
 
@@ -429,7 +457,11 @@ async def _load_contributions(
     runtime._custom_tools = (
         list(options.tools) if options.tools is not None else None
     )
-    runtime.guard = ContextGuard(model_window_of(model), api=model_api_of(model))
+    runtime.guard = ContextPipeline(
+        model_window_of(model),
+        api=model_api_of(model),
+        stages=[make_rewind_stage(runtime)],
+    )
     if scaffold or bool(options.app and options.app.subagent_profiles):
         runtime.subagent_tools = _build_subagent_tools(
             runtime, stream_fn, gate, options
@@ -567,9 +599,11 @@ async def _attach_agent_and_subscribers(
                 runtime.session, runtime.session.messages
             )
         )
-        runtime.guard.last_usage = last_request_usage(runtime.session.messages)
-        runtime.guard.last_usage_api = last_usage_api_for(
-            runtime.session.messages, runtime.catalog, runtime.guard.api
+        runtime.guard.sync_transcript(
+            runtime.session.messages,
+            resolve_api=lambda msg: usage_api_for_message(
+                msg, runtime.catalog, runtime.guard.api
+            ),
         )
     runtime.warnings.extend(
         f"session {warning}" for warning in runtime.session.warnings

@@ -88,7 +88,7 @@
 | 写入前快照与 `/restore` | `zenagent/app/sessions/journal.py`、`zenagent/app/commands/restore.py` |
 | 流式渲染、状态行、diff | `zenagent/cli/render.py` |
 | 权限门 | `zenagent/app/permissions.py`（`PermissionGate`/`PermissionBroker`/`build_broker_for`） |
-| 上下文压缩 | `zenagent/app/commands/compact.py`（+ `zenagent/config.py::ContextGuard`） |
+| 上下文压缩 | `zenagent/app/commands/compact.py`（+ `zenagent/context_pipeline.py::ContextPipeline`） |
 | 自动补全 | `zenagent/cli/completion.py` |
 | `doctor` | `zenagent/cli/doctor.py` |
 | 图片输入 | `zenagent/attachments.py` |

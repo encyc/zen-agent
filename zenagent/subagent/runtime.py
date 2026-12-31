@@ -11,7 +11,7 @@ from typing import Any
 from zenagent.agent.agent import Agent
 from zenagent.agent.artifacts import ArtifactSink
 from zenagent.agent.protocol import AgentTool, ToolResultAgent
-from zenagent.config import ContextGuard
+from zenagent.context_pipeline import ContextPipeline
 from zenagent.providers.catalog import Model
 from zenagent.providers.registry import StreamFn
 from zenagent.subagent.config import SubagentRuntimeConfig
@@ -596,7 +596,7 @@ def construct_child(
     messages: list[Message] | None = None,
 ) -> Agent:
     """Construct a child ``Agent`` with context guard, limits, and compaction."""
-    guard = ContextGuard(model.context_window, api=model.api)
+    guard = ContextPipeline(model.context_window, api=model.api)
     child = Agent(
         model=model,
         system_prompt=system_prompt,

@@ -994,3 +994,25 @@ async def test_durable_rewind_writes_the_record_after_the_run_messages(runtime_f
     assert kinds.index("toolResult") < branch_at
     assert kinds[branch_at + 1] == "user", "the report follows its record"
     assert kinds[-1] == "run_end", "the run boundary still closes the file"
+
+
+async def test_runtime_guard_mounts_rewind_as_pipeline_stage(runtime_factory):
+    from zenagent.context_pipeline import ContextPipeline
+
+    runtime = await runtime_factory()
+    assert isinstance(runtime.guard, ContextPipeline)
+    assert len(runtime.guard.stages) == 1
+
+
+async def test_switch_session_to_empty_clears_stale_guard_usage(runtime_factory):
+    from zenagent.types import Usage
+
+    runtime = await runtime_factory()
+    runtime.guard.last_usage = Usage(input=900)
+    runtime.guard.last_usage_api = "anthropic-messages"
+
+    await runtime.switch_session(None)
+
+    assert runtime.guard.last_usage is None
+    assert runtime.guard.last_usage_api == ""
+

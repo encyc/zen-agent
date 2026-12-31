@@ -123,8 +123,11 @@ def apply_model_switch(
     )
     agent.session_id = session_id_for(model)
     if guard is not None:
-        guard.context_window = model.context_window
-        guard.api = model.api
+        if hasattr(guard, "set_model"):
+            guard.set_model(model.context_window, model.api)
+        else:
+            guard.context_window = model.context_window
+            guard.api = model.api
     return SwitchResult(True)
 
 
@@ -144,5 +147,8 @@ def clear_model_selection(runtime) -> None:
     if getattr(runtime, "guard", None) is not None:
         # Match the boot guard (model_window_of(None) == 0): consumers read the
         # window through the tolerant helpers, and the next /model pick sets it.
-        runtime.guard.context_window = 0
-        runtime.guard.api = ""
+        if hasattr(runtime.guard, "set_model"):
+            runtime.guard.set_model(0, "")
+        else:
+            runtime.guard.context_window = 0
+            runtime.guard.api = ""
